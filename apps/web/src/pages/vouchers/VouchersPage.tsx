@@ -17,6 +17,7 @@ import {
   type VoucherSummary,
   type VoucherType,
 } from '@ledgerworks/domain';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface VouchersData {
@@ -36,7 +37,8 @@ const columns: GridColDef<VoucherSummary>[] = [
     headerName: 'Number',
     flex: 1,
     minWidth: 150,
-    valueGetter: (value: string | null) => value ?? 'Draft',
+    valueGetter: (value: string | null, row) =>
+      value ?? (row.status === 'draft' ? 'Draft' : VOUCHER_STATUS_LABELS[row.status]),
   },
   {
     field: 'type',
@@ -57,20 +59,32 @@ const columns: GridColDef<VoucherSummary>[] = [
   {
     field: 'status',
     headerName: 'Status',
-    minWidth: 110,
-    renderCell: ({ value }) => (
-      <Chip
-        size="small"
-        label={VOUCHER_STATUS_LABELS[value as VoucherStatus]}
-        color={value === 'posted' ? 'success' : 'default'}
-        variant={value === 'posted' ? 'filled' : 'outlined'}
-      />
-    ),
+    minWidth: 130,
+    renderCell: ({ value }) => {
+      const status = value as VoucherStatus;
+      const color =
+        status === 'posted' || status === 'approved'
+          ? 'success'
+          : status === 'submitted'
+            ? 'warning'
+            : status === 'rejected'
+              ? 'error'
+              : 'default';
+      return (
+        <Chip
+          size="small"
+          label={VOUCHER_STATUS_LABELS[status]}
+          color={color}
+          variant={status === 'posted' ? 'filled' : 'outlined'}
+        />
+      );
+    },
   },
 ];
 
 export function VouchersPage() {
   const { company, vouchers } = useLoaderData() as VouchersData;
+  const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
 
   return (
@@ -84,6 +98,7 @@ export function VouchersPage() {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
+                disabled={isOfflineReadOnly}
                 onClick={() => navigate(`/c/${company.id}/vouchers/new`)}
               >
                 New voucher

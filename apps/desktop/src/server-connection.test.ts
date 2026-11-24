@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createServerConnection,
   detectServer,
@@ -67,5 +67,79 @@ describe('server addresses', () => {
       lan: '',
       tailscale: TAILSCALE,
     });
+  });
+});
+
+describe('live LAN -> Tailscale failover', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('switches from office LAN to Tailscale when LAN stops responding and prefers LAN again on recovery', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'lw-failover-'));
+    dirs.push(dir);
+
+    let lanUp = true;
+    let tailscaleUp = true;
+    const manager = createServerConnection({
+      userDataDir: dir,
+      env: {
+        LEDGERWORKS_SERVER_LAN: LAN,
+        LEDGERWORKS_SERVER_TAILSCALE: TAILSCALE,
+      },
+      probe: async (url) => (url === LAN ? lanUp : url === TAILSCALE ? tailscaleUp : false),
+    });
+
+    expect(await manager.current()).toEqual({ state: 'connected', url: LAN, network: 'lan' });
+
+    // Simulate leaving the office Wi-Fi / LAN dropping mid-session while Tailscale stays reachable.
+    lanUp = false;
+    expect(await manager.reconnect()).toEqual({
+      state: 'connected',
+      url: TAILSCALE,
+      network: 'tailscale',
+    });
+    expect(await manager.current()).toEqual({
+      state: 'connected',
+      url: TAILSCALE,
+      network: 'tailscale',
+    });
+
+    // If both drop, reports unreachable with both addresses tried.
+    tailscaleUp = false;
+    expect(await manager.reconnect()).toEqual({
+      state: 'unreachable',
+      tried: [LAN, TAILSCALE],
+    });
+
+    // Once back in the office, prefers LAN again cleanly.
+    lanUp = true;
+    tailscaleUp = true;
+    expect(await manager.reconnect()).toEqual({ state: 'connected', url: LAN, network: 'lan' });
+  });
+
+  it('coalesces concurrent reconnect calls using a single probe sequence', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'lw-coalesce-'));
+    dirs.push(dir);
+
+    let probeCalls = 0;
+    const manager = createServerConnection({
+      userDataDir: dir,
+      env: { LEDGERWORKS_SERVER_LAN: LAN, LEDGERWORKS_SERVER_TAILSCALE: TAILSCALE },
+      probe: vi.fn(async (url: string) => {
+        probeCalls += 1;
+        await new Promise((r) => setTimeout(r, 15));
+        return url === TAILSCALE;
+      }),
+    });
+
+    const results = await Promise.all([manager.reconnect(), manager.reconnect(), manager.reconnect()]);
+    expect(results.every((r) => r.state === 'connected' && r.network === 'tailscale')).toBe(true);
+    // One probe for LAN (false) + one probe for Tailscale (true) across all three callers.
+    expect(probeCalls).toBe(2);
   });
 });

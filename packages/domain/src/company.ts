@@ -78,6 +78,8 @@ export interface CompanySummary {
   status: CompanyStatus;
   /** The user's role in this company; null for the group owner, who is not a member. */
   role: CompanyRole | null;
+  /** Maximum voucher/document amount (in paise) this user may post without escalation; null = no per-user cap. */
+  approvalLimitPaise?: number | null;
 }
 
 export type CompanyField = keyof CompanyInput;

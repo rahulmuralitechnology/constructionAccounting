@@ -22,10 +22,23 @@ export interface AuthUser {
   isOwner: boolean;
 }
 
+export type AccessChannel = 'lan' | 'tailscale' | 'cloudflare_tunnel';
+
 export interface SessionInfo {
   user: AuthUser;
   expiresAt: string;
   idleTimeoutMinutes: number;
+  accessChannel?: AccessChannel;
+  tunnelReadOnly?: boolean;
+}
+
+export interface RemoteAccessConfigStatus {
+  currentChannel: AccessChannel;
+  readOnly: boolean;
+  lanHost: string;
+  tailscaleHost: string;
+  cloudflareAuditorHost: string;
+  cloudflareAccessEnforced: boolean;
 }
 
 export type LoginResponse =
@@ -46,6 +59,7 @@ export interface MfaEnabled {
 
 export type ApiErrorCode =
   | 'VALIDATION_FAILED'
+  | 'POLICY_VIOLATION'
   | 'INVALID_CREDENTIALS'
   | 'ACCOUNT_LOCKED'
   | 'RATE_LIMITED'
@@ -73,12 +87,22 @@ export type ApiErrorCode =
   | 'PERIOD_NOT_CLOSED'
   | 'YEAR_CLOSED'
   | 'YEAR_NOT_CLOSED'
+  | 'PROJECT_CLOSED'
   | 'DRAFTS_PENDING'
   | 'POSSIBLE_DUPLICATE'
   | 'DUPLICATE_VOUCHER_NUMBER'
   | 'OUTSIDE_FINANCIAL_YEAR'
+  | 'DEVICE_NOT_APPROVED'
+  | 'DEVICE_DEREGISTERED'
+  | 'OFFLINE_UNAVAILABLE'
+  | 'OFFLINE_POSTING_BLOCKED'
+  | 'OFFLINE_READ_ONLY'
   | 'FORBIDDEN'
+  | 'TUNNEL_READ_ONLY'
+  | 'TUNNEL_ACCESS_DENIED'
   | 'NOT_FOUND'
+  | 'DRAFT_CONFLICT'
+  | 'UNMAPPED_LEDGERS'
   | 'CONFLICT';
 
 export interface ApiErrorBody {

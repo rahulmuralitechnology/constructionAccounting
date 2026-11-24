@@ -17,7 +17,13 @@ export type AuditAction =
   | 'submit'
   | 'reject'
   | 'return'
-  | 'pay';
+  | 'pay'
+  | 'receive'
+  | 'allocate'
+  | 'adjust'
+  | 'release'
+  | 'generate'
+  | 'skip';
 
 export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   create: 'Created',
@@ -39,22 +45,54 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   reject: 'Rejected',
   return: 'Returned',
   pay: 'Paid',
+  receive: 'Received',
+  allocate: 'Allocated',
+  adjust: 'Adjusted',
+  release: 'Released',
+  generate: 'Generated',
+  skip: 'Skipped',
 };
 
 /** Records whose history can be viewed. */
 export type AuditEntityType =
+  | 'account_transfer'
   | 'accounting_period'
   | 'approval_workflow'
+  | 'bank_account'
+  | 'bank_reconciliation'
   | 'bill'
+  | 'bulk_import'
+  | 'claim'
   | 'company'
+  | 'credit_note'
+  | 'debit_note'
   | 'dimension_value'
+  | 'document_template'
+  | 'employee_advance'
+  | 'employee_grade'
+  | 'expense'
+  | 'expense_category'
+  | 'expense_policy'
   | 'financial_year'
+  | 'intercompany'
+  | 'invoice'
   | 'ledger'
   | 'ledger_group'
+  | 'netting'
   | 'opening_balances'
   | 'party'
   | 'payment'
+  | 'petty_cash'
   | 'project'
+  | 'receipt'
+  | 'recurring_bill'
+  | 'reimbursement_payment'
+  | 'report'
+  | 'retention_release'
+  | 'tax_code'
+  | 'tax_report'
+  | 'tax_signoff'
+  | 'tds_section'
   | 'voucher'
   | 'voucher_series';
 
@@ -72,6 +110,12 @@ export interface AuditEntry {
   occurredAt: string;
   changes: AuditChange[];
   summary: string | null;
+}
+
+export interface CompanyAuditEntry extends AuditEntry {
+  entityType: AuditEntityType;
+  entityId: string;
+  actorId: string | null;
 }
 
 export type Displayable = string | number | boolean | null | undefined;

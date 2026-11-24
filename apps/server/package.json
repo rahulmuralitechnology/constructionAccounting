@@ -8,6 +8,8 @@
     "build": "tsup",
     "start": "node dist/index.js",
     "seed": "tsx src/seed.ts",
+    "seed:scale": "tsx src/performance/seed-scale.ts",
+    "load:test": "tsx src/performance/load-test.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

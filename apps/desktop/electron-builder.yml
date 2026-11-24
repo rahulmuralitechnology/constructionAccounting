@@ -1,0 +1,37 @@
+appId: com.ledgerworks.desktop
+productName: LedgerWorks
+copyright: Copyright © 2026 LedgerWorks Construction Accounting
+asar: true
+directories:
+  output: dist-installer
+  buildResources: build
+files:
+  - dist/**
+  - renderer/**
+  - package.json
+  - "!**/node_modules/*/{README.md,README,readme.md,CHANGELOG.md,LICENSE}"
+  - "!**/*.test.*"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  signingHashAlgorithms:
+    - sha256
+  verifyUpdateCodeSignature: true
+  publisherName:
+    - LedgerWorks Construction Accounting
+  artifactName: LedgerWorks-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: LedgerWorks
+  include: build/installer.nsh
+publish:
+  - provider: generic
+    url: https://localhost:8443/updates
+    channel: latest

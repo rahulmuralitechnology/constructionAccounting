@@ -17,6 +17,7 @@ import {
 import type { Database } from '../services';
 import { listAudit, recordAudit } from '../audit/audit';
 import { seedChartOfAccounts } from '../chart/chart';
+import { seedExpenseCategories } from '../expenses/routes';
 import { createCurrentFinancialYear } from '../financial-years/years';
 import { accessibleCompanies, withCompany } from './context';
 
@@ -60,7 +61,7 @@ const UNIQUE_FIELD_BY_CONSTRAINT: Record<string, [keyof CompanyInput, string]> =
 
 type CompanyRow = typeof companies.$inferSelect;
 
-function toCompany(row: CompanyRow): Company {
+export function toCompany(row: CompanyRow): Company {
   return {
     id: row.id,
     code: row.code,
@@ -200,6 +201,7 @@ export function registerCompanyRoutes(app: FastifyInstance, options: CompanyRout
           .values({ id, ...toColumns(input) })
           .returning();
         await seedChartOfAccounts(tx, id);
+        await seedExpenseCategories(tx, id);
         await createCurrentFinancialYear(tx, id, input.fyStartMonth);
         await recordAudit(tx, {
           companyId: id,

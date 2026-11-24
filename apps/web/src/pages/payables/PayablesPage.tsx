@@ -31,6 +31,7 @@ import {
   type SupplierPayables,
 } from '@ledgerworks/domain';
 import { CompanyHeader } from '../company/CompanyHeader';
+import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 
 export interface PayablesData {
   company: CompanySummary;
@@ -148,6 +149,7 @@ export function PayablesPage() {
     <Container component="main" maxWidth="xl" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <CompanyHeader company={company} title="Payables" />
+        <UnsyncedReportBanner companyId={company.id} />
 
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Stack

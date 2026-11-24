@@ -17,7 +17,12 @@ import SecurityIcon from '@mui/icons-material/Security';
 import type { SessionInfo } from '@ledgerworks/core';
 import PeopleIcon from '@mui/icons-material/People';
 import ComputerIcon from '@mui/icons-material/Computer';
-import { roleLabel, type CompanySummary, type DeviceInfo } from '@ledgerworks/domain';
+import {
+  roleLabel,
+  type CompanySummary,
+  type DeviceInfo,
+  type SyncStatus,
+} from '@ledgerworks/domain';
 import { ThisDeviceCard } from './devices/ThisDeviceCard';
 import { logout, logoutAll } from '../api';
 
@@ -26,15 +31,19 @@ export interface HomeData {
   companies: CompanySummary[];
   /** Present only in the desktop app. */
   device?: { info: DeviceInfo | null; error?: string };
+  syncStatus?: SyncStatus | null;
 }
 
 export function HomePage() {
-  const { session, companies, device } = useLoaderData() as HomeData;
+  const { session, companies, device, syncStatus } = useLoaderData() as HomeData;
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canManageUsers =
     session.user.isOwner || companies.some((company) => company.role === 'company_admin');
+  const canManageDevices =
+    session.user.isOwner ||
+    companies.some((company) => company.status === 'active' && company.role === 'company_admin');
 
   async function signOut(everywhere: boolean) {
     setBusy(true);
@@ -49,8 +58,8 @@ export function HomePage() {
   }
 
   return (
-    <Container component="main" maxWidth="sm" sx={{ py: 6 }}>
-      <Paper variant="outlined" sx={{ p: 4 }}>
+    <Container component="main" maxWidth="sm" sx={{ py: { xs: 3, sm: 6 } }}>
+      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 } }}>
         <Stack spacing={2}>
           <Typography variant="h4" component="h1">
             Welcome, {session.user.displayName}
@@ -62,6 +71,8 @@ export function HomePage() {
             aria-label="Main menu"
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.5}
+            useFlexGap
+            sx={{ flexWrap: 'wrap' }}
           >
             <Button
               variant="contained"
@@ -89,7 +100,7 @@ export function HomePage() {
                 Companies
               </Button>
             )}
-            {session.user.isOwner && (
+            {canManageDevices && (
               <Button
                 variant="text"
                 startIcon={<ComputerIcon />}
@@ -122,11 +133,11 @@ export function HomePage() {
       </Paper>
 
       <Paper variant="outlined" sx={{ mt: 3 }}>
-        <Typography variant="h6" component="h2" sx={{ px: 3, pt: 2.5, pb: 1 }}>
+        <Typography variant="h6" component="h2" sx={{ px: { xs: 2, sm: 3 }, pt: 2.5, pb: 1 }}>
           Your companies
         </Typography>
         {companies.length === 0 ? (
-          <Typography color="text.secondary" sx={{ px: 3, pb: 3 }}>
+          <Typography color="text.secondary" sx={{ px: { xs: 2, sm: 3 }, pb: 3 }}>
             You have not been given access to any company yet. Ask the owner to add you.
           </Typography>
         ) : (
@@ -135,7 +146,7 @@ export function HomePage() {
               <ListItemButton
                 key={company.id}
                 onClick={() => navigate(`/c/${company.id}/ledgers`)}
-                sx={{ px: 3 }}
+                sx={{ px: { xs: 2, sm: 3 } }}
               >
                 <ListItemText
                   primary={company.legalName}
@@ -150,7 +161,9 @@ export function HomePage() {
         )}
       </Paper>
 
-      {device && <ThisDeviceCard device={device.info} error={device.error} />}
+      {device && (
+        <ThisDeviceCard device={device.info} error={device.error} syncStatus={syncStatus} />
+      )}
     </Container>
   );
 }

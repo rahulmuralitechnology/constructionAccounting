@@ -13,14 +13,17 @@ import {
   roleLabel,
   validateApprovalSteps,
   validateDecision,
+  type ApprovalRequest,
   type ApprovalStep,
   type ApprovalWorkflow,
   type CompanyRole,
   type PermissionAction,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { requirePermission, withCompany } from '../companies/context';
+import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { loadExpenseClaim } from '../claims/routes';
+import { loadOfficeExpense } from '../expenses/routes';
 import { ApprovalError, decide, loadRequest, pendingRequests, type ApprovalEffect } from './engine';
 
 export interface ApprovalRouteOptions {
@@ -166,16 +169,22 @@ export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRo
   /** Requests waiting for a decision from this user. */
   app.get('/c/:companyId/approvals', allowed('view'), async (request) => {
     const user = { id: request.auth!.user.id, role: request.company!.role };
-    const pending = await withCompany(db, request.company!.id, (tx) => pendingRequests(tx));
-    return pending.filter((candidate) => approvalBlocker(candidate, user) === null);
+    return withCompany(db, request.company!.id, async (tx) => {
+      const pending = await pendingRequests(tx);
+      const visible = pending.filter((candidate) => approvalBlocker(candidate, user) === null);
+      return enrichApprovalRequests(tx, visible);
+    });
   });
 
   app.get('/c/:companyId/approvals/:requestId', allowed('view'), async (request, reply) => {
     const params = requestParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const found = await withCompany(db, request.company!.id, (tx) =>
-      loadRequest(tx, params.data.requestId),
-    );
+    const found = await withCompany(db, request.company!.id, async (tx) => {
+      const req = await loadRequest(tx, params.data.requestId);
+      if (!req) return null;
+      const [enriched] = await enrichApprovalRequests(tx, [req]);
+      return enriched ?? req;
+    });
     return found ?? reply.code(404).send(NOT_FOUND);
   });
 
@@ -203,8 +212,8 @@ export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRo
       }
       const companyId = request.company!.id;
       try {
-        const { request: updated } = await withCompany(db, companyId, (tx) =>
-          decide(tx, {
+        const updated = await withCompany(db, companyId, async (tx) => {
+          const { request: decided } = await decide(tx, {
             companyId,
             requestId: params.data.requestId,
             decision: parsed.data.decision,
@@ -212,12 +221,39 @@ export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRo
             actor: request.auth!.user,
             role: request.company!.role,
             effects,
-          }),
-        );
+          });
+          const [enriched] = await enrichApprovalRequests(tx, [decided]);
+          return enriched ?? decided;
+        });
         return updated;
       } catch (error) {
         return fail(reply, error);
       }
     },
+  );
+}
+
+async function enrichApprovalRequests(
+  tx: Transaction,
+  requests: readonly ApprovalRequest[],
+): Promise<ApprovalRequest[]> {
+  if (requests.length === 0) return [];
+  const hasPolicyDocs = requests.some(
+    (item) => item.documentType === 'claim' || item.documentType === 'expense',
+  );
+  if (!hasPolicyDocs) return [...requests];
+
+  return Promise.all(
+    requests.map(async (item): Promise<ApprovalRequest> => {
+      if (item.documentType === 'claim') {
+        const claim = await loadExpenseClaim(tx, item.documentId);
+        return claim ? { ...item, policyFlags: claim.policyFlags ?? [] } : item;
+      }
+      if (item.documentType === 'expense') {
+        const expense = await loadOfficeExpense(tx, item.documentId);
+        return expense ? { ...item, policyFlags: expense.policyFlags ?? [] } : item;
+      }
+      return item;
+    }),
   );
 }

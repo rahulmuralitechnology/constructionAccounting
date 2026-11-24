@@ -48,9 +48,10 @@ describe('forbiddenMessage', () => {
 
 describe('validateProject', () => {
   it('normalises and checks the code and name', () => {
-    expect(normalizeProjectInput({ code: ' pune-01 ', name: ' Tower A ' })).toEqual({
+    expect(normalizeProjectInput({ code: ' pune-01 ', name: ' Tower A ' })).toMatchObject({
       code: 'PUNE-01',
       name: 'Tower A',
+      status: 'active',
     });
     expect(validateProject({ code: '', name: '' })).toEqual({
       code: 'Enter a short project code.',

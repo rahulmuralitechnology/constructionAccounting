@@ -63,6 +63,53 @@ export interface DesktopServerBridge {
   addresses(): Promise<ServerAddresses>;
   /** Saves the addresses for this installation and reconnects with them. */
   saveAddresses(addresses: ServerAddresses): Promise<ServerConnection>;
+  /** Subscribe to live LAN <-> Tailscale connection switches in the main process. */
+  onConnectionChange?: (listener: (connection: ServerConnection) => void) => () => void;
+}
+
+export type DesktopUpdateState =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'up-to-date'
+  | 'downloading'
+  | 'downloaded'
+  | 'installing'
+  | 'error';
+
+export interface DesktopAboutInfo {
+  productName: string;
+  version: string;
+  updatedFromVersion: string | null;
+  updatedAt: string | null;
+  platform: string;
+  arch: string;
+  packaged: boolean;
+  installerChannel: 'nsis';
+  updateFeedUrl: string | null;
+}
+
+export interface DesktopUpdateStatus {
+  state: DesktopUpdateState;
+  currentVersion: string;
+  availableVersion: string | null;
+  releaseNotes: string | null;
+  releaseDate: string | null;
+  artifactUrl: string | null;
+  sha512: string | null;
+  downloadProgress: number;
+  downloadedPath: string | null;
+  verifiedSha512: boolean;
+  feedUrl: string | null;
+  error: string | null;
+}
+
+export interface DesktopAppBridge {
+  about(): Promise<DesktopAboutInfo>;
+  updateStatus(): Promise<DesktopUpdateStatus>;
+  checkForUpdates(): Promise<DesktopUpdateStatus>;
+  downloadUpdate(): Promise<DesktopUpdateStatus>;
+  installUpdateAndRelaunch(): Promise<void>;
 }
 
 /**
@@ -72,4 +119,5 @@ export interface DesktopServerBridge {
 export interface DesktopBridge {
   request(request: BridgeRequest): Promise<BridgeResponse>;
   server: DesktopServerBridge;
+  app?: DesktopAppBridge;
 }

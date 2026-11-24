@@ -18,6 +18,8 @@
     "deploy:down": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml down",
     "deploy:seed": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml run --rm setup",
     "deploy:logs": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml logs -f",
+    "backup:run": "node deploy/scripts/backup-run.mjs",
+    "backup:restore-staging": "node deploy/scripts/restore-staging.mjs",
     "e2e": "pnpm build && pnpm deploy:up && playwright test",
     "e2e:web": "pnpm deploy:up && playwright test --project=web",
     "e2e:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop",

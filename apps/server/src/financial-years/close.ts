@@ -161,7 +161,7 @@ export async function closeYear(
     .from(vouchers)
     .where(
       and(
-        eq(vouchers.status, 'draft'),
+        inArray(vouchers.status, ['draft', 'submitted', 'approved']),
         between(vouchers.voucherDate, year.startDate, year.endDate),
       ),
     );

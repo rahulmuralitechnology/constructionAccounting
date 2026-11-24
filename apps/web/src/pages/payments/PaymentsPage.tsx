@@ -41,11 +41,32 @@ const columns: GridColDef<PaymentSummary>[] = [
     width: 140,
     valueFormatter: (value: PaymentMode) => paymentModeLabel(value),
   },
-  { field: 'reference', headerName: 'Reference', width: 170 },
+  { field: 'reference', headerName: 'Reference', width: 150 },
+  {
+    field: 'chequeDate',
+    headerName: 'Cheque date',
+    width: 120,
+    valueGetter: (_value, row) => (row.chequeDate ? formatIsoDate(row.chequeDate) : '—'),
+  },
+  {
+    field: 'bankReference',
+    headerName: 'Bank ref',
+    width: 140,
+    valueGetter: (_value, row) => row.bankReference || '—',
+  },
+  {
+    field: 'attachmentCount',
+    headerName: 'Evidence',
+    width: 100,
+    valueGetter: (_value, row) =>
+      row.attachmentCount
+        ? `${row.attachmentCount} file${row.attachmentCount === 1 ? '' : 's'}`
+        : '—',
+  },
   {
     field: 'amountPaise',
     headerName: 'Amount',
-    width: 160,
+    width: 150,
     type: 'number',
     valueFormatter: (value: number) => formatPaise(value),
   },
@@ -79,6 +100,7 @@ export function PaymentsPage() {
             rows={payments}
             columns={columns}
             autoHeight
+            disableVirtualization
             disableRowSelectionOnClick
             hideFooter={payments.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/payments/${row.id}`)}

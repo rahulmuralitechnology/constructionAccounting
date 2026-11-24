@@ -7,7 +7,8 @@ import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { roleLabel, type CompanySummary } from '@ledgerworks/domain';
+import { resolveContextualHelpGuide, roleLabel, type CompanySummary } from '@ledgerworks/domain';
+import { HelpLink } from '../help/HelpLink';
 
 const SECTIONS = [
   { label: 'Chart of accounts', path: 'chart' },
@@ -30,6 +31,7 @@ export function CompanyHeader({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const section = SECTIONS.find(({ path }) => pathname.includes(`/${path}`))?.path ?? false;
+  const contextualGuide = resolveContextualHelpGuide(pathname);
 
   return (
     <Box>
@@ -41,7 +43,7 @@ export function CompanyHeader({
         spacing={2}
         sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
       >
-        <Box>
+        <Box sx={{ minWidth: 0 }}>
           <Typography variant="overline" color="secondary">
             {company.legalName}
           </Typography>
@@ -52,9 +54,26 @@ export function CompanyHeader({
             {company.role ? roleLabel(company.role) : 'Owner'}
           </Typography>
         </Box>
-        {actions}
+        {(contextualGuide || actions) && (
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            {contextualGuide && (
+              <HelpLink
+                guideId={contextualGuide.id}
+                label={contextualGuide.linkLabel}
+                companyId={company.id}
+              />
+            )}
+            {actions}
+          </Stack>
+        )}
       </Stack>
-      <Tabs value={section} aria-label="Company sections" sx={{ mt: 2 }}>
+      <Tabs
+        value={section}
+        aria-label="Company sections"
+        variant="scrollable"
+        scrollButtons="auto"
+        sx={{ mt: 2, maxWidth: '100%' }}
+      >
         {SECTIONS.map(({ label, path }) => (
           <Tab
             key={path}

@@ -23,21 +23,32 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
   can,
   describeDuplicate,
+  employeeGradeLabel,
   EMPTY_PARTY,
   INDIAN_STATES,
   normalizePartyInput,
   PARTY_TYPES,
+  permittedMethodsLabel,
   rupeesToPaise,
+  sortEmployeeGrades,
   validateParty,
   type AuditEntry,
   type CompanySummary,
+  type EmployeeAdvanceSummary,
+  type EmployeeGrade,
+  type EmployeeReimbursementSummary,
+  type NettingSummary,
   type Party,
   type PartyDuplicate,
   type PartyFieldErrors,
   type PartyInput,
   type PartyLedger,
   type PartyType,
+  type PayableClaim,
   type StoredDocument,
+  type TaxCode,
+  type TdsSectionConfig,
+  taxCodeLabel,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import {
@@ -47,8 +58,13 @@ import {
   setPartyActive,
   updateParty,
 } from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { mergeTdsSectionOptions } from '../tax/tdsUtils';
 import { PartyDocuments } from './PartyDocuments';
+import { EmployeeAdvancesSection } from './EmployeeAdvancesSection';
+import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
+import { PartyNettingsSection } from './PartyNettingsSection';
 
 const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
 
@@ -59,16 +75,41 @@ export interface PartyData {
   history: AuditEntry[];
   /** Null when creating a party. */
   ledger: PartyLedger | null;
+  /** Payable/receivable netting documents recorded for this party. */
+  nettings: NettingSummary[];
+  /** Employee advances issued to this party when `party.type === 'employee'`. */
+  advances: EmployeeAdvanceSummary[];
+  /** Open out-of-pocket TA/DA claims payable to this employee. */
+  payableClaims: PayableClaim[];
+  /** Employee reimbursements paid to this party when `party.type === 'employee'`. */
+  reimbursements: EmployeeReimbursementSummary[];
   /** Null when the viewer may not see party documents. */
   documents: StoredDocument[] | null;
+  /** Configured employee TA/DA grades for this company. */
+  grades: EmployeeGrade[];
+  /** Configured tax codes for this company. */
+  taxCodes: TaxCode[];
+  /** Configured TDS sections for this company. */
+  tdsSections?: TdsSectionConfig[];
 }
 
-type TextKey = Exclude<keyof PartyInput, 'type' | 'paymentTermsDays' | 'creditLimitPaise'>;
+type TextKey = Exclude<
+  keyof PartyInput,
+  | 'type'
+  | 'paymentTermsDays'
+  | 'creditLimitPaise'
+  | 'gradeId'
+  | 'defaultTaxCodeId'
+  | 'defaultTdsSection'
+>;
 
 interface FormValues extends Record<TextKey, string> {
   type: PartyType;
   paymentTermsDays: string;
   creditLimit: string;
+  gradeId: string;
+  defaultTaxCodeId: string;
+  defaultTdsSection: string;
 }
 
 function toValues(party: PartyInput): FormValues {
@@ -76,15 +117,22 @@ function toValues(party: PartyInput): FormValues {
     ...party,
     paymentTermsDays: party.paymentTermsDays === null ? '' : String(party.paymentTermsDays),
     creditLimit: party.creditLimitPaise === null ? '' : (party.creditLimitPaise / 100).toFixed(2),
+    gradeId: party.gradeId ?? '',
+    defaultTaxCodeId: party.defaultTaxCodeId ?? '',
+    defaultTdsSection: party.defaultTdsSection ?? '',
   };
 }
 
 function toInput(values: FormValues): PartyInput {
-  const { creditLimit, paymentTermsDays, ...rest } = values;
+  const { creditLimit, paymentTermsDays, gradeId, defaultTaxCodeId, defaultTdsSection, ...rest } =
+    values;
   return normalizePartyInput({
     ...rest,
     paymentTermsDays: paymentTermsDays.trim() ? Number(paymentTermsDays) : null,
     creditLimitPaise: creditLimit.trim() ? rupeesToPaise(creditLimit) : null,
+    gradeId: values.type === 'employee' && gradeId.trim() ? gradeId.trim() : null,
+    defaultTaxCodeId: defaultTaxCodeId.trim() || null,
+    defaultTdsSection: defaultTdsSection.trim() || null,
   });
 }
 
@@ -106,7 +154,20 @@ export function PartyFormPage() {
   return <PartyForm key={data.party?.id ?? 'new'} {...data} />;
 }
 
-function PartyForm({ company, party: loaded, history, ledger, documents }: PartyData) {
+function PartyForm({
+  company,
+  party: loaded,
+  history,
+  ledger,
+  nettings,
+  advances,
+  payableClaims,
+  reimbursements,
+  documents,
+  grades,
+  taxCodes = [],
+  tdsSections = [],
+}: PartyData) {
   const navigate = useNavigate();
   const location = useLocation();
   const [party, setParty] = useState(loaded);
@@ -121,8 +182,14 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
   );
 
   const isNew = !party;
-  const editable = can(company.role, 'accounting', isNew ? 'create' : 'edit');
+  const { isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
+  const canEdit = can(company.role, 'accounting', isNew ? 'create' : 'edit');
+  const editable = canEdit && !isOfflineReadOnly;
   const listPath = `/c/${company.id}/parties`;
+  const availableGrades = sortEmployeeGrades(
+    grades.filter((grade) => grade.active || grade.id === values.gradeId),
+  );
+  const tdsSectionOptions = mergeTdsSectionOptions(tdsSections, values.defaultTdsSection);
 
   function field(name: TextKey | 'paymentTermsDays', label: string, props: TextFieldProps = {}) {
     return (
@@ -241,8 +308,13 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
           <Alert
             severity="warning"
             action={
-              editable && (
-                <Button color="inherit" size="small" onClick={() => changeStatus(true)}>
+              canEdit && (
+                <Button
+                  color="inherit"
+                  size="small"
+                  disabled={saving || isOfflineReadOnly}
+                  onClick={() => changeStatus(true)}
+                >
                   Reactivate
                 </Button>
               )
@@ -261,7 +333,7 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
                 <Button
                   color="inherit"
                   size="small"
-                  disabled={saving}
+                  disabled={saving || isOfflineReadOnly}
                   onClick={() => void save(true)}
                 >
                   {isNew ? 'Create anyway' : 'Save anyway'}
@@ -305,9 +377,14 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
               name="type"
               value={values.type}
               disabled={!editable}
-              onChange={(event) =>
-                setValues((current) => ({ ...current, type: event.target.value as PartyType }))
-              }
+              onChange={(event) => {
+                const nextType = event.target.value as PartyType;
+                setValues((current) => ({
+                  ...current,
+                  type: nextType,
+                  gradeId: nextType === 'employee' ? current.gradeId : '',
+                }));
+              }}
               error={Boolean(errors.type)}
               helperText={errors.type}
             >
@@ -318,6 +395,37 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
               ))}
             </TextField>
           </Grid>
+          {values.type === 'employee' && (
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                select
+                fullWidth
+                label="TA/DA grade"
+                name="gradeId"
+                value={values.gradeId}
+                disabled={!editable}
+                onChange={(event) => {
+                  setValues((current) => ({ ...current, gradeId: event.target.value }));
+                  setErrors((current) => ({ ...current, gradeId: undefined }));
+                }}
+                error={Boolean(errors.gradeId)}
+                helperText={
+                  errors.gradeId ??
+                  'Sets per-km rate, daily allowance, and permitted TA/DA claim methods.'
+                }
+              >
+                <MenuItem value="">
+                  <em>No grade (actual bills only)</em>
+                </MenuItem>
+                {availableGrades.map((grade) => (
+                  <MenuItem key={grade.id} value={grade.id}>
+                    {employeeGradeLabel(grade)} — {permittedMethodsLabel(grade)}
+                    {!grade.active ? ' (inactive)' : ''}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+          )}
         </Section>
 
         <Section title="Contact">
@@ -348,11 +456,65 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
         </Section>
 
         <Section title="Tax identifiers">
-          <Grid size={{ xs: 12, sm: 6 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             {field('pan', 'PAN', { slotProps: { htmlInput: { maxLength: 10 } } })}
           </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             {field('gstin', 'GSTIN', { slotProps: { htmlInput: { maxLength: 15 } } })}
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <TextField
+              select
+              fullWidth
+              label="Default tax code"
+              name="defaultTaxCodeId"
+              value={values.defaultTaxCodeId}
+              disabled={!editable}
+              onChange={(event) => {
+                setValues((current) => ({ ...current, defaultTaxCodeId: event.target.value }));
+                setErrors((current) => ({ ...current, defaultTaxCodeId: undefined }));
+              }}
+              error={Boolean(errors.defaultTaxCodeId)}
+              helperText={
+                errors.defaultTaxCodeId ??
+                'Optional fallback tax code for bills or invoices with this party.'
+              }
+            >
+              <MenuItem value="">None</MenuItem>
+              {taxCodes
+                .filter((tc) => tc.active || tc.id === values.defaultTaxCodeId)
+                .map((tc) => (
+                  <MenuItem key={tc.id} value={tc.id}>
+                    {taxCodeLabel(tc)}
+                  </MenuItem>
+                ))}
+            </TextField>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <TextField
+              select
+              fullWidth
+              label="Default TDS section"
+              name="defaultTdsSection"
+              value={values.defaultTdsSection}
+              disabled={!editable}
+              onChange={(event) => {
+                setValues((current) => ({ ...current, defaultTdsSection: event.target.value }));
+                setErrors((current) => ({ ...current, defaultTdsSection: undefined }));
+              }}
+              error={Boolean(errors.defaultTdsSection)}
+              helperText={
+                errors.defaultTdsSection ??
+                'Optional default TDS section applied on supplier bills.'
+              }
+            >
+              <MenuItem value="">None</MenuItem>
+              {tdsSectionOptions.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
           </Grid>
         </Section>
 
@@ -381,10 +543,10 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
           </Grid>
         </Section>
 
-        {editable && (
+        {canEdit && (
           <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'space-between' }}>
             <Stack direction="row" spacing={1.5}>
-              <Button type="submit" variant="contained" disabled={saving}>
+              <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
                 {isNew ? 'Create party' : 'Save changes'}
               </Button>
               <Button onClick={() => navigate(listPath)} disabled={saving}>
@@ -392,7 +554,11 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
               </Button>
             </Stack>
             {party?.active && (
-              <Button color="error" onClick={() => setConfirmDeactivate(true)} disabled={saving}>
+              <Button
+                color="error"
+                onClick={() => setConfirmDeactivate(true)}
+                disabled={saving || isOfflineReadOnly}
+              >
                 Deactivate party
               </Button>
             )}
@@ -400,9 +566,43 @@ function PartyForm({ company, party: loaded, history, ledger, documents }: Party
         )}
       </Stack>
 
+      {party && party.type === 'employee' && (
+        <Box sx={{ mt: 3 }}>
+          <EmployeeAdvancesSection
+            companyId={company.id}
+            partyId={party.id}
+            partyActive={party.active}
+            canIssue={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            advances={advances}
+          />
+        </Box>
+      )}
+      {party && party.type === 'employee' && (
+        <Box sx={{ mt: 3 }}>
+          <EmployeeReimbursementsSection
+            companyId={company.id}
+            partyId={party.id}
+            partyActive={party.active}
+            canPay={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            payableClaims={payableClaims}
+            reimbursements={reimbursements}
+          />
+        </Box>
+      )}
       {party && ledger && (
         <Box sx={{ mt: 3 }}>
           <PartyLedgerSection companyId={company.id} ledger={ledger} />
+        </Box>
+      )}
+      {party && (
+        <Box sx={{ mt: 3 }}>
+          <PartyNettingsSection
+            companyId={company.id}
+            partyId={party.id}
+            partyActive={party.active}
+            canCreate={!isOfflineReadOnly && can(company.role, 'accounting', 'create')}
+            nettings={nettings}
+          />
         </Box>
       )}
       {party && documents && (

@@ -1,41 +1,79 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
   billLines,
   bills,
+  companies,
+  debitNotes,
   dimensionValues,
+  invoices,
   ledgers,
+  payableRetentionReleases,
   parties,
+  partyNettings,
   paymentAllocations,
   projects,
   supplierPayments,
+  taxCodes,
   uuidv7,
+  voucherLines,
   vouchers,
 } from '@ledgerworks/db';
-import type { ApiErrorBody } from '@ledgerworks/core';
+import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
+  billLineToBillableCostItem,
+  billOutstanding,
   billPostingLines,
+  DEDUCTION_KINDS,
+  NO_DEDUCTIONS,
+  retentionBalance,
+  retentionReleaseLines,
+  totalDeductions,
+  validatePayableRetentionRelease,
+  type BillableCostItem,
+  type BillableStatus,
+  type BillDeductions,
+  type PayableRetentionRow,
+  debitNotePostingLines,
+  debitNoteTotals,
   billTotals,
   describeBillDuplicate,
   diffRecords,
   duplicateBillMessage,
+  effectiveLineTax,
   findBillDuplicates,
   formatPaise,
   formatTdsRate,
   inactivePartyMessage,
+  isBillInProjectScope,
+  isInterState,
+  isInvoiceableParty,
+  isProjectScoped,
   lineAmount,
-  lineTax,
+  normalizeBillableStatus,
+  normalizeGstin,
+  normalizeTdsSectionCode,
   partyLabel,
+  resolvePlaceOfSupply,
+  resolveStoredGstSplit,
+  stateName,
   validateBill,
   validateBillPosting,
+  validateDebitNote,
+  type DebitNoteInput,
   type Bill,
   type BillInput,
   type BillSummary,
+  type IsoDate,
   type PermissionAction,
+  type ProjectCostCategory,
 } from '@ledgerworks/domain';
 import type { Database, FileStore } from '../services';
+import { billRetentionReleasedPaise } from './withheld';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
+import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import {
   decodeUpload,
@@ -45,6 +83,8 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
+import { listAllowedTdsSectionsInTx } from '../tax/tds';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface BillRouteOptions {
@@ -67,14 +107,33 @@ const billBody = z.object({
         quantityMilli: z.number().default(Number.NaN),
         ratePaise: z.number().default(Number.NaN),
         taxRate: z.number().default(Number.NaN),
+        taxCodeId: z.string().max(100).nullable().optional(),
+        taxRateBp: z.number().nullable().optional(),
         projectId: z.string().max(100).nullable().optional(),
         siteId: z.string().max(100).nullable().optional(),
+        costCategory: z.string().max(40).nullable().optional(),
+        billableStatus: z.string().max(40).optional(),
+        clientId: z.string().max(100).nullable().optional(),
       }),
     )
     .max(500)
     .default([]),
   tdsSection: z.string().max(20).nullable().default(null),
   tdsRateBp: z.number().default(0),
+  supplierGstin: z.string().max(30).optional(),
+  placeOfSupply: z.string().max(10).optional(),
+  inputTaxEligible: z.boolean().optional(),
+  inputTaxIneligibleReason: z.string().max(1000).optional(),
+  deductions: z
+    .object({
+      advanceRecoveryPaise: z.number().default(0),
+      retentionPaise: z.number().default(0),
+      recoveryPaise: z.number().default(0),
+      otherDeductionPaise: z.number().default(0),
+      otherDeductionNote: z.string().max(1000).default(''),
+    })
+    .nullable()
+    .optional(),
   /** Set once the user has reviewed a possible duplicate and wants to save anyway. */
   allowDuplicate: z.boolean().default(false),
 });
@@ -83,6 +142,23 @@ const postBody = z.object({
   payableLedgerId: z.string().max(100).default(''),
   taxLedgerId: z.string().max(100).nullable().default(null),
   tdsLedgerId: z.string().max(100).nullable().default(null),
+  advanceLedgerId: z.string().max(100).nullable().default(null),
+  retentionLedgerId: z.string().max(100).nullable().default(null),
+  recoveryLedgerId: z.string().max(100).nullable().default(null),
+  otherDeductionLedgerId: z.string().max(100).nullable().default(null),
+});
+const retentionReleaseBody = z.object({
+  releaseDate: z.string().max(30).default(''),
+  amountPaise: z.number().default(Number.NaN),
+  notes: z.string().max(2000).default(''),
+});
+const debitNoteBody = z.object({
+  noteDate: z.string().max(30).default(''),
+  reason: z.string().max(1000).default(''),
+  returnLedgerId: z.string().max(100).default(''),
+  amountPaise: z.number().default(Number.NaN),
+  taxRate: z.number().default(Number.NaN),
+  taxLedgerId: z.string().max(100).nullable().default(null),
 });
 const attachmentParams = billParams.extend({ attachmentId: z.uuid() });
 
@@ -93,12 +169,17 @@ const BILL_FIELDS = {
   supplierInvoiceNumber: 'Invoice number',
   invoiceDate: 'Invoice date',
   dueDate: 'Due date',
+  supplierGstin: 'Supplier GSTIN',
+  placeOfSupply: 'Place of supply',
+  inputTaxEligible: 'Input tax (ITC)',
+  inputTaxIneligibleReason: 'Ineligible ITC reason',
   narration: 'Narration',
   total: 'Total',
   tds: 'TDS',
+  deductions: 'Deductions',
 } as const;
 
-class BillError extends Error {
+export class BillError extends Error {
   constructor(
     readonly status: number,
     readonly body: ApiErrorBody,
@@ -110,7 +191,13 @@ class BillError extends Error {
 const invalid = (errors: Record<string, string>) =>
   new BillError(400, {
     code: 'VALIDATION_FAILED',
-    message: errors.lines ?? errors.partyId ?? 'Check the highlighted fields.',
+    message:
+      errors.lines ??
+      errors.supplierGstin ??
+      errors.placeOfSupply ??
+      errors.inputTaxIneligibleReason ??
+      errors.partyId ??
+      'Check the highlighted fields.',
     fieldErrors: errors,
   });
 
@@ -132,18 +219,46 @@ function parseBill(body: unknown): { input: BillInput; allowDuplicate: boolean }
     };
   }
   const { allowDuplicate, ...data } = parsed.data;
+  const inputTaxEligible = data.inputTaxEligible ?? true;
   const input: BillInput = {
     ...data,
     supplierInvoiceNumber: data.supplierInvoiceNumber.trim(),
     narration: data.narration.trim(),
-    tdsSection: (data.tdsSection || null) as BillInput['tdsSection'],
+    tdsSection: data.tdsSection?.trim()
+      ? (normalizeTdsSectionCode(data.tdsSection) as BillInput['tdsSection'])
+      : null,
     tdsRateBp: data.tdsRateBp,
-    lines: data.lines.map((line) => ({
-      ...line,
-      description: line.description.trim(),
-      projectId: line.projectId || null,
-      siteId: line.siteId || null,
-    })),
+    ...(data.supplierGstin !== undefined
+      ? { supplierGstin: normalizeGstin(data.supplierGstin) }
+      : {}),
+    ...(data.placeOfSupply !== undefined
+      ? { placeOfSupply: data.placeOfSupply.trim() }
+      : {}),
+    inputTaxEligible,
+    inputTaxIneligibleReason: inputTaxEligible
+      ? ''
+      : (data.inputTaxIneligibleReason ?? '').trim(),
+    deductions: data.deductions
+      ? { ...data.deductions, otherDeductionNote: data.deductions.otherDeductionNote.trim() }
+      : { ...NO_DEDUCTIONS },
+    lines: data.lines.map((line) => {
+      const taxCodeId = line.taxCodeId?.trim() || null;
+      return {
+        ...line,
+        description: line.description.trim(),
+        taxCodeId,
+        taxRateBp: line.taxRateBp ?? null,
+        taxRate: taxCodeId && !Number.isFinite(line.taxRate) ? 0 : line.taxRate,
+        projectId: line.projectId || null,
+        siteId: line.siteId || null,
+        costCategory: (line.costCategory?.trim() || null) as ProjectCostCategory | null,
+        billableStatus:
+          line.billableStatus !== undefined
+            ? (line.billableStatus.trim() as BillableStatus)
+            : undefined,
+        clientId: line.clientId?.trim() || null,
+      };
+    }),
   };
   return { input, allowDuplicate };
 }
@@ -186,7 +301,7 @@ async function checkReferences(tx: Transaction, input: BillInput) {
   const uuid = z.uuid();
   const ids = [
     input.partyId,
-    ...input.lines.flatMap((line) => [line.ledgerId, line.projectId, line.siteId]),
+    ...input.lines.flatMap((line) => [line.ledgerId, line.projectId, line.siteId, line.clientId]),
   ].filter((id): id is string => Boolean(id));
   if (ids.some((id) => !uuid.safeParse(id).success)) {
     throw invalid({ lines: 'Choose the supplier, ledgers, projects and sites from this company.' });
@@ -203,7 +318,8 @@ async function checkReferences(tx: Transaction, input: BillInput) {
   const ledgerIds = unique(input.lines.map((line) => line.ledgerId));
   const projectIds = unique(input.lines.map((line) => line.projectId));
   const siteIds = unique(input.lines.map((line) => line.siteId));
-  const [foundLedgers, foundProjects, foundSites] = await Promise.all([
+  const clientIds = unique(input.lines.map((line) => line.clientId));
+  const [foundLedgers, foundProjects, foundSites, foundClients] = await Promise.all([
     ledgerIds.length
       ? tx.select({ id: ledgers.id }).from(ledgers).where(inArray(ledgers.id, ledgerIds))
       : [],
@@ -216,13 +332,64 @@ async function checkReferences(tx: Transaction, input: BillInput) {
           .from(dimensionValues)
           .where(and(inArray(dimensionValues.id, siteIds), eq(dimensionValues.kind, 'site')))
       : [],
+    clientIds.length
+      ? tx
+          .select({
+            id: parties.id,
+            code: parties.code,
+            name: parties.name,
+            type: parties.type,
+            active: parties.active,
+          })
+          .from(parties)
+          .where(inArray(parties.id, clientIds))
+      : [],
   ]);
   if (
     foundLedgers.length !== ledgerIds.length ||
     foundProjects.length !== projectIds.length ||
-    foundSites.length !== siteIds.length
+    foundSites.length !== siteIds.length ||
+    foundClients.length !== clientIds.length
   ) {
     throw invalid({ lines: 'Choose the supplier, ledgers, projects and sites from this company.' });
+  }
+  const clientById = new Map(foundClients.map((client) => [client.id, client]));
+  const clientErrors: Record<string, string> = {};
+  input.lines.forEach((line, index) => {
+    if (!line.clientId) return;
+    const client = clientById.get(line.clientId);
+    if (!client) {
+      clientErrors[`lines.${index}.clientId`] = 'Choose a client from this company.';
+      return;
+    }
+    if (!client.active) {
+      clientErrors[`lines.${index}.clientId`] = inactivePartyMessage(client);
+      return;
+    }
+    if (!isInvoiceableParty(client.type)) {
+      clientErrors[`lines.${index}.clientId`] = 'Choose a customer party as the client.';
+    }
+  });
+  if (Object.keys(clientErrors).length > 0) {
+    throw invalid(clientErrors);
+  }
+  const block = await findClosedCostBlockInTx(tx, {
+    pairs: input.lines.map((line, index) => ({
+      projectId: line.projectId ?? null,
+      siteId: line.siteId ?? null,
+      projectField: `lines.${index}.projectId`,
+      siteField: `lines.${index}.siteId`,
+    })),
+  });
+  if (block) {
+    throw new BillError(block.code === 'PROJECT_CLOSED' ? 409 : 400, {
+      code: block.code,
+      message: block.message,
+      fieldErrors: {
+        lines: block.message,
+        ...(block.field ? { [block.field]: block.message } : {}),
+      },
+    });
   }
 }
 
@@ -230,6 +397,7 @@ async function writeLines(tx: Transaction, companyId: string, billId: string, in
   await tx.insert(billLines).values(
     input.lines.map((line, index) => {
       const amountPaise = lineAmount(line);
+      const billableStatus = normalizeBillableStatus(line.billableStatus);
       return {
         id: uuidv7(),
         companyId,
@@ -239,14 +407,130 @@ async function writeLines(tx: Transaction, companyId: string, billId: string, in
         ledgerId: line.ledgerId,
         quantityMilli: line.quantityMilli,
         ratePaise: line.ratePaise,
+        taxCodeId: line.taxCodeId ?? null,
+        taxRateBp: line.taxRateBp ?? null,
         taxRate: line.taxRate,
         amountPaise,
-        taxPaise: lineTax(amountPaise, line.taxRate),
+        taxPaise: effectiveLineTax(amountPaise, line),
         projectId: line.projectId ?? null,
         siteId: line.siteId ?? null,
+        costCategory: line.costCategory ?? null,
+        billableStatus,
+        clientId: billableStatus === 'non_billable' ? null : (line.clientId ?? null),
       };
     }),
   );
+}
+
+const deductionColumns = (deductions: BillDeductions | undefined) => {
+  const value = deductions ?? NO_DEDUCTIONS;
+  return {
+    advanceRecoveryPaise: value.advanceRecoveryPaise,
+    retentionPaise: value.retentionPaise,
+    recoveryPaise: value.recoveryPaise,
+    otherDeductionPaise: value.otherDeductionPaise,
+    otherDeductionNote: value.otherDeductionNote,
+  };
+};
+
+const deductionsOf = (bill: typeof bills.$inferSelect): BillDeductions => ({
+  advanceRecoveryPaise: bill.advanceRecoveryPaise,
+  retentionPaise: bill.retentionPaise,
+  recoveryPaise: bill.recoveryPaise,
+  otherDeductionPaise: bill.otherDeductionPaise,
+  otherDeductionNote: bill.otherDeductionNote,
+});
+
+async function companyProfile(tx: Transaction, companyId: string) {
+  const [row] = await tx
+    .select({ stateCode: companies.stateCode, gstin: companies.gstin })
+    .from(companies)
+    .where(eq(companies.id, companyId));
+  return {
+    stateCode: row?.stateCode ?? '',
+    gstin: row?.gstin ?? '',
+  };
+}
+
+async function resolveBillHeaderAmountsAndGst(
+  tx: Transaction,
+  companyId: string,
+  input: BillInput,
+) {
+  const [comp, partyRows] = await Promise.all([
+    companyProfile(tx, companyId),
+    tx
+      .select({ gstin: parties.gstin, stateCode: parties.stateCode })
+      .from(parties)
+      .where(eq(parties.id, input.partyId)),
+  ]);
+  const party = partyRows[0];
+  const supplierGstin =
+    input.supplierGstin !== undefined
+      ? normalizeGstin(input.supplierGstin)
+      : normalizeGstin(party?.gstin);
+  const placeOfSupply =
+    input.placeOfSupply !== undefined
+      ? input.placeOfSupply.trim()
+      : resolvePlaceOfSupply(undefined, party?.stateCode, comp.stateCode);
+  const interState = isInterState(comp.stateCode, placeOfSupply);
+  const inputTaxEligible = input.inputTaxEligible ?? true;
+  const inputTaxIneligibleReason = inputTaxEligible
+    ? ''
+    : (input.inputTaxIneligibleReason ?? '').trim();
+  const totals = billTotals(input.lines, input.tdsRateBp, input.deductions, {
+    interState,
+    inputTaxEligible,
+  });
+  return {
+    subtotalPaise: totals.subtotalPaise,
+    taxPaise: totals.taxPaise,
+    totalPaise: totals.totalPaise,
+    tdsPaise: totals.tdsPaise,
+    deductionsPaise: totals.deductionsPaise ?? 0,
+    supplierGstin,
+    placeOfSupply,
+    interState,
+    cgstPaise: totals.cgstPaise ?? 0,
+    sgstPaise: totals.sgstPaise ?? 0,
+    igstPaise: totals.igstPaise ?? 0,
+    inputTaxEligible,
+    inputTaxIneligibleReason,
+  };
+}
+
+/**
+ * Inserts a draft bill and its lines; returns its id. References must already be checked.
+ * `recurring` links a bill generated from a recurring bill template to its occurrence.
+ */
+export async function insertDraftBill(
+  tx: Transaction,
+  companyId: string,
+  input: BillInput,
+  createdBy: string,
+  recurring?: { recurringBillId: string; recurringIndex: number },
+  billId?: string,
+) {
+  const id = billId ?? uuidv7();
+  const gstAndTotals = await resolveBillHeaderAmountsAndGst(tx, companyId, input);
+  await tx.insert(bills).values({
+    id,
+    companyId,
+    partyId: input.partyId,
+    supplierInvoiceNumber: input.supplierInvoiceNumber,
+    invoiceDate: input.invoiceDate,
+    dueDate: input.dueDate,
+    narration: input.narration,
+    ...gstAndTotals,
+    ...deductionColumns(input.deductions),
+    tdsSection: input.tdsSection,
+    tdsRateBp: input.tdsRateBp,
+    recurringBillId: recurring?.recurringBillId ?? null,
+    recurringIndex: recurring?.recurringIndex ?? null,
+    createdBy,
+  });
+  await writeLines(tx, companyId, id, input);
+  return id;
 }
 
 /**
@@ -259,11 +543,24 @@ const billPaidPaise =
     Number,
   );
 
+const billDebitNotePaise =
+  sql<number>`coalesce((select sum(dn.total_paise) from debit_notes dn where dn.bill_id = "bills"."id"), 0)`.mapWith(
+    Number,
+  );
+
+const billNettedPaise =
+  sql<number>`coalesce((select sum(pn.amount_paise) from party_nettings pn where pn.bill_id = "bills"."id" and pn.status = 'posted'), 0)`.mapWith(
+    Number,
+  );
+
 const summaryColumns = {
   bill: bills,
   partyCode: parties.code,
   partyName: parties.name,
   paidPaise: billPaidPaise,
+  debitNotePaise: billDebitNotePaise,
+  nettedPaise: billNettedPaise,
+  retentionReleasedPaise: billRetentionReleasedPaise,
 };
 
 const toSummary = ({
@@ -271,11 +568,17 @@ const toSummary = ({
   partyCode,
   partyName,
   paidPaise,
+  debitNotePaise,
+  nettedPaise,
+  retentionReleasedPaise,
 }: {
   bill: typeof bills.$inferSelect;
   partyCode: string;
   partyName: string;
   paidPaise: number;
+  debitNotePaise: number;
+  nettedPaise: number;
+  retentionReleasedPaise: number;
 }): BillSummary => ({
   id: bill.id,
   partyId: bill.partyId,
@@ -284,14 +587,123 @@ const toSummary = ({
   invoiceDate: bill.invoiceDate,
   dueDate: bill.dueDate,
   status: bill.status,
+  supplierGstin: bill.supplierGstin,
+  placeOfSupply: bill.placeOfSupply,
+  interState: bill.interState,
+  ...resolveStoredGstSplit(bill.taxPaise, bill.interState, bill),
+  inputTaxEligible: bill.inputTaxEligible,
+  inputTaxIneligibleReason: bill.inputTaxIneligibleReason,
+  eligibleInputTaxPaise: bill.inputTaxEligible ? bill.taxPaise : 0,
+  ineligibleInputTaxPaise: bill.inputTaxEligible ? 0 : bill.taxPaise,
   subtotalPaise: bill.subtotalPaise,
   taxPaise: bill.taxPaise,
   totalPaise: bill.totalPaise,
   tdsPaise: bill.tdsPaise,
+  deductionsPaise: bill.deductionsPaise,
   paidPaise,
+  debitNotePaise,
+  nettedPaise,
+  retentionReleasedPaise,
 });
 
-async function loadBill(tx: Transaction, billId: string): Promise<Bill | null> {
+const billLineClientAlias = alias(parties, 'bill_line_client');
+const billLineBilledInvoiceAlias = alias(invoices, 'bill_line_billed_invoice');
+const billLineSiteAlias = alias(dimensionValues, 'bill_line_site');
+
+export async function listBillableBillLineItemsInTx(
+  tx: Transaction,
+  options?: { billLineIds?: readonly string[]; assignedProjects?: ReadonlySet<string> | null },
+): Promise<BillableCostItem[]> {
+  const filterByIds =
+    options?.billLineIds && options.billLineIds.length > 0
+      ? or(
+          ne(billLines.billableStatus, 'non_billable'),
+          inArray(billLines.id, [...options.billLineIds]),
+        )
+      : ne(billLines.billableStatus, 'non_billable');
+
+  const rows = await tx
+    .select({
+      line: billLines,
+      bill: bills,
+      supplierCode: parties.code,
+      supplierName: parties.name,
+      ledgerName: ledgers.name,
+      clientCode: billLineClientAlias.code,
+      clientName: billLineClientAlias.name,
+      projectCode: projects.code,
+      projectName: projects.name,
+      siteCode: billLineSiteAlias.code,
+      siteName: billLineSiteAlias.name,
+      billedInvoiceNumber: billLineBilledInvoiceAlias.invoiceNumber,
+      voucherNumber: vouchers.number,
+    })
+    .from(billLines)
+    .innerJoin(bills, eq(bills.id, billLines.billId))
+    .innerJoin(parties, eq(parties.id, bills.partyId))
+    .innerJoin(ledgers, eq(ledgers.id, billLines.ledgerId))
+    .leftJoin(billLineClientAlias, eq(billLineClientAlias.id, billLines.clientId))
+    .leftJoin(projects, eq(projects.id, billLines.projectId))
+    .leftJoin(billLineSiteAlias, eq(billLineSiteAlias.id, billLines.siteId))
+    .leftJoin(
+      billLineBilledInvoiceAlias,
+      eq(billLineBilledInvoiceAlias.id, billLines.billedInvoiceId),
+    )
+    .leftJoin(vouchers, eq(vouchers.id, bills.voucherId))
+    .where(and(ne(bills.status, 'rejected'), filterByIds));
+
+  const items: BillableCostItem[] = [];
+  for (const row of rows) {
+    if (
+      options?.assignedProjects &&
+      (!row.line.projectId || !options.assignedProjects.has(row.line.projectId))
+    ) {
+      continue;
+    }
+    const item = billLineToBillableCostItem(
+      {
+        id: row.bill.id,
+        supplierInvoiceNumber: row.bill.supplierInvoiceNumber,
+        invoiceDate: row.bill.invoiceDate,
+        partyName: partyLabel({ code: row.supplierCode, name: row.supplierName }),
+        status: row.bill.status,
+        voucher: row.bill.voucherId
+          ? { id: row.bill.voucherId, number: row.voucherNumber ?? null }
+          : null,
+      },
+      {
+        id: row.line.id,
+        lineNo: row.line.lineNo,
+        description: row.line.description,
+        ledgerId: row.line.ledgerId,
+        ledgerName: row.ledgerName,
+        quantityMilli: row.line.quantityMilli,
+        ratePaise: row.line.ratePaise,
+        taxRate: row.line.taxRate,
+        amountPaise: row.line.amountPaise,
+        taxPaise: row.line.taxPaise,
+        projectId: row.line.projectId,
+        siteId: row.line.siteId,
+        costCategory: row.line.costCategory ?? null,
+        billableStatus: row.line.billableStatus,
+        clientId: row.line.clientId ?? null,
+        clientName: row.clientCode
+          ? partyLabel({ code: row.clientCode, name: row.clientName! })
+          : null,
+        billedInvoiceId: row.line.billedInvoiceId ?? null,
+        billedInvoiceNumber: row.billedInvoiceNumber ?? null,
+      },
+      {
+        projectName: row.projectCode ? `${row.projectCode} · ${row.projectName}` : null,
+        siteName: row.siteCode ? `${row.siteCode} · ${row.siteName}` : null,
+      },
+    );
+    if (item) items.push(item);
+  }
+  return items;
+}
+
+export async function loadBill(tx: Transaction, billId: string): Promise<Bill | null> {
   const [row] = await tx
     .select(summaryColumns)
     .from(bills)
@@ -299,9 +711,23 @@ async function loadBill(tx: Transaction, billId: string): Promise<Bill | null> {
     .where(eq(bills.id, billId));
   if (!row) return null;
   const lines = await tx
-    .select({ line: billLines, ledgerName: ledgers.name })
+    .select({
+      line: billLines,
+      ledgerName: ledgers.name,
+      clientCode: billLineClientAlias.code,
+      clientName: billLineClientAlias.name,
+      billedInvoiceNumber: billLineBilledInvoiceAlias.invoiceNumber,
+      taxCodeCode: taxCodes.code,
+      taxCodeName: taxCodes.name,
+    })
     .from(billLines)
     .innerJoin(ledgers, eq(ledgers.id, billLines.ledgerId))
+    .leftJoin(billLineClientAlias, eq(billLineClientAlias.id, billLines.clientId))
+    .leftJoin(
+      billLineBilledInvoiceAlias,
+      eq(billLineBilledInvoiceAlias.id, billLines.billedInvoiceId),
+    )
+    .leftJoin(taxCodes, eq(taxCodes.id, billLines.taxCodeId))
     .where(eq(billLines.billId, billId))
     .orderBy(asc(billLines.lineNo));
   const payments = await tx
@@ -310,6 +736,8 @@ async function loadBill(tx: Transaction, billId: string): Promise<Bill | null> {
       paymentDate: supplierPayments.paymentDate,
       mode: supplierPayments.mode,
       reference: supplierPayments.reference,
+      bankReference: supplierPayments.bankReference,
+      chequeDate: supplierPayments.chequeDate,
       voucherNumber: vouchers.number,
       amountPaise: paymentAllocations.amountPaise,
     })
@@ -318,12 +746,16 @@ async function loadBill(tx: Transaction, billId: string): Promise<Bill | null> {
     .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
     .where(eq(paymentAllocations.billId, billId))
     .orderBy(asc(supplierPayments.paymentDate), asc(supplierPayments.createdAt));
+  const comp = await companyProfile(tx, row.bill.companyId);
   return {
     ...toSummary(row),
+    companyGstin: comp.gstin,
     narration: row.bill.narration,
     tdsSection: row.bill.tdsSection as Bill['tdsSection'],
     tdsRateBp: row.bill.tdsRateBp,
+    recurringBillId: row.bill.recurringBillId,
     createdAt: row.bill.createdAt.toISOString(),
+    updatedAt: row.bill.updatedAt.toISOString(),
     approval: await latestRequest(tx, 'bill', billId),
     voucher: row.bill.voucherId
       ? {
@@ -338,19 +770,116 @@ async function loadBill(tx: Transaction, billId: string): Promise<Bill | null> {
         }
       : null,
     payments,
-    lines: lines.map(({ line, ledgerName }) => ({
-      lineNo: line.lineNo,
-      description: line.description,
-      ledgerId: line.ledgerId,
-      ledgerName,
-      quantityMilli: line.quantityMilli,
-      ratePaise: line.ratePaise,
-      taxRate: line.taxRate,
-      amountPaise: line.amountPaise,
-      taxPaise: line.taxPaise,
-      projectId: line.projectId,
-      siteId: line.siteId,
+    deductions: deductionsOf(row.bill),
+    retentionReleases: (
+      await tx
+        .select({ release: payableRetentionReleases, voucherNumber: vouchers.number })
+        .from(payableRetentionReleases)
+        .innerJoin(vouchers, eq(vouchers.id, payableRetentionReleases.voucherId))
+        .where(eq(payableRetentionReleases.billId, billId))
+        .orderBy(asc(payableRetentionReleases.releaseDate), asc(payableRetentionReleases.createdAt))
+    ).map(({ release, voucherNumber }) => ({
+      id: release.id,
+      billId: release.billId,
+      releaseDate: release.releaseDate,
+      amountPaise: release.amountPaise,
+      notes: release.notes,
+      voucher: { id: release.voucherId, number: voucherNumber },
+      createdAt: release.createdAt.toISOString(),
     })),
+    debitNotes: (
+      await tx
+        .select({
+          note: debitNotes,
+          returnLedgerName: ledgers.name,
+          voucherNumber: vouchers.number,
+        })
+        .from(debitNotes)
+        .innerJoin(ledgers, eq(ledgers.id, debitNotes.returnLedgerId))
+        .innerJoin(vouchers, eq(vouchers.id, debitNotes.voucherId))
+        .where(eq(debitNotes.billId, billId))
+        .orderBy(asc(debitNotes.noteDate), asc(debitNotes.createdAt))
+    ).map(({ note, returnLedgerName, voucherNumber }) => ({
+      id: note.id,
+      billId: note.billId,
+      noteDate: note.noteDate,
+      reason: note.reason,
+      returnLedgerId: note.returnLedgerId,
+      returnLedgerName,
+      amountPaise: note.amountPaise,
+      taxRate: note.taxRate,
+      taxPaise: note.taxPaise,
+      totalPaise: note.totalPaise,
+      voucher: { id: note.voucherId, number: voucherNumber },
+      createdAt: note.createdAt.toISOString(),
+    })),
+    nettings: await (async () => {
+      const nettingRows = await tx
+        .select({
+          netting: partyNettings,
+          invoiceNumber: invoices.invoiceNumber,
+          voucherNumber: vouchers.number,
+        })
+        .from(partyNettings)
+        .leftJoin(invoices, eq(invoices.id, partyNettings.invoiceId))
+        .leftJoin(vouchers, eq(vouchers.id, partyNettings.voucherId))
+        .where(and(eq(partyNettings.billId, billId), eq(partyNettings.status, 'posted')))
+        .orderBy(asc(partyNettings.nettingDate), asc(partyNettings.createdAt));
+      const receivableVoucherIds = [
+        ...new Set(
+          nettingRows
+            .map((entry) => entry.netting.receivableVoucherId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ];
+      const receivableVouchers = receivableVoucherIds.length
+        ? await tx
+            .select({ id: vouchers.id, number: vouchers.number })
+            .from(vouchers)
+            .where(inArray(vouchers.id, receivableVoucherIds))
+        : [];
+      const receivableNumberById = new Map(receivableVouchers.map((v) => [v.id, v.number]));
+      return nettingRows.map(({ netting, invoiceNumber, voucherNumber }) => {
+        const recVoucherId = netting.receivableVoucherId ?? '';
+        const receivableLabel = invoiceNumber
+          ? `Invoice ${invoiceNumber}`
+          : `Voucher ${receivableNumberById.get(recVoucherId) ?? recVoucherId.slice(0, 8)}`;
+        return {
+          nettingId: netting.id,
+          nettingNumber: netting.nettingNumber,
+          nettingDate: netting.nettingDate,
+          receivableLabel,
+          voucherNumber,
+          amountPaise: netting.amountPaise,
+        };
+      });
+    })(),
+    lines: lines.map(
+      ({ line, ledgerName, clientCode, clientName, billedInvoiceNumber, taxCodeCode, taxCodeName }) => ({
+        id: line.id,
+        lineNo: line.lineNo,
+        description: line.description,
+        ledgerId: line.ledgerId,
+        ledgerName,
+        quantityMilli: line.quantityMilli,
+        ratePaise: line.ratePaise,
+        taxCodeId: line.taxCodeId ?? null,
+        taxCodeCode: taxCodeCode ?? null,
+        taxCodeName: taxCodeName ?? null,
+        taxRateBp: line.taxRateBp ?? null,
+        taxRate: line.taxRate,
+        amountPaise: line.amountPaise,
+        taxPaise: line.taxPaise,
+        projectId: line.projectId,
+        siteId: line.siteId,
+        costCategory: line.costCategory ?? null,
+        billableStatus: line.billableStatus,
+        clientId: line.clientId ?? null,
+        clientName: clientCode ? partyLabel({ code: clientCode, name: clientName! }) : null,
+        billedInvoiceId: line.billedInvoiceId ?? null,
+        billedInvoiceNumber: billedInvoiceNumber ?? null,
+      }),
+    ),
   };
 }
 
@@ -360,21 +889,38 @@ const auditView = (
     | 'supplierInvoiceNumber'
     | 'invoiceDate'
     | 'dueDate'
+    | 'supplierGstin'
+    | 'placeOfSupply'
+    | 'inputTaxEligible'
+    | 'inputTaxIneligibleReason'
     | 'narration'
     | 'totalPaise'
     | 'tdsSection'
     | 'tdsRateBp'
     | 'tdsPaise'
+    | 'deductions'
   >,
 ) => ({
   supplierInvoiceNumber: bill.supplierInvoiceNumber,
   invoiceDate: bill.invoiceDate,
   dueDate: bill.dueDate,
+  supplierGstin: bill.supplierGstin || null,
+  placeOfSupply: bill.placeOfSupply
+    ? (stateName(bill.placeOfSupply) ?? bill.placeOfSupply)
+    : null,
+  inputTaxEligible: bill.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC',
+  inputTaxIneligibleReason: bill.inputTaxIneligibleReason || null,
   narration: bill.narration,
   total: formatPaise(bill.totalPaise),
   tds: bill.tdsSection
     ? `${bill.tdsSection} at ${formatTdsRate(bill.tdsRateBp)}: ${formatPaise(bill.tdsPaise)}`
     : null,
+  deductions:
+    totalDeductions(bill.deductions) > 0
+      ? DEDUCTION_KINDS.filter((kind) => (bill.deductions?.[kind.key] ?? 0) > 0)
+          .map((kind) => `${kind.label} ${formatPaise(bill.deductions![kind.key])}`)
+          .join(', ')
+      : null,
 });
 
 const BILL_OUTCOMES = {
@@ -404,6 +950,164 @@ export const billApprovalEffect: ApprovalEffect = async (tx, context) => {
   });
 };
 
+function validatedBill(body: unknown, allowedTdsSections?: readonly string[]) {
+  const parsed = parseBill(body);
+  const errors = validateBill(parsed.input, { allowedTdsSections });
+  if (Object.keys(errors).length > 0) throw invalid(errors);
+  return parsed;
+}
+
+export async function createDraftBillInTx(
+  tx: Transaction,
+  companyId: string,
+  actor: AuthUser,
+  body: unknown,
+  billId?: string,
+): Promise<Bill> {
+  const allowedTdsSections = await listAllowedTdsSectionsInTx(tx);
+  const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
+  await checkReferences(tx, input);
+  const resolved = await resolveDocumentLinesTaxInTx(tx, input.invoiceDate as IsoDate, input.lines);
+  if (Object.keys(resolved.errors).length > 0) throw invalid(resolved.errors);
+  const resolvedInput: BillInput = { ...input, lines: resolved.lines };
+  const note = await checkDuplicates(tx, resolvedInput, allowDuplicate);
+  const id = await insertDraftBill(tx, companyId, resolvedInput, actor.id, undefined, billId);
+  const created = (await loadBill(tx, id))!;
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: id,
+    action: 'create',
+    actor,
+    changes: diffRecords(null, auditView(created), BILL_FIELDS),
+    summary: note,
+  });
+  return created;
+}
+
+export async function updateDraftBillInTx(
+  tx: Transaction,
+  companyId: string,
+  billId: string,
+  actor: AuthUser,
+  body: unknown,
+): Promise<Bill> {
+  const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
+  if (!current) throw new BillError(404, NOT_FOUND);
+  const allowedTdsSections = await listAllowedTdsSectionsInTx(tx, current.tdsSection);
+  const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
+  if (current.status !== 'draft') {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message: 'Only draft bills can be edited.',
+    });
+  }
+  const billedLines = await tx
+    .select({ id: billLines.id })
+    .from(billLines)
+    .where(and(eq(billLines.billId, current.id), isNotNull(billLines.billedInvoiceId)));
+  if (billedLines.length > 0) {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message: 'This bill has lines already billed on a client invoice and cannot be edited.',
+    });
+  }
+  await checkReferences(tx, input);
+  const existingTaxCodeRows = await tx
+    .select({ taxCodeId: billLines.taxCodeId })
+    .from(billLines)
+    .where(eq(billLines.billId, current.id));
+  const existingTaxCodeIds = new Set(
+    existingTaxCodeRows.map((r) => r.taxCodeId).filter((id): id is string => Boolean(id)),
+  );
+  const resolved = await resolveDocumentLinesTaxInTx(
+    tx,
+    input.invoiceDate as IsoDate,
+    input.lines,
+    existingTaxCodeIds,
+  );
+  if (Object.keys(resolved.errors).length > 0) throw invalid(resolved.errors);
+  const resolvedInput: BillInput = { ...input, lines: resolved.lines };
+  const note = await checkDuplicates(tx, resolvedInput, allowDuplicate, current.id);
+  const before = auditView((await loadBill(tx, current.id))!);
+  const gstAndTotals = await resolveBillHeaderAmountsAndGst(tx, companyId, resolvedInput);
+  await tx
+    .update(bills)
+    .set({
+      partyId: resolvedInput.partyId,
+      supplierInvoiceNumber: resolvedInput.supplierInvoiceNumber,
+      invoiceDate: resolvedInput.invoiceDate,
+      dueDate: resolvedInput.dueDate,
+      narration: resolvedInput.narration,
+      ...gstAndTotals,
+      ...deductionColumns(resolvedInput.deductions),
+      tdsSection: resolvedInput.tdsSection,
+      tdsRateBp: resolvedInput.tdsRateBp,
+      updatedAt: new Date(),
+    })
+    .where(eq(bills.id, current.id));
+  await tx.delete(billLines).where(eq(billLines.billId, current.id));
+  await writeLines(tx, companyId, current.id, resolvedInput);
+  const updated = (await loadBill(tx, current.id))!;
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: current.id,
+    action: 'edit',
+    actor,
+    changes: diffRecords(before, auditView(updated), BILL_FIELDS),
+    summary: note,
+  });
+  return updated;
+}
+
+export async function submitDraftBillInTx(
+  tx: Transaction,
+  companyId: string,
+  billId: string,
+  actor: AuthUser,
+): Promise<Bill> {
+  const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
+  if (!current) throw new BillError(404, NOT_FOUND);
+  if (current.status !== 'draft') {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message: 'Only draft bills can be submitted for approval.',
+    });
+  }
+  const bill = (await loadBill(tx, current.id))!;
+  const block = await findClosedCostBlockInTx(tx, {
+    pairs: bill.lines.map((line) => ({ projectId: line.projectId, siteId: line.siteId })),
+  });
+  if (block) {
+    throw new BillError(409, { code: block.code, message: block.message });
+  }
+  await submitForApproval(tx, {
+    companyId,
+    documentType: 'bill',
+    documentId: bill.id,
+    title: `${bill.partyName} — ${bill.supplierInvoiceNumber}`,
+    amountPaise: bill.totalPaise,
+    projectIds: [
+      ...new Set(bill.lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
+    ],
+    actor,
+  });
+  await tx
+    .update(bills)
+    .set({ status: 'submitted', updatedAt: new Date() })
+    .where(eq(bills.id, bill.id));
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: bill.id,
+    action: 'submit',
+    actor,
+    summary: 'Submitted for approval',
+  });
+  return (await loadBill(tx, bill.id))!;
+}
+
 export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptions) {
   const { db, companyAccess, files } = options;
   const allowed = (action: PermissionAction) => ({
@@ -415,59 +1119,60 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     throw error;
   };
 
-  function validated(body: unknown) {
-    const parsed = parseBill(body);
-    const errors = validateBill(parsed.input);
-    if (Object.keys(errors).length > 0) throw invalid(errors);
-    return parsed;
-  }
+  const billListQuery = z.object({
+    limit: z.coerce.number().int().min(1).max(2000).optional(),
+  });
 
-  app.get('/c/:companyId/bills', allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, async (tx) =>
-      (
+  app.get('/c/:companyId/bills', allowed('view'), async (request) => {
+    const parsedQuery = billListQuery.safeParse(request.query);
+    const limit = parsedQuery.success && parsedQuery.data.limit ? parsedQuery.data.limit : 1000;
+    return withCompany(db, request.company!.id, async (tx) => {
+      let scopeWhere;
+      if (isProjectScoped(request.company!.role)) {
+        const assigned = await assignedProjectSet(tx, request.auth!.user.id);
+        if (assigned.size === 0) return [];
+        const assignedSql = sql.join(
+          [...assigned].map((id) => sql`${id}::uuid`),
+          sql`, `,
+        );
+        scopeWhere = sql`exists (
+          select 1 from bill_lines bl
+          where bl.bill_id = ${bills.id} and bl.project_id in (${assignedSql})
+        ) and not exists (
+          select 1 from bill_lines bl
+          where bl.bill_id = ${bills.id}
+            and bl.project_id is not null
+            and bl.project_id not in (${assignedSql})
+        )`;
+      }
+      return (
         await tx
           .select(summaryColumns)
           .from(bills)
           .innerJoin(parties, eq(parties.id, bills.partyId))
+          .where(scopeWhere)
           .orderBy(desc(bills.invoiceDate), desc(bills.createdAt))
-      ).map(toSummary),
-    ),
+          .limit(limit)
+      ).map(toSummary);
+    });
+  });
+
+  app.get('/c/:companyId/bills/defaults', allowed('view'), async (request) =>
+    withCompany(db, request.company!.id, async (tx) => {
+      const comp = await companyProfile(tx, request.company!.id);
+      return {
+        companyStateCode: comp.stateCode,
+        companyGstin: comp.gstin,
+      };
+    }),
   );
 
   app.post('/c/:companyId/bills', allowed('create'), async (request, reply) => {
     const companyId = request.company!.id;
     try {
-      const { input, allowDuplicate } = validated(request.body);
-      const bill = await withCompany(db, companyId, async (tx) => {
-        await checkReferences(tx, input);
-        const note = await checkDuplicates(tx, input, allowDuplicate);
-        const id = uuidv7();
-        await tx.insert(bills).values({
-          id,
-          companyId,
-          partyId: input.partyId,
-          supplierInvoiceNumber: input.supplierInvoiceNumber,
-          invoiceDate: input.invoiceDate,
-          dueDate: input.dueDate,
-          narration: input.narration,
-          ...billTotals(input.lines, input.tdsRateBp),
-          tdsSection: input.tdsSection,
-          tdsRateBp: input.tdsRateBp,
-          createdBy: request.auth!.user.id,
-        });
-        await writeLines(tx, companyId, id, input);
-        const created = (await loadBill(tx, id))!;
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'bill',
-          entityId: id,
-          action: 'create',
-          actor: request.auth!.user,
-          changes: diffRecords(null, auditView(created), BILL_FIELDS),
-          summary: note,
-        });
-        return created;
-      });
+      const bill = await withCompany(db, companyId, (tx) =>
+        createDraftBillInTx(tx, companyId, request.auth!.user, request.body),
+      );
       return reply.code(201).send(bill);
     } catch (error) {
       return fail(reply, error);
@@ -477,9 +1182,15 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
   app.get('/c/:companyId/bills/:billId', allowed('view'), async (request, reply) => {
     const params = billParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const bill = await withCompany(db, request.company!.id, (tx) =>
-      loadBill(tx, params.data.billId),
-    );
+    const bill = await withCompany(db, request.company!.id, async (tx) => {
+      const loaded = await loadBill(tx, params.data.billId);
+      if (!loaded) return null;
+      if (isProjectScoped(request.company!.role)) {
+        const assigned = await assignedProjectSet(tx, request.auth!.user.id);
+        if (!isBillInProjectScope(loaded, assigned)) return null;
+      }
+      return loaded;
+    });
     return bill ?? reply.code(404).send(NOT_FOUND);
   });
 
@@ -488,52 +1199,9 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     if (!params.success) return reply.code(404).send(NOT_FOUND);
     const companyId = request.company!.id;
     try {
-      const { input, allowDuplicate } = validated(request.body);
-      const bill = await withCompany(db, companyId, async (tx) => {
-        const [current] = await tx
-          .select()
-          .from(bills)
-          .where(eq(bills.id, params.data.billId))
-          .for('update');
-        if (!current) throw new BillError(404, NOT_FOUND);
-        if (current.status !== 'draft') {
-          throw new BillError(409, {
-            code: 'CONFLICT',
-            message: 'Only draft bills can be edited.',
-          });
-        }
-        await checkReferences(tx, input);
-        const note = await checkDuplicates(tx, input, allowDuplicate, current.id);
-        const before = auditView((await loadBill(tx, current.id))!);
-        await tx
-          .update(bills)
-          .set({
-            partyId: input.partyId,
-            supplierInvoiceNumber: input.supplierInvoiceNumber,
-            invoiceDate: input.invoiceDate,
-            dueDate: input.dueDate,
-            narration: input.narration,
-            ...billTotals(input.lines, input.tdsRateBp),
-            tdsSection: input.tdsSection,
-            tdsRateBp: input.tdsRateBp,
-            updatedAt: new Date(),
-          })
-          .where(eq(bills.id, current.id));
-        await tx.delete(billLines).where(eq(billLines.billId, current.id));
-        await writeLines(tx, companyId, current.id, input);
-        const updated = (await loadBill(tx, current.id))!;
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'bill',
-          entityId: current.id,
-          action: 'edit',
-          actor: request.auth!.user,
-          changes: diffRecords(before, auditView(updated), BILL_FIELDS),
-          summary: note,
-        });
-        return updated;
-      });
-      return bill;
+      return await withCompany(db, companyId, (tx) =>
+        updateDraftBillInTx(tx, companyId, params.data.billId, request.auth!.user, request.body),
+      );
     } catch (error) {
       return fail(reply, error);
     }
@@ -542,7 +1210,15 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
   app.get('/c/:companyId/bills/:billId/history', allowed('view'), async (request, reply) => {
     const params = billParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
-    return withCompany(db, request.company!.id, (tx) => listAudit(tx, 'bill', params.data.billId));
+    return withCompany(db, request.company!.id, async (tx) => {
+      if (isProjectScoped(request.company!.role)) {
+        const loaded = await loadBill(tx, params.data.billId);
+        if (!loaded) return [];
+        const assigned = await assignedProjectSet(tx, request.auth!.user.id);
+        if (!isBillInProjectScope(loaded, assigned)) return [];
+      }
+      return listAudit(tx, 'bill', params.data.billId);
+    });
   });
 
   app.post('/c/:companyId/bills/:billId/submit', allowed('create'), async (request, reply) => {
@@ -551,45 +1227,9 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
-      return await withCompany(db, companyId, async (tx) => {
-        const [current] = await tx
-          .select()
-          .from(bills)
-          .where(eq(bills.id, params.data.billId))
-          .for('update');
-        if (!current) throw new BillError(404, NOT_FOUND);
-        if (current.status !== 'draft') {
-          throw new BillError(409, {
-            code: 'CONFLICT',
-            message: 'Only draft bills can be submitted for approval.',
-          });
-        }
-        const bill = (await loadBill(tx, current.id))!;
-        await submitForApproval(tx, {
-          companyId,
-          documentType: 'bill',
-          documentId: bill.id,
-          title: `${bill.partyName} — ${bill.supplierInvoiceNumber}`,
-          amountPaise: bill.totalPaise,
-          projectIds: [
-            ...new Set(bill.lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
-          ],
-          actor,
-        });
-        await tx
-          .update(bills)
-          .set({ status: 'submitted', updatedAt: new Date() })
-          .where(eq(bills.id, bill.id));
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'bill',
-          entityId: bill.id,
-          action: 'submit',
-          actor,
-          summary: 'Submitted for approval',
-        });
-        return (await loadBill(tx, bill.id))!;
-      });
+      return await withCompany(db, companyId, (tx) =>
+        submitDraftBillInTx(tx, companyId, params.data.billId, actor),
+      );
     } catch (error) {
       return fail(reply, error);
     }
@@ -605,6 +1245,10 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
           payableLedgerId: parsed.data.payableLedgerId,
           taxLedgerId: parsed.data.taxLedgerId || null,
           tdsLedgerId: parsed.data.tdsLedgerId || null,
+          advanceLedgerId: parsed.data.advanceLedgerId || null,
+          retentionLedgerId: parsed.data.retentionLedgerId || null,
+          recoveryLedgerId: parsed.data.recoveryLedgerId || null,
+          otherDeductionLedgerId: parsed.data.otherDeductionLedgerId || null,
         }
       : { payableLedgerId: '', taxLedgerId: null, tdsLedgerId: null };
     const companyId = request.company!.id;
@@ -628,6 +1272,12 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
           });
         }
         const bill = (await loadBill(tx, current.id))!;
+        const closedBlock = await findClosedCostBlockInTx(tx, {
+          pairs: bill.lines.map((line) => ({ projectId: line.projectId, siteId: line.siteId })),
+        });
+        if (closedBlock) {
+          throw new BillError(409, { code: closedBlock.code, message: closedBlock.message });
+        }
         const errors = validateBillPosting(bill, accounts);
         if (Object.keys(errors).length > 0) {
           throw new BillError(400, {
@@ -641,6 +1291,9 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
           accounts.payableLedgerId,
           accounts.taxLedgerId,
           accounts.tdsLedgerId,
+          ...DEDUCTION_KINDS.map((kind) =>
+            (bill.deductions?.[kind.key] ?? 0) > 0 ? accounts[kind.ledger] : null,
+          ),
         ].filter((id): id is string => Boolean(id));
         const found = chosen.every((id) => uuid.safeParse(id).success)
           ? await tx
@@ -661,6 +1314,23 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
             throw invalid({ tdsLedgerId: 'Choose a liability ledger for TDS payable.' });
           }
         }
+        for (const kind of DEDUCTION_KINDS) {
+          if ((bill.deductions?.[kind.key] ?? 0) === 0) continue;
+          const ledger = found.find((entry) => entry.id === accounts[kind.ledger]);
+          if (!ledger) {
+            throw invalid({ [kind.ledger]: 'Choose a ledger from this company.' });
+          }
+          if (kind.key === 'retentionPaise' && ledger.nature !== 'liability') {
+            throw invalid({
+              retentionLedgerId: 'Choose a liability ledger for retention payable.',
+            });
+          }
+          if (kind.key === 'advanceRecoveryPaise' && ledger.nature !== 'asset') {
+            throw invalid({
+              advanceLedgerId: 'Choose the asset ledger holding contractor advances.',
+            });
+          }
+        }
 
         const voucherId = uuidv7();
         await tx.insert(vouchers).values({
@@ -677,7 +1347,15 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
         const number = await postDraft(tx, draft!, actor, attempt);
         await tx
           .update(bills)
-          .set({ status: 'posted', voucherId, updatedAt: new Date() })
+          .set({
+            status: 'posted',
+            voucherId,
+            retentionLedgerId:
+              (bill.deductions?.retentionPaise ?? 0) > 0
+                ? (accounts.retentionLedgerId ?? null)
+                : null,
+            updatedAt: new Date(),
+          })
           .where(eq(bills.id, bill.id));
         await recordAudit(tx, {
           companyId,
@@ -698,6 +1376,311 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
       return fail(reply, error);
     }
   });
+
+  /** Raises a debit note against a posted bill and posts it as a journal voucher. */
+  app.post('/c/:companyId/bills/:billId/debit-notes', allowed('post'), async (request, reply) => {
+    const params = billParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const parsed = debitNoteBody.safeParse(request.body);
+    const input: DebitNoteInput = parsed.success
+      ? {
+          ...parsed.data,
+          reason: parsed.data.reason.trim(),
+          taxLedgerId: parsed.data.taxLedgerId || null,
+        }
+      : {
+          noteDate: '',
+          reason: '',
+          returnLedgerId: '',
+          amountPaise: Number.NaN,
+          taxRate: Number.NaN,
+          taxLedgerId: null,
+        };
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const bill = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(bills)
+          .where(eq(bills.id, params.data.billId))
+          .for('update');
+        if (!current) throw new BillError(404, NOT_FOUND);
+        if (current.status !== 'posted') {
+          throw new BillError(409, {
+            code: 'CONFLICT',
+            message: 'Debit notes can only be raised against posted bills.',
+          });
+        }
+        const before = (await loadBill(tx, current.id))!;
+        const outstandingPaise = billOutstanding(before);
+        const errors = validateDebitNote(input, {
+          invoiceDate: before.invoiceDate,
+          outstandingPaise,
+        });
+        const uuid = z.uuid();
+        const ids = [input.returnLedgerId, input.taxLedgerId].filter((id): id is string =>
+          Boolean(id),
+        );
+        const found = ids.every((id) => uuid.safeParse(id).success)
+          ? await tx
+              .select({ id: ledgers.id, nature: ledgers.nature })
+              .from(ledgers)
+              .where(inArray(ledgers.id, ids))
+          : [];
+        const returnLedger = found.find((ledger) => ledger.id === input.returnLedgerId);
+        if (!errors.returnLedgerId && (!returnLedger || returnLedger.nature === 'liability')) {
+          errors.returnLedgerId = 'Choose an expense, income or asset ledger to credit.';
+        }
+        if (input.taxLedgerId && !found.some((ledger) => ledger.id === input.taxLedgerId)) {
+          errors.taxLedgerId = 'Choose the input GST ledger from this company.';
+        }
+        if (Object.keys(errors).length > 0) {
+          throw new BillError(400, {
+            code: 'VALIDATION_FAILED',
+            message: errors.amountPaise ?? 'Check the highlighted fields.',
+            fieldErrors: errors,
+          });
+        }
+
+        const [payable] = await tx
+          .select({ ledgerId: voucherLines.ledgerId })
+          .from(voucherLines)
+          .where(
+            and(
+              eq(voucherLines.voucherId, current.voucherId!),
+              gt(voucherLines.creditPaise, 0),
+              eq(voucherLines.partyId, current.partyId),
+            ),
+          );
+        const voucherId = uuidv7();
+        await tx.insert(vouchers).values({
+          id: voucherId,
+          companyId,
+          type: 'journal',
+          status: 'draft',
+          voucherDate: input.noteDate,
+          narration: `Debit note against bill ${before.supplierInvoiceNumber}: ${input.reason}`,
+          createdBy: actor.id,
+        });
+        await insertLines(
+          tx,
+          companyId,
+          voucherId,
+          debitNotePostingLines(input, {
+            partyId: current.partyId,
+            payableLedgerId: payable!.ledgerId,
+          }),
+        );
+        const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+        const number = await postDraft(tx, draft!, actor, { number: '' });
+        const totals = debitNoteTotals(input.amountPaise, input.taxRate);
+        const id = uuidv7();
+        await tx.insert(debitNotes).values({
+          id,
+          companyId,
+          billId: current.id,
+          noteDate: input.noteDate,
+          reason: input.reason,
+          returnLedgerId: input.returnLedgerId,
+          amountPaise: input.amountPaise,
+          taxRate: input.taxRate,
+          ...totals,
+          voucherId,
+          createdBy: actor.id,
+        });
+        const remaining = outstandingPaise - totals.totalPaise;
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'debit_note',
+          entityId: id,
+          action: 'create',
+          actor,
+          summary: `Debit note ${number} for ${formatPaise(totals.totalPaise)} against bill ${before.supplierInvoiceNumber}`,
+        });
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'bill',
+          entityId: current.id,
+          action: 'adjust',
+          actor,
+          summary: `Debit note ${number} for ${formatPaise(totals.totalPaise)}: ${input.reason}; ${
+            remaining > 0 ? `${formatPaise(remaining)} still payable` : 'nothing left to pay'
+          }`,
+        });
+        return (await loadBill(tx, current.id))!;
+      });
+      return reply.code(201).send(bill);
+    } catch (error) {
+      if (error instanceof PostingError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
+
+  /** Retention held on posted bills, per contractor and project, with what has been released. */
+  app.get('/c/:companyId/payable-retention', allowed('view'), async (request) =>
+    withCompany(db, request.company!.id, async (tx): Promise<PayableRetentionRow[]> => {
+      const rows = await tx
+        .select({
+          billId: bills.id,
+          partyId: bills.partyId,
+          partyCode: parties.code,
+          partyName: parties.name,
+          supplierInvoiceNumber: bills.supplierInvoiceNumber,
+          invoiceDate: bills.invoiceDate,
+          heldPaise: bills.retentionPaise,
+          releasedPaise: billRetentionReleasedPaise,
+        })
+        .from(bills)
+        .innerJoin(parties, eq(parties.id, bills.partyId))
+        .where(and(eq(bills.status, 'posted'), gt(bills.retentionPaise, 0)))
+        .orderBy(asc(parties.name), asc(bills.invoiceDate));
+      if (rows.length === 0) return [];
+      const projectRows = await tx
+        .selectDistinct({ billId: billLines.billId, name: projects.name })
+        .from(billLines)
+        .innerJoin(projects, eq(projects.id, billLines.projectId))
+        .where(
+          inArray(
+            billLines.billId,
+            rows.map((row) => row.billId),
+          ),
+        );
+      return rows.map((row) => ({
+        billId: row.billId,
+        partyId: row.partyId,
+        partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+        supplierInvoiceNumber: row.supplierInvoiceNumber,
+        invoiceDate: row.invoiceDate,
+        projectNames: projectRows
+          .filter((entry) => entry.billId === row.billId)
+          .map((entry) => entry.name)
+          .sort(),
+        heldPaise: row.heldPaise,
+        releasedPaise: row.releasedPaise,
+        balancePaise: row.heldPaise - row.releasedPaise,
+      }));
+    }),
+  );
+
+  /** Releases retention held on a posted bill back to the contractor's payable. */
+  app.post(
+    '/c/:companyId/bills/:billId/retention-releases',
+    allowed('post'),
+    async (request, reply) => {
+      const params = billParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const parsed = retentionReleaseBody.safeParse(request.body);
+      const input = parsed.success
+        ? { ...parsed.data, notes: parsed.data.notes.trim() }
+        : { releaseDate: '', amountPaise: Number.NaN, notes: '' };
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const bill = await withCompany(db, companyId, async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(bills)
+            .where(eq(bills.id, params.data.billId))
+            .for('update');
+          if (!current) throw new BillError(404, NOT_FOUND);
+          if (current.status !== 'posted' || current.retentionPaise === 0) {
+            throw new BillError(409, {
+              code: 'CONFLICT',
+              message: 'Retention can only be released on posted bills that hold retention.',
+            });
+          }
+          const before = (await loadBill(tx, current.id))!;
+          const balancePaise = retentionBalance(before);
+          const errors = validatePayableRetentionRelease(input, {
+            invoiceDate: current.invoiceDate,
+            balancePaise,
+          });
+          if (Object.keys(errors).length > 0) {
+            throw new BillError(400, {
+              code: 'VALIDATION_FAILED',
+              message: errors.amountPaise ?? 'Check the highlighted fields.',
+              fieldErrors: errors,
+            });
+          }
+          const [payable] = await tx
+            .select({ ledgerId: voucherLines.ledgerId })
+            .from(voucherLines)
+            .where(
+              and(
+                eq(voucherLines.voucherId, current.voucherId!),
+                gt(voucherLines.creditPaise, 0),
+                eq(voucherLines.partyId, current.partyId),
+              ),
+            );
+          if (!payable || !current.retentionLedgerId) {
+            throw new BillError(409, {
+              code: 'CONFLICT',
+              message: 'The ledgers this bill was posted to could not be found.',
+            });
+          }
+          const voucherId = uuidv7();
+          await tx.insert(vouchers).values({
+            id: voucherId,
+            companyId,
+            type: 'journal',
+            status: 'draft',
+            voucherDate: input.releaseDate,
+            narration: `Retention released on bill ${before.supplierInvoiceNumber} from ${before.partyName}${
+              input.notes ? `: ${input.notes}` : ''
+            }`,
+            createdBy: actor.id,
+          });
+          await insertLines(
+            tx,
+            companyId,
+            voucherId,
+            retentionReleaseLines(current.partyId, input.amountPaise, {
+              retentionLedgerId: current.retentionLedgerId,
+              payableLedgerId: payable.ledgerId,
+            }),
+          );
+          const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+          const number = await postDraft(tx, draft!, actor, { number: '' });
+          const id = uuidv7();
+          await tx.insert(payableRetentionReleases).values({
+            id,
+            companyId,
+            billId: current.id,
+            releaseDate: input.releaseDate,
+            amountPaise: input.amountPaise,
+            notes: input.notes,
+            voucherId,
+            createdBy: actor.id,
+          });
+          const remaining = balancePaise - input.amountPaise;
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'bill',
+            entityId: current.id,
+            action: 'adjust',
+            actor,
+            summary: `Retention of ${formatPaise(input.amountPaise)} released as voucher ${number}; ${
+              remaining > 0 ? `${formatPaise(remaining)} still held` : 'no retention left'
+            }`,
+          });
+          return (await loadBill(tx, current.id))!;
+        });
+        return reply.code(201).send(bill);
+      } catch (error) {
+        if (error instanceof PostingError) {
+          return reply
+            .code(error.status)
+            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+        }
+        return fail(reply, error);
+      }
+    },
+  );
 
   if (!files) return;
 

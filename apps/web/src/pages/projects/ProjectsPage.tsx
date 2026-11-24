@@ -1,54 +1,112 @@
-import { useState, type FormEvent } from 'react';
-import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import { useMemo, useState } from 'react';
+import { useLoaderData, useNavigate } from 'react-router';
 import Alert from '@mui/material/Alert';
-import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import AddIcon from '@mui/icons-material/Add';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
-import { can, isProjectScoped, type CompanySummary, type Project } from '@ledgerworks/domain';
-import { ApiError, createProject } from '../../api';
+import {
+  can,
+  formatPaise,
+  isProjectScoped,
+  PROJECT_STATUSES,
+  type CompanySummary,
+  type Party,
+  type Project,
+  type ProjectMember,
+  type ProjectStatus,
+} from '@ledgerworks/domain';
 import { CompanyHeader } from '../company/CompanyHeader';
+import { ProjectFormDialog, ProjectStatusChip } from './ProjectFormDialog';
 
 export interface ProjectsData {
   company: CompanySummary;
   projects: Project[];
+  customers: Party[];
+  people: ProjectMember[];
 }
 
 const columns: GridColDef<Project>[] = [
-  { field: 'code', headerName: 'Code', width: 140 },
-  { field: 'name', headerName: 'Project', flex: 1, minWidth: 220 },
+  { field: 'code', headerName: 'Code', width: 120 },
+  { field: 'name', headerName: 'Project', flex: 1, minWidth: 200 },
+  {
+    field: 'clientName',
+    headerName: 'Client',
+    width: 180,
+    valueFormatter: (value: string | null) => value || '—',
+  },
+  {
+    field: 'location',
+    headerName: 'Location',
+    width: 150,
+    valueFormatter: (value: string) => value || '—',
+  },
+  {
+    field: 'managerName',
+    headerName: 'Manager',
+    width: 150,
+    valueFormatter: (value: string | null) => value || '—',
+  },
+  {
+    field: 'contractValuePaise',
+    headerName: 'Contract value',
+    width: 150,
+    align: 'right',
+    headerAlign: 'right',
+    valueFormatter: (value: number) => (value > 0 ? formatPaise(value) : '—'),
+  },
+  {
+    field: 'totalBudgetPaise',
+    headerName: 'Total budget',
+    width: 150,
+    align: 'right',
+    headerAlign: 'right',
+    valueFormatter: (value: number) => (value > 0 ? formatPaise(value) : '—'),
+  },
+  {
+    field: 'siteCount',
+    headerName: 'Sites',
+    width: 80,
+    align: 'right',
+    headerAlign: 'right',
+  },
   {
     field: 'status',
     headerName: 'Status',
     width: 120,
-    renderCell: ({ value }) => (
-      <Chip
-        size="small"
-        label={value === 'active' ? 'Active' : 'Closed'}
-        color={value === 'active' ? 'success' : 'default'}
-      />
-    ),
+    renderCell: ({ value }) => <ProjectStatusChip status={value as ProjectStatus} />,
   },
 ];
 
 export function ProjectsPage() {
-  const { company, projects } = useLoaderData() as ProjectsData;
+  const { company, projects, customers, people } = useLoaderData() as ProjectsData;
   const navigate = useNavigate();
-  const revalidator = useRevalidator();
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
   const scoped = isProjectScoped(company.role);
 
+  const filteredProjects = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return projects.filter((project) => {
+      if (statusFilter !== 'all' && project.status !== statusFilter) return false;
+      if (!query) return true;
+      return (
+        project.code.toLowerCase().includes(query) ||
+        project.name.toLowerCase().includes(query) ||
+        (project.clientName ?? '').toLowerCase().includes(query) ||
+        project.location.toLowerCase().includes(query) ||
+        (project.managerName ?? '').toLowerCase().includes(query)
+      );
+    });
+  }, [projects, search, statusFilter]);
+
   return (
-    <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
@@ -63,117 +121,66 @@ export function ProjectsPage() {
         />
         {scoped && <Alert severity="info">You see only the projects you are assigned to.</Alert>}
 
-        <Paper variant="outlined">
+        {projects.length > 0 && (
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              size="small"
+              label="Search projects"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              sx={{ flex: 1 }}
+            />
+            <TextField
+              select
+              size="small"
+              label="Status filter"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as 'all' | ProjectStatus)}
+              sx={{ minWidth: { sm: 180 } }}
+            >
+              <MenuItem value="all">All statuses</MenuItem>
+              {PROJECT_STATUSES.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
+        )}
+
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
           <DataGrid
             aria-label="Projects"
-            rows={projects}
+            rows={filteredProjects}
             columns={columns}
             autoHeight
             disableRowSelectionOnClick
-            hideFooter={projects.length <= 25}
+            hideFooter={filteredProjects.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/projects/${row.id}`)}
             localeText={{
-              noRowsLabel: scoped
-                ? 'You have not been assigned to any project yet.'
-                : 'No projects in this company yet.',
+              noRowsLabel:
+                projects.length === 0
+                  ? scoped
+                    ? 'You have not been assigned to any project yet.'
+                    : 'No projects in this company yet.'
+                  : 'No matching projects.',
             }}
             sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
           />
         </Paper>
       </Stack>
 
-      <NewProjectDialog
+      <ProjectFormDialog
         companyId={company.id}
         open={creating}
+        customers={customers}
+        people={people}
         onClose={() => setCreating(false)}
-        onCreated={() => {
+        onSaved={(created) => {
           setCreating(false);
-          void revalidator.revalidate();
+          navigate(`/c/${company.id}/projects/${created.id}`);
         }}
       />
     </Container>
-  );
-}
-
-function NewProjectDialog({
-  companyId,
-  open,
-  onClose,
-  onCreated,
-}: {
-  companyId: string;
-  open: boolean;
-  onClose: () => void;
-  onCreated: () => void;
-}) {
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    setSaving(true);
-    setErrors({});
-    try {
-      await createProject(companyId, {
-        code: String(form.get('code') ?? ''),
-        name: String(form.get('name') ?? ''),
-      });
-      onCreated();
-    } catch (error) {
-      setErrors(
-        error instanceof ApiError
-          ? { ...error.fieldErrors, form: error.message }
-          : {
-              form: 'Could not reach the LedgerWorks server. Check your connection and try again.',
-            },
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      fullWidth
-      maxWidth="xs"
-      slotProps={{ transition: { onExited: () => setErrors({}) } }}
-    >
-      <Box component="form" onSubmit={handleSubmit} noValidate>
-        <DialogTitle>New project</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            {errors.form && <Alert severity="error">{errors.form}</Alert>}
-            <TextField
-              label="Project code"
-              name="code"
-              required
-              autoFocus
-              fullWidth
-              error={Boolean(errors.code)}
-              helperText={errors.code ?? 'For example PUNE-T1'}
-            />
-            <TextField
-              label="Project name"
-              name="name"
-              required
-              fullWidth
-              error={Boolean(errors.name)}
-              helperText={errors.name}
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="contained" disabled={saving}>
-            Create project
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
   );
 }

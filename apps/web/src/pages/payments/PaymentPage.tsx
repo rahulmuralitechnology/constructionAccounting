@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link as RouterLink, useLoaderData, useLocation, useNavigate } from 'react-router';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
@@ -17,6 +18,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
+  can,
   formatIsoDate,
   formatPaise,
   paymentModeLabel,
@@ -24,13 +26,21 @@ import {
   type AuditEntry,
   type CompanySummary,
   type Payment,
+  type StoredDocument,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
+import {
+  deletePaymentAttachment,
+  getPaymentAttachmentContent,
+  uploadPaymentAttachment,
+} from '../../api';
+import { AttachmentsSection } from '../attachments/AttachmentsSection';
 
 export interface PaymentData {
   company: CompanySummary;
   payment: Payment;
   history: AuditEntry[];
+  attachments: StoredDocument[];
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
@@ -47,12 +57,12 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 }
 
 export function PaymentPage() {
-  const { company, payment, history } = useLoaderData() as PaymentData;
+  const { company, payment, history, attachments } = useLoaderData() as PaymentData;
   const navigate = useNavigate();
   const location = useLocation();
-  const [notice, setNotice] = useState<string | null>(
-    (location.state as { notice?: string } | null)?.notice ?? null,
-  );
+  const locationState = location.state as { notice?: string; warnings?: string[] } | null;
+  const [notice, setNotice] = useState<string | null>(locationState?.notice ?? null);
+  const warnings = locationState?.warnings ?? [];
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -72,6 +82,11 @@ export function PaymentPage() {
             Payment {payment.voucher.number}
           </Typography>
         </Box>
+        {warnings.length > 0 && (
+          <Alert severity="warning" role="alert">
+            {warnings.join(' ')}
+          </Alert>
+        )}
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
             <Detail label="Supplier">{payment.partyName}</Detail>
@@ -79,6 +94,12 @@ export function PaymentPage() {
             <Detail label="Payment mode">{paymentModeLabel(payment.mode)}</Detail>
             {payment.reference && (
               <Detail label={paymentReferenceLabel(payment.mode)}>{payment.reference}</Detail>
+            )}
+            {payment.chequeDate && (
+              <Detail label="Cheque date">{formatIsoDate(payment.chequeDate)}</Detail>
+            )}
+            {payment.bankReference && (
+              <Detail label="Bank reference">{payment.bankReference}</Detail>
             )}
             <Detail label="Paid from">{payment.paidFromLedgerName}</Detail>
             <Detail label="Amount paid">{formatPaise(payment.amountPaise)}</Detail>
@@ -125,6 +146,21 @@ export function PaymentPage() {
             </TableFooter>
           </Table>
         </Paper>
+        <AttachmentsSection
+          title="Payment evidence"
+          description="Cheque scans, bank advices, and payment receipts."
+          tableLabel="Payment evidence"
+          documents={attachments}
+          canUpload={can(company.role, 'accounting', 'create')}
+          canDelete={can(company.role, 'accounting', 'edit')}
+          defaultCategory="receipt"
+          enablePhotoCapture
+          upload={(upload) => uploadPaymentAttachment(company.id, payment.id, upload)}
+          fetchContent={(attachmentId) =>
+            getPaymentAttachmentContent(company.id, payment.id, attachmentId)
+          }
+          onDelete={(attachmentId) => deletePaymentAttachment(company.id, payment.id, attachmentId)}
+        />
         <RecordHistory entries={history} />
       </Stack>
       <Snackbar

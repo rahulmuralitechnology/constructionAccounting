@@ -1,19 +1,51 @@
+import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
-import { billNetPayable, formatPaise, type BillTotals as Totals } from '@ledgerworks/domain';
+import {
+  DEDUCTION_KINDS,
+  billNetPayable,
+  formatPaise,
+  resolveStoredGstSplit,
+  type BillDeductions,
+  type BillTotals as Totals,
+} from '@ledgerworks/domain';
 
-/** Amount before tax, GST and the bill total; with TDS, the deduction and net payable too. */
-export function BillTotals({ totals }: { totals: Totals }) {
+/**
+ * Amount before tax, CGST/SGST or IGST split, GST and the gross bill; with TDS or contractor
+ * deductions, each deduction and the net payable too.
+ */
+export function BillTotals({
+  totals,
+  deductions,
+  interState = false,
+  inputTaxEligible = true,
+}: {
+  totals: Totals;
+  deductions?: BillDeductions | null;
+  interState?: boolean;
+  inputTaxEligible?: boolean;
+}) {
+  const split = resolveStoredGstSplit(totals.taxPaise, interState, totals);
+  const deductionRows = DEDUCTION_KINDS.filter((kind) => (deductions?.[kind.key] ?? 0) > 0).map(
+    (kind) => ({ label: kind.label, value: deductions![kind.key] }),
+  );
+  const hasDeductions = totals.tdsPaise > 0 || deductionRows.length > 0;
   const rows = [
     { label: 'Amount before GST', value: totals.subtotalPaise },
+    ...(interState
+      ? [{ label: 'IGST', value: split.igstPaise }]
+      : [
+          { label: 'CGST', value: split.cgstPaise },
+          { label: 'SGST', value: split.sgstPaise },
+        ]),
     { label: 'GST', value: totals.taxPaise },
-    { label: 'Bill total', value: totals.totalPaise },
-    ...(totals.tdsPaise > 0
-      ? [
-          { label: 'TDS deducted', value: totals.tdsPaise },
-          { label: 'Net payable', value: billNetPayable(totals) },
-        ]
+    { label: deductionRows.length > 0 ? 'Gross amount' : 'Bill total', value: totals.totalPaise },
+    ...(totals.tdsPaise > 0 ? [{ label: 'TDS deducted', value: totals.tdsPaise }] : []),
+    ...deductionRows,
+    ...(deductionRows.length > 1
+      ? [{ label: 'Total deductions', value: totals.deductionsPaise ?? 0 }]
       : []),
+    ...(hasDeductions ? [{ label: 'Net payable', value: billNetPayable(totals) }] : []),
   ];
   return (
     <Stack
@@ -21,8 +53,12 @@ export function BillTotals({ totals }: { totals: Totals }) {
       aria-label="Bill totals"
       direction={{ xs: 'column', sm: 'row' }}
       spacing={{ xs: 1, sm: 4 }}
-      sx={{ justifyContent: 'flex-end' }}
+      useFlexGap
+      sx={{ justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', textAlign: 'right' }}
     >
+      {!inputTaxEligible && totals.taxPaise > 0 && (
+        <Chip size="small" color="warning" aria-label="Input tax status" label="Ineligible ITC" />
+      )}
       {rows.map(({ label, value }) => (
         <Typography key={label}>
           {label}{' '}

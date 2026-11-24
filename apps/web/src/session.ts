@@ -1,6 +1,7 @@
 import { redirect } from 'react-router';
 import type { ServerConnection, SessionInfo } from '@ledgerworks/core';
-import { ApiError, getSession, listMyCompanies } from './api';
+import type { SyncStatus } from '@ledgerworks/domain';
+import { ApiError, getSession, getSyncStatus, listMyCompanies } from './api';
 
 export type SignInReason = 'expired' | 'signed-out-everywhere' | 'password-reset' | 'invited';
 
@@ -22,6 +23,9 @@ export async function requireAnySession(): Promise<SessionInfo> {
     return await getSession();
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
+      if (error.code === 'DEVICE_DEREGISTERED') {
+        throw redirect('/register-device');
+      }
       throw redirect(error.code === 'SESSION_EXPIRED' ? '/?reason=expired' : '/');
     }
     throw error;
@@ -51,19 +55,60 @@ export async function requireUserManager(): Promise<SessionInfo> {
   return session;
 }
 
+/** Loader for device management: the owner, or an administrator of at least one active company. */
+export async function requireDeviceManager(): Promise<SessionInfo> {
+  const session = await requireSession();
+  if (session.user.isOwner) return session;
+  const companies = await listMyCompanies();
+  if (
+    !companies.some((company) => company.status === 'active' && company.role === 'company_admin')
+  ) {
+    throw redirect('/home');
+  }
+  return session;
+}
+
 export interface LoginData {
   /** The desktop app's server connection; null in the browser. */
-  connection: Extract<ServerConnection, { state: 'connected' }> | null;
+  connection: ServerConnection | null;
+  syncStatus?: SyncStatus | null;
+}
+
+export interface DeviceRegistrationData {
+  connection: ServerConnection | null;
+  syncStatus: SyncStatus | null;
 }
 
 /**
- * Loader for the sign-in page: users who are already signed in go straight on, and the
- * desktop app asks for the server address when it cannot find the server.
+ * Loader for the sign-in page: users who are already signed in go straight on; when the desktop
+ * app cannot reach the server, unsynced installations ask for the server address while approved
+ * synced installations stay on sign-in so the user can sign in offline.
  */
 export async function loginLoader(): Promise<LoginData> {
   const connection = (await window.ledgerworks?.server.connection()) ?? null;
-  if (connection?.state === 'unreachable') throw redirect('/server');
+  const syncStatus = window.ledgerworks ? await getSyncStatus().catch(() => null) : null;
+  if (syncStatus?.wipedByAdmin) {
+    throw redirect('/register-device');
+  }
+  if (connection?.state === 'unreachable' && !syncStatus?.offlineReady) {
+    throw redirect('/server');
+  }
   const session = await getSession().catch(() => null);
   if (session) throw redirect(landingPath(session));
-  return { connection };
+  return { connection, syncStatus };
+}
+
+/** Loader for the desktop device registration screen shown after an administrator remote wipe. */
+export async function deviceRegistrationLoader(): Promise<DeviceRegistrationData> {
+  if (!window.ledgerworks) {
+    throw redirect('/');
+  }
+  const [connection, syncStatus] = await Promise.all([
+    window.ledgerworks.server.connection(),
+    getSyncStatus().catch(() => null),
+  ]);
+  if (!syncStatus?.wipedByAdmin) {
+    throw redirect('/');
+  }
+  return { connection, syncStatus };
 }

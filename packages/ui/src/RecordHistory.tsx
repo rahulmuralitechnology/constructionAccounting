@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
 import List from '@mui/material/List';
@@ -7,6 +8,7 @@ import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
@@ -21,13 +23,14 @@ const EMPTY = '—';
 
 /** Read-only change history for one record, newest first. */
 export function RecordHistory({ entries }: { entries: AuditEntry[] }) {
+  const titleId = useId();
   return (
-    <Paper variant="outlined" component="section" aria-labelledby="record-history-title">
-      <Typography id="record-history-title" variant="h6" component="h2" sx={{ px: 3, pt: 2.5 }}>
+    <Paper variant="outlined" component="section" aria-labelledby={titleId}>
+      <Typography id={titleId} variant="h6" component="h2" sx={{ px: { xs: 2, sm: 3 }, pt: 2.5 }}>
         History
       </Typography>
       {entries.length === 0 ? (
-        <Typography color="text.secondary" sx={{ px: 3, py: 2 }}>
+        <Typography color="text.secondary" sx={{ px: { xs: 2, sm: 3 }, py: 2 }}>
           No changes recorded yet.
         </Typography>
       ) : (
@@ -35,7 +38,7 @@ export function RecordHistory({ entries }: { entries: AuditEntry[] }) {
           {entries.map((entry, index) => (
             <Box component="li" key={entry.id} sx={{ listStyle: 'none' }}>
               {index > 0 && <Divider component="div" />}
-              <ListItem component="div" sx={{ px: 3, py: 2, display: 'block' }}>
+              <ListItem component="div" sx={{ px: { xs: 2, sm: 3 }, py: 2, display: 'block' }}>
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
                   spacing={1}
@@ -59,26 +62,28 @@ export function RecordHistory({ entries }: { entries: AuditEntry[] }) {
                   </Typography>
                 )}
                 {entry.changes.length > 0 && (
-                  <Table size="small" aria-label="Changes" sx={{ mt: 1 }}>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Field</TableCell>
-                        <TableCell>Old value</TableCell>
-                        <TableCell>New value</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {entry.changes.map((change) => (
-                        <TableRow key={change.field}>
-                          <TableCell>{change.label}</TableCell>
-                          <TableCell sx={{ color: 'text.secondary' }}>
-                            {change.before ?? EMPTY}
-                          </TableCell>
-                          <TableCell>{change.after ?? EMPTY}</TableCell>
+                  <TableContainer sx={{ mt: 1 }}>
+                    <Table size="small" aria-label="Changes">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Field</TableCell>
+                          <TableCell>Old value</TableCell>
+                          <TableCell>New value</TableCell>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHead>
+                      <TableBody>
+                        {entry.changes.map((change) => (
+                          <TableRow key={change.field}>
+                            <TableCell>{change.label}</TableCell>
+                            <TableCell sx={{ color: 'text.secondary' }}>
+                              {change.before ?? EMPTY}
+                            </TableCell>
+                            <TableCell>{change.after ?? EMPTY}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
                 )}
               </ListItem>
             </Box>

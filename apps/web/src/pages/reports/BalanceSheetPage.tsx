@@ -23,7 +23,9 @@ import {
   type BalanceSheetSection,
   type CompanySummary,
 } from '@ledgerworks/domain';
+import { ReportExportButtons } from '../../components/ReportExportButtons';
 import { CompanyHeader } from '../company/CompanyHeader';
+import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
 export interface BalanceSheetData {
   company: CompanySummary;
@@ -120,7 +122,18 @@ function BalanceSheetView({ company, sheet }: BalanceSheetData) {
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Balance sheet" />
+        <CompanyHeader
+          company={company}
+          title="Balance sheet"
+          actions={
+            <ReportExportButtons
+              company={company}
+              report="balance-sheet"
+              params={{ asAt: sheet.asAt }}
+            />
+          }
+        />
+        <UnsyncedReportBanner companyId={company.id} />
         <Stack
           direction={{ xs: 'column', md: 'row' }}
           spacing={2}

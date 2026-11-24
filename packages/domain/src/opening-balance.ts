@@ -1,6 +1,9 @@
 import type { AccountingPeriod, FinancialYear } from './financial-year';
 import type { LedgerNature } from './ledger';
+import { parseCsv } from './spreadsheet';
 import { MAX_LINE_PAISE, voucherTotals } from './voucher';
+
+export { parseCsv };
 
 export interface OpeningBalanceLineInput {
   ledgerId: string;
@@ -74,40 +77,6 @@ const csvCell = (value: string) =>
 export function openingTemplateCsv(ledgerNames: string[]): string {
   const rows = [[...OPENING_TEMPLATE_HEADER], ...ledgerNames.map((name) => [name, '', '', ''])];
   return rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
-}
-
-/** Minimal RFC 4180 reader: quoted cells, doubled quotes, CRLF or LF line ends. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  const source = text.replace(/^\uFEFF/, '');
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i]!;
-    if (quoted) {
-      if (char === '"' && source[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ',') {
-      row.push(cell);
-      cell = '';
-    } else if (char === '\n' || char === '\r') {
-      if (char === '\r' && source[i + 1] === '\n') i++;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
-    } else cell += char;
-  }
-  if (cell || row.length > 0) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
 }
 
 export interface OpeningImportRow {

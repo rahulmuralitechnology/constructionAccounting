@@ -53,6 +53,8 @@ export interface CompanyMembership {
   companyCode: string;
   companyName: string;
   role: CompanyRole;
+  /** Optional per-company posting/approval limit in paise; null when unset. */
+  approvalLimitPaise?: number | null;
 }
 
 export interface ManagedUser {
@@ -71,6 +73,7 @@ export interface InviteUserInput {
   displayName: string;
   companyId: string;
   role: CompanyRole;
+  approvalLimitPaise?: number | null;
 }
 
 export interface InvitationInfo {

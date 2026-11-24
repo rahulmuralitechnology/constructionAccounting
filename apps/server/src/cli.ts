@@ -7,6 +7,7 @@ import { hashPassword, validatePasswordPolicy } from './auth/password';
 import { disableMfa } from './auth/mfa';
 import { issueResetToken, resetEmail, resetLink } from './auth/password-reset';
 import { createMailer } from './mailer';
+import { recordBackupRunInDb } from './operations/backups';
 import { createServices } from './services';
 
 const USAGE = `Usage:
@@ -15,6 +16,7 @@ const USAGE = `Usage:
   node dist/cli.js require-mfa --email <email>
   node dist/cli.js reset-mfa --email <email>
   node dist/cli.js grant-company --email <email> --company <company code> [--role <role>]
+  node dist/cli.js record-backup --json-stdin
 
 create-user reads the password from standard input so it never appears in shell history;
 --owner makes the user the group owner, who manages companies.
@@ -23,7 +25,8 @@ password, and emails them a reset link.
 require-mfa makes the user set up two-step verification before they can use the app.
 reset-mfa removes a user's authenticator and recovery codes, e.g. after a lost phone.
 grant-company lets a user open a company with a role (default auditor; owners can open every
-company). Roles: company_admin, accountant, project_manager, approver, cashier, auditor.`;
+company). Roles: company_admin, accountant, project_manager, approver, cashier, auditor.
+record-backup records a backup or staging restore run JSON document from stdin into backup_runs.`;
 
 const COMMANDS = [
   'create-user',
@@ -31,6 +34,7 @@ const COMMANDS = [
   'require-mfa',
   'reset-mfa',
   'grant-company',
+  'record-backup',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 
@@ -56,12 +60,15 @@ const { positionals, values } = parseArgs({
     owner: { type: 'boolean' },
     company: { type: 'string' },
     role: { type: 'string' },
+    'approval-limit-paise': { type: 'string' },
+    'json-stdin': { type: 'boolean' },
   },
 });
 
 const command = positionals[0] as Command | undefined;
 const email = values.email?.trim().toLowerCase();
-if (!email || !command || !COMMANDS.includes(command)) fail(USAGE);
+if (!command || !COMMANDS.includes(command)) fail(USAGE);
+if (command !== 'record-backup' && !email) fail(USAGE);
 
 const config = loadConfig();
 const services = createServices(config);
@@ -159,24 +166,59 @@ async function grantCompany(userEmail: string) {
   if (!isCompanyRole(role)) {
     fail(`Unknown role ${role}. Use one of: ${COMPANY_ROLES.map((r) => r.value).join(', ')}.`);
   }
+  const rawLimit = values['approval-limit-paise']?.trim();
+  let approvalLimitPaise: number | null | undefined;
+  if (rawLimit !== undefined) {
+    if (rawLimit === '' || rawLimit.toLowerCase() === 'null') {
+      approvalLimitPaise = null;
+    } else {
+      const parsedLimit = Number(rawLimit);
+      if (!Number.isSafeInteger(parsedLimit) || parsedLimit < 0) {
+        fail('Invalid --approval-limit-paise; pass a non-negative integer in paise.');
+      }
+      approvalLimitPaise = parsedLimit;
+    }
+  }
   await services.db
     .insert(companyMembers)
-    .values({ userId: user.id, companyId: company.id, role })
+    .values({
+      userId: user.id,
+      companyId: company.id,
+      role,
+      approvalLimitPaise: approvalLimitPaise ?? null,
+    })
     .onConflictDoUpdate({
       target: [companyMembers.userId, companyMembers.companyId],
-      set: { role },
+      set: {
+        role,
+        ...(approvalLimitPaise !== undefined ? { approvalLimitPaise } : {}),
+      },
     });
   console.log(
     `${user.email} can now open ${company.legalName} (${company.code}) as ${roleLabel(role)}.`,
   );
 }
 
+async function recordBackupFromStdin() {
+  if (!values['json-stdin']) fail(USAGE);
+  const raw = await readStdin();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    fail('Invalid JSON provided to record-backup --json-stdin.');
+  }
+  const saved = await recordBackupRunInDb(services.db, parsed);
+  console.log(`Recorded ${saved.runKind} run ${saved.id} (${saved.status}).`);
+}
+
 try {
-  if (command === 'create-user') await createUser(email);
-  else if (command === 'force-password-reset') await forcePasswordReset(email);
-  else if (command === 'require-mfa') await requireMfa(email);
-  else if (command === 'reset-mfa') await resetMfa(email);
-  else await grantCompany(email);
+  if (command === 'record-backup') await recordBackupFromStdin();
+  else if (command === 'create-user') await createUser(email!);
+  else if (command === 'force-password-reset') await forcePasswordReset(email!);
+  else if (command === 'require-mfa') await requireMfa(email!);
+  else if (command === 'reset-mfa') await resetMfa(email!);
+  else await grantCompany(email!);
 } finally {
   await services.close();
 }

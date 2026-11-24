@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   accountingPeriods,
+  approvalWorkflows,
   dimensionValues,
   financialYears,
+  ledgerGroups,
   ledgers,
   parties,
   projects,
@@ -15,21 +17,28 @@ import {
 } from '@ledgerworks/db';
 import type { ApiErrorBody, ApiErrorCode, AuthUser } from '@ledgerworks/core';
 import {
+  checkOfflineVoucherRolePermission,
   closedPeriodMessage,
   describeDimensions,
   diffRecords,
+  exceedsOfflineApprovalLimit,
   formatIsoDate,
+  hasDeviceNumberPrefix,
   lockedPeriodMessage,
   formatPaise,
   inactivePartyMessage,
   isDimensionKey,
+  isProjectScoped,
+  isVoucherDirectlyInProjectScope,
   partyLabel,
   missingDimensions,
+  type CompanySummary,
   type LineDimensions,
   formatVoucherNumber,
   reversalLines,
   reversalNarration,
   validateReversal,
+  voucherApprovalTitle,
   type ReversalInput,
   type VoucherLineInput,
   isVoucherType,
@@ -44,6 +53,8 @@ import {
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
+import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
 import { advanceSeries, findYear, findYearForDate, listRules, lockSeries } from './numbering';
@@ -91,14 +102,15 @@ type VoucherRow = typeof vouchers.$inferSelect;
 
 async function totalsByVoucher(tx: Transaction, ids: string[]) {
   if (ids.length === 0) return new Map<string, number>();
-  const lines = await tx
-    .select({ voucherId: voucherLines.voucherId, debit: voucherLines.debitPaise })
+  const rows = await tx
+    .select({
+      voucherId: voucherLines.voucherId,
+      total: sql<number>`coalesce(sum(${voucherLines.debitPaise}), 0)`.mapWith(Number),
+    })
     .from(voucherLines)
-    .where(inArray(voucherLines.voucherId, ids));
-  const totals = new Map<string, number>();
-  for (const line of lines)
-    totals.set(line.voucherId, (totals.get(line.voucherId) ?? 0) + line.debit);
-  return totals;
+    .where(inArray(voucherLines.voucherId, ids))
+    .groupBy(voucherLines.voucherId);
+  return new Map(rows.map((row) => [row.voucherId, row.total]));
 }
 
 const toSummary = (row: VoucherRow, totalPaise: number): VoucherSummary => ({
@@ -111,7 +123,11 @@ const toSummary = (row: VoucherRow, totalPaise: number): VoucherSummary => ({
   totalPaise,
 });
 
-async function loadVoucher(tx: Transaction, voucherId: string): Promise<Voucher | null> {
+export async function loadVoucher(
+  tx: Transaction,
+  voucherId: string,
+  options?: { newlyCreatedDraft?: boolean },
+): Promise<Voucher | null> {
   const [row] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
   if (!row) return null;
   const rows = await tx
@@ -140,19 +156,30 @@ async function loadVoucher(tx: Transaction, voucherId: string): Promise<Voucher 
     })),
   );
   const link = { id: vouchers.id, number: vouchers.number };
-  const [reversalOf] = row.reversalOfId
-    ? await tx.select(link).from(vouchers).where(eq(vouchers.id, row.reversalOfId))
-    : [];
-  const [reversedBy] = await tx
-    .select(link)
-    .from(vouchers)
-    .where(eq(vouchers.reversalOfId, row.id));
+  const [reversalOf, reversedBy, approval] = options?.newlyCreatedDraft
+    ? [null, null, null]
+    : await Promise.all([
+        row.reversalOfId
+          ? tx
+              .select(link)
+              .from(vouchers)
+              .where(eq(vouchers.id, row.reversalOfId))
+              .then((r) => r[0] ?? null)
+          : Promise.resolve(null),
+        tx
+          .select(link)
+          .from(vouchers)
+          .where(eq(vouchers.reversalOfId, row.id))
+          .then((r) => r[0] ?? null),
+        latestRequest(tx, 'journal', row.id),
+      ]);
   return {
     ...toSummary(row, voucherTotals(lines).debit),
     lines,
     postedAt: row.postedAt?.toISOString() ?? null,
-    reversalOf: reversalOf ?? null,
-    reversedBy: reversedBy ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+    reversalOf,
+    reversedBy,
     lateEntry:
       row.lateEntryReason && row.lateEntryRequestedBy && row.lateEntryRequestedAt
         ? {
@@ -163,6 +190,7 @@ async function loadVoucher(tx: Transaction, voucherId: string): Promise<Voucher 
             approvedAt: row.lateEntryApprovedAt?.toISOString() ?? null,
           }
         : null,
+    approval,
   };
 }
 
@@ -180,6 +208,98 @@ export class PostingError extends Error {
 
 const send = (reply: FastifyReply, status: number, code: ApiErrorCode, message: string) =>
   reply.code(status).send({ code, message } satisfies ApiErrorBody);
+
+export async function createDraftVoucherInTx(
+  tx: Transaction,
+  companyId: string,
+  actor: AuthUser,
+  body: unknown,
+  voucherId?: string,
+): Promise<Voucher> {
+  const draft = parseDraft(body);
+  if ('errors' in draft) throw new VoucherValidationError(draft.errors);
+  const { input } = draft;
+  if (!(await referencesExist(tx, input))) throw new VoucherValidationError(FOREIGN_LEDGERS);
+  await checkPartiesActive(tx, input);
+  await checkProjectsOpenForDraft(tx, input);
+  const id = voucherId ?? uuidv7();
+  await tx.insert(vouchers).values({
+    id,
+    companyId,
+    type: input.type,
+    status: 'draft',
+    voucherDate: input.voucherDate,
+    narration: input.narration,
+    createdBy: actor.id,
+  });
+  await insertLines(tx, companyId, id, input.lines);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'voucher',
+    entityId: id,
+    action: 'create',
+    actor,
+    summary: `${voucherTypeLabel(input.type)} draft dated ${input.voucherDate}`,
+  });
+  return (await loadVoucher(tx, id, { newlyCreatedDraft: true }))!;
+}
+
+export async function updateDraftVoucherInTx(
+  tx: Transaction,
+  companyId: string,
+  voucherId: string,
+  actor: AuthUser,
+  body: unknown,
+): Promise<Voucher> {
+  const draft = parseDraft(body);
+  if ('errors' in draft) throw new VoucherValidationError(draft.errors);
+  const { input } = draft;
+  const before = await lockDraft(tx, voucherId, 'edited');
+  if (!(await referencesExist(tx, input))) throw new VoucherValidationError(FOREIGN_LEDGERS);
+  await checkPartiesActive(tx, input);
+  await checkProjectsOpenForDraft(tx, input);
+  const previous = auditView((await loadVoucher(tx, before.id))!);
+  await tx
+    .update(vouchers)
+    .set({
+      type: input.type,
+      voucherDate: input.voucherDate,
+      narration: input.narration,
+      updatedAt: new Date(),
+    })
+    .where(eq(vouchers.id, before.id));
+  await tx.delete(voucherLines).where(eq(voucherLines.voucherId, before.id));
+  await insertLines(tx, companyId, before.id, input.lines);
+  const after = (await loadVoucher(tx, before.id))!;
+  const changes = diffRecords(previous, auditView(after), DRAFT_FIELDS);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'voucher',
+    entityId: before.id,
+    action: 'edit',
+    actor,
+    changes,
+  });
+  return after;
+}
+
+export async function deleteDraftVoucherInTx(
+  tx: Transaction,
+  companyId: string,
+  voucherId: string,
+  actor: AuthUser,
+): Promise<void> {
+  const draft = await lockDraft(tx, voucherId, 'deleted');
+  await tx.delete(vouchers).where(eq(vouchers.id, draft.id));
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'voucher',
+    entityId: draft.id,
+    action: 'delete',
+    actor,
+    summary: `${voucherTypeLabel(draft.type)} draft dated ${draft.voucherDate}`,
+  });
+}
 
 export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRouteOptions) {
   const { db, companyAccess } = options;
@@ -249,64 +369,72 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
     },
   );
 
-  app.get('/c/:companyId/vouchers', allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, async (tx) => {
+  const listQuery = z.object({
+    limit: z.coerce.number().int().min(1).max(2000).optional(),
+  });
+
+  app.get('/c/:companyId/vouchers', allowed('view'), async (request) => {
+    const parsedQuery = listQuery.safeParse(request.query);
+    const limit = parsedQuery.success && parsedQuery.data.limit ? parsedQuery.data.limit : 1000;
+    return withCompany(db, request.company!.id, async (tx) => {
+      let scopeWhere;
+      if (isProjectScoped(request.company!.role)) {
+        const assigned = await assignedProjectSet(tx, request.auth!.user.id);
+        if (assigned.size === 0) return [];
+        const assignedSql = sql.join(
+          [...assigned].map((id) => sql`${id}::uuid`),
+          sql`, `,
+        );
+        scopeWhere = sql`exists (
+          select 1 from voucher_lines vl
+          where vl.voucher_id = ${vouchers.id} and vl.project_id in (${assignedSql})
+        ) and not exists (
+          select 1 from voucher_lines vl
+          where vl.voucher_id = ${vouchers.id}
+            and vl.project_id is not null
+            and vl.project_id not in (${assignedSql})
+        )`;
+      }
       const rows = await tx
         .select()
         .from(vouchers)
+        .where(scopeWhere)
         .orderBy(desc(vouchers.voucherDate), desc(vouchers.createdAt))
-        .limit(1000);
+        .limit(limit);
       const totals = await totalsByVoucher(
         tx,
         rows.map((row) => row.id),
       );
       return rows.map((row) => toSummary(row, totals.get(row.id) ?? 0));
-    }),
-  );
+    });
+  });
 
   /** Saves a draft; drafts may be unbalanced, posting checks the balance. */
   app.post('/c/:companyId/vouchers', allowed('create'), async (request, reply) => {
-    const draft = parseDraft(request.body);
-    if ('errors' in draft) return invalid(reply, draft.errors);
-    const { input } = draft;
     const companyId = request.company!.id;
-    const voucher = await withCompany(db, companyId, async (tx) => {
-      if (!(await referencesExist(tx, input))) return null;
-      await checkPartiesActive(tx, input);
-      const id = uuidv7();
-      await tx.insert(vouchers).values({
-        id,
-        companyId,
-        type: input.type,
-        status: 'draft',
-        voucherDate: input.voucherDate,
-        narration: input.narration,
-        createdBy: request.auth!.user.id,
-      });
-      await insertLines(tx, companyId, id, input.lines);
-      await recordAudit(tx, {
-        companyId,
-        entityType: 'voucher',
-        entityId: id,
-        action: 'create',
-        actor: request.auth!.user,
-        summary: `${voucherTypeLabel(input.type)} draft dated ${input.voucherDate}`,
-      });
-      return loadVoucher(tx, id);
-    }).catch((error: unknown) => {
-      if (error instanceof ValidationError) return error;
+    try {
+      const voucher = await withCompany(db, companyId, (tx) =>
+        createDraftVoucherInTx(tx, companyId, request.auth!.user, request.body),
+      );
+      return reply.code(201).send(voucher);
+    } catch (error) {
+      if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
       throw error;
-    });
-    if (voucher instanceof ValidationError) return invalid(reply, voucher.fieldErrors);
-    return voucher ? reply.code(201).send(voucher) : invalid(reply, FOREIGN_LEDGERS);
+    }
   });
 
   app.get('/c/:companyId/vouchers/:voucherId', allowed('view'), async (request, reply) => {
     const params = voucherParams.safeParse(request.params);
     if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
-    const voucher = await withCompany(db, request.company!.id, (tx) =>
-      loadVoucher(tx, params.data.voucherId),
-    );
+    const voucher = await withCompany(db, request.company!.id, async (tx) => {
+      const loaded = await loadVoucher(tx, params.data.voucherId);
+      if (!loaded) return null;
+      if (isProjectScoped(request.company!.role)) {
+        const assigned = await assignedProjectSet(tx, request.auth!.user.id);
+        if (!isVoucherDirectlyInProjectScope(loaded, assigned)) return null;
+      }
+      return loaded;
+    });
     return voucher ?? send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
   });
 
@@ -314,37 +442,19 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
   app.put('/c/:companyId/vouchers/:voucherId', allowed('edit'), async (request, reply) => {
     const params = voucherParams.safeParse(request.params);
     if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
-    const draft = parseDraft(request.body);
-    if ('errors' in draft) return invalid(reply, draft.errors);
-    const { input } = draft;
     const companyId = request.company!.id;
     try {
-      const voucher = await withCompany(db, companyId, async (tx) => {
-        const before = await lockDraft(tx, params.data.voucherId, 'edited');
-        if (!(await referencesExist(tx, input))) return null;
-        await checkPartiesActive(tx, input);
-        const previous = auditView((await loadVoucher(tx, before.id))!);
-        await tx
-          .update(vouchers)
-          .set({ type: input.type, voucherDate: input.voucherDate, narration: input.narration })
-          .where(eq(vouchers.id, before.id));
-        await tx.delete(voucherLines).where(eq(voucherLines.voucherId, before.id));
-        await insertLines(tx, companyId, before.id, input.lines);
-        const after = (await loadVoucher(tx, before.id))!;
-        const changes = diffRecords(previous, auditView(after), DRAFT_FIELDS);
-        await recordAudit(tx, {
+      return await withCompany(db, companyId, (tx) =>
+        updateDraftVoucherInTx(
+          tx,
           companyId,
-          entityType: 'voucher',
-          entityId: before.id,
-          action: 'edit',
-          actor: request.auth!.user,
-          changes,
-        });
-        return after;
-      });
-      return voucher ?? invalid(reply, FOREIGN_LEDGERS);
+          params.data.voucherId,
+          request.auth!.user,
+          request.body,
+        ),
+      );
     } catch (error) {
-      if (error instanceof ValidationError) return invalid(reply, error.fieldErrors);
+      if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
       if (error instanceof PostingError) {
         return send(reply, error.status, error.code, error.message);
       }
@@ -357,18 +467,9 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
     if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
     const companyId = request.company!.id;
     try {
-      await withCompany(db, companyId, async (tx) => {
-        const draft = await lockDraft(tx, params.data.voucherId, 'deleted');
-        await tx.delete(vouchers).where(eq(vouchers.id, draft.id));
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'voucher',
-          entityId: draft.id,
-          action: 'delete',
-          actor: request.auth!.user,
-          summary: `${voucherTypeLabel(draft.type)} draft dated ${draft.voucherDate}`,
-        });
-      });
+      await withCompany(db, companyId, (tx) =>
+        deleteDraftVoucherInTx(tx, companyId, params.data.voucherId, request.auth!.user),
+      );
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof PostingError) {
@@ -377,6 +478,28 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
       throw error;
     }
   });
+
+  /** Submits a draft voucher into the journal approval workflow (e.g. when over an approval limit). */
+  app.post(
+    '/c/:companyId/vouchers/:voucherId/submit',
+    allowed('create'),
+    async (request, reply) => {
+      const params = voucherParams.safeParse(request.params);
+      if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
+      const companyId = request.company!.id;
+      try {
+        return await withCompany(db, companyId, (tx) =>
+          submitDraftVoucherInTx(tx, companyId, params.data.voucherId, request.auth!.user),
+        );
+      } catch (error) {
+        if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
+        if (error instanceof PostingError) {
+          return send(reply, error.status, error.code, error.message);
+        }
+        throw error;
+      }
+    },
+  );
 
   /** Posting checks the voucher and gives it the next number of its series. */
   app.post('/c/:companyId/vouchers/:voucherId/post', allowed('post'), async (request, reply) => {
@@ -394,6 +517,26 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
         if (!voucher) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
         if (voucher.status === 'posted') {
           throw new PostingError(409, 'VOUCHER_ALREADY_POSTED', 'This voucher is already posted.');
+        }
+        if (voucher.status === 'submitted') {
+          throw new PostingError(
+            409,
+            'CONFLICT',
+            'This voucher is waiting for approval before it can be posted.',
+          );
+        }
+        if (voucher.status === 'rejected') {
+          throw new PostingError(409, 'CONFLICT', 'Rejected vouchers cannot be posted.');
+        }
+        if (!voucher.reversalOfId) {
+          const draftLines = await tx
+            .select({ projectId: voucherLines.projectId, siteId: voucherLines.siteId })
+            .from(voucherLines)
+            .where(eq(voucherLines.voucherId, voucher.id));
+          const closedBlock = await findClosedCostBlockInTx(tx, { pairs: draftLines });
+          if (closedBlock) {
+            throw new PostingError(409, closedBlock.code, closedBlock.message);
+          }
         }
         await postDraft(tx, voucher, request.auth!.user, attempt);
         return (await loadVoucher(tx, voucher.id))!;
@@ -459,7 +602,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
           );
         }
         const fieldErrors = validateReversal(input, original);
-        if (Object.keys(fieldErrors).length > 0) throw new ValidationError(fieldErrors);
+        if (Object.keys(fieldErrors).length > 0) throw new VoucherValidationError(fieldErrors);
 
         const lines = await tx
           .select()
@@ -506,7 +649,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
       });
       return reply.code(201).send(reversal);
     } catch (error) {
-      if (error instanceof ValidationError) return invalid(reply, error.fieldErrors);
+      if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
       if (constraintOf(error) === 'vouchers_reversal_of_key') {
         return send(
           reply,
@@ -568,6 +711,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
               lateEntryRequestedAt: new Date(),
               lateEntryApprovedBy: null,
               lateEntryApprovedAt: null,
+              updatedAt: new Date(),
             })
             .where(eq(vouchers.id, voucher.id));
           await recordAudit(tx, {
@@ -615,7 +759,11 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
           }
           await tx
             .update(vouchers)
-            .set({ lateEntryApprovedBy: actor.displayName, lateEntryApprovedAt: new Date() })
+            .set({
+              lateEntryApprovedBy: actor.displayName,
+              lateEntryApprovedAt: new Date(),
+              updatedAt: new Date(),
+            })
             .where(eq(vouchers.id, voucher.id));
           await recordAudit(tx, {
             companyId,
@@ -661,9 +809,9 @@ const auditView = (voucher: Voucher) => ({
   amount: formatPaise(voucherTotals(voucher.lines).debit),
 });
 
-class ValidationError extends Error {
+export class VoucherValidationError extends Error {
   constructor(readonly fieldErrors: Record<string, string>) {
-    super('Validation failed');
+    super(fieldErrors.lines ?? 'Check the highlighted fields.');
   }
 }
 
@@ -752,7 +900,23 @@ async function checkPartiesActive(tx: Transaction, input: VoucherInput) {
     const party = inactive.find((candidate) => candidate.id === line.partyId);
     if (party) errors[`lines.${index}.partyId`] = inactivePartyMessage(party);
   });
-  throw new ValidationError(errors);
+  throw new VoucherValidationError(errors);
+}
+
+async function checkProjectsOpenForDraft(tx: Transaction, input: VoucherInput) {
+  const block = await findClosedCostBlockInTx(tx, {
+    pairs: input.lines.map((line, index) => ({
+      projectId: line.dimensions?.project ?? null,
+      siteId: line.dimensions?.site ?? null,
+      projectField: `lines.${index}.dimensions.project`,
+      siteField: `lines.${index}.dimensions.site`,
+    })),
+  });
+  if (!block) return;
+  throw new VoucherValidationError({
+    lines: block.message,
+    ...(block.field ? { [block.field]: block.message } : {}),
+  });
 }
 
 function knownDimensions(raw: Record<string, string> | undefined): LineDimensions {
@@ -798,18 +962,42 @@ async function lockDraft(tx: Transaction, voucherId: string, verb: 'edited' | 'd
       `Posted vouchers cannot be ${verb}. Reverse the voucher instead.`,
     );
   }
+  if (voucher.status !== 'draft') {
+    throw new PostingError(409, 'CONFLICT', `Only draft vouchers can be ${verb}.`);
+  }
   return voucher;
 }
 
-/**
- * Checks a locked draft and posts it with the next number; returns that number. System journals
- * (the year-end close) skip the required-dimension check.
- */
-export async function postDraft(
+const VOUCHER_APPROVAL_OUTCOMES = {
+  advanced: { status: null, action: 'approve' },
+  approved: { status: 'approved', action: 'approve' },
+  returned: { status: 'draft', action: 'return' },
+  rejected: { status: 'rejected', action: 'reject' },
+} as const;
+
+/** Moves a submitted voucher along with its approval decision: approved, back to draft, or rejected. */
+export const journalApprovalEffect: ApprovalEffect = async (tx, context) => {
+  const { status, action } = VOUCHER_APPROVAL_OUTCOMES[context.outcome];
+  if (status) {
+    await tx
+      .update(vouchers)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(vouchers.id, context.request.documentId));
+  }
+  const comment = context.comment ? `: ${context.comment}` : '';
+  await recordAudit(tx, {
+    companyId: context.companyId,
+    entityType: 'voucher',
+    entityId: context.request.documentId,
+    action,
+    actor: context.actor,
+    summary: `${context.stepName} step${comment}`,
+  });
+};
+
+async function validateLinesAndDimensionsForPosting(
   tx: Transaction,
   voucher: VoucherRow,
-  actor: AuthUser,
-  attempt: { number: string },
   options: { system?: boolean } = {},
 ) {
   const lines = await tx.select().from(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
@@ -823,11 +1011,17 @@ export async function postDraft(
     );
   }
   const ledgerRows = await tx
-    .select({ id: ledgers.id, name: ledgers.name, required: ledgers.requiredDimensions })
+    .select({
+      id: ledgers.id,
+      name: ledgers.name,
+      groupId: ledgers.groupId,
+      required: ledgers.requiredDimensions,
+    })
     .from(ledgers)
     .where(inArray(ledgers.id, [...new Set(lines.map((line) => line.ledgerId))]));
   const ledgerById = new Map(ledgerRows.map((row) => [row.id, row]));
-  for (const line of options.system ? [] : [...lines].sort((a, b) => a.lineNo - b.lineNo)) {
+  const orderedLines = [...lines].sort((a, b) => a.lineNo - b.lineNo);
+  for (const line of options.system ? [] : orderedLines) {
     const ledger = ledgerById.get(line.ledgerId);
     const missing = missingDimensions(
       (ledger?.required ?? []).filter(isDimensionKey),
@@ -841,6 +1035,22 @@ export async function postDraft(
       );
     }
   }
+  const linePartyIds = [
+    ...new Set(orderedLines.flatMap((line) => (line.partyId ? [line.partyId] : []))),
+  ];
+  if (linePartyIds.length > 0 && !options.system) {
+    const inactive = await tx
+      .select({ id: parties.id, code: parties.code, name: parties.name })
+      .from(parties)
+      .where(and(inArray(parties.id, linePartyIds), eq(parties.active, false)));
+    if (inactive.length > 0) {
+      throw new PostingError(422, 'VALIDATION_FAILED', inactivePartyMessage(inactive[0]!));
+    }
+  }
+  return { lines: orderedLines, debitTotalPaise: debit, ledgerById };
+}
+
+async function validatePeriodAndYearForPosting(tx: Transaction, voucher: VoucherRow) {
   const [period] = await tx
     .select({ label: accountingPeriods.label, status: accountingPeriods.status })
     .from(accountingPeriods)
@@ -872,13 +1082,238 @@ export async function postDraft(
       `The posting date ${voucher.voucherDate} is not in any financial year of this company.`,
     );
   }
+  return year;
+}
+
+export async function submitDraftVoucherInTx(
+  tx: Transaction,
+  companyId: string,
+  voucherId: string,
+  actor: AuthUser,
+): Promise<Voucher> {
+  const [voucher] = await tx
+    .select()
+    .from(vouchers)
+    .where(eq(vouchers.id, voucherId))
+    .for('update');
+  if (!voucher) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
+  if (voucher.status === 'submitted') {
+    return (await loadVoucher(tx, voucher.id))!;
+  }
+  if (voucher.status !== 'draft') {
+    throw new PostingError(409, 'CONFLICT', 'Only draft vouchers can be submitted for approval.');
+  }
+  const { lines, debitTotalPaise } = await validateLinesAndDimensionsForPosting(tx, voucher);
+  if (!voucher.reversalOfId) {
+    const closedBlock = await findClosedCostBlockInTx(tx, { pairs: lines });
+    if (closedBlock) {
+      throw new PostingError(409, closedBlock.code, closedBlock.message);
+    }
+  }
+  await validatePeriodAndYearForPosting(tx, voucher);
+  const projectIds = [
+    ...new Set(lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
+  ];
+  await tx
+    .update(vouchers)
+    .set({ status: 'submitted', updatedAt: new Date() })
+    .where(eq(vouchers.id, voucher.id));
+  await submitForApproval(tx, {
+    companyId,
+    documentType: 'journal',
+    documentId: voucher.id,
+    title: voucherApprovalTitle({
+      type: voucher.type,
+      voucherDate: voucher.voucherDate,
+      narration: voucher.narration,
+    }),
+    amountPaise: debitTotalPaise,
+    projectIds,
+    actor,
+  });
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'voucher',
+    entityId: voucher.id,
+    action: 'submit',
+    actor,
+    summary: 'Submitted for approval',
+    changes: [{ field: 'status', label: 'Status', before: 'Draft', after: 'Submitted' }],
+  });
+  return (await loadVoucher(tx, voucher.id))!;
+}
+
+const devicePostPayloadSchema = z.object({
+  number: z.string().trim().min(1).max(64),
+  postedAt: z.string().datetime().optional(),
+});
+
+/**
+ * Replays an offline `voucher.post` command from an approved desktop device, validating role,
+ * cashier petty-cash rules, approval limits, balanced lines, dimensions, and open periods while
+ * keeping the device-assigned voucher number without advancing the server's central series.
+ */
+export async function postVoucherFromDeviceInTx(
+  tx: Transaction,
+  companyId: string,
+  voucherId: string,
+  actor: AuthUser,
+  membership: CompanySummary,
+  device: { id: string; numberPrefix: string | null },
+  payload: unknown,
+): Promise<Voucher> {
+  const parsed = devicePostPayloadSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new PostingError(422, 'VALIDATION_FAILED', 'Check the offline voucher posting payload.');
+  }
+  if (!device.numberPrefix || !hasDeviceNumberPrefix(parsed.data.number, device.numberPrefix)) {
+    throw new PostingError(
+      422,
+      'VALIDATION_FAILED',
+      `Offline voucher number must start with this device's prefix (${device.numberPrefix ?? 'UNKNOWN'}-).`,
+    );
+  }
+
+  const [voucher] = await tx
+    .select()
+    .from(vouchers)
+    .where(eq(vouchers.id, voucherId))
+    .for('update');
+  if (!voucher) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
+  if (voucher.status === 'posted') {
+    if (voucher.number === parsed.data.number) {
+      return (await loadVoucher(tx, voucher.id))!;
+    }
+    throw new PostingError(409, 'VOUCHER_ALREADY_POSTED', 'This voucher is already posted.');
+  }
+  if (voucher.status !== 'draft') {
+    throw new PostingError(
+      409,
+      'CONFLICT',
+      'Only draft vouchers can be posted from an offline device.',
+    );
+  }
+
+  const { lines, debitTotalPaise, ledgerById } = await validateLinesAndDimensionsForPosting(
+    tx,
+    voucher,
+  );
+  if (!voucher.reversalOfId) {
+    const closedBlock = await findClosedCostBlockInTx(tx, { pairs: lines });
+    if (closedBlock) {
+      throw new PostingError(409, closedBlock.code, closedBlock.message);
+    }
+  }
+  const groupRows = await tx
+    .select({
+      id: ledgerGroups.id,
+      name: ledgerGroups.name,
+      parentId: ledgerGroups.parentId,
+    })
+    .from(ledgerGroups);
+
+  const roleError = checkOfflineVoucherRolePermission(
+    membership.role,
+    voucher.type,
+    lines.map((line) => ({
+      ledgerId: line.ledgerId,
+      debitPaise: line.debitPaise,
+      creditPaise: line.creditPaise,
+    })),
+    ledgerById,
+    groupRows,
+  );
+  if (roleError) {
+    throw new PostingError(403, 'FORBIDDEN', roleError);
+  }
+
+  const workflowRows = await tx
+    .select({
+      documentType: approvalWorkflows.documentType,
+      steps: approvalWorkflows.steps,
+    })
+    .from(approvalWorkflows);
+  const workflows = workflowRows.map((row) => ({
+    documentType: row.documentType,
+    configured: true,
+    steps: row.steps,
+  }));
+
+  if (
+    exceedsOfflineApprovalLimit({
+      role: membership.role,
+      memberApprovalLimitPaise: membership.approvalLimitPaise ?? null,
+      workflows,
+      voucherType: voucher.type,
+      amountPaise: debitTotalPaise,
+    })
+  ) {
+    throw new PostingError(
+      422,
+      'CONFLICT',
+      'This voucher exceeds your offline approval limit and must be queued for approval.',
+    );
+  }
+
+  await validatePeriodAndYearForPosting(tx, voucher);
+
+  const [collision] = await tx
+    .select({ id: vouchers.id })
+    .from(vouchers)
+    .where(and(eq(vouchers.number, parsed.data.number)));
+  if (collision && collision.id !== voucher.id) {
+    throw new PostingError(
+      409,
+      'DUPLICATE_VOUCHER_NUMBER',
+      `Voucher number ${parsed.data.number} is already used in this company.`,
+    );
+  }
+
+  const postedAt = parsed.data.postedAt ? new Date(parsed.data.postedAt) : new Date();
+  await tx
+    .update(vouchers)
+    .set({
+      status: 'posted',
+      number: parsed.data.number,
+      deviceId: device.id,
+      postedAt: Number.isNaN(postedAt.getTime()) ? new Date() : postedAt,
+      updatedAt: new Date(),
+    })
+    .where(eq(vouchers.id, voucher.id));
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'voucher',
+    entityId: voucher.id,
+    action: 'post',
+    actor,
+    summary: `Posted offline on device ${device.numberPrefix}`,
+    changes: [
+      { field: 'number', label: 'Voucher number', before: null, after: parsed.data.number },
+    ],
+  });
+  return (await loadVoucher(tx, voucher.id))!;
+}
+
+/**
+ * Checks a locked draft and posts it with the next number; returns that number. System journals
+ * (the year-end close) skip the required-dimension check.
+ */
+export async function postDraft(
+  tx: Transaction,
+  voucher: VoucherRow,
+  actor: AuthUser,
+  attempt: { number: string },
+  options: { system?: boolean } = {},
+) {
+  await validateLinesAndDimensionsForPosting(tx, voucher, options);
+  const year = await validatePeriodAndYearForPosting(tx, voucher);
   const series = await lockSeries(tx, year, voucher.type);
   const number = formatVoucherNumber(series);
   attempt.number = number;
   await advanceSeries(tx, series);
   await tx
     .update(vouchers)
-    .set({ status: 'posted', number, postedAt: new Date() })
+    .set({ status: 'posted', number, postedAt: new Date(), updatedAt: new Date() })
     .where(eq(vouchers.id, voucher.id));
   await recordAudit(tx, {
     companyId: voucher.companyId,

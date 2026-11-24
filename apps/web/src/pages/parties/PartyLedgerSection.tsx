@@ -14,6 +14,7 @@ import {
   type PartyLedgerEntry,
   type VoucherType,
 } from '@ledgerworks/domain';
+import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 
 type Row = PartyLedgerEntry & { id: string };
 
@@ -89,20 +90,23 @@ export function PartyLedgerSection({
   return (
     <Paper variant="outlined" component="section" aria-labelledby="party-ledger-title">
       <Box sx={{ p: 3 }}>
-        <Typography id="party-ledger-title" variant="h6" component="h2">
-          Party ledger
-        </Typography>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ mt: 2 }}>
-          <Balance
-            label="Payable to party"
-            value={ledger.payablePaise}
-            hint="Bills and dues not yet paid"
-          />
-          <Balance
-            label="Receivable from party"
-            value={ledger.receivablePaise}
-            hint="Advances and recoveries due from the party"
-          />
+        <Stack spacing={2}>
+          <Typography id="party-ledger-title" variant="h6" component="h2">
+            Party ledger
+          </Typography>
+          <UnsyncedReportBanner companyId={companyId} />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
+            <Balance
+              label="Payable to party"
+              value={ledger.payablePaise}
+              hint="Bills and dues not yet paid"
+            />
+            <Balance
+              label="Receivable from party"
+              value={ledger.receivablePaise}
+              hint="Invoices, advances and recoveries due from the party"
+            />
+          </Stack>
         </Stack>
       </Box>
       <DataGrid

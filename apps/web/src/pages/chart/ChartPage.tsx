@@ -23,6 +23,7 @@ import {
   type CompanySummary,
   type Ledger,
   type LedgerGroup,
+  type TaxCode,
 } from '@ledgerworks/domain';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { NewGroupDialog, NewLedgerDialog } from './ChartDialogs';
@@ -31,6 +32,7 @@ export interface ChartData {
   company: CompanySummary;
   groups: LedgerGroup[];
   ledgers: Ledger[];
+  taxCodes: TaxCode[];
 }
 
 function GroupBranch({
@@ -90,7 +92,7 @@ function GroupBranch({
 }
 
 export function ChartPage() {
-  const { company, groups, ledgers } = useLoaderData() as ChartData;
+  const { company, groups, ledgers, taxCodes } = useLoaderData() as ChartData;
   const revalidator = useRevalidator();
   const [dialog, setDialog] = useState<'group' | 'ledger' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -151,6 +153,7 @@ export function ChartPage() {
         <NewLedgerDialog
           companyId={company.id}
           groups={groups}
+          taxCodes={taxCodes}
           onClose={() => setDialog(null)}
           onCreated={() => created('Ledger created.')}
         />

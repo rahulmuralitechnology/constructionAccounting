@@ -5,6 +5,7 @@ import { attachments, users, uuidv7 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   MAX_DOCUMENT_BYTES,
+  resolveDocumentMimeType,
   validateDocumentUpload,
   type DocumentCategory,
   type DocumentContent,
@@ -59,12 +60,16 @@ export function decodeUpload(
     } satisfies ApiErrorBody);
     return null;
   }
+  const normalizedType = input.contentType.trim().toLowerCase();
+  const resolvedMime = resolveDocumentMimeType({ contentType: normalizedType, fileName });
   return {
     category: category as DocumentCategory,
     fileName,
-    contentType: CONTENT_TYPE.test(input.contentType)
-      ? input.contentType
-      : 'application/octet-stream',
+    contentType:
+      CONTENT_TYPE.test(normalizedType) && normalizedType !== 'application/octet-stream'
+        ? normalizedType
+        : (resolvedMime ??
+          (CONTENT_TYPE.test(normalizedType) ? normalizedType : 'application/octet-stream')),
     content,
   };
 }
@@ -112,10 +117,16 @@ export async function listAttachments(
 export async function storeAttachment(
   tx: Transaction,
   files: FileStore,
-  target: { companyId: string; entityType: AttachmentEntity; entityId: string; actor: AuthUser },
+  target: {
+    id?: string;
+    companyId: string;
+    entityType: AttachmentEntity;
+    entityId: string;
+    actor: AuthUser;
+  },
   upload: DecodedUpload,
 ): Promise<StoredDocument> {
-  const id = uuidv7();
+  const id = target.id ?? uuidv7();
   const storageKey = `companies/${target.companyId}/${target.entityType}/${target.entityId}/${id}`;
   await files.put(storageKey, upload.content, upload.contentType);
   await tx.insert(attachments).values({
@@ -158,4 +169,37 @@ export async function readAttachment(
     contentType: row.contentType,
     dataBase64: content.toString('base64'),
   };
+}
+
+export async function deleteAttachment(
+  tx: Transaction,
+  files: FileStore,
+  entityType: AttachmentEntity,
+  entityId: string,
+  attachmentId: string,
+): Promise<StoredDocument | null> {
+  const [stored] = await listAttachments(tx, entityType, entityId, attachmentId);
+  if (!stored) return null;
+  const [row] = await tx
+    .select({ storageKey: attachments.storageKey })
+    .from(attachments)
+    .where(
+      and(
+        eq(attachments.id, attachmentId),
+        eq(attachments.entityType, entityType),
+        eq(attachments.entityId, entityId),
+      ),
+    );
+  if (!row) return null;
+  await tx
+    .delete(attachments)
+    .where(
+      and(
+        eq(attachments.id, attachmentId),
+        eq(attachments.entityType, entityType),
+        eq(attachments.entityId, entityId),
+      ),
+    );
+  await files.delete?.(row.storageKey);
+  return stored;
 }

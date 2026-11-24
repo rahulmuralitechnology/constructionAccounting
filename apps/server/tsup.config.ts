@@ -1,7 +1,13 @@
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
-  entry: ['src/index.ts', 'src/seed.ts', 'src/cli.ts'],
+  entry: {
+    index: 'src/index.ts',
+    seed: 'src/seed.ts',
+    cli: 'src/cli.ts',
+    'seed-scale': 'src/performance/seed-scale.ts',
+    'load-test': 'src/performance/load-test.ts',
+  },
   format: ['esm'],
   platform: 'node',
   target: 'node22',

@@ -94,10 +94,16 @@ export function createServerConnection(options: {
 }): ServerConnectionManager {
   let addresses = loadServerAddresses(options.userDataDir, options.env);
   let pending: Promise<ServerConnection> | undefined;
+  let probeInFlight: Promise<ServerConnection> | undefined;
 
   function reconnect() {
-    pending = detectServer(addresses, options.probe);
-    return pending;
+    if (!probeInFlight) {
+      probeInFlight = detectServer(addresses, options.probe).finally(() => {
+        probeInFlight = undefined;
+      });
+      pending = probeInFlight;
+    }
+    return probeInFlight;
   }
 
   return {

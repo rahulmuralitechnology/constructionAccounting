@@ -50,7 +50,7 @@ export async function openingYear(tx: Transaction): Promise<FinancialYear | null
   return (saved && years.find((year) => year.id === saved.yearId)) ?? years.at(-1) ?? null;
 }
 
-async function loadOpeningBalances(tx: Transaction): Promise<OpeningBalances> {
+export async function loadOpeningBalances(tx: Transaction): Promise<OpeningBalances> {
   const year = await openingYear(tx);
   if (!year) return { year: null, lines: [] };
   const lines: OpeningBalanceLine[] = await tx

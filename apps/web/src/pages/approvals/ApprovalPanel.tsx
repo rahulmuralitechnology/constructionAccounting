@@ -19,6 +19,8 @@ import StepLabel from '@mui/material/StepLabel';
 import Stepper from '@mui/material/Stepper';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { useTheme } from '@mui/material/styles';
 import {
   APPROVAL_ACTION_LABELS,
   APPROVAL_STATUS_LABELS,
@@ -31,6 +33,7 @@ import {
   type CompanySummary,
 } from '@ledgerworks/domain';
 import { ApiError, decideApproval } from '../../api';
+import { PolicyFlagsAlert } from '../expenses/PolicyFlagsAlert';
 
 const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
 const when = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
@@ -80,6 +83,8 @@ export function ApprovalPanel({
   onDecided: (message: string) => void;
 }) {
   const revalidator = useRevalidator();
+  const theme = useTheme();
+  const isSmUp = useMediaQuery(theme.breakpoints.up('sm'));
   const [decision, setDecision] = useState<ApprovalDecision | null>(null);
   const mayApprove = can(company.role, 'accounting', 'approve');
   const blocker = approvalBlocker(request, { id: userId, role: company.role });
@@ -87,9 +92,19 @@ export function ApprovalPanel({
   const activeStep = finished ? request.steps.length : request.currentStep;
 
   return (
-    <Paper variant="outlined" component="section" aria-labelledby="approval-title" sx={{ p: 3 }}>
+    <Paper
+      variant="outlined"
+      component="section"
+      aria-labelledby="approval-title"
+      sx={{ p: { xs: 2, sm: 3 } }}
+    >
       <Stack spacing={2.5}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+        >
           <Typography id="approval-title" variant="h6" component="h2">
             Approval
           </Typography>
@@ -106,7 +121,11 @@ export function ApprovalPanel({
             }
           />
         </Stack>
-        <Stepper activeStep={activeStep} aria-label="Approval steps">
+        <Stepper
+          activeStep={activeStep}
+          orientation={isSmUp ? 'horizontal' : 'vertical'}
+          aria-label="Approval steps"
+        >
           {request.steps.map((step, index) => (
             <Step key={step.name} completed={finished || index < request.currentStep}>
               <StepLabel
@@ -122,6 +141,10 @@ export function ApprovalPanel({
             </Step>
           ))}
         </Stepper>
+
+        {(request.policyFlags?.length ?? 0) > 0 && (
+          <PolicyFlagsAlert flags={request.policyFlags} ariaLabel="Approval policy flags" />
+        )}
 
         <List dense aria-label="Approval trail" disablePadding>
           {request.events.map((event, index) => (
@@ -246,7 +269,7 @@ function DecisionDialog({
           />
         </Stack>
       </DialogContent>
-      <DialogActions>
+      <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
         <Button onClick={onClose} disabled={busy}>
           Cancel
         </Button>

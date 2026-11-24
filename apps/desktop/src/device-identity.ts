@@ -30,3 +30,13 @@ export function loadDeviceIdentity(userDataDir: string): DeviceIdentity {
   writeFileSync(file, JSON.stringify(identity), { mode: 0o600 });
   return { ...base, ...identity };
 }
+
+/** Replaces `device.json` with a fresh installation identity after a remote wipe. */
+export function rotateDeviceIdentity(userDataDir: string): DeviceIdentity {
+  const file = path.join(userDataDir, 'device.json');
+  const base = { name: os.hostname(), platform: `${process.platform}-${process.arch}` };
+  const identity = { id: randomUUID(), token: randomBytes(32).toString('base64url') };
+  mkdirSync(userDataDir, { recursive: true });
+  writeFileSync(file, JSON.stringify(identity), { mode: 0o600 });
+  return { ...base, ...identity };
+}

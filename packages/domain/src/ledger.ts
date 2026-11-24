@@ -1,4 +1,5 @@
 import type { DimensionKey, LineDimensions, LineTag } from './dimension';
+import { isProjectCostCategory, type ProjectCostCategory } from './project';
 import type { VoucherType } from './voucher';
 
 export const LEDGER_NATURES = [
@@ -22,6 +23,10 @@ export interface LedgerInput {
   groupId: string;
   /** Dimensions every voucher line on this ledger must carry before posting. */
   requiredDimensions?: DimensionKey[];
+  /** Optional default project cost category when this ledger is charged to a project. */
+  costCategory?: ProjectCostCategory | null;
+  /** Optional default tax code applied when this ledger is chosen on a bill, invoice or expense. */
+  defaultTaxCodeId?: string | null;
 }
 
 export interface Ledger extends LedgerInput {
@@ -32,6 +37,8 @@ export interface Ledger extends LedgerInput {
   /** Posted debits minus posted credits, in paise. */
   balancePaise: number;
   requiredDimensions: DimensionKey[];
+  costCategory?: ProjectCostCategory | null;
+  defaultTaxCodeId?: string | null;
   createdAt: string;
 }
 
@@ -40,6 +47,11 @@ export function validateLedger(input: LedgerInput): Partial<Record<keyof LedgerI
   if (!input.name.trim()) errors.name = 'Enter the ledger name.';
   else if (input.name.trim().length > 120) errors.name = 'Use at most 120 characters.';
   if (!input.groupId) errors.groupId = 'Choose the group for the ledger.';
+  if (input.costCategory !== undefined && input.costCategory !== null) {
+    if (!isProjectCostCategory(input.costCategory)) {
+      errors.costCategory = 'Choose a valid project cost category.';
+    }
+  }
   return errors;
 }
 

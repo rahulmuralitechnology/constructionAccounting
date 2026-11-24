@@ -1,0 +1,267 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeBankAccountHistory,
+  isValidIfsc,
+  normalizeBankAccountInput,
+  summarizeBankAccounts,
+  validateBankAccount,
+  type BankAccount,
+  type BankAccountTransactionInputRow,
+} from './bank-account';
+import { MAX_LINE_PAISE } from './voucher';
+
+function sampleAccount(overrides: Partial<BankAccount> = {}): BankAccount {
+  return {
+    id: 'acc-1',
+    companyId: 'comp-1',
+    ledgerId: 'led-1',
+    ledgerName: 'HDFC Current Account',
+    accountType: 'bank',
+    name: 'HDFC Current Account',
+    bankName: 'HDFC Bank',
+    accountNumber: '50200012345678',
+    ifsc: 'HDFC0001234',
+    branch: 'Nariman Point',
+    notes: '',
+    active: true,
+    openingBalancePaise: 10_000_000,
+    currentBalancePaise: 12_700_000,
+    lastTransactionDate: '2026-11-20',
+    createdAt: '2026-11-20T00:00:00.000Z',
+    updatedAt: '2026-11-20T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('bank-account domain', () => {
+  describe('IFSC & normalization', () => {
+    it('accepts valid 11-character Indian IFSC codes', () => {
+      expect(isValidIfsc('HDFC0001234')).toBe(true);
+      expect(isValidIfsc('SBIN0000300')).toBe(true);
+      expect(isValidIfsc('ICIC0SF0001')).toBe(true);
+      expect(isValidIfsc('hdfc0001234')).toBe(false);
+      expect(isValidIfsc('HDFC1001234')).toBe(false);
+      expect(isValidIfsc('HDFC000123')).toBe(false);
+    });
+
+    it('normalizes whitespace and uppercases IFSC for bank accounts, clears bank fields for cash', () => {
+      const bank = normalizeBankAccountInput({
+        accountType: 'bank',
+        name: '  HDFC Current  ',
+        bankName: ' HDFC Bank ',
+        accountNumber: ' 123456 ',
+        ifsc: ' hdfc0001234 ',
+        branch: ' Fort ',
+        notes: ' Main operating ',
+      });
+      expect(bank.name).toBe('HDFC Current');
+      expect(bank.bankName).toBe('HDFC Bank');
+      expect(bank.ifsc).toBe('HDFC0001234');
+      expect(bank.branch).toBe('Fort');
+
+      const cash = normalizeBankAccountInput({
+        accountType: 'cash',
+        name: '  Head Office Cash ',
+        bankName: 'Should clear',
+        ifsc: 'HDFC0001234',
+      });
+      expect(cash.name).toBe('Head Office Cash');
+      expect(cash.bankName).toBe('');
+      expect(cash.accountNumber).toBe('');
+      expect(cash.ifsc).toBe('');
+      expect(cash.branch).toBe('');
+    });
+  });
+
+  describe('validateBankAccount', () => {
+    it('accepts valid bank, cash, and petty_cash accounts', () => {
+      expect(
+        validateBankAccount({
+          accountType: 'bank',
+          name: 'HDFC Current Account',
+          bankName: 'HDFC Bank',
+          accountNumber: '50200012345678',
+          ifsc: 'hdfc0001234',
+          openingBalancePaise: 10_000_000,
+        }),
+      ).toEqual({});
+
+      expect(
+        validateBankAccount({
+          accountType: 'cash',
+          name: 'Main Cash Box',
+          openingBalancePaise: 0,
+        }),
+      ).toEqual({});
+
+      expect(
+        validateBankAccount({
+          accountType: 'petty_cash',
+          name: 'Site Petty Cash',
+          openingBalancePaise: 2_500_000,
+        }),
+      ).toEqual({});
+    });
+
+    it('rejects missing name, missing bankName for bank, and invalid IFSC', () => {
+      const errors = validateBankAccount({
+        accountType: 'bank',
+        name: '   ',
+        bankName: '',
+        ifsc: 'BADIFSC',
+      });
+      expect(errors.name).toBeDefined();
+      expect(errors.bankName).toBeDefined();
+      expect(errors.ifsc).toBeDefined();
+    });
+
+    it('rejects invalid accountType and negative or oversized opening balances', () => {
+      const negative = validateBankAccount({
+        accountType: 'cash',
+        name: 'Cash',
+        openingBalancePaise: -100,
+      });
+      expect(negative.openingBalancePaise).toBeDefined();
+
+      const nonInt = validateBankAccount({
+        accountType: 'cash',
+        name: 'Cash',
+        openingBalancePaise: 10.5,
+      });
+      expect(nonInt.openingBalancePaise).toBeDefined();
+
+      const tooBig = validateBankAccount({
+        accountType: 'cash',
+        name: 'Cash',
+        openingBalancePaise: MAX_LINE_PAISE + 1,
+      });
+      expect(tooBig.openingBalancePaise).toBeDefined();
+
+      const badType = validateBankAccount({
+        accountType: 'wallet' as never,
+        name: 'Wallet',
+      });
+      expect(badType.accountType).toBeDefined();
+
+      // Update skips openingBalancePaise validation
+      expect(
+        validateBankAccount(
+          {
+            accountType: 'cash',
+            name: 'Cash',
+            openingBalancePaise: -1,
+          },
+          { isUpdate: true },
+        ),
+      ).toEqual({});
+    });
+  });
+
+  describe('summarizeBankAccounts', () => {
+    it('totals active accounts by type and combined cash and bank', () => {
+      const totals = summarizeBankAccounts([
+        sampleAccount({ id: '1', accountType: 'bank', currentBalancePaise: 10_000_000 }),
+        sampleAccount({ id: '2', accountType: 'bank', currentBalancePaise: 5_000_000 }),
+        sampleAccount({ id: '3', accountType: 'cash', currentBalancePaise: 1_200_000 }),
+        sampleAccount({ id: '4', accountType: 'petty_cash', currentBalancePaise: 300_000 }),
+        sampleAccount({
+          id: '5',
+          accountType: 'bank',
+          active: false,
+          currentBalancePaise: 99_999_999,
+        }),
+      ]);
+      expect(totals).toEqual({
+        totalBankPaise: 15_000_000,
+        totalCashPaise: 1_200_000,
+        totalPettyCashPaise: 300_000,
+        combinedCashAndBankPaise: 16_500_000,
+        activeCount: 4,
+        totalCount: 5,
+      });
+    });
+  });
+
+  describe('computeBankAccountHistory', () => {
+    it('computes running balance across opening balance, receipts (debits), and payments (credits)', () => {
+      const account = sampleAccount();
+      const rows: BankAccountTransactionInputRow[] = [
+        {
+          voucherId: 'v-1',
+          lineNo: 1,
+          voucherDate: '2026-11-05',
+          voucherNumber: 'RV/26-27/0001',
+          voucherType: 'receipt',
+          transactionKind: 'Receipt',
+          partyName: 'CUST-01 — Skyline Developers',
+          mode: 'bank_transfer',
+          reference: 'UTR12345',
+          narration: 'Advance receipt',
+          debitPaise: 4_500_000,
+          creditPaise: 0,
+        },
+        {
+          voucherId: 'v-2',
+          lineNo: 2,
+          voucherDate: '2026-11-10',
+          voucherNumber: 'PV/26-27/0001',
+          voucherType: 'payment',
+          transactionKind: 'Payment',
+          partyName: 'SUP-01 — UltraTech Cement',
+          mode: 'cheque',
+          reference: 'CHQ-9001',
+          narration: 'Cement bill payment',
+          debitPaise: 0,
+          creditPaise: 1_800_000,
+        },
+        {
+          voucherId: 'v-3',
+          lineNo: 1,
+          voucherDate: '2026-11-12',
+          voucherNumber: 'RV/26-27/0002',
+          voucherType: 'receipt',
+          transactionKind: 'Receipt',
+          partyName: 'CUST-02 — Metro Infra',
+          mode: 'cheque',
+          reference: 'CHQ-4412',
+          narration: 'RA bill 2 settlement',
+          debitPaise: 2_300_000,
+          creditPaise: 0,
+        },
+      ];
+
+      const history = computeBankAccountHistory({
+        account,
+        from: '2026-11-01',
+        to: '2026-11-30',
+        openingBalancePaise: 10_000_000,
+        rows,
+      });
+
+      expect(history.openingBalancePaise).toBe(10_000_000);
+      expect(history.totalDepositsPaise).toBe(6_800_000);
+      expect(history.totalWithdrawalsPaise).toBe(1_800_000);
+      expect(history.closingBalancePaise).toBe(15_000_000);
+      expect(history.transactions.map((row) => row.runningBalancePaise)).toEqual([
+        14_500_000,
+        12_700_000,
+        15_000_000,
+      ]);
+      expect(history.transactions.map((row) => row.id)).toEqual(['v-1-1', 'v-2-2', 'v-3-1']);
+    });
+
+    it('preserves opening balance as closing balance when there are no transactions in range', () => {
+      const history = computeBankAccountHistory({
+        account: sampleAccount(),
+        from: null,
+        to: null,
+        openingBalancePaise: 5_000_000,
+        rows: [],
+      });
+      expect(history.totalDepositsPaise).toBe(0);
+      expect(history.totalWithdrawalsPaise).toBe(0);
+      expect(history.closingBalancePaise).toBe(5_000_000);
+      expect(history.transactions).toEqual([]);
+    });
+  });
+});

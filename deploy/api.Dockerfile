@@ -18,9 +18,11 @@ RUN pnpm --filter @ledgerworks/server build
 FROM node:22-alpine
 WORKDIR /app
 ENV NODE_ENV=production \
-    MIGRATIONS_DIR=/app/migrations
+    MIGRATIONS_DIR=/app/migrations \
+    UPDATES_DIR=/app/updates
 COPY --from=build /repo/apps/server/dist ./dist
 COPY --from=build /repo/packages/db/migrations ./migrations
+RUN mkdir -p /app/updates && chown node:node /app/updates
 USER node
 EXPOSE 3000
 CMD ["node", "dist/index.js"]

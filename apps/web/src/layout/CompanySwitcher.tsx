@@ -1,3 +1,4 @@
+import { memo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
@@ -8,19 +9,40 @@ import type { CompanySummary } from '@ledgerworks/domain';
 const SECTIONS = [
   'chart',
   'ledgers',
+  'banking/cheques',
+  'banking',
+  'cash-position',
   'vouchers',
   'opening-balances',
+  'import',
   'trial-balance',
   'general-ledger',
   'profit-and-loss',
   'balance-sheet',
+  'cash-flow',
+  'ageing',
+  'expense-reports',
+  'project-reports',
   'dimensions',
+  'tax-codes',
+  'tax-reports',
+  'tds',
   'parties',
   'bills',
   'payments',
   'payables',
+  'expense-policies',
+  'expense-categories',
+  'expenses',
+  'tada-grades',
+  'claims',
+  'employee-advances',
+  'reimbursements',
+  'petty-cash',
+  'billable-costs',
   'approvals',
   'approval-workflows',
+  'document-templates',
   'period-close',
   'financial-years',
   'voucher-numbering',
@@ -31,7 +53,7 @@ const SECTIONS = [
  * The current company, always shown inside a company. Users with access to more than one
  * company can switch here and stay in the same section.
  */
-export function CompanySwitcher({
+export const CompanySwitcher = memo(function CompanySwitcher({
   current,
   companies,
 }: {
@@ -40,19 +62,30 @@ export function CompanySwitcher({
 }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
   const choices = companies.filter(
     (company) => company.status === 'active' || company.id === current.id,
   );
 
   if (choices.length <= 1) {
     return (
-      <Typography aria-label="Current company" sx={{ fontWeight: 600 }} noWrap>
+      <Typography
+        aria-label="Current company"
+        sx={{
+          fontWeight: 600,
+          minWidth: 0,
+          maxWidth: { xs: 132, sm: 240, md: 380 },
+          fontSize: { xs: '0.875rem', sm: '1rem' },
+        }}
+        noWrap
+      >
         {current.legalName}
       </Typography>
     );
   }
 
   const section = SECTIONS.find((path) => pathname.includes(`/${path}`)) ?? 'ledgers';
+  const visibleChoices = !menuOpen && choices.length > 25 ? [current] : choices;
   return (
     <TextField
       select
@@ -60,13 +93,27 @@ export function CompanySwitcher({
       label="Current company"
       value={current.id}
       onChange={(event) => navigate(`/c/${event.target.value}/${section}`)}
-      sx={{ minWidth: 260, maxWidth: 420 }}
+      slotProps={{
+        select: {
+          onOpen: () => setMenuOpen(true),
+          onClose: () => setMenuOpen(false),
+        },
+      }}
+      sx={{
+        minWidth: { xs: 112, sm: 220, md: 260 },
+        maxWidth: { xs: 132, sm: 260, md: 420 },
+        '& .MuiSelect-select': {
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        },
+      }}
     >
-      {choices.map((company) => (
+      {visibleChoices.map((company) => (
         <MenuItem key={company.id} value={company.id}>
           {company.legalName}
         </MenuItem>
       ))}
     </TextField>
   );
-}
+});

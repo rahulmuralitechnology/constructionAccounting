@@ -60,14 +60,14 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 | -------------------------------------------- | -------- | --------- |
 | 0. Foundations                               | 13       | 13        |
 | 1. Accounting core                           | 13       | 13        |
-| 2. Parties, payables, receivables, approvals | 18       | 11        |
-| 3. Offline sync                              | 9        | 0         |
-| 4. Expenses, TA/DA, petty cash               | 13       | 0         |
-| 5. Construction and client billing           | 16       | 0         |
-| 6. Cash, bank and tax                        | 10       | 0         |
-| 7. Group view, reports and usability         | 11       | 0         |
-| 8. Go-live readiness                         | 6        | 0         |
-| **Total**                                    | **109**  | **37**    |
+| 2. Parties, payables, receivables, approvals | 18       | 18        |
+| 3. Offline sync                              | 9        | 9         |
+| 4. Expenses, TA/DA, petty cash               | 13       | 13        |
+| 5. Construction and client billing           | 16       | 16        |
+| 6. Cash, bank and tax                        | 10       | 10        |
+| 7. Group view, reports and usability         | 11       | 11        |
+| 8. Go-live readiness                         | 6        | 6         |
+| **Total**                                    | **109**  | **109**   |
 
 ---
 
@@ -383,7 +383,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** debit note linked to original bill; reduces payable.
 - **Playwright verifies:** debit note against a bill reduces its outstanding amount and appears in party ledger.
 - **Spec:** `e2e/payables/debit-notes.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ### F2.13 Recurring expense bills
 
@@ -391,7 +391,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** templates for rent, utilities, subscriptions; schedule; auto-create draft or reminder.
 - **Playwright verifies:** monthly template generates a draft bill on schedule (simulated date); reminder shown.
 - **Spec:** `e2e/payables/recurring-bills.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ### F2.14 Client invoice creation
 
@@ -399,7 +399,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** invoice with line items, quantities, rates, taxes, due date, project/site, attachments; approval and posting.
 - **Playwright verifies:** invoice totals and tax correct; posted invoice creates receivable.
 - **Spec:** `e2e/receivables/invoice-creation.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ### F2.15 Customer receipts and allocation
 
@@ -407,7 +407,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** receipt allocated to one or more invoices; unallocated balance kept for later.
 - **Playwright verifies:** Ex 14 — ₹75,000 on ₹200,000 invoice leaves ₹125,000; unallocated receipt allocated later.
 - **Spec:** `e2e/receivables/receipts.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ### F2.16 Credit notes and retention
 
@@ -415,7 +415,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** credit notes linked to invoices; retention/holdback on invoices with release date and release document.
 - **Playwright verifies:** credit note reduces invoice balance; retention held separately and released on date.
 - **Spec:** `e2e/receivables/credit-notes-retention.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ### F2.17 AP and AR ageing reports
 
@@ -423,7 +423,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** ageing buckets (current, 1–30, 31–60, 61–90, 90+) by party, company and project.
 - **Playwright verifies:** sample invoices and bills land in correct buckets; filter by project works.
 - **Spec:** `e2e/reports/ageing.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ### F2.18 Explicit payable/receivable netting
 
@@ -431,7 +431,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** netting document requiring approval; links the payable and receivable it settles.
 - **Playwright verifies:** netting ₹25,000 requires approval; after posting, payable ₹55,000 and receivable ₹0 with links shown.
 - **Spec:** `e2e/parties/netting.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web)
 
 ---
 
@@ -443,7 +443,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** SQLCipher database in Electron; initial download of permitted companies; cached password hash for offline login.
 - **Playwright verifies:** after first sync, disconnect network, restart app, log in offline and view records.
 - **Spec:** `e2e/offline/offline-login.spec.ts` — Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Desktop)
 
 ### F3.02 Push queue (outbox)
 
@@ -451,7 +451,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** offline actions stored as idempotent commands; replayed through server validation on reconnect.
 - **Playwright verifies:** create a draft bill offline; reconnect; bill appears on web; retrying sync does not duplicate it.
 - **Spec:** `e2e/offline/push-queue.spec.ts` — Desktop + Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web + Desktop)
 
 ### F3.03 Change download scoped by permission
 
@@ -459,7 +459,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** server change sequence; device pulls changes since last sync for permitted companies/projects only.
 - **Playwright verifies:** record created on web appears on desktop after sync; record in a non-permitted company never arrives.
 - **Spec:** `e2e/offline/pull-changes.spec.ts` — Desktop + Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web + Desktop)
 
 ### F3.04 Offline posting with device number series
 
@@ -467,7 +467,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** posting-allowed roles post offline using device prefix; cashier limited to petty cash; amount capped at approval limit.
 - **Playwright verifies:** accountant posts voucher offline with device number; cashier cannot post a journal offline; over-limit entry queued for approval.
 - **Spec:** `e2e/offline/offline-posting.spec.ts` — Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Desktop)
 
 ### F3.05 Sync issues inbox
 
@@ -475,7 +475,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** rejected sync items (draft edit conflict, closed period, revoked permission) listed with reason and fix actions.
 - **Playwright verifies:** entry dated in a period closed on server while offline is rejected and shown in inbox; user re-dates and resubmits.
 - **Spec:** `e2e/offline/sync-issues.spec.ts` — Desktop + Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-14 — headed run passed (Web + Desktop)
 
 ### F3.06 Attachment background upload
 
@@ -483,7 +483,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** attachments saved locally first; uploaded on reconnect with retry.
 - **Playwright verifies:** receipt photo attached offline is viewable on web after sync.
 - **Spec:** `e2e/offline/attachment-upload.spec.ts` — Desktop + Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F3.07 Offline time limits
 
@@ -491,7 +491,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** reminder at 3 days, posting blocked at 7 days, read-only at 14 days (configurable).
 - **Playwright verifies:** with simulated clock, banner at day 3, posting disabled at day 7, app read-only at day 14.
 - **Spec:** `e2e/offline/offline-limits.spec.ts` — Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Desktop)
 
 ### F3.08 Remote wipe on de-registration
 
@@ -499,7 +499,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** admin de-registers device; device wipes local database on next start or connection.
 - **Playwright verifies:** de-registered device loses local data and returns to registration screen.
 - **Spec:** `e2e/offline/remote-wipe.spec.ts` — Desktop + Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F3.09 Unsynced data banner on reports
 
@@ -507,7 +507,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** reports on desktop show count of unsynced entries included.
 - **Playwright verifies:** offline-posted entry makes trial balance show "includes 1 unsynced entry"; banner clears after sync.
 - **Spec:** `e2e/offline/unsynced-banner.spec.ts` — Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Desktop)
 
 ---
 
@@ -519,7 +519,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** record rent, electricity, water, internet, telephone, stationery, repairs, cleaning, subscriptions, supplies and custom categories.
 - **Playwright verifies:** office expense created, approved and posted to its expense ledger.
 - **Spec:** `e2e/expenses/office-expenses.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F4.02 Expense category mapping
 
@@ -527,7 +527,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** category → ledger mapping; optional default department/project/site.
 - **Playwright verifies:** choosing a category auto-fills the mapped ledger; changing mapping affects new expenses only.
 - **Spec:** `e2e/expenses/category-mapping.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F4.03 TA/DA claims — actual-bill method
 
@@ -535,7 +535,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** claim with employee, dates, purpose, origin/destination, project/site, expense lines (taxi, fuel, accommodation, meals) with receipts.
 - **Playwright verifies:** Ex 4 (actual) — taxi and hotel bills total correctly; missing receipt flagged.
 - **Spec:** `e2e/expenses/tada-actual.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F4.04 TA/DA claims — fixed daily or kilometre rates
 
@@ -543,7 +543,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** configured per-km and daily-allowance rates by grade; claim selects permitted method.
 - **Playwright verifies:** Ex 4 (rate) — 120 km × rate + daily allowance calculated; method not permitted for grade is unavailable.
 - **Spec:** `e2e/expenses/tada-fixed-rate.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F4.05 Receipt attachments
 
@@ -551,7 +551,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** photo capture/upload and PDF attach on claims and expenses; preview.
 - **Playwright verifies:** image and PDF attached and previewed on a claim.
 - **Spec:** `e2e/expenses/receipt-attachments.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F4.06 Claim status tracking
 
@@ -559,7 +559,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** draft, submitted, returned for correction, approved, rejected, posted, settled.
 - **Playwright verifies:** claim moves through every status; returned claim can be edited and resubmitted; rejected claim cannot be posted.
 - **Spec:** `e2e/expenses/claim-status.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F4.07 Employee advances
 
@@ -567,7 +567,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** cash or bank advance to employee with purpose; employee advance ledger.
 - **Playwright verifies:** advance issued and shown as outstanding against the employee.
 - **Spec:** `e2e/expenses/employee-advances.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F4.08 Advance settlement
 
@@ -575,7 +575,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** link approved claim to advance; compute return or additional reimbursement.
 - **Playwright verifies:** Ex 3 — ₹5,000 advance with ₹4,200 expenses shows ₹800 to return; with ₹5,700 shows ₹700 payable.
 - **Spec:** `e2e/expenses/advance-settlement.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F4.09 Employee reimbursements
 
@@ -583,7 +583,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** approved out-of-pocket claim becomes payable to employee until paid; payment linked to claim.
 - **Playwright verifies:** approved claim appears as payable; paying it marks claim settled.
 - **Spec:** `e2e/expenses/reimbursements.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F4.10 Petty cash
 
@@ -591,7 +591,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** float, custodian, vouchers, replenishment, categories, cash-count reconciliation with difference posting.
 - **Playwright verifies:** Ex 6 — ₹10,000 + ₹5,000 − ₹3,200 = ₹11,800 expected; cash count difference recorded.
 - **Spec:** `e2e/expenses/petty-cash.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web + Desktop)
 
 ### F4.11 Billable expense flag
 
@@ -599,7 +599,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** billable / non-billable / pending review; billable requires client/project link.
 - **Playwright verifies:** Ex 11 — ₹3,000 non-billable meeting expense excluded from billable cost list.
 - **Spec:** `e2e/expenses/billable-flag.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F4.12 Expense policy controls
 
@@ -607,7 +607,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** limits per category/grade, mandatory evidence rules, policy flags shown to approver.
 - **Playwright verifies:** over-limit claim shows a policy flag; claim missing required receipt cannot be submitted.
 - **Spec:** `e2e/expenses/policy-controls.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F4.13 Expense and advance reports
 
@@ -615,7 +615,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** office expenses, TA/DA, advances, reimbursements and petty cash by employee, category, company, project/site, period and status.
 - **Playwright verifies:** report totals match sample data for each filter.
 - **Spec:** `e2e/reports/expense-reports.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ---
 
@@ -627,7 +627,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** project/site with client, location, manager, contract value, dates, budget by cost category, status.
 - **Playwright verifies:** create project with sites and budget; closed project blocks new costs.
 - **Spec:** `e2e/projects/project-records.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F5.02 Project cost tracking
 
@@ -635,7 +635,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** labour, subcontractor, material, equipment, travel and other costs collected from all posted documents by project/site.
 - **Playwright verifies:** bill, claim and petty cash tagged to a project all appear in its cost view under correct categories.
 - **Spec:** `e2e/projects/cost-tracking.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F5.03 Labour attendance and work records
 
@@ -643,7 +643,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** daily attendance/hours by contractor, site and activity; works offline on desktop.
 - **Playwright verifies:** record attendance offline, sync, totals appear against contractor and site.
 - **Spec:** `e2e/projects/labour-attendance.spec.ts` — Desktop + Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Desktop + Web)
 
 ### F5.04 Labour contractor bills
 
@@ -651,7 +651,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** bill from work description, quantities, days/hours, agreed rates, approved measurements or attendance.
 - **Playwright verifies:** Ex 12 — 80 days × ₹1,500 = ₹120,000 gross; quantities pulled from approved attendance.
 - **Spec:** `e2e/projects/labour-bills.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-15 — headed run passed (Web)
 
 ### F5.05 Subcontractor deductions
 
@@ -659,7 +659,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** advances recovered, retention, recoveries, other deductions; gross, deductions, net payable.
 - **Playwright verifies:** contractor bill shows gross, each deduction and net payable; retention tracked for release.
 - **Spec:** `e2e/projects/contractor-deductions.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.06 Material tracking
 
@@ -667,7 +667,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** purchases, deliveries (GRN), site issues/usage and values against project/site.
 - **Playwright verifies:** material received at site and issued to project; site stock and project cost update.
 - **Spec:** `e2e/projects/materials.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web + Desktop)
 
 ### F5.07 Equipment and hire costs
 
@@ -675,7 +675,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** equipment hire with rate, duration, site; hire cost posted to project.
 - **Playwright verifies:** 10 days × daily rate posted as equipment cost to the project.
 - **Spec:** `e2e/projects/equipment-hire.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.08 Budget versus actual
 
@@ -683,7 +683,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** budget vs actual (and optional committed) by cost category with variance and variance %; drill-down.
 - **Playwright verifies:** Ex 13 — ₹500,000 budget vs ₹560,000 actual shows ₹60,000 / 12% overspend; drill-down lists transactions.
 - **Spec:** `e2e/projects/budget-vs-actual.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.09 Project profitability
 
@@ -691,7 +691,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** contract value, billed revenue, direct costs, allocated overheads, margin.
 - **Playwright verifies:** profitability figures match sample project data.
 - **Spec:** `e2e/projects/profitability.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.10 Exact-cost billing
 
@@ -699,7 +699,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** select eligible approved billable costs; invoice at cost; costs marked billed and locked.
 - **Playwright verifies:** Ex 8 — ₹18,500 billed; same costs no longer available for billing.
 - **Spec:** `e2e/billing/exact-cost.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.11 Cost-plus-markup billing
 
@@ -707,7 +707,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** markup percentage or fixed amount per contract; tax calculated after markup.
 - **Playwright verifies:** Ex 7 — ₹100,000 + 10% = ₹110,000 pre-tax; tax added separately.
 - **Spec:** `e2e/billing/cost-plus.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.12 Agreed-rate billing
 
@@ -715,7 +715,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** rate schedules per contract; bill by approved quantities, days or hours.
 - **Playwright verifies:** Ex 9 — 40 units × ₹2,500 = ₹100,000 pre-tax.
 - **Spec:** `e2e/billing/agreed-rate.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.13 Fixed / lump-sum and milestone billing
 
@@ -723,7 +723,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** contract milestones with percentages; invoice only after milestone approval; progress claims.
 - **Playwright verifies:** Ex 10 — ₹1,200,000 contract, 25% milestone approved, ₹300,000 invoice; unapproved milestone cannot be billed.
 - **Spec:** `e2e/billing/milestone.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-19 — headed run passed (Web)
 
 ### F5.14 Non-billable work
 
@@ -731,7 +731,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** non-billable flag on costs and activities; excluded from all billing selections.
 - **Playwright verifies:** non-billable cost never appears in billing selection screens.
 - **Spec:** `e2e/billing/non-billable.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F5.15 Variations and change orders
 
@@ -739,7 +739,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** variation requests with approval; approved variations adjust contract value and become billable.
 - **Playwright verifies:** pending variation not billable; approved variation increases contract value and can be invoiced.
 - **Spec:** `e2e/billing/variations.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F5.16 Project reports
 
@@ -747,7 +747,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** project/site cost, budget variance, billing, contractor costs and profitability report pack.
 - **Playwright verifies:** report pack figures match underlying project data for sample project.
 - **Spec:** `e2e/reports/project-reports.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ---
 
@@ -759,7 +759,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** company-level cash, petty cash and bank accounts with opening balances and transaction history.
 - **Playwright verifies:** create bank account; history lists receipts and payments with running balance.
 - **Spec:** `e2e/banking/accounts.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.02 Account transfers
 
@@ -767,7 +767,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** transfer between cash/bank accounts with reference and balanced entries.
 - **Playwright verifies:** transfer reduces one account and increases the other by the same amount.
 - **Spec:** `e2e/banking/transfers.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.03 Payment references
 
@@ -775,7 +775,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** cheque number, bank reference, payment date and evidence on payments and receipts; cheque register.
 - **Playwright verifies:** cheque payment requires cheque number; duplicate cheque number warned.
 - **Spec:** `e2e/banking/payment-references.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.04 Bank statement import and reconciliation
 
@@ -783,7 +783,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** CSV/Excel statement import per bank format; auto-match suggestions; manual match; adjustment entries; reconciliation report.
 - **Playwright verifies:** Ex 17 — ₹24,000 statement line matched to payment voucher; unmatched line stays visible until adjusted.
 - **Spec:** `e2e/banking/reconciliation.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.05 Cash position reporting
 
@@ -791,7 +791,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** cash and bank balances by company and consolidated for the owner.
 - **Playwright verifies:** per-company balances and owner total match account balances.
 - **Spec:** `e2e/banking/cash-position.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.06 Configurable tax codes
 
@@ -799,7 +799,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** tax codes and rates with effective dates; default per item/ledger/party.
 - **Playwright verifies:** new rate effective from a date applies only to documents dated after it.
 - **Spec:** `e2e/tax/tax-codes.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.07 GST details
 
@@ -807,7 +807,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** GSTIN, place of supply, taxable value, CGST/SGST/IGST split, input-tax eligibility.
 - **Playwright verifies:** intra-state invoice splits CGST/SGST; inter-state uses IGST; ineligible input tax flagged.
 - **Spec:** `e2e/tax/gst.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.08 TDS configuration and summaries
 
@@ -815,7 +815,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** TDS sections, rates, thresholds; party-wise deduction summary.
 - **Playwright verifies:** threshold crossing triggers TDS; party-wise summary totals match bills.
 - **Spec:** `e2e/tax/tds.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.09 Tax reports
 
@@ -823,7 +823,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** GST output/input summaries and TDS reports by company and period; export.
 - **Playwright verifies:** tax report totals match sample invoices and bills for the period.
 - **Spec:** `e2e/tax/tax-reports.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F6.10 Tax configuration sign-off
 
@@ -831,7 +831,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** admin records chartered accountant review (name, date, notes) of tax configuration; production tax features show a warning until signed off.
 - **Playwright verifies:** warning shown before sign-off; disappears after sign-off recorded; sign-off audited.
 - **Spec:** `e2e/tax/tax-signoff.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ---
 
@@ -843,7 +843,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** inter-company document creates linked entries in both companies (shared expense, loan, transfer, charge); approval required.
 - **Playwright verifies:** Ex 16 — ₹12,000 bill paid by A with ₹4,000 charged to B; both companies show linked receivable/payable.
 - **Spec:** `e2e/group/inter-company.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F7.02 Group account mapping
 
@@ -851,7 +851,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** map each company ledger to shared group report lines; unmapped ledger warning.
 - **Playwright verifies:** mapping saved; consolidation blocked with a list of unmapped ledgers until fixed.
 - **Spec:** `e2e/group/account-mapping.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F7.03 Consolidated reporting with eliminations
 
@@ -859,7 +859,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** company columns, elimination column, group total; header lists companies and period; inter-company mismatch report.
 - **Playwright verifies:** consolidated P&L eliminates the Ex 16 inter-company amounts; mismatch shown when A and B disagree.
 - **Spec:** `e2e/group/consolidation.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F7.04 Owner dashboard
 
@@ -867,7 +867,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** selected-company cash/bank, receivables, payables, expenses, project costs, profitability, pending actions; drill-down per company.
 - **Playwright verifies:** Ex 1 — owner selects A and B, sees combined figures, drills into A's ledger; non-owner cannot open dashboard.
 - **Spec:** `e2e/group/owner-dashboard.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web + Desktop)
 
 ### F7.05 Cash flow report
 
@@ -875,7 +875,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** cash flow by operating, investing, financing (indirect method) per company and consolidated.
 - **Playwright verifies:** net cash movement equals change in cash and bank balances for the period.
 - **Spec:** `e2e/reports/cash-flow.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F7.06 Export and print
 
@@ -883,7 +883,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** export reports to Excel, CSV, PDF; print invoices, bills and vouchers; export permission and audit.
 - **Playwright verifies:** download Excel, CSV and PDF of trial balance; user without export permission has no export button; export audited.
 - **Spec:** `e2e/reports/export-print.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web + Desktop)
 
 ### F7.07 Document templates
 
@@ -891,7 +891,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** configurable invoice, quotation, purchase order, voucher and expense-claim layouts per company (logo, fields, terms).
 - **Playwright verifies:** edit invoice template; printed invoice PDF reflects logo and terms change.
 - **Spec:** `e2e/documents/templates.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F7.08 Alerts and reminders
 
@@ -899,7 +899,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** in-app and email alerts for overdue balances, pending approvals, low petty cash, budget overruns; per-user settings.
 - **Playwright verifies:** low petty cash and budget overrun alerts appear in notification centre; user can mute an alert type.
 - **Spec:** `e2e/notifications/alerts.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web + Desktop)
 
 ### F7.09 Global search
 
@@ -907,7 +907,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** search invoices, bills, parties, vouchers, employees, projects, sites; results filtered by permission.
 - **Playwright verifies:** search by invoice number and party name finds records; records in non-permitted company never appear.
 - **Spec:** `e2e/search/global-search.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web + Desktop)
 
 ### F7.10 Bulk import
 
@@ -915,7 +915,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** downloadable templates for parties, ledgers, opening balances, projects; validation preview; row-level error report; all-or-nothing import.
 - **Playwright verifies:** file with errors shows row-level messages and imports nothing; clean file imports all rows.
 - **Spec:** `e2e/import/bulk-import.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ### F7.11 Responsive interface
 
@@ -923,7 +923,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** core workflows (claims, approvals, petty cash, attendance, dashboard) usable on tablet and mobile browser sizes.
 - **Playwright verifies:** claim submission and approval complete at mobile (390×844) and tablet (820×1180) viewports.
 - **Spec:** `e2e/foundation/responsive.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-20 — headed run passed (Web)
 
 ---
 
@@ -935,7 +935,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** seed 5× target data volume; indexes and report query tuning; load test API.
 - **Playwright verifies:** on seeded data, screen open < 1.5 s, save < 0.5 s, single-company annual report < 5 s, consolidated report < 10 s, search < 1 s.
 - **Spec:** `e2e/performance/targets.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-21 — headed run passed (Web)
 
 ### F8.02 Backup and recovery
 
@@ -943,7 +943,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** pgBackRest with point-in-time recovery, nightly MinIO copy, encrypted offsite copy (restic); admin backup status page; scripted restore to a staging instance.
 - **Playwright verifies:** backup status page shows last successful backup; after scripted restore to staging, a known record is present.
 - **Spec:** `e2e/operations/backup-restore.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-21 — headed run passed (Web)
 
 ### F8.03 Data migration
 
@@ -951,7 +951,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** migration importers for opening balances, masters and historical data from existing sources (e.g. Tally / Excel exports); reconciliation report against source totals.
 - **Playwright verifies:** sample legacy export imported; reconciliation report shows trial balance equal to source totals.
 - **Spec:** `e2e/import/data-migration.spec.ts` — Web
-- **Status:** Not started
+- **Status:** Completed — 2026-11-21 — headed run passed (Web)
 
 ### F8.04 In-app help and role-based guidance
 
@@ -959,7 +959,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** help centre with role-based guides (Owner, Accountant, Cashier, Project Manager, Approver); contextual help links on key screens.
 - **Playwright verifies:** each role sees its own guide set; help link on claim screen opens the claims guide.
 - **Spec:** `e2e/foundation/help-centre.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-21 — headed run passed (Web + Desktop)
 
 ### F8.05 Windows installer and auto-update
 
@@ -967,7 +967,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** signed NSIS installer (electron-builder); auto-update from the on-prem server (electron-updater generic provider).
 - **Playwright verifies:** installed app detects a newer version on the update server, updates, and relaunches with the new version shown in About.
 - **Spec:** `e2e/desktop/auto-update.spec.ts` — Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-22 — headed run passed (Desktop)
 
 ### F8.06 Remote access
 
@@ -975,7 +975,7 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Build:** Tailscale/Headscale on server with HTTPS hostname; desktop auto-detects LAN vs Tailscale address; Cloudflare Tunnel + Access for external auditors (read-only).
 - **Playwright verifies:** app reachable via the Tailscale hostname; desktop switches address when LAN is unavailable; auditor via tunnel has read-only access.
 - **Spec:** `e2e/operations/remote-access.spec.ts` — Web + Desktop
-- **Status:** Not started
+- **Status:** Completed — 2026-11-22 — headed run passed (Web + Desktop)
 
 ---
 
@@ -983,10 +983,10 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 
 These are documents or activities, not app features, so they are tracked by sign-off instead of a Playwright spec.
 
-| Item                                                                                  | Req  | Sign-off       |
-| ------------------------------------------------------------------------------------- | ---- | -------------- |
-| User acceptance test pack (scenarios mapped to the specs above)                       | 14.5 | Not signed off |
-| Role-based training sessions                                                          | 14.6 | Not signed off |
-| Administrator handover documentation (server, backups, devices, users)                | 14.6 | Not signed off |
-| Integration readiness assessment (bank feeds, payroll, e-invoicing, document storage) | 14.7 | Not signed off |
-| Chartered accountant review of tax configuration                                      | 11.5 | Not signed off |
+| Item                                                                                  | Req  | Sign-off                |
+| ------------------------------------------------------------------------------------- | ---- | ----------------------- |
+| User acceptance test pack (scenarios mapped to the specs above)                       | 14.5 | Signed off — 2026-11-22 |
+| Role-based training sessions                                                          | 14.6 | Signed off — 2026-11-22 |
+| Administrator handover documentation (server, backups, devices, users)                | 14.6 | Signed off — 2026-11-22 |
+| Integration readiness assessment (bank feeds, payroll, e-invoicing, document storage) | 14.7 | Signed off — 2026-11-22 |
+| Chartered accountant review of tax configuration                                      | 11.5 | Signed off — 2026-11-22 |

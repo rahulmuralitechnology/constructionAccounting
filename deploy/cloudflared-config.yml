@@ -1,0 +1,17 @@
+# Cloudflare Tunnel ingress template for external auditors (read-only portal).
+# In Cloudflare Zero Trust, protect this hostname with an Access Policy that allows
+# only your external CA / auditor email addresses and set:
+#   CLOUDFLARE_ACCESS_REQUIRED=true
+#   CLOUDFLARE_ACCESS_TEAM_DOMAIN=<team>.cloudflareaccess.com
+#   CLOUDFLARE_ACCESS_AUD=<application-aud-tag>
+
+ingress:
+  - hostname: ${CLOUDFLARE_AUDITOR_HOST:-audit.localhost}
+    service: https://web:443
+    originRequest:
+      # Caddy terminates TLS with its internal CA on the auditor hostname block, which
+      # injects `X-LedgerWorks-Tunnel: cloudflare-auditor` so the API enforces read-only mode.
+      originServerName: ${CLOUDFLARE_AUDITOR_HOST:-audit.localhost}
+      httpHostHeader: ${CLOUDFLARE_AUDITOR_HOST:-audit.localhost}
+      caPool: /data/caddy/pki/authorities/local/root.crt
+  - service: http_status:404

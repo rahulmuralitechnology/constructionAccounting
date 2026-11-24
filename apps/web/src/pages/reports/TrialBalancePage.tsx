@@ -23,7 +23,9 @@ import {
   type TrialBalance,
   type TrialBalanceRow,
 } from '@ledgerworks/domain';
+import { ReportExportButtons } from '../../components/ReportExportButtons';
 import { CompanyHeader } from '../company/CompanyHeader';
+import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
 export interface TrialBalanceData {
   company: CompanySummary;
@@ -89,7 +91,21 @@ export function TrialBalancePage() {
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Trial balance" />
+        <CompanyHeader
+          company={company}
+          title="Trial balance"
+          actions={
+            <ReportExportButtons
+              company={company}
+              report="trial-balance"
+              params={{
+                year: report.year.id,
+                period: report.period?.id ?? null,
+              }}
+            />
+          }
+        />
+        <UnsyncedReportBanner companyId={company.id} />
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={2}

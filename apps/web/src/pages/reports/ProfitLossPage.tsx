@@ -24,7 +24,9 @@ import {
   type ProfitLossRow,
   type ProfitLossSection,
 } from '@ledgerworks/domain';
+import { ReportExportButtons } from '../../components/ReportExportButtons';
 import { CompanyHeader } from '../company/CompanyHeader';
+import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
 export interface ProfitLossData {
   company: CompanySummary;
@@ -136,7 +138,22 @@ export function ProfitLossPage() {
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Profit and loss" />
+        <CompanyHeader
+          company={company}
+          title="Profit and loss"
+          actions={
+            <ReportExportButtons
+              company={company}
+              report="profit-and-loss"
+              params={{
+                year: report.year.id,
+                period: report.period?.id ?? null,
+                compare: compare ? 'previous' : null,
+              }}
+            />
+          }
+        />
+        <UnsyncedReportBanner companyId={company.id} />
         <Stack
           direction={{ xs: 'column', md: 'row' }}
           spacing={2}

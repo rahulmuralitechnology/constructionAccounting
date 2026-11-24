@@ -2,11 +2,7 @@
 	admin off
 }
 
-{$LEDGERWORKS_HOST:localhost} {
-	# Certificates come from Caddy's own local certificate authority.
-	# Client devices must trust its root certificate (stored in the caddy-data volume).
-	tls internal
-
+(security_headers) {
 	encode zstd gzip
 
 	header {
@@ -15,14 +11,50 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
+}
 
-	handle_path /api/* {
-		reverse_proxy api:3000
-	}
-
+(spa_static) {
 	handle {
 		root * /srv
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# Office LAN and Tailscale/Headscale HTTPS hostnames (full read/write access).
+{$LEDGERWORKS_HOST:localhost}, {$LEDGERWORKS_TAILSCALE_HOST:ledgerworks-ts.localhost} {
+	# Certificates come from Caddy's own local certificate authority.
+	# Client devices must trust its root certificate (stored in the caddy-data volume).
+	tls internal
+
+	import security_headers
+
+	handle_path /api/* {
+		reverse_proxy api:3000 {
+			header_up -X-LedgerWorks-Tunnel
+			header_up -X-LedgerWorks-Auditor-Host
+		}
+	}
+
+	handle /updates/* {
+		reverse_proxy api:3000
+	}
+
+	import spa_static
+}
+
+# External auditor access via Cloudflare Tunnel + Cloudflare Access (strictly read-only on API).
+{$CLOUDFLARE_AUDITOR_HOST:audit.localhost} {
+	tls internal
+
+	import security_headers
+
+	handle_path /api/* {
+		reverse_proxy api:3000 {
+			header_up X-LedgerWorks-Tunnel cloudflare-auditor
+			header_up X-LedgerWorks-Auditor-Host {host}
+		}
+	}
+
+	import spa_static
 }

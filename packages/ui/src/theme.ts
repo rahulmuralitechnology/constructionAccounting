@@ -36,5 +36,28 @@ export const theme = createTheme({
     MuiTypography: {
       defaultProps: { variantMapping: { code: 'code' } },
     },
+    MuiContainer: {
+      styleOverrides: {
+        root: ({ theme: muiTheme }) => ({
+          paddingLeft: muiTheme.spacing(1.5),
+          paddingRight: muiTheme.spacing(1.5),
+          [muiTheme.breakpoints.up('sm')]: {
+            paddingLeft: muiTheme.spacing(3),
+            paddingRight: muiTheme.spacing(3),
+          },
+        }),
+      },
+    },
+    MuiDialog: {
+      styleOverrides: {
+        paper: ({ theme: muiTheme }) => ({
+          [muiTheme.breakpoints.down('sm')]: {
+            margin: muiTheme.spacing(1.5),
+            width: `calc(100% - ${muiTheme.spacing(3)})`,
+            maxHeight: `calc(100% - ${muiTheme.spacing(3)})`,
+          },
+        }),
+      },
+    },
   },
 });

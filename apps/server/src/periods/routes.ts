@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, between, count, eq } from 'drizzle-orm';
+import { and, between, count, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { accountingPeriods, financialYears, vouchers } from '@ledgerworks/db';
 import type { ApiErrorBody, ApiErrorCode } from '@ledgerworks/core';
@@ -53,7 +53,7 @@ async function lockPeriod(tx: Transaction, periodId: string) {
   return period;
 }
 
-async function loadPeriodClose(tx: Transaction, period: PeriodRow): Promise<PeriodClose> {
+export async function loadPeriodClose(tx: Transaction, period: PeriodRow): Promise<PeriodClose> {
   const [year] = await tx
     .select({ label: financialYears.label })
     .from(financialYears)
@@ -63,7 +63,7 @@ async function loadPeriodClose(tx: Transaction, period: PeriodRow): Promise<Peri
     .from(vouchers)
     .where(
       and(
-        eq(vouchers.status, 'draft'),
+        inArray(vouchers.status, ['draft', 'submitted', 'approved']),
         between(vouchers.voucherDate, period.startDate, period.endDate),
       ),
     );

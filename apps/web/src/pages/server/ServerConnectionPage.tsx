@@ -15,6 +15,8 @@ import { AuthLayout } from '@ledgerworks/ui';
 export interface ServerConnectionData {
   connection: ServerConnection;
   addresses: ServerAddresses;
+  offlineReady?: boolean;
+  wipedByAdmin?: boolean;
 }
 
 function describe(connection: ServerConnection) {
@@ -90,6 +92,16 @@ export function ServerConnectionPage() {
         <Button variant="text" onClick={() => connect(server.reconnect)} disabled={busy}>
           Try again
         </Button>
+        {data.offlineReady && connection.state === 'unreachable' && (
+          <Button variant="outlined" onClick={() => navigate('/')} disabled={busy}>
+            Work offline
+          </Button>
+        )}
+        {data.wipedByAdmin && !data.offlineReady && connection.state === 'unreachable' && (
+          <Button variant="outlined" onClick={() => navigate('/register-device')} disabled={busy}>
+            Back to device registration
+          </Button>
+        )}
       </Stack>
     </AuthLayout>
   );

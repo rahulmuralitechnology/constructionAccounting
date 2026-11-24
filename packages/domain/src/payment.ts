@@ -32,6 +32,8 @@ export interface PaymentInput {
   paymentDate: IsoDate;
   mode: PaymentMode;
   reference: string;
+  bankReference?: string;
+  chequeDate?: IsoDate | null;
   /** Cash or bank ledger the money leaves from. */
   paidFromLedgerId: string;
   narration: string;
@@ -51,6 +53,9 @@ export interface PaymentSummary {
   paymentDate: IsoDate;
   mode: PaymentMode;
   reference: string;
+  bankReference?: string;
+  chequeDate?: IsoDate | null;
+  attachmentCount?: number;
   amountPaise: number;
   voucher: { id: string; number: string | null };
 }
@@ -60,6 +65,7 @@ export interface Payment extends PaymentSummary {
   paidFromLedgerName: string;
   narration: string;
   allocations: PaymentAllocation[];
+  warnings?: string[];
   createdAt: string;
 }
 
@@ -69,6 +75,8 @@ export interface BillPayment {
   paymentDate: IsoDate;
   mode: PaymentMode;
   reference: string;
+  bankReference?: string;
+  chequeDate?: IsoDate | null;
   voucherNumber: string | null;
   amountPaise: number;
 }
@@ -106,7 +114,12 @@ export const paymentTotal = (allocations: Pick<PaymentAllocationInput, 'amountPa
   );
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const isDate = (value: string) => ISO_DATE.test(value) && !Number.isNaN(Date.parse(value));
+function isDate(value: unknown): value is IsoDate {
+  if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d!));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m! - 1 && dt.getUTCDate() === d;
+}
 
 /**
  * Checks a payment against the bills it is allocated to. `open` holds the supplier's bills that
@@ -117,13 +130,18 @@ export function validatePayment(
   open: Pick<OpenBill, 'billId' | 'outstandingPaise'>[],
 ): Record<string, string> {
   const errors: Record<string, string> = {};
+  const reference = (input.reference ?? '').trim();
+  const bankReference = (input.bankReference ?? '').trim();
+  const chequeDate = input.chequeDate?.trim() || null;
   if (!input.partyId) errors.partyId = 'Choose the supplier.';
   if (!isDate(input.paymentDate)) errors.paymentDate = 'Enter the payment date.';
   if (!isPaymentMode(input.mode)) errors.mode = 'Choose how the payment was made.';
-  else if (input.mode === 'cheque' && !input.reference) {
+  else if (input.mode === 'cheque' && !reference) {
     errors.reference = 'Enter the cheque number.';
   }
-  if (input.reference.length > 100) errors.reference = 'Use at most 100 characters.';
+  if (reference.length > 100) errors.reference = 'Use at most 100 characters.';
+  if (bankReference.length > 100) errors.bankReference = 'Use at most 100 characters.';
+  if (chequeDate && !isDate(chequeDate)) errors.chequeDate = 'Enter a valid cheque date.';
   if (!input.paidFromLedgerId) errors.paidFromLedgerId = 'Choose the cash or bank ledger.';
   if (input.narration.length > 500) errors.narration = 'Use at most 500 characters.';
 

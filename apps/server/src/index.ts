@@ -2,7 +2,12 @@ import { buildApp } from './app';
 import { deriveMfaKey } from './auth/mfa';
 import { loadConfig } from './config';
 import { createMailer } from './mailer';
-import { createFileStore, createHealthChecks, createServices } from './services';
+import {
+  createFileStore,
+  createHealthChecks,
+  createServices,
+  inspectBackupBucket,
+} from './services';
 
 const config = loadConfig();
 const services = createServices(config);
@@ -14,7 +19,22 @@ const mailer = createMailer(config, {
 const app = buildApp({
   healthChecks: createHealthChecks(services, config),
   trustProxy: config.TRUST_PROXY,
+  updatesDir: config.UPDATES_DIR,
+  remoteAccess: {
+    tailscaleHost: config.LEDGERWORKS_TAILSCALE_HOST,
+    cloudflareAuditorHost: config.CLOUDFLARE_AUDITOR_HOST,
+    trustProxy: config.TRUST_PROXY,
+    cloudflareAccessTeamDomain: config.CLOUDFLARE_ACCESS_TEAM_DOMAIN,
+    cloudflareAccessAud: config.CLOUDFLARE_ACCESS_AUD,
+    cloudflareAccessRequired: config.CLOUDFLARE_ACCESS_REQUIRED,
+  },
   files: createFileStore(services, config.S3_BUCKET),
+  backup: {
+    s3Bucket: config.BACKUP_S3_BUCKET,
+    s3Endpoint: config.S3_ENDPOINT,
+    inspectS3Bucket: () =>
+      inspectBackupBucket(services, config.BACKUP_S3_BUCKET, config.S3_ENDPOINT),
+  },
   auth: {
     db: services.db,
     mailer,

@@ -43,18 +43,28 @@ export interface PartyInput {
   paymentTermsDays: number | null;
   /** Null when no credit limit is used for this party. */
   creditLimitPaise: number | null;
+  /** TA/DA employee grade ID when party type is 'employee'; null otherwise. */
+  gradeId?: string | null;
+  /** Optional default tax code applied when creating bills or invoices for this party. */
+  defaultTaxCodeId?: string | null;
+  /** Optional default TDS section applied when entering bills for this party (e.g. `194C`). */
+  defaultTdsSection?: string | null;
 }
 
 export interface Party extends PartyInput {
   id: string;
+  gradeId: string | null;
+  defaultTaxCodeId?: string | null;
+  defaultTdsSection?: string | null;
   active: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type PartyField = keyof PartyInput;
 export type PartyFieldErrors = Partial<Record<PartyField, string>>;
 
-export const EMPTY_PARTY: PartyInput = {
+export const EMPTY_PARTY: Required<PartyInput> = {
   code: '',
   name: '',
   type: 'supplier',
@@ -68,6 +78,9 @@ export const EMPTY_PARTY: PartyInput = {
   gstin: '',
   paymentTermsDays: null,
   creditLimitPaise: null,
+  gradeId: null,
+  defaultTaxCodeId: null,
+  defaultTdsSection: null,
 };
 
 /** Labels used in the party's change history. */
@@ -85,6 +98,9 @@ export const PARTY_FIELD_LABELS: Record<PartyField, string> = {
   gstin: 'GSTIN',
   paymentTermsDays: 'Payment terms',
   creditLimitPaise: 'Credit limit',
+  gradeId: 'TA/DA grade',
+  defaultTaxCodeId: 'Default tax code',
+  defaultTdsSection: 'Default TDS section',
 };
 
 /** Readable value of a party field for history. */
@@ -115,6 +131,18 @@ export function normalizePartyInput(input: PartyInput): PartyInput {
   result.pan = result.pan.toUpperCase();
   result.gstin = result.gstin.toUpperCase();
   result.email = result.email.toLowerCase();
+  result.gradeId =
+    result.type === 'employee' && typeof result.gradeId === 'string' && result.gradeId !== ''
+      ? result.gradeId
+      : null;
+  result.defaultTaxCodeId =
+    typeof result.defaultTaxCodeId === 'string' && result.defaultTaxCodeId !== ''
+      ? result.defaultTaxCodeId
+      : null;
+  result.defaultTdsSection =
+    typeof result.defaultTdsSection === 'string' && result.defaultTdsSection !== ''
+      ? result.defaultTdsSection.toUpperCase()
+      : null;
   return result;
 }
 
@@ -158,6 +186,15 @@ export function validateParty(input: PartyInput): PartyFieldErrors {
   const limit = input.creditLimitPaise;
   if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0)) {
     errors.creditLimitPaise = 'Enter a valid amount.';
+  }
+  if (input.gradeId && input.type !== 'employee') {
+    errors.gradeId = 'Only employee parties can have a TA/DA grade.';
+  }
+  if (
+    input.defaultTdsSection &&
+    !/^[0-9A-Z][0-9A-Z-]{1,19}$/.test(input.defaultTdsSection)
+  ) {
+    errors.defaultTdsSection = 'Choose a valid TDS section.';
   }
   return errors;
 }

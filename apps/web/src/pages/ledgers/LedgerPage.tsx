@@ -15,6 +15,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
@@ -32,21 +33,25 @@ import {
   type DimensionKey,
   formatPaise,
   natureLabel,
+  taxCodeLabel,
   type AuditEntry,
   type CompanySummary,
   type Ledger,
   type LedgerGroup,
   type LedgerStatement,
+  type TaxCode,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, deleteLedger, updateLedger } from '../../api';
 import { GroupSelect } from '../chart/GroupSelect';
+import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { LedgerEntries } from './LedgerEntries';
 
 export interface LedgerData {
   company: CompanySummary;
   ledger: Ledger;
   groups: LedgerGroup[];
+  taxCodes: TaxCode[];
   history: AuditEntry[];
   statement: LedgerStatement;
 }
@@ -65,11 +70,14 @@ function Detail({ label, children }: { label: string; children: string }) {
 }
 
 export function LedgerPage() {
-  const { company, ledger, groups, history, statement } = useLoaderData() as LedgerData;
+  const { company, ledger, groups, taxCodes, history, statement } = useLoaderData() as LedgerData;
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const canEdit = can(company.role, 'accounting', 'edit');
+  const defaultTaxCode = ledger.defaultTaxCodeId
+    ? taxCodes.find((tc) => tc.id === ledger.defaultTaxCodeId) ?? null
+    : null;
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -114,6 +122,7 @@ export function LedgerPage() {
             )}
           </Stack>
         </Box>
+        <UnsyncedReportBanner companyId={company.id} />
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 2, sm: 6 }}>
             <Detail label="Group">{groupPath(groups, ledger.groupId)}</Detail>
@@ -121,6 +130,9 @@ export function LedgerPage() {
             <Detail label="Balance">{formatBalance(ledger.balancePaise, formatPaise)}</Detail>
             <Detail label="Required dimensions">
               {ledger.requiredDimensions.map(dimensionLabel).join(', ') || 'None'}
+            </Detail>
+            <Detail label="Default tax code">
+              {defaultTaxCode ? taxCodeLabel(defaultTaxCode) : 'None'}
             </Detail>
             <Detail label="Created">
               {new Date(ledger.createdAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
@@ -136,6 +148,7 @@ export function LedgerPage() {
           companyId={company.id}
           ledger={ledger}
           groups={groups}
+          taxCodes={taxCodes}
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
@@ -165,12 +178,14 @@ function EditLedgerDialog({
   companyId,
   ledger,
   groups,
+  taxCodes,
   onClose,
   onSaved,
 }: {
   companyId: string;
   ledger: Ledger;
   groups: LedgerGroup[];
+  taxCodes: TaxCode[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -178,6 +193,7 @@ function EditLedgerDialog({
   const [name, setName] = useState(ledger.name);
   const [groupId, setGroupId] = useState(ledger.groupId);
   const [required, setRequired] = useState<DimensionKey[]>(ledger.requiredDimensions);
+  const [defaultTaxCodeId, setDefaultTaxCodeId] = useState(ledger.defaultTaxCodeId ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -190,6 +206,7 @@ function EditLedgerDialog({
         name,
         groupId,
         requiredDimensions: required,
+        defaultTaxCodeId: defaultTaxCodeId || null,
       });
       await revalidator.revalidate();
       onSaved();
@@ -227,6 +244,27 @@ function EditLedgerDialog({
               onChange={setGroupId}
               error={errors.groupId}
             />
+            <TextField
+              select
+              fullWidth
+              label="Default tax code"
+              value={defaultTaxCodeId}
+              onChange={(event) => setDefaultTaxCodeId(event.target.value)}
+              error={Boolean(errors.defaultTaxCodeId)}
+              helperText={
+                errors.defaultTaxCodeId ??
+                'Optional default tax code applied when lines charge this ledger.'
+              }
+            >
+              <MenuItem value="">None</MenuItem>
+              {taxCodes
+                .filter((tc) => tc.active || tc.id === ledger.defaultTaxCodeId)
+                .map((tc) => (
+                  <MenuItem key={tc.id} value={tc.id}>
+                    {taxCodeLabel(tc)}
+                  </MenuItem>
+                ))}
+            </TextField>
             <FormControl component="fieldset" error={Boolean(errors.requiredDimensions)}>
               <FormLabel component="legend">Required on every voucher line</FormLabel>
               <FormGroup>

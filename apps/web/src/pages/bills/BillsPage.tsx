@@ -1,26 +1,38 @@
-import { useLoaderData, useNavigate } from 'react-router';
+import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import {
   BILL_STATUS_LABELS,
-  billNetPayable,
+  billOutstanding,
   can,
   formatIsoDate,
   formatPaise,
   type BillStatus,
   type BillSummary,
   type CompanySummary,
+  type GeneratedRecurringBill,
+  type RecurringBillReminder,
 } from '@ledgerworks/domain';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
+import {
+  generatedNotice,
+  RecurringRemindersPanel,
+} from '../recurring-bills/RecurringRemindersPanel';
 
 export interface BillsData {
   company: CompanySummary;
   bills: BillSummary[];
+  reminders: RecurringBillReminder[];
+  /** Draft bills generated from recurring bills when the page was opened. */
+  generated: GeneratedRecurringBill[];
 }
 
 const money = (value: number) => formatPaise(value);
@@ -54,7 +66,7 @@ const columns: GridColDef<BillSummary>[] = [
     headerName: 'Outstanding',
     width: 150,
     type: 'number',
-    valueGetter: (_, row) => (row.status === 'posted' ? billNetPayable(row) - row.paidPaise : null),
+    valueGetter: (_, row) => (row.status === 'posted' ? billOutstanding(row) : null),
     valueFormatter: (value: number | null) => (value === null ? '' : money(value)),
   },
   {
@@ -65,11 +77,32 @@ const columns: GridColDef<BillSummary>[] = [
       <Chip size="small" label={BILL_STATUS_LABELS[value as BillStatus]} />
     ),
   },
+  {
+    field: 'inputTaxEligible',
+    headerName: 'ITC',
+    width: 135,
+    renderCell: ({ row }) =>
+      row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
+        <Typography variant="body2" color="text.secondary">
+          —
+        </Typography>
+      ) : (
+        <Chip
+          size="small"
+          color={row.inputTaxEligible === false ? 'warning' : 'success'}
+          variant={row.inputTaxEligible === false ? 'filled' : 'outlined'}
+          label={row.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
+        />
+      ),
+  },
 ];
 
 export function BillsPage() {
-  const { company, bills } = useLoaderData() as BillsData;
+  const { company, bills, reminders, generated } = useLoaderData() as BillsData;
+  const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
+  const created = generatedNotice(generated);
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -82,12 +115,27 @@ export function BillsPage() {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
+                disabled={isOfflineReadOnly}
                 onClick={() => navigate(`/c/${company.id}/bills/new`)}
               >
                 New bill
               </Button>
             )
           }
+        />
+        {created && (
+          <Alert severity="success" aria-label="Recurring bills generated">
+            {created}
+          </Alert>
+        )}
+        <RecurringRemindersPanel
+          companyId={company.id}
+          reminders={reminders}
+          canCreate={!isOfflineReadOnly && can(company.role, 'accounting', 'create')}
+          canEdit={!isOfflineReadOnly && can(company.role, 'accounting', 'edit')}
+          onChanged={async () => {
+            await revalidator.revalidate();
+          }}
         />
         <Paper variant="outlined">
           <DataGrid

@@ -37,8 +37,13 @@ import {
   BILL_PAYMENT_STATE_LABELS,
   BILL_STATUS_LABELS,
   billNetPayable,
+  billOutstanding,
+  DEDUCTION_KINDS,
+  type DeductionLedgerKey,
   billPaymentState,
   formatTdsRate,
+  resolveStoredGstSplit,
+  stateName,
   tdsSectionLabel,
   can,
   formatIsoDate,
@@ -49,6 +54,8 @@ import {
   type CompanySummary,
   type Ledger,
   type StoredDocument,
+  type TdsSectionConfig,
+  tdsSectionConfigLabel,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import {
@@ -58,10 +65,16 @@ import {
   submitBill,
   uploadBillAttachment,
 } from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
+import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
+import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { BillTotals } from './BillTotals';
 import { BillPaymentsSection } from '../payments/BillPaymentsSection';
+import { DebitNotesSection } from './DebitNotesSection';
+import { RetentionPayableSection } from './RetentionPayableSection';
 
 export interface BillData {
   company: CompanySummary;
@@ -71,12 +84,15 @@ export interface BillData {
   userId: string;
   /** Ledgers to post to; empty unless the user may post. */
   ledgers: Ledger[];
+  tdsSections?: TdsSectionConfig[];
 }
 
 const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
 
 export function BillPage() {
-  const { company, bill, history, attachments, userId, ledgers } = useLoaderData() as BillData;
+  const { company, bill, history, attachments, userId, ledgers, tdsSections = [] } =
+    useLoaderData() as BillData;
+  const { isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const [posting, setPosting] = useState(false);
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -105,6 +121,11 @@ export function BillPage() {
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
   const billsPath = `/c/${company.id}/bills`;
+  const hasBillableLines = bill.lines.some(
+    (line) =>
+      (line.billableStatus && line.billableStatus !== 'non_billable') ||
+      Boolean(line.billedInvoiceId),
+  );
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -122,65 +143,216 @@ export function BillPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Bill {bill.supplierInvoiceNumber}
                 </Typography>
                 <Chip aria-label="Bill status" label={BILL_STATUS_LABELS[bill.status]} />
+                <Chip
+                  aria-label="Supply type"
+                  variant="outlined"
+                  label={bill.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
+                />
+                {(bill.taxPaise > 0 || bill.inputTaxEligible === false) && (
+                  <Chip
+                    aria-label="Input tax eligibility"
+                    color={bill.inputTaxEligible === false ? 'warning' : 'success'}
+                    variant={bill.inputTaxEligible === false ? 'filled' : 'outlined'}
+                    label={bill.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
+                  />
+                )}
                 {bill.status === 'posted' && (
                   <Chip
                     aria-label="Payment status"
                     variant="outlined"
-                    color={bill.paidPaise >= billNetPayable(bill) ? 'success' : 'default'}
+                    color={billOutstanding(bill) <= 0 ? 'success' : 'default'}
                     label={
                       BILL_PAYMENT_STATE_LABELS[
-                        billPaymentState(billNetPayable(bill), bill.paidPaise)
+                        billPaymentState(
+                          billNetPayable(bill) +
+                            (bill.retentionReleasedPaise ?? 0) -
+                            bill.debitNotePaise,
+                          bill.paidPaise + bill.nettedPaise,
+                        )
                       ]
                     }
                   />
                 )}
               </Stack>
             </Box>
-            {bill.status === 'approved' && can(company.role, 'accounting', 'post') && (
-              <Button
-                variant="contained"
-                startIcon={<PostAddIcon />}
-                onClick={() => setPosting(true)}
-              >
-                Post bill
-              </Button>
-            )}
-            {bill.status === 'draft' && (
-              <Stack direction="row" spacing={1.5}>
-                {can(company.role, 'accounting', 'edit') && (
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
-                  >
-                    Edit bill
-                  </Button>
-                )}
-                {can(company.role, 'accounting', 'create') && (
-                  <Button
-                    variant="contained"
-                    startIcon={<SendIcon />}
-                    disabled={submitting}
-                    onClick={() => void submit()}
-                  >
-                    Submit for approval
-                  </Button>
-                )}
-              </Stack>
-            )}
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <PrintDocumentDialog
+                company={company}
+                documentType="bill"
+                documentId={bill.id}
+                documentTitle="Supplier Bill"
+                documentNumber={bill.supplierInvoiceNumber}
+                documentDate={formatIsoDate(bill.invoiceDate)}
+                dueDate={formatIsoDate(bill.dueDate)}
+                statusLabel={BILL_STATUS_LABELS[bill.status]}
+                partyLabel="Supplier"
+                partyName={bill.partyName}
+                partyGstin={bill.supplierGstin}
+                companyGstin={bill.companyGstin}
+                reference={bill.voucher?.number}
+                narration={bill.narration}
+                metadata={[
+                  ...(bill.placeOfSupply
+                    ? [
+                        {
+                          label: 'Place of supply',
+                          value: stateName(bill.placeOfSupply) ?? bill.placeOfSupply,
+                        },
+                      ]
+                    : []),
+                  {
+                    label: 'Supply type',
+                    value: bill.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)',
+                  },
+                  {
+                    label: 'Input tax (ITC)',
+                    value: bill.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC',
+                  },
+                  ...(bill.tdsSection
+                    ? [
+                        {
+                          label: 'TDS',
+                          value: `${tdsSectionLabel(bill.tdsSection)} at ${formatTdsRate(bill.tdsRateBp)}`,
+                        },
+                      ]
+                    : []),
+                ]}
+                columns={[
+                  { header: '#' },
+                  { header: 'Item' },
+                  { header: 'Ledger' },
+                  { header: 'Quantity', align: 'right' },
+                  { header: 'Rate', align: 'right' },
+                  { header: 'Amount', align: 'right' },
+                  { header: 'GST', align: 'right' },
+                ]}
+                rows={bill.lines.map((line) => [
+                  String(line.lineNo),
+                  line.description,
+                  line.ledgerName,
+                  formatQuantity(line.quantityMilli),
+                  formatPaise(line.ratePaise),
+                  formatPaise(line.amountPaise),
+                  `${formatPaise(line.taxPaise)} (${formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})`,
+                ])}
+                summaryLines={(() => {
+                  const split = resolveStoredGstSplit(
+                    bill.taxPaise,
+                    Boolean(bill.interState),
+                    bill,
+                  );
+                  const deductionRows = DEDUCTION_KINDS.filter(
+                    (kind) => (bill.deductions?.[kind.key] ?? 0) > 0,
+                  ).map((kind) => ({
+                    label: kind.label,
+                    value: formatPaise(bill.deductions![kind.key]),
+                  }));
+                  const hasDeductions = bill.tdsPaise > 0 || deductionRows.length > 0;
+                  return [
+                    { label: 'Amount before GST', value: formatPaise(bill.subtotalPaise) },
+                    ...(bill.interState
+                      ? [{ label: 'IGST', value: formatPaise(split.igstPaise) }]
+                      : [
+                          { label: 'CGST', value: formatPaise(split.cgstPaise) },
+                          { label: 'SGST', value: formatPaise(split.sgstPaise) },
+                        ]),
+                    { label: 'Total GST', value: formatPaise(bill.taxPaise) },
+                    {
+                      label: deductionRows.length > 0 ? 'Gross amount' : 'Bill total',
+                      value: formatPaise(bill.totalPaise),
+                      bold: !hasDeductions,
+                    },
+                    ...(bill.tdsPaise > 0
+                      ? [{ label: 'TDS deducted', value: formatPaise(bill.tdsPaise) }]
+                      : []),
+                    ...deductionRows,
+                    ...(hasDeductions
+                      ? [
+                          {
+                            label: 'Net payable',
+                            value: formatPaise(billNetPayable(bill)),
+                            bold: true,
+                          },
+                        ]
+                      : []),
+                  ];
+                })()}
+                onExported={() => void revalidator.revalidate()}
+              />
+              {bill.status === 'approved' && can(company.role, 'accounting', 'post') && (
+                <Button
+                  variant="contained"
+                  startIcon={<PostAddIcon />}
+                  disabled={isOfflinePostingBlocked}
+                  onClick={() => setPosting(true)}
+                >
+                  Post bill
+                </Button>
+              )}
+              {bill.status === 'draft' && (
+                <>
+                  {can(company.role, 'accounting', 'edit') && (
+                    <Button
+                      variant="outlined"
+                      startIcon={<EditIcon />}
+                      disabled={isOfflineReadOnly}
+                      onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
+                    >
+                      Edit bill
+                    </Button>
+                  )}
+                  {can(company.role, 'accounting', 'create') && (
+                    <Button
+                      variant="contained"
+                      startIcon={<SendIcon />}
+                      disabled={submitting || isOfflineReadOnly}
+                      onClick={() => void submit()}
+                    >
+                      Submit for approval
+                    </Button>
+                  )}
+                </>
+              )}
+            </Stack>
           </Stack>
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {bill.recurringBillId && bill.status === 'draft' && (
+          <Alert
+            severity="info"
+            aria-label="Generated from a recurring bill"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to={`/c/${company.id}/recurring-bills`}
+              >
+                Recurring bills
+              </Button>
+            }
+          >
+            Generated from a recurring bill. Enter the supplier&apos;s invoice number, check the
+            amount, then submit it for approval.
+          </Alert>
+        )}
         {returned && (
           <Alert severity="warning" aria-label="Returned for correction">
             Returned by {returned.actorName} at {returned.stepName}: “{returned.comment}”. Correct
             the bill and submit it again.
+          </Alert>
+        )}
+
+        {bill.inputTaxEligible === false && (
+          <Alert severity="warning" aria-label="Ineligible input tax">
+            Input tax credit (ITC) of {formatPaise(bill.taxPaise)} is marked ineligible.
+            {bill.inputTaxIneligibleReason ? ` Reason: ${bill.inputTaxIneligibleReason}` : ''}
           </Alert>
         )}
 
@@ -190,13 +362,44 @@ export function BillPage() {
             <Detail label="Invoice number" value={bill.supplierInvoiceNumber} />
             <Detail label="Invoice date" value={formatIsoDate(bill.invoiceDate)} />
             <Detail label="Due date" value={formatIsoDate(bill.dueDate)} />
-            {bill.narration && <Detail label="Narration" value={bill.narration} />}
-            {bill.tdsSection && (
+            {bill.supplierGstin && <Detail label="Supplier GSTIN" value={bill.supplierGstin} />}
+            {bill.placeOfSupply && (
               <Detail
-                label="TDS"
-                value={`${tdsSectionLabel(bill.tdsSection)} at ${formatTdsRate(bill.tdsRateBp)}`}
+                label="Place of supply"
+                value={stateName(bill.placeOfSupply) ?? bill.placeOfSupply}
               />
             )}
+            <Detail
+              label="Supply type"
+              value={bill.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
+            />
+            <Detail label="Taxable value" value={formatPaise(bill.subtotalPaise)} />
+            <Detail
+              label="Input tax (ITC)"
+              value={
+                bill.inputTaxEligible === false
+                  ? bill.inputTaxIneligibleReason
+                    ? `Ineligible ITC — ${bill.inputTaxIneligibleReason}`
+                    : 'Ineligible ITC'
+                  : 'Eligible ITC'
+              }
+            />
+            {bill.narration && <Detail label="Narration" value={bill.narration} />}
+            {bill.tdsSection && (() => {
+              const configured = tdsSections.find(
+                (cfg) => cfg.section.toUpperCase() === bill.tdsSection!.toUpperCase(),
+              );
+              const builtInLabel = tdsSectionLabel(bill.tdsSection);
+              const sectionText =
+                builtInLabel !== bill.tdsSection
+                  ? builtInLabel
+                  : configured
+                    ? tdsSectionConfigLabel(configured)
+                    : bill.tdsSection;
+              return (
+                <Detail label="TDS" value={`${sectionText} at ${formatTdsRate(bill.tdsRateBp)}`} />
+              );
+            })()}
             {bill.voucher && (
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Typography variant="body2" color="text.secondary">
@@ -221,6 +424,7 @@ export function BillPage() {
                 <TableCell>#</TableCell>
                 <TableCell>Item</TableCell>
                 <TableCell>Ledger</TableCell>
+                {hasBillableLines && <TableCell>Billability</TableCell>}
                 <TableCell align="right">Quantity</TableCell>
                 <TableCell align="right">Rate</TableCell>
                 <TableCell align="right">Amount</TableCell>
@@ -233,11 +437,37 @@ export function BillPage() {
                   <TableCell>{line.lineNo}</TableCell>
                   <TableCell>{line.description}</TableCell>
                   <TableCell>{line.ledgerName}</TableCell>
+                  {hasBillableLines && (
+                    <TableCell>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                        <BillableStatusChip status={line.billableStatus ?? 'non_billable'} />
+                        {line.clientName ? (
+                          <Typography variant="caption" color="text.secondary">
+                            {line.clientName}
+                          </Typography>
+                        ) : null}
+                        {line.billedInvoiceId && line.billedInvoiceNumber ? (
+                          <Link
+                            component={RouterLink}
+                            to={`/c/${company.id}/invoices/${line.billedInvoiceId}`}
+                            variant="caption"
+                          >
+                            Billed on {line.billedInvoiceNumber}
+                          </Link>
+                        ) : null}
+                      </Stack>
+                    </TableCell>
+                  )}
                   <TableCell align="right">{formatQuantity(line.quantityMilli)}</TableCell>
                   <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
                   <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
                   <TableCell align="right">
-                    {formatPaise(line.taxPaise)} ({line.taxRate}%)
+                    {formatPaise(line.taxPaise)} ({formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
+                    {line.taxCodeCode && (
+                      <Typography variant="caption" color="text.secondary" component="div">
+                        {line.taxCodeCode}
+                      </Typography>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
@@ -245,13 +475,49 @@ export function BillPage() {
           </Table>
         </Paper>
 
-        <BillTotals totals={bill} />
+        <BillTotals
+          totals={bill}
+          deductions={bill.deductions}
+          interState={Boolean(bill.interState)}
+          inputTaxEligible={bill.inputTaxEligible ?? true}
+        />
+        {bill.deductions?.otherDeductionNote && (
+          <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'right' }}>
+            Other deductions: {bill.deductions.otherDeductionNote}
+          </Typography>
+        )}
 
+        {bill.status === 'posted' && (bill.deductions?.retentionPaise ?? 0) > 0 && (
+          <RetentionPayableSection
+            companyId={company.id}
+            bill={bill}
+            canRelease={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            onReleased={async (updated) => {
+              await revalidator.revalidate();
+              setNotice(
+                `Retention released as voucher ${updated.retentionReleases?.at(-1)?.voucher.number}.`,
+              );
+            }}
+          />
+        )}
+
+        {bill.status === 'posted' && (
+          <DebitNotesSection
+            companyId={company.id}
+            bill={bill}
+            ledgers={ledgers}
+            canRaise={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            onRaised={async (updated) => {
+              await revalidator.revalidate();
+              setNotice(`Debit note ${updated.debitNotes.at(-1)?.voucher.number} raised.`);
+            }}
+          />
+        )}
         {bill.status === 'posted' && (
           <BillPaymentsSection
             companyId={company.id}
             bill={bill}
-            canPay={can(company.role, 'accounting', 'post')}
+            canPay={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
           />
         )}
 
@@ -319,6 +585,12 @@ function PostBillDialog({
   const [payable, setPayable] = useState<Ledger | null>(null);
   const [tax, setTax] = useState<Ledger | null>(null);
   const [tds, setTds] = useState<Ledger | null>(null);
+  const [deductionLedgers, setDeductionLedgers] = useState<
+    Partial<Record<DeductionLedgerKey, Ledger | null>>
+  >({});
+  const deductionKinds = DEDUCTION_KINDS.filter((kind) => (bill.deductions?.[kind.key] ?? 0) > 0);
+  const deductionOptions = (key: DeductionLedgerKey) =>
+    key === 'retentionLedgerId' ? liabilities : key === 'advanceLedgerId' ? assets : ledgers;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -331,6 +603,9 @@ function PostBillDialog({
           payableLedgerId: payable?.id ?? '',
           taxLedgerId: bill.taxPaise > 0 ? (tax?.id ?? null) : null,
           tdsLedgerId: bill.tdsPaise > 0 ? (tds?.id ?? null) : null,
+          ...Object.fromEntries(
+            deductionKinds.map((kind) => [kind.ledger, deductionLedgers[kind.ledger]?.id ?? null]),
+          ),
         }),
       );
     } catch (err) {
@@ -351,7 +626,14 @@ function PostBillDialog({
             A journal voucher dated {formatIsoDate(bill.invoiceDate)} debits each line&apos;s ledger
             {bill.taxPaise > 0 ? ' and input GST' : ''}, and credits{' '}
             {formatPaise(billNetPayable(bill))} to the supplier payable against {bill.partyName}
-            {bill.tdsPaise > 0 ? ` and ${formatPaise(bill.tdsPaise)} to TDS payable` : ''}.
+            {bill.tdsPaise > 0 ? `, ${formatPaise(bill.tdsPaise)} to TDS payable` : ''}
+            {deductionKinds
+              .map(
+                (kind) =>
+                  `, ${formatPaise(bill.deductions![kind.key])} of ${kind.label.toLowerCase()}`,
+              )
+              .join('')}
+            .
           </DialogContentText>
           <Autocomplete
             options={liabilities}
@@ -405,6 +687,29 @@ function PostBillDialog({
               )}
             />
           )}
+          {deductionKinds.map((kind) => (
+            <Autocomplete
+              key={kind.key}
+              options={deductionOptions(kind.ledger)}
+              value={deductionLedgers[kind.ledger] ?? null}
+              onChange={(_, next) =>
+                setDeductionLedgers((current) => ({ ...current, [kind.ledger]: next }))
+              }
+              getOptionLabel={(ledger) => ledger.name}
+              isOptionEqualToValue={(a, b) => a.id === b.id}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label={`${kind.label} ledger`}
+                  required
+                  error={Boolean(errors[kind.ledger])}
+                  helperText={
+                    errors[kind.ledger] ?? `${formatPaise(bill.deductions![kind.key])} credited`
+                  }
+                />
+              )}
+            />
+          ))}
         </Stack>
       </DialogContent>
       <DialogActions>

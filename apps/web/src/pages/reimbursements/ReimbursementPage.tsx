@@ -1,0 +1,194 @@
+import { useState, type ReactNode } from 'react';
+import { Link as RouterLink, useLoaderData, useLocation, useNavigate } from 'react-router';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Container from '@mui/material/Container';
+import Grid from '@mui/material/Grid';
+import Link from '@mui/material/Link';
+import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
+import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import Typography from '@mui/material/Typography';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import {
+  formatIsoDate,
+  formatPaise,
+  paymentModeLabel,
+  paymentReferenceLabel,
+  reimbursementEmployeeLabel,
+  type AuditEntry,
+  type CompanySummary,
+  type EmployeeReimbursement,
+} from '@ledgerworks/domain';
+import { RecordHistory } from '@ledgerworks/ui';
+
+export interface ReimbursementData {
+  company: CompanySummary;
+  reimbursement: EmployeeReimbursement;
+  history: AuditEntry[];
+}
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography component="div" aria-label={label}>
+        {children}
+      </Typography>
+    </Grid>
+  );
+}
+
+function SummaryCard({ label, value }: { label: string; value: string }) {
+  return (
+    <Box sx={{ flex: 1 }}>
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography variant="h5" component="p" aria-label={label}>
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+export function ReimbursementPage() {
+  const { company, reimbursement, history } = useLoaderData() as ReimbursementData;
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { notice?: string } | null)?.notice ?? null,
+  );
+
+  return (
+    <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
+      <Stack spacing={3}>
+        <Box>
+          <Button
+            startIcon={<ArrowBackIcon />}
+            onClick={() => navigate(`/c/${company.id}/reimbursements`)}
+            sx={{ mb: 1 }}
+          >
+            All employee reimbursements
+          </Button>
+          <Typography variant="overline" color="secondary" component="p">
+            {company.legalName}
+          </Typography>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography variant="h4" component="h1">
+              Reimbursement {reimbursement.reimbursementNumber}
+            </Typography>
+            <Chip aria-label="Reimbursement status" color="success" label="Paid" />
+          </Stack>
+        </Box>
+
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
+            <SummaryCard label="Amount paid" value={formatPaise(reimbursement.amountPaise)} />
+            <SummaryCard
+              label="Claims settled"
+              value={`${reimbursement.claimCount} ${reimbursement.claimCount === 1 ? 'claim' : 'claims'}`}
+            />
+          </Stack>
+        </Paper>
+
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Grid container spacing={2.5}>
+            <Detail label="Employee">
+              <Link
+                component={RouterLink}
+                to={`/c/${company.id}/parties/${reimbursement.employeeId}`}
+              >
+                {reimbursementEmployeeLabel(reimbursement)}
+              </Link>
+            </Detail>
+            <Detail label="Payment date">{formatIsoDate(reimbursement.paymentDate)}</Detail>
+            <Detail label="Payment mode">{paymentModeLabel(reimbursement.mode)}</Detail>
+            {reimbursement.reference && (
+              <Detail label={paymentReferenceLabel(reimbursement.mode)}>
+                {reimbursement.reference}
+              </Detail>
+            )}
+            <Detail label="Paid from">{reimbursement.paidFromLedgerName}</Detail>
+            <Detail label="Voucher">
+              <Link
+                component={RouterLink}
+                to={`/c/${company.id}/vouchers/${reimbursement.voucher.id}`}
+              >
+                {reimbursement.voucher.number}
+              </Link>
+            </Detail>
+            {reimbursement.narration && (
+              <Detail label="Narration">{reimbursement.narration}</Detail>
+            )}
+          </Grid>
+        </Paper>
+
+        <Paper variant="outlined" component="section" aria-label="Settled TA/DA claims">
+          <Box sx={{ p: 2, pb: 1 }}>
+            <Typography variant="h6" component="h2">
+              Settled TA/DA claims
+            </Typography>
+          </Box>
+          <Table aria-label="Settled claims table">
+            <TableHead>
+              <TableRow>
+                <TableCell>Claim</TableCell>
+                <TableCell>Travel dates</TableCell>
+                <TableCell>Purpose</TableCell>
+                <TableCell align="right">Claim expenses</TableCell>
+                <TableCell align="right">Advance applied</TableCell>
+                <TableCell align="right">Reimbursed</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {reimbursement.claims.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    <Link component={RouterLink} to={`/c/${company.id}/claims/${item.claimId}`}>
+                      {item.claimNumber}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    {formatIsoDate(item.fromDate)} – {formatIsoDate(item.toDate)}
+                  </TableCell>
+                  <TableCell>{item.purpose}</TableCell>
+                  <TableCell align="right">{formatPaise(item.claimTotalPaise)}</TableCell>
+                  <TableCell align="right">{formatPaise(item.advanceAppliedPaise)}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600 }}>
+                    {formatPaise(item.amountPaise)}
+                  </TableCell>
+                </TableRow>
+              ))}
+              <TableRow>
+                <TableCell colSpan={5} align="right" sx={{ fontWeight: 700 }}>
+                  Total reimbursed
+                </TableCell>
+                <TableCell align="right" aria-label="Total reimbursed" sx={{ fontWeight: 700 }}>
+                  {formatPaise(reimbursement.amountPaise)}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </Paper>
+
+        <RecordHistory entries={history} />
+      </Stack>
+
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={4000}
+        onClose={() => setNotice(null)}
+        message={notice}
+      />
+    </Container>
+  );
+}

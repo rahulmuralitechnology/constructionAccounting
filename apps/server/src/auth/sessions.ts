@@ -33,6 +33,7 @@ export async function createSession(
   input: {
     userId: string;
     client: 'web' | 'desktop';
+    deviceId?: string | null;
     ipAddress: string;
     userAgent: string | null;
   },
@@ -44,7 +45,11 @@ export async function createSession(
   await db.insert(sessions).values({
     id: uuidv7(),
     tokenHash: hashToken(token),
-    ...input,
+    userId: input.userId,
+    client: input.client,
+    deviceId: input.deviceId ?? null,
+    ipAddress: input.ipAddress,
+    userAgent: input.userAgent,
     createdAt: now,
     lastSeenAt: now,
     expiresAt,
@@ -148,4 +153,16 @@ export async function revokeAllSessions(
     .update(sessions)
     .set({ revokedAt: now, revokedReason: reason })
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)));
+}
+
+export async function revokeDeviceSessions(
+  db: Database,
+  deviceId: string,
+  reason: string,
+  now = new Date(),
+) {
+  await db
+    .update(sessions)
+    .set({ revokedAt: now, revokedReason: reason })
+    .where(and(eq(sessions.deviceId, deviceId), isNull(sessions.revokedAt)));
 }

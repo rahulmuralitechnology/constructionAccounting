@@ -17,6 +17,9 @@ try {
   await ensureBucket(services, config.S3_BUCKET);
   console.log(`Storage bucket "${config.S3_BUCKET}" ready`);
 
+  await ensureBucket(services, config.BACKUP_S3_BUCKET);
+  console.log(`Backup bucket "${config.BACKUP_S3_BUCKET}" ready`);
+
   await services.db
     .insert(systemInfo)
     .values({ id: 1, deploymentId: uuidv7(), appVersion: config.APP_VERSION })

@@ -131,6 +131,10 @@ export function pendingRequests(tx: Transaction) {
   return selectRequests(tx, and(eq(approvalRequests.status, 'pending')));
 }
 
+export function allRequests(tx: Transaction) {
+  return selectRequests(tx, undefined);
+}
+
 export async function submitForApproval(
   tx: Transaction,
   input: {

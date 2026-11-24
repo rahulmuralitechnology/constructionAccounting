@@ -20,8 +20,10 @@ import {
   type LedgerStatement,
   type Project,
 } from '@ledgerworks/domain';
+import { ReportExportButtons } from '../../components/ReportExportButtons';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { LedgerEntries } from '../ledgers/LedgerEntries';
+import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
 export interface GeneralLedgerData {
   company: CompanySummary;
@@ -102,7 +104,29 @@ function GeneralLedgerView({
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="General ledger" />
+        <CompanyHeader
+          company={company}
+          title="General ledger"
+          actions={
+            <ReportExportButtons
+              company={company}
+              report="general-ledger"
+              disabled={!ledger || !statement}
+              params={
+                ledger && statement
+                  ? {
+                      ledgerId: ledger.id,
+                      from: statement.from,
+                      to: statement.to,
+                      dimension: statement.filter?.dimension ?? null,
+                      value: statement.filter?.valueId ?? null,
+                    }
+                  : undefined
+              }
+            />
+          }
+        />
+        <UnsyncedReportBanner companyId={company.id} />
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Box component="form" onSubmit={show} noValidate aria-label="Report filters">
             <Stack spacing={2}>

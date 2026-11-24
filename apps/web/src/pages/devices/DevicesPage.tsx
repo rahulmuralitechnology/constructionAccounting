@@ -15,17 +15,42 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
-import { suggestNumberPrefix, type DeviceInfo } from '@ledgerworks/domain';
-import { ApiError, approveDevice, revokeDevice } from '../../api';
+import {
+  DEFAULT_OFFLINE_LIMITS,
+  suggestNumberPrefix,
+  validateOfflineTimeLimits,
+  type DeviceInfo,
+  type OfflineTimeLimits,
+} from '@ledgerworks/domain';
+import {
+  ApiError,
+  approveDevice,
+  deregisterDevice,
+  revokeDevice,
+  updateOfflineSettings,
+} from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { DeviceStatusChip } from './DeviceStatusChip';
 
 const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
+export interface DevicesData {
+  devices: DeviceInfo[];
+  settings: OfflineTimeLimits;
+  canEditLimits?: boolean;
+}
+
 export function DevicesPage() {
-  const devices = useLoaderData() as DeviceInfo[];
+  const loaderData = useLoaderData() as DevicesData | DeviceInfo[];
+  const devices = Array.isArray(loaderData) ? loaderData : loaderData.devices;
+  const settings = Array.isArray(loaderData) ? DEFAULT_OFFLINE_LIMITS : loaderData.settings;
+  const canEditLimits = Array.isArray(loaderData) ? true : (loaderData.canEditLimits ?? true);
+  const { syncStatus } = useOfflineRestrictions();
+  const isOffline = Boolean(syncStatus?.offline);
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [approving, setApproving] = useState<DeviceInfo | null>(null);
+  const [deregistering, setDeregistering] = useState<DeviceInfo | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,34 +87,54 @@ export function DevicesPage() {
     {
       field: 'status',
       headerName: 'Status',
-      width: 190,
-      renderCell: ({ row }) => <DeviceStatusChip status={row.status} />,
+      width: 220,
+      renderCell: ({ row }) => <DeviceStatusChip status={row.status} wipedAt={row.wipedAt} />,
     },
     { field: 'numberPrefix', headerName: 'Number prefix', width: 140 },
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 140,
+      width: 240,
       sortable: false,
       renderCell: ({ row }) =>
-        row.status === 'approved' ? (
-          <Button
-            size="small"
-            color="error"
-            aria-label={`Revoke ${row.name}`}
-            onClick={() => revoke(row)}
-          >
-            Revoke
-          </Button>
+        row.status === 'deregistered' ? (
+          <Typography variant="body2" color="text.secondary">
+            {row.wipedAt ? `Wiped ${dateTime.format(new Date(row.wipedAt))}` : 'Wipe pending'}
+          </Typography>
         ) : (
-          <Button
-            size="small"
-            variant="outlined"
-            aria-label={`Approve ${row.name}`}
-            onClick={() => setApproving(row)}
-          >
-            Approve
-          </Button>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
+            {row.status === 'approved' ? (
+              <Button
+                size="small"
+                color="error"
+                aria-label={`Revoke ${row.name}`}
+                disabled={isOffline}
+                onClick={() => revoke(row)}
+              >
+                Revoke
+              </Button>
+            ) : (
+              <Button
+                size="small"
+                variant="outlined"
+                aria-label={`Approve ${row.name}`}
+                disabled={isOffline}
+                onClick={() => setApproving(row)}
+              >
+                Approve
+              </Button>
+            )}
+            <Button
+              size="small"
+              color="error"
+              variant="text"
+              aria-label={`De-register ${row.name}`}
+              disabled={isOffline}
+              onClick={() => setDeregistering(row)}
+            >
+              De-register
+            </Button>
+          </Stack>
         ),
     },
   ];
@@ -122,6 +167,19 @@ export function DevicesPage() {
             sx={{ border: 0 }}
           />
         </Paper>
+
+        <OfflineLimitsSection
+          key={`${settings.reminderDays}-${settings.postingBlockedDays}-${settings.readOnlyDays}`}
+          settings={settings}
+          isOffline={isOffline}
+          canEdit={canEditLimits}
+          onSaved={async () => {
+            setError(null);
+            await revalidator.revalidate();
+            setNotice('Offline time limits saved.');
+          }}
+          onError={(message) => setError(message)}
+        />
       </Stack>
 
       {approving && (
@@ -135,6 +193,18 @@ export function DevicesPage() {
           }}
         />
       )}
+      {deregistering && (
+        <DeregisterDialog
+          device={deregistering}
+          onClose={() => setDeregistering(null)}
+          onDeregistered={(device) => {
+            setDeregistering(null);
+            setNotice(
+              `${device.name} has been de-registered and will wipe its local database on next start or connection.`,
+            );
+          }}
+        />
+      )}
       <Snackbar
         open={notice !== null}
         autoHideDuration={6000}
@@ -142,6 +212,63 @@ export function DevicesPage() {
         message={notice}
       />
     </Container>
+  );
+}
+
+function DeregisterDialog({
+  device,
+  onClose,
+  onDeregistered,
+}: {
+  device: DeviceInfo;
+  onClose: () => void;
+  onDeregistered: (device: DeviceInfo) => void;
+}) {
+  const revalidator = useRevalidator();
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function handleConfirm() {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await deregisterDevice(device.id);
+      await revalidator.revalidate();
+      onDeregistered(updated);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not de-register the device.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle>De-register {device.name}</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <Alert severity="warning">
+            De-registering permanently wipes all cached company data, offline sign-in credentials,
+            and unsynced drafts on {device.name} the next time it starts or connects to the server.
+          </Alert>
+          <Typography variant="body2" color="text.secondary">
+            Device ID{' '}
+            <Typography component="span" variant="code">
+              {device.id}
+            </Typography>{' '}
+            will be blocked from syncing and returned to the device registration screen.
+          </Typography>
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button onClick={handleConfirm} color="error" variant="contained" disabled={saving}>
+          {saving ? 'De-registering…' : 'De-register device'}
+        </Button>
+      </DialogActions>
+    </Dialog>
   );
 }
 
@@ -209,5 +336,117 @@ function ApproveDialog({
         </DialogActions>
       </Box>
     </Dialog>
+  );
+}
+
+function OfflineLimitsSection({
+  settings,
+  isOffline,
+  canEdit,
+  onSaved,
+  onError,
+}: {
+  settings: OfflineTimeLimits;
+  isOffline: boolean;
+  canEdit: boolean;
+  onSaved: () => Promise<void>;
+  onError: (message: string | null) => void;
+}) {
+  const [reminderDays, setReminderDays] = useState(String(settings.reminderDays));
+  const [postingBlockedDays, setPostingBlockedDays] = useState(String(settings.postingBlockedDays));
+  const [readOnlyDays, setReadOnlyDays] = useState(String(settings.readOnlyDays));
+  const [limitErrors, setLimitErrors] = useState<Record<string, string>>({});
+  const [savingLimits, setSavingLimits] = useState(false);
+  const disabled = savingLimits || isOffline || !canEdit;
+
+  async function handleSaveLimits(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canEdit) return;
+    onError(null);
+    const candidate = {
+      reminderDays: reminderDays.trim() === '' ? Number.NaN : Number(reminderDays),
+      postingBlockedDays:
+        postingBlockedDays.trim() === '' ? Number.NaN : Number(postingBlockedDays),
+      readOnlyDays: readOnlyDays.trim() === '' ? Number.NaN : Number(readOnlyDays),
+    };
+    const errors = validateOfflineTimeLimits(candidate);
+    if (Object.keys(errors).length > 0) {
+      setLimitErrors(errors);
+      return;
+    }
+    setLimitErrors({});
+    setSavingLimits(true);
+    try {
+      await updateOfflineSettings(candidate);
+      await onSaved();
+    } catch (caught) {
+      if (caught instanceof ApiError && Object.keys(caught.fieldErrors).length > 0) {
+        setLimitErrors(caught.fieldErrors);
+      } else {
+        onError(
+          caught instanceof ApiError ? caught.message : 'Could not save offline time limits.',
+        );
+      }
+    } finally {
+      setSavingLimits(false);
+    }
+  }
+
+  return (
+    <Paper variant="outlined" sx={{ p: 3 }}>
+      <Box component="form" onSubmit={handleSaveLimits} noValidate>
+        <Stack spacing={2.5}>
+          <Box>
+            <Typography variant="h6" component="h2">
+              Offline time limits
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Configure how many days approved desktop computers can work without syncing before
+              showing a reminder, disabling offline posting, and entering read-only mode.
+            </Typography>
+          </Box>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+            <TextField
+              label="Reminder banner (days)"
+              type="number"
+              value={reminderDays}
+              onChange={(event) => setReminderDays(event.target.value)}
+              disabled={disabled}
+              fullWidth
+              slotProps={{ htmlInput: { min: 1, max: 88, step: 1 } }}
+              error={Boolean(limitErrors.reminderDays)}
+              helperText={limitErrors.reminderDays ?? 'Show a sync reminder banner'}
+            />
+            <TextField
+              label="Block offline posting (days)"
+              type="number"
+              value={postingBlockedDays}
+              onChange={(event) => setPostingBlockedDays(event.target.value)}
+              disabled={disabled}
+              fullWidth
+              slotProps={{ htmlInput: { min: 2, max: 89, step: 1 } }}
+              error={Boolean(limitErrors.postingBlockedDays)}
+              helperText={limitErrors.postingBlockedDays ?? 'Allow drafts, disable posting'}
+            />
+            <TextField
+              label="Read-only offline mode (days)"
+              type="number"
+              value={readOnlyDays}
+              onChange={(event) => setReadOnlyDays(event.target.value)}
+              disabled={disabled}
+              fullWidth
+              slotProps={{ htmlInput: { min: 3, max: 90, step: 1 } }}
+              error={Boolean(limitErrors.readOnlyDays)}
+              helperText={limitErrors.readOnlyDays ?? 'Disable all offline changes (max 90)'}
+            />
+          </Stack>
+          <Box>
+            <Button type="submit" variant="contained" disabled={disabled}>
+              Save offline limits
+            </Button>
+          </Box>
+        </Stack>
+      </Box>
+    </Paper>
   );
 }

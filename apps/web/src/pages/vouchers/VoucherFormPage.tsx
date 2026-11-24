@@ -22,13 +22,20 @@ import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   can,
+  canRolePostOffline,
+  checkOfflineVoucherRolePermission,
   describeDimensions,
   DIMENSION_KINDS,
   DIMENSIONS,
+  formatPaise,
   missingDimensions,
+  projectOptionLabel,
+  resolveOfflineApprovalLimit,
+  type ApprovalWorkflow,
   type DimensionKey,
   type DimensionKind,
   type DimensionValue,
+  type LedgerGroup,
   type LineDimensions,
   type Project,
   rupeesToPaise,
@@ -45,11 +52,16 @@ import {
   type VoucherType,
 } from '@ledgerworks/domain';
 import { ApiError, createVoucher, postVoucher, updateVoucher } from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { VoucherTotals } from './VoucherTotals';
+import { primeSavedVoucherNavigation } from './voucherHandoff';
 
 export interface VoucherFormData {
   company: CompanySummary;
   ledgers: Ledger[];
+  ledgerGroups: LedgerGroup[];
+  approvalWorkflows: ApprovalWorkflow[];
+  offline: boolean;
   projects: Project[];
   dimensionValues: DimensionValue[];
   parties: Party[];
@@ -100,12 +112,22 @@ function linesFrom(source: Voucher | null, ledgers: Ledger[]): LineDraft[] {
 const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
 
 export function VoucherFormPage() {
-  const { company, ledgers, projects, dimensionValues, parties, draft, copyOf } =
-    useLoaderData() as VoucherFormData;
+  const {
+    company,
+    ledgers,
+    ledgerGroups,
+    approvalWorkflows,
+    offline,
+    projects,
+    dimensionValues,
+    parties,
+    draft,
+    copyOf,
+  } = useLoaderData() as VoucherFormData;
   const options: Record<DimensionKey, DimensionOption[]> = {
     project: projects.map((project) => ({
       id: project.id,
-      label: `${project.code} · ${project.name}`,
+      label: projectOptionLabel(project),
     })),
     ...(Object.fromEntries(
       DIMENSION_KINDS.map((kind) => [
@@ -126,6 +148,7 @@ export function VoucherFormPage() {
       label: party.active ? partyLabel(party) : `${partyLabel(party)} (inactive)`,
     }));
   const navigate = useNavigate();
+  const { isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const [type, setType] = useState<VoucherType>(source?.type ?? 'journal');
   const [date, setDate] = useState<Dayjs | null>(dayjs(draft?.voucherDate ?? todayInIndia()));
   const [narration, setNarration] = useState(source?.narration ?? '');
@@ -143,7 +166,40 @@ export function VoucherFormPage() {
     creditPaise: amount.creditPaise || 0,
   }));
   const totals = voucherTotals(counted);
-  const canPost = can(company.role, 'accounting', 'post');
+  const canPost = offline
+    ? canRolePostOffline(company.role)
+    : can(company.role, 'accounting', 'post');
+  const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
+  const offlineRoleBlocker = offline
+    ? checkOfflineVoucherRolePermission(
+        company.role,
+        type,
+        lines.map((line, index) => ({
+          ledgerId: line.ledger?.id ?? '',
+          debitPaise: counted[index]!.debitPaise,
+          creditPaise: counted[index]!.creditPaise,
+        })),
+        ledgersById,
+        ledgerGroups,
+      )
+    : null;
+  const hasSelectedLedger = lines.some((line) => line.ledger !== null);
+  const showOfflineRoleWarning =
+    Boolean(offlineRoleBlocker) &&
+    (type === 'journal' || type === 'adjustment' || hasSelectedLedger);
+  const offlineApprovalLimit = offline
+    ? resolveOfflineApprovalLimit({
+        role: company.role,
+        memberApprovalLimitPaise: company.approvalLimitPaise ?? null,
+        workflows: approvalWorkflows,
+        voucherType: type,
+      })
+    : null;
+  const exceedsOfflineLimit =
+    offline &&
+    !offlineRoleBlocker &&
+    offlineApprovalLimit !== null &&
+    totals.debit > offlineApprovalLimit.maxPostablePaise;
 
   const update = (key: number, change: Partial<LineDraft>) =>
     setLines((current) =>
@@ -198,11 +254,13 @@ export function VoucherFormPage() {
     setErrors({});
     let voucherId: string | null = null;
     try {
-      voucherId = draft
-        ? (await updateVoucher(company.id, draft.id, input)).id
-        : (await createVoucher(company.id, input)).id;
-      if (post) await postVoucher(company.id, voucherId);
-      navigate(`/c/${company.id}/vouchers/${voucherId}`, { replace: true });
+      let saved = draft
+        ? await updateVoucher(company.id, draft.id, input)
+        : await createVoucher(company.id, input);
+      voucherId = saved.id;
+      if (post) saved = await postVoucher(company.id, saved.id);
+      primeSavedVoucherNavigation({ company, voucher: saved, ledgers, ledgerGroups });
+      navigate(`/c/${company.id}/vouchers/${saved.id}`, { replace: true });
     } catch (error) {
       const message = error instanceof ApiError ? error.message : UNREACHABLE;
       if (voucherId) {
@@ -241,6 +299,14 @@ export function VoucherFormPage() {
           {copyOf && (
             <Alert severity="info">
               Corrected copy of {copyOf.number}. Change what was wrong, then save or post it.
+            </Alert>
+          )}
+          {showOfflineRoleWarning && <Alert severity="warning">{offlineRoleBlocker}</Alert>}
+          {exceedsOfflineLimit && offlineApprovalLimit && (
+            <Alert severity="info">
+              This amount exceeds your offline approval limit of{' '}
+              {formatPaise(offlineApprovalLimit.displayLimitPaise)}. Posting will queue this voucher
+              for approval instead of assigning a device voucher number.
             </Alert>
           )}
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -436,6 +502,7 @@ export function VoucherFormPage() {
             <Box sx={{ p: 2 }}>
               <Button
                 startIcon={<AddIcon />}
+                disabled={saving || isOfflineReadOnly}
                 onClick={() => setLines((current) => [...current, emptyLine()])}
               >
                 Add line
@@ -456,13 +523,18 @@ export function VoucherFormPage() {
             >
               Cancel
             </Button>
-            <Button type="submit" variant="outlined" disabled={saving}>
+            <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
               Save draft
             </Button>
             {canPost && (
               <Button
                 variant="contained"
-                disabled={saving || !totals.balanced}
+                disabled={
+                  saving ||
+                  !totals.balanced ||
+                  Boolean(offlineRoleBlocker) ||
+                  isOfflinePostingBlocked
+                }
                 onClick={() => void save(true)}
               >
                 Post voucher

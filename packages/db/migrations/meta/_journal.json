@@ -176,6 +176,412 @@
       "when": 1793729534769,
       "tag": "0024_bill_tds",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793730802232,
+      "tag": "0025_debit_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794632227917,
+      "tag": "0026_recurring_bills",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794632985549,
+      "tag": "0027_client_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794635557819,
+      "tag": "0028_customer_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794639816827,
+      "tag": "0029_credit_notes_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794646709105,
+      "tag": "0030_party_nettings",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1794661751113,
+      "tag": "0031_sync_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1794667074341,
+      "tag": "0032_sync_changes",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1794673720428,
+      "tag": "0033_offline_voucher_posting",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1794678301342,
+      "tag": "0034_sync_issues_updated_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1794686466519,
+      "tag": "0035_offline_time_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1794690459922,
+      "tag": "0036_device_deregistration_wipe",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794695397517,
+      "tag": "0037_office_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794700062599,
+      "tag": "0038_tada_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1794702875713,
+      "tag": "0039_tada_grades_fixed_rate",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1794707582499,
+      "tag": "0040_claim_settlement",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794710532526,
+      "tag": "0041_employee_advances",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1794713480796,
+      "tag": "0042_advance_settlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1794715893905,
+      "tag": "0043_employee_reimbursements",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1794718868634,
+      "tag": "0044_petty_cash",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1794722416045,
+      "tag": "0045_billable_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1794725727348,
+      "tag": "0046_expense_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1794732515235,
+      "tag": "0047_project_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1794736220051,
+      "tag": "0048_project_cost_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1794758688938,
+      "tag": "0049_labour_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1794759371336,
+      "tag": "0050_labour_bills",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1794759967964,
+      "tag": "0051_subcontractor_deductions",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1795098503104,
+      "tag": "0052_material_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1795099231494,
+      "tag": "0053_equipment_hire",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1795100896123,
+      "tag": "0054_project_overheads",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1795101991835,
+      "tag": "0055_bill_line_billable",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1795105491102,
+      "tag": "0056_cost_plus_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1795107511795,
+      "tag": "0057_agreed_rate_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1795108626869,
+      "tag": "0058_milestone_billing",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1795110229048,
+      "tag": "0059_non_billable_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1795114818130,
+      "tag": "0060_variations",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795118292444,
+      "tag": "0061_cash_bank_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795119402243,
+      "tag": "0062_account_transfers",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795120515371,
+      "tag": "0063_payment_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795122613370,
+      "tag": "0064_bank_reconciliation",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1795124586396,
+      "tag": "0065_configurable_tax_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795150576001,
+      "tag": "0066_gst_details",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795152581915,
+      "tag": "0067_tds_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1795154734506,
+      "tag": "0068_tax_signoff",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1795155882841,
+      "tag": "0069_intercompany_transactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795157630805,
+      "tag": "0070_group_account_mapping",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795172172407,
+      "tag": "0071_document_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795173685278,
+      "tag": "0072_alerts_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795183717286,
+      "tag": "0073_performance_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1795187946317,
+      "tag": "0074_search_batch_fn",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1795192380984,
+      "tag": "0075_search_batch_fn_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1795193761633,
+      "tag": "0076_search_index_tuning",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1795196916260,
+      "tag": "0077_company_scoped_trgm_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795197656857,
+      "tag": "0078_search_fn_gin",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795233406973,
+      "tag": "0079_search_fn_set_based",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1795234010315,
+      "tag": "0080_search_fn_custom_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795240376189,
+      "tag": "0081_backup_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795260680432,
+      "tag": "0082_data_migrations",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,5 @@
+import type { ProjectStatus } from './project';
+
 /** Value lists each company maintains; projects come from the project register. */
 export const DIMENSION_KINDS = [
   { value: 'site', label: 'Site' },
@@ -41,6 +43,11 @@ export interface DimensionValueInput {
 export interface DimensionValue extends DimensionValueInput {
   id: string;
   active: boolean;
+  projectId?: string | null;
+  location?: string;
+  managerUserId?: string | null;
+  managerName?: string | null;
+  status?: ProjectStatus;
 }
 
 export function normalizeDimensionValue(input: DimensionValueInput): DimensionValueInput {

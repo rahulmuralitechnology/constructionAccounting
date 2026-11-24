@@ -1,3 +1,4 @@
+import type { PolicyFlag } from './expense-policy';
 import { formatPaise } from './money';
 import { can } from './permissions';
 import { COMPANY_ROLES, roleLabel, type CompanyRole } from './users';
@@ -10,6 +11,7 @@ export const APPROVAL_DOCUMENT_TYPES = [
   { value: 'claim', label: 'Employee claims', noun: 'claim' },
   { value: 'journal', label: 'Journals', noun: 'journal' },
   { value: 'invoice', label: 'Client invoices', noun: 'invoice' },
+  { value: 'netting', label: 'Payable/receivable nettings', noun: 'netting' },
 ] as const;
 export type ApprovalDocumentType = (typeof APPROVAL_DOCUMENT_TYPES)[number]['value'];
 
@@ -152,6 +154,7 @@ export interface ApprovalRequest {
   submittedByName: string;
   submittedAt: string;
   events: ApprovalEvent[];
+  policyFlags?: PolicyFlag[];
 }
 
 export const currentApprovalStep = (request: Pick<ApprovalRequest, 'steps' | 'currentStep'>) =>

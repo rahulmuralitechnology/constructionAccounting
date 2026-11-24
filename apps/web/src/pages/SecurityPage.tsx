@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -16,8 +16,8 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import type { MfaSetup, SessionInfo } from '@ledgerworks/core';
-import { ApiError, disableMfa, enableMfa, setupMfa } from '../api';
+import type { MfaSetup, RemoteAccessConfigStatus, SessionInfo } from '@ledgerworks/core';
+import { ApiError, disableMfa, enableMfa, getRemoteAccessConfig, setupMfa } from '../api';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the LedgerWorks server. Check your connection and try again.';
@@ -35,8 +35,22 @@ export function SecurityPage() {
   const [disableOpen, setDisableOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [remoteAccess, setRemoteAccess] = useState<RemoteAccessConfigStatus | null>(null);
 
   const { mfaEnabled, mfaSetupRequired } = session.user;
+
+  useEffect(() => {
+    if (!session.user.isOwner || mfaSetupRequired) return;
+    let active = true;
+    void getRemoteAccessConfig()
+      .then((status) => {
+        if (active) setRemoteAccess(status);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [mfaSetupRequired, session.user.isOwner]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -166,6 +180,47 @@ export function SecurityPage() {
             )}
           </Stack>
         </Paper>
+
+        {remoteAccess && (
+          <Paper variant="outlined" sx={{ p: 3 }}>
+            <Stack spacing={1.5}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <Typography variant="h6" component="h2">
+                  Remote access
+                </Typography>
+                <Chip
+                  size="small"
+                  color={remoteAccess.currentChannel === 'tailscale' ? 'info' : 'default'}
+                  label={
+                    remoteAccess.currentChannel === 'tailscale'
+                      ? 'Tailscale HTTPS'
+                      : remoteAccess.currentChannel === 'cloudflare_tunnel'
+                        ? 'Cloudflare Tunnel (read-only)'
+                        : 'Office LAN'
+                  }
+                />
+              </Stack>
+              <Typography variant="body2" color="text.secondary">
+                Staff connect via the office LAN or Tailscale/Headscale mesh HTTPS address.
+                External auditors use the dedicated Cloudflare Tunnel hostname, which enforces
+                strictly read-only access at the server boundary.
+              </Typography>
+              <Stack spacing={0.5}>
+                <Typography variant="body2">
+                  <strong>Tailscale / Headscale hostname:</strong> {remoteAccess.tailscaleHost}
+                </Typography>
+                <Typography variant="body2">
+                  <strong>External auditor tunnel hostname:</strong>{' '}
+                  {remoteAccess.cloudflareAuditorHost}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Cloudflare Access header enforcement:{' '}
+                  {remoteAccess.cloudflareAccessEnforced ? 'Required' : 'Optional (tunnel-header enforced)'}
+                </Typography>
+              </Stack>
+            </Stack>
+          </Paper>
+        )}
       </Stack>
 
       <DisableMfaDialog

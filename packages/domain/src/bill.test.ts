@@ -23,6 +23,7 @@ describe('billTotals', () => {
       taxPaise: 3_854_000,
       totalPaise: 23_154_000,
       tdsPaise: 0,
+      deductionsPaise: 0,
     });
   });
 });
@@ -172,6 +173,7 @@ describe('TDS on bills', () => {
       taxPaise: 1_800_000,
       totalPaise: 11_800_000,
       tdsPaise: 200_000,
+      deductionsPaise: 0,
     });
     expect(billNetPayable(totals)).toBe(11_600_000);
     expect(parseTdsRate('0.1')).toBe(10);
@@ -218,5 +220,38 @@ describe('TDS on bills', () => {
       ['tds', 0, 200_000],
       ['creditors', 0, 11_600_000],
     ]);
+  });
+});
+
+describe('tax codes on bills', () => {
+  it('computes line tax from basis points and allows custom configured rates when taxCodeId is set', () => {
+    const customLine = {
+      description: 'Special material',
+      ledgerId: 'l1',
+      quantityMilli: 1_000,
+      ratePaise: 100_000,
+      taxRate: 13,
+      taxCodeId: 'tc-1',
+      taxRateBp: 1250,
+    };
+    expect(
+      validateBill({
+        partyId: 'p1',
+        supplierInvoiceNumber: 'B-1',
+        invoiceDate: '2026-10-15',
+        dueDate: '2026-11-14',
+        narration: '',
+        lines: [customLine],
+        tdsSection: null,
+        tdsRateBp: 0,
+      }),
+    ).toEqual({});
+    expect(billTotals([customLine])).toEqual({
+      subtotalPaise: 100_000,
+      taxPaise: 12_500,
+      totalPaise: 112_500,
+      tdsPaise: 0,
+      deductionsPaise: 0,
+    });
   });
 });

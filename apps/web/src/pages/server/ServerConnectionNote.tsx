@@ -4,11 +4,13 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { SERVER_NETWORK_LABELS, type ServerConnection } from '@ledgerworks/core';
 
-/** Desktop sign-in footer: which server the app found, and a way to change it. */
+/** Desktop sign-in footer: which server the app found (or offline mode), and a way to change it. */
 export function ServerConnectionNote({
   connection,
+  offlineReady = true,
 }: {
-  connection: Extract<ServerConnection, { state: 'connected' }>;
+  connection: ServerConnection;
+  offlineReady?: boolean;
 }) {
   const navigate = useNavigate();
   return (
@@ -18,12 +20,30 @@ export function ServerConnectionNote({
       spacing={0.5}
       sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}
     >
-      <Typography variant="body2">
-        Connected over {SERVER_NETWORK_LABELS[connection.network]}
-      </Typography>
-      <Typography variant="code" color="text.secondary">
-        {connection.url}
-      </Typography>
+      {connection.state === 'connected' ? (
+        <>
+          <Typography variant="body2">
+            Connected over {SERVER_NETWORK_LABELS[connection.network]}
+          </Typography>
+          <Typography variant="code" color="text.secondary">
+            {connection.url}
+          </Typography>
+        </>
+      ) : offlineReady ? (
+        <>
+          <Typography variant="body2">Working offline — server unreachable</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Sign in with your synced password to view offline records.
+          </Typography>
+        </>
+      ) : (
+        <>
+          <Typography variant="body2">Server unreachable — offline sign-in unavailable</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Connect to your LedgerWorks server to sign in and register this device.
+          </Typography>
+        </>
+      )}
       <Link
         component="button"
         type="button"

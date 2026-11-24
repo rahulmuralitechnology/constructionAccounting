@@ -19,6 +19,7 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
@@ -31,6 +32,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   can,
+  canRolePostOffline,
+  checkOfflineVoucherRolePermission,
   dimensionLabel,
   formatIsoDate,
   formatPaise,
@@ -40,6 +43,9 @@ import {
   VOUCHER_STATUS_LABELS,
   type AuditEntry,
   type CompanySummary,
+  type DocumentTemplate,
+  type Ledger,
+  type LedgerGroup,
   type Voucher,
   type VoucherLink,
 } from '@ledgerworks/domain';
@@ -52,12 +58,20 @@ import {
   requestLateEntry,
   reverseVoucher,
 } from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
+import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { VoucherTotals } from './VoucherTotals';
 
 export interface VoucherData {
   company: CompanySummary;
   voucher: Voucher;
   history: AuditEntry[];
+  userId: string;
+  ledgers: Ledger[];
+  ledgerGroups: LedgerGroup[];
+  offline: boolean;
+  template?: DocumentTemplate | null;
 }
 
 const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
@@ -69,24 +83,66 @@ export function VoucherPage() {
   return <VoucherView key={data.voucher.id} {...data} />;
 }
 
-function VoucherView({ company, voucher, history }: VoucherData) {
+function VoucherView({
+  company,
+  voucher,
+  history,
+  userId,
+  ledgers,
+  ledgerGroups,
+  offline,
+  template = null,
+}: VoucherData) {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const { isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const location = useLocation();
   const initial = location.state as { postError?: string; postErrorCode?: string } | null;
   const [error, setError] = useState<string | null>(initial?.postError ?? null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [periodClosed, setPeriodClosed] = useState(initial?.postErrorCode === 'PERIOD_CLOSED');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<'delete' | 'reverse' | 'late' | null>(null);
   const isDraft = voucher.status === 'draft';
+  const isPosted = voucher.status === 'posted';
+  const isSubmitted = voucher.status === 'submitted';
+  const isApproved = voucher.status === 'approved';
+  const isRejected = voucher.status === 'rejected';
   const balanced = voucherTotals(voucher.lines).balanced;
   const vouchersPath = `/c/${company.id}/vouchers`;
   const allowed = (action: 'create' | 'edit' | 'post' | 'approve') =>
     can(company.role, 'accounting', action);
+  const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
+  const offlineRoleBlocker =
+    offline && isDraft
+      ? checkOfflineVoucherRolePermission(
+          company.role,
+          voucher.type,
+          voucher.lines,
+          ledgersById,
+          ledgerGroups,
+        )
+      : null;
+  const canPostHere = offline
+    ? isDraft && canRolePostOffline(company.role)
+    : (isDraft || isApproved) && allowed('post');
   const lateEntry = voucher.lateEntry;
-  const canRequestLate = isDraft && allowed('post') && !lateEntry && periodClosed;
-  const canApproveLate = isDraft && allowed('approve') && lateEntry && !lateEntry.approvedAt;
-  const canReverse = !isDraft && !voucher.reversalOf && !voucher.reversedBy && allowed('post');
+  const canRequestLate = !offline && isDraft && allowed('post') && !lateEntry && periodClosed;
+  const canApproveLate =
+    !offline && isDraft && allowed('approve') && lateEntry && !lateEntry.approvedAt;
+  const canReverse =
+    !offline && isPosted && !voucher.reversalOf && !voucher.reversedBy && allowed('post');
+  const headingText = isPosted
+    ? (voucher.number ?? 'Posted voucher')
+    : isSubmitted
+      ? 'Submitted voucher'
+      : isApproved
+        ? 'Approved voucher'
+        : isRejected
+          ? 'Rejected voucher'
+          : 'Draft voucher';
+  const statusChipColor =
+    isPosted || isApproved ? 'success' : isSubmitted ? 'warning' : isRejected ? 'error' : 'default';
 
   async function post() {
     setBusy(true);
@@ -138,36 +194,93 @@ function VoucherView({ company, voucher, history }: VoucherData) {
               </Typography>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                 <Typography variant="h4" component="h1">
-                  {voucher.number ?? 'Draft voucher'}
+                  {headingText}
                 </Typography>
                 <Chip
                   aria-label="Status"
                   label={VOUCHER_STATUS_LABELS[voucher.status]}
-                  color={isDraft ? 'default' : 'success'}
-                  variant={isDraft ? 'outlined' : 'filled'}
+                  color={statusChipColor}
+                  variant={isPosted ? 'filled' : 'outlined'}
                 />
               </Stack>
             </Box>
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
+            <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <PrintDocumentDialog
+                company={company}
+                documentType="voucher"
+                documentId={voucher.id}
+                documentTitle={`${voucherTypeLabel(voucher.type)} Voucher`}
+                documentNumber={voucher.number ?? `DRAFT-${voucher.id.slice(0, 8)}`}
+                documentDate={formatIsoDate(voucher.voucherDate)}
+                statusLabel={VOUCHER_STATUS_LABELS[voucher.status]}
+                narration={voucher.narration}
+                template={template}
+                metadata={[
+                  { label: 'Voucher type', value: `${voucherTypeLabel(voucher.type)} voucher` },
+                  ...(voucher.reversalOf?.number
+                    ? [{ label: 'Reverses', value: voucher.reversalOf.number }]
+                    : []),
+                  ...(voucher.reversedBy?.number
+                    ? [{ label: 'Reversed by', value: voucher.reversedBy.number }]
+                    : []),
+                ]}
+                columns={[
+                  { header: '#' },
+                  { header: 'Ledger' },
+                  { header: 'Party' },
+                  { header: 'Dimensions' },
+                  { header: 'Debit', align: 'right' },
+                  { header: 'Credit', align: 'right' },
+                ]}
+                rows={voucher.lines.map((line) => [
+                  String(line.lineNo),
+                  line.ledgerName,
+                  line.partyName ?? '—',
+                  line.tags.map((tag) => `${dimensionLabel(tag.dimension)}: ${tag.code}`).join(', ') ||
+                    '—',
+                  line.debitPaise ? formatPaise(line.debitPaise) : '—',
+                  line.creditPaise ? formatPaise(line.creditPaise) : '—',
+                ])}
+                summaryLines={(() => {
+                  const vTotals = voucherTotals(voucher.lines);
+                  return [
+                    { label: 'Total debit', value: formatPaise(vTotals.debit), bold: true },
+                    { label: 'Total credit', value: formatPaise(vTotals.credit), bold: true },
+                    {
+                      label: 'Balance check',
+                      value: vTotals.balanced
+                        ? 'Balanced'
+                        : `Difference ${formatPaise(vTotals.difference)}`,
+                    },
+                  ];
+                })()}
+                onExported={() => void revalidator.revalidate()}
+              />
               {isDraft && allowed('edit') && (
                 <>
-                  <Button color="error" onClick={() => setDialog('delete')} disabled={busy}>
+                  <Button
+                    color="error"
+                    onClick={() => setDialog('delete')}
+                    disabled={busy || isOfflineReadOnly}
+                  >
                     Delete draft
                   </Button>
                   <Button
                     variant="outlined"
                     onClick={() => navigate(`${vouchersPath}/${voucher.id}/edit`)}
-                    disabled={busy}
+                    disabled={busy || isOfflineReadOnly}
                   >
                     Edit draft
                   </Button>
                 </>
               )}
-              {isDraft && allowed('post') && (
+              {canPostHere && (
                 <Button
                   variant="contained"
                   onClick={() => void post()}
-                  disabled={busy || !balanced}
+                  disabled={
+                    busy || !balanced || Boolean(offlineRoleBlocker) || isOfflinePostingBlocked
+                  }
                 >
                   Post voucher
                 </Button>
@@ -190,6 +303,7 @@ function VoucherView({ company, voucher, history }: VoucherData) {
               {voucher.reversedBy && allowed('create') && (
                 <Button
                   variant="outlined"
+                  disabled={isOfflineReadOnly}
                   onClick={() => navigate(`${vouchersPath}/new?copyOf=${voucher.id}`)}
                 >
                   Create corrected copy
@@ -205,7 +319,24 @@ function VoucherView({ company, voucher, history }: VoucherData) {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
-        {!isDraft && (
+        {offlineRoleBlocker && <Alert severity="warning">{offlineRoleBlocker}</Alert>}
+        {isSubmitted && (
+          <Alert severity="info" role="note" aria-label="Queued for approval">
+            Queued for approval — this voucher requires approval before it can be posted and does
+            not affect ledger balances yet.
+          </Alert>
+        )}
+        {isApproved && (
+          <Alert severity="success" role="note" aria-label="Approved">
+            Approved — this voucher can now be posted.
+          </Alert>
+        )}
+        {isRejected && (
+          <Alert severity="error" role="note" aria-label="Rejected">
+            This voucher was rejected during approval and cannot be posted.
+          </Alert>
+        )}
+        {isPosted && (
           <Alert severity="info" role="note" aria-label="Read only">
             Posted vouchers are read-only. To correct one, reverse it and post a corrected copy.
           </Alert>
@@ -283,8 +414,24 @@ function VoucherView({ company, voucher, history }: VoucherData) {
         </Paper>
 
         <VoucherTotals lines={voucher.lines} />
+        {voucher.approval && (
+          <ApprovalPanel
+            company={company}
+            userId={userId}
+            request={voucher.approval}
+            noun="voucher"
+            onDecided={(message) => setNotice(message)}
+          />
+        )}
         <RecordHistory entries={history} />
       </Stack>
+
+      <Snackbar
+        open={notice !== null}
+        autoHideDuration={6000}
+        onClose={() => setNotice(null)}
+        message={notice}
+      />
 
       {dialog === 'delete' && (
         <DeleteDraftDialog

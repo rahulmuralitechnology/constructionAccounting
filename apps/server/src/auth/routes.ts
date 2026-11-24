@@ -2,9 +2,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { eq } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { users } from '@ledgerworks/db';
+import { devices, users } from '@ledgerworks/db';
 import {
   CLIENT_HEADER,
+  DEVICE_ID_HEADER,
   SESSION_COOKIE,
   type ApiErrorBody,
   type AuthUser,
@@ -15,6 +16,11 @@ import {
 } from '@ledgerworks/core';
 import type { Database } from '../services';
 import type { Mailer } from '../mailer';
+import {
+  requestAccessChannel,
+  verifyAuditorTunnelAccess,
+  type RemoteAccessOptions,
+} from '../operations/remote-access';
 import {
   confirmEnrolment,
   createChallenge,
@@ -50,6 +56,7 @@ export interface AuthOptions {
   throttlePolicy: ThrottlePolicy;
   resetPolicy: PasswordResetPolicy;
   mfaPolicy: MfaPolicy;
+  remoteAccess?: RemoteAccessOptions;
 }
 
 declare module 'fastify' {
@@ -81,18 +88,65 @@ function sendError(reply: FastifyReply, status: number, body: ApiErrorBody) {
   return reply.code(status).send(body);
 }
 
+const uuidField = z.uuid();
+
+const DEVICE_DEREGISTERED_ERROR: ApiErrorBody = {
+  code: 'DEVICE_DEREGISTERED',
+  message:
+    'This computer has been de-registered by an administrator. Local offline data must be wiped.',
+};
+
 function clientOf(request: FastifyRequest): 'web' | 'desktop' {
   return request.headers[CLIENT_HEADER] === 'desktop' ? 'desktop' : 'web';
 }
 
+function desktopDeviceIdOf(request: FastifyRequest): string | null {
+  if (clientOf(request) !== 'desktop') return null;
+  const parsed = uuidField.safeParse(request.headers[DEVICE_ID_HEADER]);
+  return parsed.success ? parsed.data : null;
+}
+
+async function isDesktopDeviceDeregistered(
+  db: Database,
+  deviceId: string | null,
+): Promise<boolean> {
+  if (!deviceId) return false;
+  const [row] = await db
+    .select({ status: devices.status })
+    .from(devices)
+    .where(eq(devices.id, deviceId))
+    .limit(1);
+  return row?.status === 'deregistered';
+}
+
 export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
-  const { db, mailer, publicUrl, sessionPolicy, throttlePolicy, resetPolicy, mfaPolicy } = options;
+  const {
+    db,
+    mailer,
+    publicUrl,
+    sessionPolicy,
+    throttlePolicy,
+    resetPolicy,
+    mfaPolicy,
+    remoteAccess = {},
+  } = options;
   const idleTimeoutMinutes = Math.round(sessionPolicy.idleTimeoutMs / 60_000);
   const lockoutMinutes = Math.round(throttlePolicy.lockoutMs / 60_000);
   const resetMinutes = Math.round(resetPolicy.ttlMs / 60_000);
 
-  function toSessionInfo(user: AuthUser, expiresAt: Date): SessionInfo {
-    return { user, expiresAt: expiresAt.toISOString(), idleTimeoutMinutes };
+  function toSessionInfo(
+    user: AuthUser,
+    expiresAt: Date,
+    request?: FastifyRequest,
+  ): SessionInfo {
+    const channel = request ? requestAccessChannel(request, remoteAccess) : 'lan';
+    return {
+      user,
+      expiresAt: expiresAt.toISOString(),
+      idleTimeoutMinutes,
+      accessChannel: channel,
+      tunnelReadOnly: channel === 'cloudflare_tunnel',
+    };
   }
 
   async function loadUser(userId: string) {
@@ -113,19 +167,32 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
       {
         userId,
         client,
+        deviceId: client === 'desktop' ? desktopDeviceIdOf(request) : null,
         ipAddress: request.ip,
         userAgent: request.headers['user-agent'] ?? null,
       },
       sessionPolicy,
     );
     reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, expires: expiresAt });
-    return toSessionInfo(toAuthUser(user), expiresAt);
+    return toSessionInfo(toAuthUser(user), expiresAt, request);
   }
 
   /** Accepts any signed-in user, including one who still has to enrol in required MFA. */
   async function requireAnySession(request: FastifyRequest, reply: FastifyReply) {
     const result = await resolveSession(db, request.cookies[SESSION_COOKIE], sessionPolicy);
     if (result.status === 'active') {
+      if (await isDesktopDeviceDeregistered(db, desktopDeviceIdOf(request))) {
+        await revokeSession(db, result.sessionId, 'device-deregistered');
+        reply.clearCookie(SESSION_COOKIE, cookieOptions);
+        return sendError(reply, 403, DEVICE_DEREGISTERED_ERROR);
+      }
+      if (requestAccessChannel(request, remoteAccess) === 'cloudflare_tunnel') {
+        const decision = await verifyAuditorTunnelAccess(db, request, result.user, remoteAccess);
+        if (!decision.allowed) {
+          reply.clearCookie(SESSION_COOKIE, cookieOptions);
+          return sendError(reply, 403, { code: decision.code, message: decision.message });
+        }
+      }
       request.auth = {
         sessionId: result.sessionId,
         user: result.user,
@@ -159,6 +226,9 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
   });
 
   app.post('/auth/login', async (request, reply) => {
+    if (await isDesktopDeviceDeregistered(db, desktopDeviceIdOf(request))) {
+      return sendError(reply, 403, DEVICE_DEREGISTERED_ERROR);
+    }
     const parsed = loginBody.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, {
@@ -212,6 +282,18 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
       });
     }
 
+    if (requestAccessChannel(request, remoteAccess) === 'cloudflare_tunnel') {
+      const decision = await verifyAuditorTunnelAccess(
+        db,
+        request,
+        { id: user.id, email: user.email, isOwner: user.isOwner },
+        remoteAccess,
+      );
+      if (!decision.allowed) {
+        return sendError(reply, 403, { code: decision.code, message: decision.message });
+      }
+    }
+
     if (user.mfaEnabledAt) {
       const challenge = await createChallenge(
         db,
@@ -236,6 +318,9 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
   });
 
   app.post('/auth/mfa/verify', async (request, reply) => {
+    if (await isDesktopDeviceDeregistered(db, desktopDeviceIdOf(request))) {
+      return sendError(reply, 403, DEVICE_DEREGISTERED_ERROR);
+    }
     const parsed = mfaVerifyBody.safeParse(request.body);
     if (!parsed.success) {
       return sendError(reply, 400, {
@@ -269,13 +354,24 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
     }
 
     const user = await loadUser(outcome.userId);
+    if (user && requestAccessChannel(request, remoteAccess) === 'cloudflare_tunnel') {
+      const decision = await verifyAuditorTunnelAccess(
+        db,
+        request,
+        { id: user.id, email: user.email, isOwner: user.isOwner },
+        remoteAccess,
+      );
+      if (!decision.allowed) {
+        return sendError(reply, 403, { code: decision.code, message: decision.message });
+      }
+    }
     await recordLoginAttempt(db, { email: user!.email, ipAddress: request.ip, succeeded: true });
     return reply.send(await startSession(request, reply, outcome.userId, outcome.client));
   });
 
   app.get('/auth/session', { preHandler: requireAnySession }, async (request) => {
     const { user, expiresAt } = request.auth!;
-    return toSessionInfo(user, expiresAt);
+    return toSessionInfo(user, expiresAt, request);
   });
 
   app.post('/auth/logout', { preHandler: requireAnySession }, async (request, reply) => {

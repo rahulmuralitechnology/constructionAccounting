@@ -31,10 +31,39 @@ describe('validatePayment', () => {
 
   it('needs a cheque number for cheques and a ledger to pay from', () => {
     expect(
-      validatePayment(input({ mode: 'cheque', reference: '', paidFromLedgerId: '' }), open),
+      validatePayment(input({ mode: 'cheque', reference: '   ', paidFromLedgerId: '' }), open),
     ).toEqual({
       reference: 'Enter the cheque number.',
       paidFromLedgerId: 'Choose the cash or bank ledger.',
+    });
+  });
+
+  it('validates optional cheque date and bank reference length', () => {
+    expect(
+      validatePayment(
+        input({
+          mode: 'cheque',
+          reference: 'CHQ-101',
+          chequeDate: '2026-10-20',
+          bankReference: 'UTR-101',
+        }),
+        open,
+      ),
+    ).toEqual({});
+
+    expect(
+      validatePayment(
+        input({
+          mode: 'cheque',
+          reference: 'CHQ-101',
+          chequeDate: '2026-02-30' as never,
+          bankReference: 'B'.repeat(101),
+        }),
+        open,
+      ),
+    ).toEqual({
+      chequeDate: 'Enter a valid cheque date.',
+      bankReference: 'Use at most 100 characters.',
     });
   });
 

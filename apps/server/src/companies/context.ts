@@ -36,6 +36,60 @@ export function withCompany<T>(
   });
 }
 
+/** Runs `work` over `items` with bounded concurrency so multi-company queries stay within pg.Pool limits. */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  work: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++;
+        results[index] = await work(items[index]!);
+      }
+    }),
+  );
+  return results;
+}
+
+/**
+ * Runs read-only `work` over many companies using `limit` concurrent transactions, updating
+ * `app.company_id` per company inside each worker transaction to keep RLS enforced while avoiding
+ * per-company BEGIN/COMMIT roundtrips on large deployments.
+ */
+export async function mapCompaniesWithConcurrency<T extends { id: string }, R>(
+  db: Database,
+  items: readonly T[],
+  limit: number,
+  work: (tx: Transaction, item: T) => Promise<R>,
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  if (items.length === 1) {
+    const only = items[0]!;
+    return [await withCompany(db, only.id, (tx) => work(tx, only))];
+  }
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const workerCount = Math.min(limit, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      await db.transaction(async (tx) => {
+        while (nextIndex < items.length) {
+          const index = nextIndex++;
+          const item = items[index]!;
+          await tx.execute(sql`select set_config('app.company_id', ${item.id}, true)`);
+          results[index] = await work(tx, item);
+        }
+      });
+    }),
+  );
+  return results;
+}
+
 const companyColumns = {
   id: companies.id,
   code: companies.code,
@@ -58,10 +112,14 @@ export async function accessibleCompanies(
       .from(companies)
       .where(companyId ? eq(companies.id, companyId) : undefined)
       .orderBy(asc(companies.legalName));
-    return rows.map((row) => ({ ...row, role: null }));
+    return rows.map((row) => ({ ...row, role: null, approvalLimitPaise: null }));
   }
   return db
-    .select({ ...companyColumns, role: companyMembers.role })
+    .select({
+      ...companyColumns,
+      role: companyMembers.role,
+      approvalLimitPaise: companyMembers.approvalLimitPaise,
+    })
     .from(companies)
     .innerJoin(companyMembers, eq(companyMembers.companyId, companies.id))
     .where(

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -6,9 +6,10 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import type { LedgerGroup } from '@ledgerworks/domain';
+import { taxCodeLabel, type LedgerGroup, type TaxCode } from '@ledgerworks/domain';
 import { ApiError, createLedger, createLedgerGroup } from '../../api';
 import { GroupSelect } from './GroupSelect';
 
@@ -26,6 +27,7 @@ function NameAndGroupDialog({
   groups,
   initialGroupId,
   groupField,
+  extraFields,
   onSubmit,
   onClose,
 }: {
@@ -36,6 +38,7 @@ function NameAndGroupDialog({
   groups: LedgerGroup[];
   initialGroupId: string;
   groupField: 'groupId' | 'parentId';
+  extraFields?: ReactNode;
   onSubmit: (name: string, groupId: string) => Promise<void>;
   onClose: () => void;
 }) {
@@ -80,6 +83,7 @@ function NameAndGroupDialog({
               onChange={setGroupId}
               error={errors[groupField]}
             />
+            {extraFields}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -99,16 +103,20 @@ function NameAndGroupDialog({
 export function NewLedgerDialog({
   companyId,
   groups,
+  taxCodes = [],
   initialGroupId,
   onClose,
   onCreated,
 }: {
   companyId: string;
   groups: LedgerGroup[];
+  taxCodes?: TaxCode[];
   initialGroupId?: string;
   onClose: () => void;
   onCreated: () => void;
 }) {
+  const [defaultTaxCodeId, setDefaultTaxCodeId] = useState('');
+  const activeTaxCodes = taxCodes.filter((tc) => tc.active);
   const assets = groups.find((group) => group.isPrimary && group.nature === 'asset');
   return (
     <NameAndGroupDialog
@@ -119,9 +127,31 @@ export function NewLedgerDialog({
       groups={groups}
       initialGroupId={initialGroupId ?? assets?.id ?? ''}
       groupField="groupId"
+      extraFields={
+        taxCodes.length > 0 ? (
+          <TextField
+            select
+            fullWidth
+            label="Default tax code"
+            value={defaultTaxCodeId}
+            onChange={(event) => setDefaultTaxCodeId(event.target.value)}
+          >
+            <MenuItem value="">None</MenuItem>
+            {activeTaxCodes.map((tc) => (
+              <MenuItem key={tc.id} value={tc.id}>
+                {taxCodeLabel(tc)}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : undefined
+      }
       onClose={onClose}
       onSubmit={async (name, groupId) => {
-        await createLedger(companyId, { name, groupId });
+        await createLedger(companyId, {
+          name,
+          groupId,
+          defaultTaxCodeId: defaultTaxCodeId || null,
+        });
         onCreated();
       }}
     />

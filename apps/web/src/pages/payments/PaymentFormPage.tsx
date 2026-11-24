@@ -34,8 +34,12 @@ import {
   type Party,
   type PaymentInput,
   type PaymentMode,
+  validateDocumentUpload,
 } from '@ledgerworks/domain';
-import { ApiError, createPayment, listOpenBills } from '../../api';
+import { ApiError, createPayment, listOpenBills, uploadPaymentAttachment } from '../../api';
+import { readBase64 } from '../attachments/file-utils';
+import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
+import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
 
 export interface PaymentFormData {
   company: CompanySummary;
@@ -65,11 +69,22 @@ export function PaymentFormPage() {
   const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
   const [reference, setReference] = useState('');
+  const [chequeDate, setChequeDate] = useState<Dayjs | null>(null);
+  const [bankReference, setBankReference] = useState('');
   const [paidFrom, setPaidFrom] = useState<Ledger | null>(null);
   const [narration, setNarration] = useState('');
+  const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingBills, setLoadingBills] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const duplicateCheck = useDuplicateChequeCheck({
+    companyId: company.id,
+    mode,
+    ledgerId: paidFrom?.id ?? '',
+    chequeNumber: reference,
+    direction: 'issued',
+  });
 
   async function chooseSupplier(next: Party | null) {
     setSupplier(next);
@@ -87,11 +102,19 @@ export function PaymentFormPage() {
   }
 
   function toInput(): PaymentInput {
+    const chequeDateIso =
+      mode === 'cheque' && chequeDate
+        ? chequeDate.isValid()
+          ? chequeDate.format('YYYY-MM-DD')
+          : 'invalid'
+        : null;
     return {
       partyId: supplier?.id ?? '',
       paymentDate: toIso(paymentDate),
       mode,
       reference: reference.trim(),
+      bankReference: mode === 'cheque' ? bankReference.trim() : '',
+      chequeDate: chequeDateIso,
       paidFromLedgerId: paidFrom?.id ?? '',
       narration: narration.trim(),
       allocations: openBills.map((bill) => ({
@@ -107,6 +130,17 @@ export function PaymentFormPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fieldErrors = validatePayment(input, openBills);
+    for (const file of pendingEvidence) {
+      const fileProblems = validateDocumentUpload({
+        category: 'receipt',
+        fileName: file.name,
+        sizeBytes: file.size,
+      });
+      if (fileProblems.file) {
+        fieldErrors.evidence = fileProblems.file;
+        break;
+      }
+    }
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
@@ -114,13 +148,31 @@ export function PaymentFormPage() {
       });
       return;
     }
+    const okToProceed = await duplicateCheck.verifyBeforeSubmit();
+    if (!okToProceed) {
+      setErrors({
+        form: 'Duplicate cheque number detected. Tick the confirmation box or enter a different cheque number.',
+      });
+      return;
+    }
     setSaving(true);
     setErrors({});
     try {
       const payment = await createPayment(company.id, input);
+      for (const file of pendingEvidence) {
+        await uploadPaymentAttachment(company.id, payment.id, {
+          category: 'receipt',
+          fileName: file.name,
+          contentType: file.type,
+          dataBase64: await readBase64(file),
+        });
+      }
       navigate(`/c/${company.id}/payments/${payment.id}`, {
         replace: true,
-        state: { notice: `Payment recorded as voucher ${payment.voucher.number}.` },
+        state: {
+          notice: `Payment recorded as voucher ${payment.voucher.number}.`,
+          warnings: payment.warnings,
+        },
       });
     } catch (error) {
       setErrors(
@@ -184,7 +236,14 @@ export function PaymentFormPage() {
                   select
                   label="Payment mode"
                   value={mode}
-                  onChange={(event) => setMode(event.target.value as PaymentMode)}
+                  onChange={(event) => {
+                    const nextMode = event.target.value as PaymentMode;
+                    setMode(nextMode);
+                    if (nextMode !== 'cheque') {
+                      setChequeDate(null);
+                      setBankReference('');
+                    }
+                  }}
                   error={Boolean(errors.mode)}
                   helperText={errors.mode}
                   sx={{ minWidth: 200 }}
@@ -222,6 +281,36 @@ export function PaymentFormPage() {
                   )}
                 />
               </Stack>
+              {mode === 'cheque' && (
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                  <DatePicker
+                    label="Cheque date"
+                    value={chequeDate}
+                    onChange={setChequeDate}
+                    format="DD/MM/YYYY"
+                    slotProps={{
+                      textField: {
+                        error: Boolean(errors.chequeDate),
+                        helperText: errors.chequeDate ?? 'Optional date on the cheque leaf',
+                      },
+                    }}
+                  />
+                  <TextField
+                    label="Bank reference"
+                    value={bankReference}
+                    onChange={(event) => setBankReference(event.target.value)}
+                    error={Boolean(errors.bankReference)}
+                    helperText={errors.bankReference ?? 'Optional bank / UTR / clearing reference'}
+                    sx={{ flexGrow: 1, minWidth: 220 }}
+                  />
+                </Stack>
+              )}
+              <DuplicateChequeAlert
+                checkResult={duplicateCheck.checkResult}
+                confirmed={duplicateCheck.confirmed}
+                onConfirmChange={duplicateCheck.setConfirmed}
+                error={duplicateCheck.duplicateError}
+              />
               <TextField
                 label="Narration"
                 value={narration}
@@ -231,6 +320,13 @@ export function PaymentFormPage() {
               />
             </Stack>
           </Paper>
+
+          <PendingEvidenceSection
+            files={pendingEvidence}
+            onChange={setPendingEvidence}
+            disabled={saving}
+            error={errors.evidence}
+          />
 
           <Paper variant="outlined">
             <Box sx={{ px: 3, pt: 2.5 }}>

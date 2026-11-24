@@ -1,18 +1,20 @@
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { dimensionValues, uuidv7 } from '@ledgerworks/db';
+import { dimensionValues, users, uuidv7 } from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
   dimensionLabel,
+  isProjectScoped,
   normalizeDimensionValue,
   validateDimensionValue,
   type DimensionKind,
   type DimensionValue,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { requirePermission, withCompany } from '../companies/context';
+import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { assignedProjectSet } from '../projects/routes';
 
 export interface DimensionRouteOptions {
   db: Database;
@@ -25,13 +27,45 @@ const valueBody = z.object({
   name: z.string().max(500).default(''),
 });
 
-const toValue = (row: typeof dimensionValues.$inferSelect): DimensionValue => ({
+export const toValue = (row: typeof dimensionValues.$inferSelect): DimensionValue => ({
   id: row.id,
   kind: row.kind,
   code: row.code,
   name: row.name,
   active: row.active,
+  ...(row.kind === 'site'
+    ? {
+        projectId: row.projectId,
+        location: row.location,
+        managerUserId: row.managerUserId,
+        managerName: null,
+        status: row.status,
+      }
+    : {}),
 });
+
+export async function loadDimensionValuesInTx(
+  tx: Transaction,
+  assignedProjects?: ReadonlySet<string> | null,
+): Promise<DimensionValue[]> {
+  const rows = await tx
+    .select({
+      value: dimensionValues,
+      managerName: users.displayName,
+    })
+    .from(dimensionValues)
+    .leftJoin(users, eq(users.id, dimensionValues.managerUserId))
+    .orderBy(asc(dimensionValues.kind), asc(dimensionValues.code));
+
+  return rows
+    .filter(
+      ({ value }) => !assignedProjects || !value.projectId || assignedProjects.has(value.projectId),
+    )
+    .map(({ value, managerName }) => ({
+      ...toValue(value),
+      ...(value.kind === 'site' ? { managerName: managerName ?? null } : {}),
+    }));
+}
 
 export function registerDimensionRoutes(app: FastifyInstance, options: DimensionRouteOptions) {
   const { db, companyAccess } = options;
@@ -40,14 +74,12 @@ export function registerDimensionRoutes(app: FastifyInstance, options: Dimension
     '/c/:companyId/dimensions',
     { preHandler: [...companyAccess, requirePermission('accounting', 'view')] },
     async (request) =>
-      withCompany(db, request.company!.id, async (tx) =>
-        (
-          await tx
-            .select()
-            .from(dimensionValues)
-            .orderBy(asc(dimensionValues.kind), asc(dimensionValues.code))
-        ).map(toValue),
-      ),
+      withCompany(db, request.company!.id, async (tx) => {
+        const assigned = isProjectScoped(request.company!.role)
+          ? await assignedProjectSet(tx, request.auth!.user.id)
+          : null;
+        return loadDimensionValuesInTx(tx, assigned);
+      }),
   );
 
   app.post(

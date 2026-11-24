@@ -23,6 +23,9 @@ const configSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1),
   S3_SECRET_KEY: z.string().min(1),
   S3_BUCKET: z.string().min(3),
+  BACKUP_S3_BUCKET: z.string().min(3).default('ledgerworks-backups'),
+  RESTIC_REPOSITORY: z.string().default('/var/lib/restic-offsite'),
+  UPDATES_DIR: z.string().default('/tmp/ledgerworks-updates'),
   MIGRATIONS_DIR: z.string().optional(),
   SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().positive().default(30),
   SESSION_ABSOLUTE_TIMEOUT_HOURS: z.coerce.number().int().positive().default(12),
@@ -31,6 +34,15 @@ const configSchema = z.object({
   LOGIN_MAX_FAILURES_PER_IP: z.coerce.number().int().positive().default(50),
   /** Address users open in their browser; used to build links in emails. */
   PUBLIC_URL: z.url().default('https://localhost:8443'),
+  /** Optional Tailscale MagicDNS / Headscale hostname for remote staff HTTPS access. */
+  LEDGERWORKS_TAILSCALE_HOST: z.string().default('ledgerworks-ts.localhost'),
+  /** Hostname exposed over Cloudflare Tunnel + Access for external auditors (strictly read-only). */
+  CLOUDFLARE_AUDITOR_HOST: z.string().default('audit.localhost'),
+  /** Cloudflare Zero Trust team domain & Access policy audience tag (optional). */
+  CLOUDFLARE_ACCESS_TEAM_DOMAIN: z.string().optional(),
+  CLOUDFLARE_ACCESS_AUD: z.string().optional(),
+  /** Require Cloudflare Access email/JWT headers on the external auditor tunnel hostname. */
+  CLOUDFLARE_ACCESS_REQUIRED: booleanFromEnv,
   /** Without an SMTP host, emails are written to the server log instead of being sent. */
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

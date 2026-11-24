@@ -19,6 +19,7 @@ import {
   type Party,
   type PartyType,
 } from '@ledgerworks/domain';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface PartiesData {
@@ -68,6 +69,7 @@ const columns: GridColDef<Party>[] = [
 
 export function PartiesPage() {
   const { company, parties } = useLoaderData() as PartiesData;
+  const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
   const [type, setType] = useState<PartyType | ''>('');
   const [status, setStatus] = useState<StatusFilter>('active');
@@ -89,6 +91,7 @@ export function PartiesPage() {
               <Button
                 variant="contained"
                 startIcon={<AddIcon />}
+                disabled={isOfflineReadOnly}
                 onClick={() => navigate(`/c/${company.id}/parties/new`)}
               >
                 New party

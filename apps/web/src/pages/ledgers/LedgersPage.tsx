@@ -11,10 +11,12 @@ import {
   formatBalance,
   formatPaise,
   natureLabel,
+  taxCodeLabel,
   type CompanySummary,
   type Ledger,
   type LedgerGroup,
   type LedgerNature,
+  type TaxCode,
 } from '@ledgerworks/domain';
 import { NewLedgerDialog } from '../chart/ChartDialogs';
 import { CompanyHeader } from '../company/CompanyHeader';
@@ -23,6 +25,7 @@ export interface LedgersData {
   company: CompanySummary;
   ledgers: Ledger[];
   groups: LedgerGroup[];
+  taxCodes: TaxCode[];
 }
 
 const baseColumns: GridColDef<Ledger>[] = [
@@ -37,9 +40,10 @@ const baseColumns: GridColDef<Ledger>[] = [
 ];
 
 export function LedgersPage() {
-  const { company, ledgers, groups } = useLoaderData() as LedgersData;
+  const { company, ledgers, groups, taxCodes } = useLoaderData() as LedgersData;
   const columns = useMemo<GridColDef<Ledger>[]>(() => {
     const names = new Map(groups.map((group) => [group.id, group.name]));
+    const taxCodeNames = new Map(taxCodes.map((tc) => [tc.id, taxCodeLabel(tc)]));
     return [
       baseColumns[0]!,
       {
@@ -51,6 +55,14 @@ export function LedgersPage() {
       },
       ...baseColumns.slice(1),
       {
+        field: 'defaultTaxCodeId',
+        headerName: 'Default tax code',
+        flex: 1.2,
+        minWidth: 170,
+        valueGetter: (value: string | null | undefined) =>
+          value ? (taxCodeNames.get(value) ?? '—') : '—',
+      },
+      {
         field: 'balancePaise',
         headerName: 'Balance',
         type: 'number',
@@ -61,13 +73,13 @@ export function LedgersPage() {
         valueFormatter: (value: number) => formatBalance(value, formatPaise),
       },
     ];
-  }, [groups]);
+  }, [groups, taxCodes]);
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [creating, setCreating] = useState(false);
 
   return (
-    <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
@@ -81,7 +93,7 @@ export function LedgersPage() {
           }
         />
 
-        <Paper variant="outlined">
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
           <DataGrid
             aria-label="Ledgers"
             rows={ledgers}
@@ -100,6 +112,7 @@ export function LedgersPage() {
         <NewLedgerDialog
           companyId={company.id}
           groups={groups}
+          taxCodes={taxCodes}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);

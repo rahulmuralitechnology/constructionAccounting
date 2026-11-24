@@ -1,0 +1,502 @@
+import { useState, type ReactNode } from 'react';
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useRevalidator,
+} from 'react-router';
+import dayjs, { type Dayjs } from 'dayjs';
+import Alert from '@mui/material/Alert';
+import Autocomplete from '@mui/material/Autocomplete';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Container from '@mui/material/Container';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
+import Grid from '@mui/material/Grid';
+import Link from '@mui/material/Link';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
+import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import TextField from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
+import {
+  ADVANCE_STATUS_LABELS,
+  advanceEmployeeLabel,
+  can,
+  formatIsoDate,
+  formatPaise,
+  PAYMENT_MODES,
+  paymentModeLabel,
+  paymentReferenceLabel,
+  rupeesToPaise,
+  todayInIndia,
+  validateAdvanceReturn,
+  type AdvanceReturnInput,
+  type AuditEntry,
+  type CompanySummary,
+  type EmployeeAdvance,
+  type Ledger,
+  type PaymentMode,
+} from '@ledgerworks/domain';
+import { RecordHistory } from '@ledgerworks/ui';
+import { ApiError, recordEmployeeAdvanceReturn } from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { advanceStatusChipProps } from './advanceStatusChip';
+
+export interface EmployeeAdvanceData {
+  company: CompanySummary;
+  advance: EmployeeAdvance;
+  history: AuditEntry[];
+  /** Asset ledgers available when recording an advance return; empty unless user may post. */
+  assetLedgers: Ledger[];
+}
+
+const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+
+function Detail({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography component="div" aria-label={label}>
+        {children}
+      </Typography>
+    </Grid>
+  );
+}
+
+function BalanceCard({ label, value }: { label: string; value: string }) {
+  return (
+    <Box sx={{ flex: 1 }}>
+      <Typography variant="body2" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography variant="h5" component="p" aria-label={label}>
+        {value}
+      </Typography>
+    </Box>
+  );
+}
+
+export function EmployeeAdvancePage() {
+  const { company, advance, history, assetLedgers } = useLoaderData() as EmployeeAdvanceData;
+  const { syncStatus, isOfflinePostingBlocked } = useOfflineRestrictions();
+  const navigate = useNavigate();
+  const revalidator = useRevalidator();
+  const location = useLocation();
+  const [recordingReturn, setRecordingReturn] = useState(false);
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { notice?: string } | null)?.notice ?? null,
+  );
+
+  const settlements = advance.settlements ?? [];
+  const returns = advance.returns ?? [];
+
+  return (
+    <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
+      <Stack spacing={3}>
+        <Box>
+          <Button
+            startIcon={<ArrowBackIcon />}
+            onClick={() => navigate(`/c/${company.id}/employee-advances`)}
+            sx={{ mb: 1 }}
+          >
+            All employee advances
+          </Button>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+          >
+            <Box>
+              <Typography variant="overline" color="secondary" component="p">
+                {company.legalName}
+              </Typography>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography variant="h4" component="h1">
+                  Advance {advance.advanceNumber}
+                </Typography>
+                <Chip
+                  aria-label="Advance status"
+                  {...advanceStatusChipProps(advance.status)}
+                  label={ADVANCE_STATUS_LABELS[advance.status]}
+                />
+              </Stack>
+            </Box>
+
+            {advance.outstandingPaise > 0 && can(company.role, 'accounting', 'post') && (
+              <Button
+                variant="contained"
+                startIcon={<KeyboardReturnIcon />}
+                disabled={Boolean(syncStatus?.offline) || isOfflinePostingBlocked}
+                onClick={() => setRecordingReturn(true)}
+              >
+                Record return
+              </Button>
+            )}
+          </Stack>
+        </Box>
+
+        {advance.outstandingPaise > 0 && settlements.length > 0 && (
+          <Alert severity="info" aria-label="Balance to return notice">
+            {formatPaise(advance.outstandingPaise)} to return from {advanceEmployeeLabel(advance)}{' '}
+            after applying linked TA/DA{' '}
+            {settlements.length === 1 ? `claim ${settlements[0]!.claimNumber}` : 'claims'}.
+          </Alert>
+        )}
+
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
+            <BalanceCard label="Issued amount" value={formatPaise(advance.amountPaise)} />
+            <BalanceCard label="Settled amount" value={formatPaise(advance.settledPaise)} />
+            <BalanceCard
+              label="Outstanding advance"
+              value={formatPaise(advance.outstandingPaise)}
+            />
+          </Stack>
+        </Paper>
+
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Grid container spacing={2.5}>
+            <Detail label="Employee">
+              <Link component={RouterLink} to={`/c/${company.id}/parties/${advance.employeeId}`}>
+                {advanceEmployeeLabel(advance)}
+              </Link>
+            </Detail>
+            <Detail label="Advance date">{formatIsoDate(advance.advanceDate)}</Detail>
+            <Detail label="Purpose">{advance.purpose}</Detail>
+            <Detail label="Payment mode">{paymentModeLabel(advance.mode)}</Detail>
+            {advance.reference && (
+              <Detail label={paymentReferenceLabel(advance.mode)}>{advance.reference}</Detail>
+            )}
+            <Detail label="Paid from">{advance.paidFromLedgerName}</Detail>
+            <Detail label="Employee advance ledger">{advance.advanceLedgerName}</Detail>
+            <Detail label="Voucher">
+              <Link component={RouterLink} to={`/c/${company.id}/vouchers/${advance.voucher.id}`}>
+                {advance.voucher.number}
+              </Link>
+            </Detail>
+            {advance.departmentName && <Detail label="Department">{advance.departmentName}</Detail>}
+            {advance.projectName && <Detail label="Project">{advance.projectName}</Detail>}
+            {advance.siteName && <Detail label="Site">{advance.siteName}</Detail>}
+            {advance.narration && <Detail label="Narration">{advance.narration}</Detail>}
+          </Grid>
+        </Paper>
+
+        {settlements.length > 0 && (
+          <Paper variant="outlined" component="section" aria-label="Linked claim settlements">
+            <Box sx={{ p: 2, pb: 1 }}>
+              <Typography variant="h6" component="h2">
+                Linked claim settlements
+              </Typography>
+            </Box>
+            <Table aria-label="Linked claim settlements table">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Claim</TableCell>
+                  <TableCell>Purpose</TableCell>
+                  <TableCell align="right">Claim expenses</TableCell>
+                  <TableCell align="right">Applied from advance</TableCell>
+                  <TableCell align="right">Amount to return</TableCell>
+                  <TableCell align="right">Reimbursement payable</TableCell>
+                  <TableCell>Voucher</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {settlements.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>
+                      <Link component={RouterLink} to={`/c/${company.id}/claims/${item.claimId}`}>
+                        {item.claimNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell>{item.claimPurpose}</TableCell>
+                    <TableCell align="right">{formatPaise(item.claimTotalPaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(item.appliedPaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(item.returnDuePaise)}</TableCell>
+                    <TableCell align="right">
+                      {formatPaise(item.reimbursementPayablePaise)}
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        component={RouterLink}
+                        to={`/c/${company.id}/vouchers/${item.voucher.id}`}
+                      >
+                        {item.voucher.number}
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Paper>
+        )}
+
+        {returns.length > 0 && (
+          <Paper variant="outlined" component="section" aria-label="Advance returns">
+            <Box sx={{ p: 2, pb: 1 }}>
+              <Typography variant="h6" component="h2">
+                Advance returns
+              </Typography>
+            </Box>
+            <Table aria-label="Advance returns table">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Return date</TableCell>
+                  <TableCell>Mode</TableCell>
+                  <TableCell>Deposited to</TableCell>
+                  <TableCell>Voucher</TableCell>
+                  <TableCell align="right">Amount returned</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {returns.map((ret) => (
+                  <TableRow key={ret.id}>
+                    <TableCell>{formatIsoDate(ret.returnDate)}</TableCell>
+                    <TableCell>
+                      {paymentModeLabel(ret.mode)}
+                      {ret.reference ? ` · ${ret.reference}` : ''}
+                    </TableCell>
+                    <TableCell>{ret.depositedToLedgerName}</TableCell>
+                    <TableCell>
+                      <Link
+                        component={RouterLink}
+                        to={`/c/${company.id}/vouchers/${ret.voucher.id}`}
+                      >
+                        {ret.voucher.number}
+                      </Link>
+                    </TableCell>
+                    <TableCell align="right">{formatPaise(ret.amountPaise)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Paper>
+        )}
+
+        <RecordHistory entries={history} />
+      </Stack>
+
+      {recordingReturn && (
+        <RecordAdvanceReturnDialog
+          company={company}
+          advance={advance}
+          assetLedgers={assetLedgers}
+          onClose={() => setRecordingReturn(false)}
+          onRecorded={async (updated) => {
+            setRecordingReturn(false);
+            await revalidator.revalidate();
+            const latestReturn = updated.returns.at(-1);
+            setNotice(
+              latestReturn?.voucher.number
+                ? `Advance return recorded as voucher ${latestReturn.voucher.number}.`
+                : 'Advance return recorded.',
+            );
+          }}
+        />
+      )}
+
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={4000}
+        onClose={() => setNotice(null)}
+        message={notice}
+      />
+    </Container>
+  );
+}
+
+function RecordAdvanceReturnDialog({
+  company,
+  advance,
+  assetLedgers,
+  onClose,
+  onRecorded,
+}: {
+  company: CompanySummary;
+  advance: EmployeeAdvance;
+  assetLedgers: Ledger[];
+  onClose: () => void;
+  onRecorded: (advance: EmployeeAdvance) => Promise<void>;
+}) {
+  const cashAndBankLedgers = assetLedgers.filter((ledger) => ledger.id !== advance.advanceLedgerId);
+  const today = todayInIndia();
+  const initialDate = advance.advanceDate > today ? advance.advanceDate : today;
+  const initialAmount =
+    advance.outstandingPaise % 100 === 0
+      ? String(advance.outstandingPaise / 100)
+      : (advance.outstandingPaise / 100).toFixed(2);
+
+  const [returnDate, setReturnDate] = useState<Dayjs | null>(dayjs(initialDate));
+  const [amountText, setAmountText] = useState(initialAmount);
+  const [mode, setMode] = useState<PaymentMode>(advance.mode);
+  const [reference, setReference] = useState('');
+  const [depositedTo, setDepositedTo] = useState<Ledger | null>(
+    () => cashAndBankLedgers.find((ledger) => ledger.id === advance.paidFromLedgerId) ?? null,
+  );
+  const [narration, setNarration] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  async function saveReturn() {
+    const parsedAmount = amountText.trim() ? (rupeesToPaise(amountText) ?? Number.NaN) : 0;
+    const input: AdvanceReturnInput = {
+      returnDate: returnDate?.isValid() ? returnDate.format('YYYY-MM-DD') : '',
+      amountPaise: parsedAmount,
+      mode,
+      reference: reference.trim(),
+      depositedToLedgerId: depositedTo?.id ?? '',
+      narration: narration.trim(),
+    };
+
+    const fieldErrors = validateAdvanceReturn(input, {
+      maxReturnPaise: advance.outstandingPaise,
+      advanceDate: advance.advanceDate,
+      advanceLedgerId: advance.advanceLedgerId,
+      depositedToNature: depositedTo?.nature ?? undefined,
+    });
+    if (Object.keys(fieldErrors).length > 0) {
+      setErrors(fieldErrors);
+      return;
+    }
+
+    setBusy(true);
+    setErrors({});
+    try {
+      await onRecorded(await recordEmployeeAdvanceReturn(company.id, advance.id, input));
+    } catch (err) {
+      setErrors(
+        err instanceof ApiError ? { ...err.fieldErrors, form: err.message } : { form: UNREACHABLE },
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      aria-labelledby="record-advance-return-title"
+      fullWidth
+      maxWidth="sm"
+    >
+      <DialogTitle id="record-advance-return-title">
+        Record return for {advance.advanceNumber}
+      </DialogTitle>
+      <DialogContent>
+        <Stack spacing={2.5} sx={{ pt: 1 }}>
+          {errors.form && <Alert severity="error">{errors.form}</Alert>}
+          <DialogContentText>
+            Record unused advance funds returned by {advanceEmployeeLabel(advance)} (up to{' '}
+            {formatPaise(advance.outstandingPaise)} outstanding). Posting creates a receipt voucher
+            debiting the selected cash or bank ledger and crediting {advance.advanceLedgerName}.
+          </DialogContentText>
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <DatePicker
+              label="Return date"
+              value={returnDate}
+              onChange={setReturnDate}
+              format="DD/MM/YYYY"
+              slotProps={{
+                textField: {
+                  required: true,
+                  error: Boolean(errors.returnDate),
+                  helperText: errors.returnDate,
+                },
+              }}
+            />
+            <TextField
+              label="Return amount (₹)"
+              required
+              value={amountText}
+              onChange={(event) => setAmountText(event.target.value)}
+              error={Boolean(errors.amountPaise)}
+              helperText={errors.amountPaise}
+              sx={{ flexGrow: 1 }}
+            />
+          </Stack>
+
+          <Autocomplete
+            options={cashAndBankLedgers}
+            value={depositedTo}
+            onChange={(_, next) => setDepositedTo(next)}
+            getOptionLabel={(ledger) => ledger.name}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Deposited to (cash or bank ledger)"
+                required
+                error={Boolean(errors.depositedToLedgerId)}
+                helperText={
+                  errors.depositedToLedgerId ??
+                  'Select the cash or bank account receiving the returned advance.'
+                }
+              />
+            )}
+          />
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              select
+              label="Return mode"
+              value={mode}
+              onChange={(event) => setMode(event.target.value as PaymentMode)}
+              error={Boolean(errors.mode)}
+              helperText={errors.mode}
+              sx={{ minWidth: 190 }}
+            >
+              {PAYMENT_MODES.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label={paymentReferenceLabel(mode)}
+              required={mode === 'cheque'}
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+              error={Boolean(errors.reference)}
+              helperText={errors.reference}
+              sx={{ flexGrow: 1 }}
+            />
+          </Stack>
+
+          <TextField
+            label="Return notes"
+            value={narration}
+            onChange={(event) => setNarration(event.target.value)}
+            error={Boolean(errors.narration)}
+            helperText={errors.narration ?? 'Optional remarks recorded on the receipt voucher.'}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={() => void saveReturn()} disabled={busy}>
+          Record return
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
