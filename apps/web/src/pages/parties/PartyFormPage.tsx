@@ -1,0 +1,448 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Link as RouterLink, useLoaderData, useLocation, useNavigate } from 'react-router';
+import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import Container from '@mui/material/Container';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
+import Grid from '@mui/material/Grid';
+import Link from '@mui/material/Link';
+import MenuItem from '@mui/material/MenuItem';
+import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
+import Stack from '@mui/material/Stack';
+import TextField, { type TextFieldProps } from '@mui/material/TextField';
+import Typography from '@mui/material/Typography';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import {
+  can,
+  describeDuplicate,
+  EMPTY_PARTY,
+  INDIAN_STATES,
+  normalizePartyInput,
+  PARTY_TYPES,
+  rupeesToPaise,
+  validateParty,
+  type AuditEntry,
+  type CompanySummary,
+  type Party,
+  type PartyDuplicate,
+  type PartyFieldErrors,
+  type PartyInput,
+  type PartyLedger,
+  type PartyType,
+  type StoredDocument,
+} from '@ledgerworks/domain';
+import { RecordHistory } from '@ledgerworks/ui';
+import {
+  ApiError,
+  checkPartyDuplicates,
+  createParty,
+  setPartyActive,
+  updateParty,
+} from '../../api';
+import { PartyDocuments } from './PartyDocuments';
+import { PartyLedgerSection } from './PartyLedgerSection';
+
+const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+
+export interface PartyData {
+  company: CompanySummary;
+  /** Null when creating a party. */
+  party: Party | null;
+  history: AuditEntry[];
+  /** Null when creating a party. */
+  ledger: PartyLedger | null;
+  /** Null when the viewer may not see party documents. */
+  documents: StoredDocument[] | null;
+}
+
+type TextKey = Exclude<keyof PartyInput, 'type' | 'paymentTermsDays' | 'creditLimitPaise'>;
+
+interface FormValues extends Record<TextKey, string> {
+  type: PartyType;
+  paymentTermsDays: string;
+  creditLimit: string;
+}
+
+function toValues(party: PartyInput): FormValues {
+  return {
+    ...party,
+    paymentTermsDays: party.paymentTermsDays === null ? '' : String(party.paymentTermsDays),
+    creditLimit: party.creditLimitPaise === null ? '' : (party.creditLimitPaise / 100).toFixed(2),
+  };
+}
+
+function toInput(values: FormValues): PartyInput {
+  const { creditLimit, paymentTermsDays, ...rest } = values;
+  return normalizePartyInput({
+    ...rest,
+    paymentTermsDays: paymentTermsDays.trim() ? Number(paymentTermsDays) : null,
+    creditLimitPaise: creditLimit.trim() ? rupeesToPaise(creditLimit) : null,
+  });
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Paper variant="outlined" sx={{ p: 3 }}>
+      <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+        {title}
+      </Typography>
+      <Grid container spacing={2}>
+        {children}
+      </Grid>
+    </Paper>
+  );
+}
+
+export function PartyFormPage() {
+  const data = useLoaderData() as PartyData;
+  return <PartyForm key={data.party?.id ?? 'new'} {...data} />;
+}
+
+function PartyForm({ company, party: loaded, history, ledger, documents }: PartyData) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [party, setParty] = useState(loaded);
+  const [values, setValues] = useState<FormValues>(toValues(loaded ?? EMPTY_PARTY));
+  const [errors, setErrors] = useState<PartyFieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [duplicates, setDuplicates] = useState<PartyDuplicate[]>([]);
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { created?: boolean } | null)?.created ? 'Party created.' : null,
+  );
+
+  const isNew = !party;
+  const editable = can(company.role, 'accounting', isNew ? 'create' : 'edit');
+  const listPath = `/c/${company.id}/parties`;
+
+  function field(name: TextKey | 'paymentTermsDays', label: string, props: TextFieldProps = {}) {
+    return (
+      <TextField
+        fullWidth
+        {...props}
+        label={label}
+        name={name}
+        value={values[name]}
+        disabled={!editable}
+        onChange={(event) => {
+          setValues((current) => ({ ...current, [name]: event.target.value }));
+          setErrors((current) => ({ ...current, [name]: undefined }));
+        }}
+        error={Boolean(errors[name])}
+        helperText={errors[name] ?? props.helperText}
+      />
+    );
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void save(false);
+  }
+
+  async function save(allowDuplicate: boolean) {
+    const input = toInput(values);
+    const problems = validateParty(input);
+    setErrors(problems);
+    setDuplicates([]);
+    if (Object.keys(problems).length > 0) {
+      setFormError('Check the highlighted fields.');
+      return;
+    }
+    setSaving(true);
+    setFormError(null);
+    const lookup = { name: input.name, pan: input.pan, gstin: input.gstin, phone: input.phone };
+    try {
+      if (!allowDuplicate) {
+        const found = await checkPartyDuplicates(company.id, { ...lookup, excludeId: party?.id });
+        if (found.length > 0) {
+          setDuplicates(found);
+          return;
+        }
+      }
+      if (isNew) {
+        const created = await createParty(company.id, input, allowDuplicate);
+        navigate(`${listPath}/${created.id}`, { replace: true, state: { created: true } });
+        return;
+      }
+      const saved = await updateParty(company.id, party.id, input, allowDuplicate);
+      setParty(saved);
+      setValues(toValues(saved));
+      navigate('.', { replace: true });
+      setNotice('Party details saved.');
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'POSSIBLE_DUPLICATE') {
+        setDuplicates(
+          await checkPartyDuplicates(company.id, { ...lookup, excludeId: party?.id }).catch(
+            () => [],
+          ),
+        );
+        setFormError(error.message);
+      } else if (error instanceof ApiError) {
+        setErrors(error.fieldErrors as PartyFieldErrors);
+        setFormError(error.message);
+      } else {
+        setFormError(UNREACHABLE);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changeStatus(active: boolean) {
+    if (!party) return;
+    setConfirmDeactivate(false);
+    setSaving(true);
+    setFormError(null);
+    try {
+      setParty(await setPartyActive(company.id, party.id, active));
+      navigate('.', { replace: true });
+    } catch (error) {
+      setFormError(error instanceof ApiError ? error.message : UNREACHABLE);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Container component="main" maxWidth="md" sx={{ py: 4 }}>
+      <Stack component="form" spacing={3} onSubmit={handleSubmit} noValidate>
+        <Box>
+          <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(listPath)} sx={{ mb: 1 }}>
+            All parties
+          </Button>
+          <Typography variant="overline" color="secondary" component="p">
+            {company.legalName}
+          </Typography>
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+            <Typography variant="h4" component="h1">
+              {isNew ? 'New party' : party.name}
+            </Typography>
+            {party && (
+              <Chip
+                label={party.active ? 'Active' : 'Inactive'}
+                color={party.active ? 'success' : 'default'}
+                size="small"
+                aria-label="Party status"
+              />
+            )}
+          </Stack>
+        </Box>
+
+        {party && !party.active && (
+          <Alert
+            severity="warning"
+            action={
+              editable && (
+                <Button color="inherit" size="small" onClick={() => changeStatus(true)}>
+                  Reactivate
+                </Button>
+              )
+            }
+          >
+            This party is inactive. Its records are kept, but it cannot be chosen on new documents.
+          </Alert>
+        )}
+        {formError && <Alert severity="error">{formError}</Alert>}
+        {duplicates.length > 0 && (
+          <Alert
+            severity="warning"
+            aria-label="Possible duplicate"
+            action={
+              <Stack spacing={1}>
+                <Button
+                  color="inherit"
+                  size="small"
+                  disabled={saving}
+                  onClick={() => void save(true)}
+                >
+                  {isNew ? 'Create anyway' : 'Save anyway'}
+                </Button>
+                <Button color="inherit" size="small" onClick={() => setDuplicates([])}>
+                  Keep editing
+                </Button>
+              </Stack>
+            }
+          >
+            <AlertTitle>Possible duplicate</AlertTitle>
+            This looks like a party that already exists. Check before saving:
+            <Box component="ul" sx={{ my: 1, pl: 2.5 }}>
+              {duplicates.map((duplicate) => (
+                <li key={duplicate.id}>
+                  <Link component={RouterLink} to={`${listPath}/${duplicate.id}`}>
+                    {describeDuplicate(duplicate)}
+                  </Link>
+                  {!duplicate.active && ' — inactive'}
+                </li>
+              ))}
+            </Box>
+          </Alert>
+        )}
+
+        <Section title="Party">
+          <Grid size={{ xs: 12, sm: 4 }}>
+            {field('code', 'Party code', {
+              required: true,
+              helperText: 'For example SUP-001',
+              slotProps: { htmlInput: { maxLength: 20 } },
+            })}
+          </Grid>
+          <Grid size={{ xs: 12, sm: 8 }}>{field('name', 'Party name', { required: true })}</Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <TextField
+              select
+              fullWidth
+              required
+              label="Party type"
+              name="type"
+              value={values.type}
+              disabled={!editable}
+              onChange={(event) =>
+                setValues((current) => ({ ...current, type: event.target.value as PartyType }))
+              }
+              error={Boolean(errors.type)}
+              helperText={errors.type}
+            >
+              {PARTY_TYPES.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+        </Section>
+
+        <Section title="Contact">
+          <Grid size={{ xs: 12, sm: 4 }}>{field('contactName', 'Contact person')}</Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>{field('phone', 'Phone', { type: 'tel' })}</Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>{field('email', 'Email', { type: 'email' })}</Grid>
+          <Grid size={12}>{field('address', 'Address', { multiline: true, minRows: 2 })}</Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            {field('stateCode', 'State', {
+              select: true,
+              children: [
+                <MenuItem key="" value="">
+                  <em>Not set</em>
+                </MenuItem>,
+                ...INDIAN_STATES.map((state) => (
+                  <MenuItem key={state.code} value={state.code}>
+                    {state.name}
+                  </MenuItem>
+                )),
+              ],
+            })}
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            {field('pincode', 'PIN code', {
+              slotProps: { htmlInput: { inputMode: 'numeric', maxLength: 6 } },
+            })}
+          </Grid>
+        </Section>
+
+        <Section title="Tax identifiers">
+          <Grid size={{ xs: 12, sm: 6 }}>
+            {field('pan', 'PAN', { slotProps: { htmlInput: { maxLength: 10 } } })}
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            {field('gstin', 'GSTIN', { slotProps: { htmlInput: { maxLength: 15 } } })}
+          </Grid>
+        </Section>
+
+        <Section title="Terms">
+          <Grid size={{ xs: 12, sm: 6 }}>
+            {field('paymentTermsDays', 'Payment terms (days)', {
+              helperText: 'Leave blank if no terms are agreed; 0 means due immediately.',
+              slotProps: { htmlInput: { inputMode: 'numeric' } },
+            })}
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <TextField
+              fullWidth
+              label="Credit limit (₹)"
+              name="creditLimit"
+              value={values.creditLimit}
+              disabled={!editable}
+              onChange={(event) => {
+                setValues((current) => ({ ...current, creditLimit: event.target.value }));
+                setErrors((current) => ({ ...current, creditLimitPaise: undefined }));
+              }}
+              error={Boolean(errors.creditLimitPaise)}
+              helperText={errors.creditLimitPaise ?? 'Leave blank if no credit limit is used.'}
+              slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+            />
+          </Grid>
+        </Section>
+
+        {editable && (
+          <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'space-between' }}>
+            <Stack direction="row" spacing={1.5}>
+              <Button type="submit" variant="contained" disabled={saving}>
+                {isNew ? 'Create party' : 'Save changes'}
+              </Button>
+              <Button onClick={() => navigate(listPath)} disabled={saving}>
+                Cancel
+              </Button>
+            </Stack>
+            {party?.active && (
+              <Button color="error" onClick={() => setConfirmDeactivate(true)} disabled={saving}>
+                Deactivate party
+              </Button>
+            )}
+          </Stack>
+        )}
+      </Stack>
+
+      {party && ledger && (
+        <Box sx={{ mt: 3 }}>
+          <PartyLedgerSection companyId={company.id} ledger={ledger} />
+        </Box>
+      )}
+      {party && documents && (
+        <Box sx={{ mt: 3 }}>
+          <PartyDocuments
+            companyId={company.id}
+            partyId={party.id}
+            documents={documents}
+            canUpload={can(company.role, 'documents', 'create')}
+          />
+        </Box>
+      )}
+      {party && (
+        <Box sx={{ mt: 3 }}>
+          <RecordHistory entries={history} />
+        </Box>
+      )}
+
+      <Dialog open={confirmDeactivate} onClose={() => setConfirmDeactivate(false)}>
+        <DialogTitle>Deactivate {party?.name}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Its records and history are kept, but it cannot be chosen on new documents until it is
+            reactivated.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDeactivate(false)}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={() => changeStatus(false)}>
+            Deactivate
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Snackbar
+        open={notice !== null}
+        autoHideDuration={4000}
+        onClose={() => setNotice(null)}
+        message={notice}
+      />
+    </Container>
+  );
+}

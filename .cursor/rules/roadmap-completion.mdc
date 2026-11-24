@@ -1,0 +1,17 @@
+---
+description: How to track and complete features listed in ROADMAP.md
+alwaysApply: true
+---
+
+# Roadmap completion rule
+
+`ROADMAP.md` is the single source of truth for feature progress.
+
+- Before starting a feature, set its `Status:` line to `In progress`.
+- Mark a feature `Completed — YYYY-MM-DD — headed run passed (<targets>)` only after:
+  1. the feature is built as described in its "Build" steps,
+  2. the Playwright spec at the listed path exists and covers every "Playwright verifies" item,
+  3. the spec was run in **headed** mode (`pnpm e2e:headed:web <spec>` and/or `pnpm e2e:headed:desktop <spec>`) and passed on every listed target.
+- Never mark a feature completed based on unit tests, a headless run, or a related feature's spec.
+- Only edit the `Status:` line of the feature being completed, then update the counts in the "Progress summary" table.
+- If a headed run fails, leave the status as `In progress` and report the failure.

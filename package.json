@@ -1,0 +1,43 @@
+{
+  "name": "ledgerworks",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "deploy:up": "node deploy/scripts/init-env.mjs && docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml up -d --build --wait",
+    "deploy:down": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml down",
+    "deploy:seed": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml run --rm setup",
+    "deploy:logs": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml logs -f",
+    "e2e": "pnpm build && pnpm deploy:up && playwright test",
+    "e2e:web": "pnpm deploy:up && playwright test --project=web",
+    "e2e:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop",
+    "e2e:headed:web": "pnpm deploy:up && playwright test --project=web --headed",
+    "e2e:headed:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop --headed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@ledgerworks/core": "workspace:^",
+    "@ledgerworks/domain": "workspace:^",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^26.6.5",
+    "eslint": "^10.13.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.13.0",
+    "otpauth": "^9.5.2",
+    "prettier": "^3.9.10",
+    "turbo": "^2.11.10",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.0",
+    "vitest": "^5.0.5"
+  }
+}

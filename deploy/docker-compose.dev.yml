@@ -1,0 +1,17 @@
+# Developer-machine additions, layered on docker-compose.yml by the `pnpm deploy:*` scripts.
+# The office server runs docker-compose.yml alone with a real SMTP server in deploy/.env.
+services:
+  # Catches every outgoing email; inbox at http://127.0.0.1:8025.
+  mail:
+    image: axllent/mailpit:v1.32.0
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:8025:8025'
+
+  api:
+    environment:
+      SMTP_HOST: mail
+      SMTP_PORT: '1025'
+    depends_on:
+      mail:
+        condition: service_started

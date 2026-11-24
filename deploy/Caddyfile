@@ -1,0 +1,28 @@
+{
+	admin off
+}
+
+{$LEDGERWORKS_HOST:localhost} {
+	# Certificates come from Caddy's own local certificate authority.
+	# Client devices must trust its root certificate (stored in the caddy-data volume).
+	tls internal
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

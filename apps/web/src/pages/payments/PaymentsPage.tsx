@@ -1,0 +1,92 @@
+import { useLoaderData, useNavigate } from 'react-router';
+import Button from '@mui/material/Button';
+import Container from '@mui/material/Container';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import AddIcon from '@mui/icons-material/Add';
+import { DataGrid, type GridColDef } from '@mui/x-data-grid';
+import {
+  can,
+  formatIsoDate,
+  formatPaise,
+  paymentModeLabel,
+  type CompanySummary,
+  type PaymentMode,
+  type PaymentSummary,
+} from '@ledgerworks/domain';
+import { CompanyHeader } from '../company/CompanyHeader';
+
+export interface PaymentsData {
+  company: CompanySummary;
+  payments: PaymentSummary[];
+}
+
+const columns: GridColDef<PaymentSummary>[] = [
+  {
+    field: 'paymentDate',
+    headerName: 'Date',
+    width: 120,
+    valueFormatter: (value: string) => formatIsoDate(value),
+  },
+  {
+    field: 'voucher',
+    headerName: 'Voucher',
+    width: 160,
+    valueGetter: (_, row) => row.voucher.number,
+  },
+  { field: 'partyName', headerName: 'Supplier', flex: 1, minWidth: 220 },
+  {
+    field: 'mode',
+    headerName: 'Mode',
+    width: 140,
+    valueFormatter: (value: PaymentMode) => paymentModeLabel(value),
+  },
+  { field: 'reference', headerName: 'Reference', width: 170 },
+  {
+    field: 'amountPaise',
+    headerName: 'Amount',
+    width: 160,
+    type: 'number',
+    valueFormatter: (value: number) => formatPaise(value),
+  },
+];
+
+export function PaymentsPage() {
+  const { company, payments } = useLoaderData() as PaymentsData;
+  const navigate = useNavigate();
+
+  return (
+    <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
+      <Stack spacing={3}>
+        <CompanyHeader
+          company={company}
+          title="Supplier payments"
+          actions={
+            can(company.role, 'accounting', 'post') && (
+              <Button
+                variant="contained"
+                startIcon={<AddIcon />}
+                onClick={() => navigate(`/c/${company.id}/payments/new`)}
+              >
+                New payment
+              </Button>
+            )
+          }
+        />
+        <Paper variant="outlined">
+          <DataGrid
+            aria-label="Payments"
+            rows={payments}
+            columns={columns}
+            autoHeight
+            disableRowSelectionOnClick
+            hideFooter={payments.length <= 25}
+            onRowClick={({ row }) => navigate(`/c/${company.id}/payments/${row.id}`)}
+            localeText={{ noRowsLabel: 'No payments yet.' }}
+            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+          />
+        </Paper>
+      </Stack>
+    </Container>
+  );
+}

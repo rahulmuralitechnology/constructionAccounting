@@ -1,0 +1,90 @@
+import Box from '@mui/material/Box';
+import Divider from '@mui/material/Divider';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import Typography from '@mui/material/Typography';
+import { AUDIT_ACTION_LABELS, type AuditEntry } from '@ledgerworks/domain';
+
+const timestamp = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+});
+
+const EMPTY = '—';
+
+/** Read-only change history for one record, newest first. */
+export function RecordHistory({ entries }: { entries: AuditEntry[] }) {
+  return (
+    <Paper variant="outlined" component="section" aria-labelledby="record-history-title">
+      <Typography id="record-history-title" variant="h6" component="h2" sx={{ px: 3, pt: 2.5 }}>
+        History
+      </Typography>
+      {entries.length === 0 ? (
+        <Typography color="text.secondary" sx={{ px: 3, py: 2 }}>
+          No changes recorded yet.
+        </Typography>
+      ) : (
+        <List aria-label="History" disablePadding sx={{ pb: 1 }}>
+          {entries.map((entry, index) => (
+            <Box component="li" key={entry.id} sx={{ listStyle: 'none' }}>
+              {index > 0 && <Divider component="div" />}
+              <ListItem component="div" sx={{ px: 3, py: 2, display: 'block' }}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{ justifyContent: 'space-between', alignItems: { sm: 'baseline' } }}
+                >
+                  <Typography sx={{ fontWeight: 500 }}>
+                    {AUDIT_ACTION_LABELS[entry.action]} by {entry.actorName}
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    component="time"
+                    dateTime={entry.occurredAt}
+                  >
+                    {timestamp.format(new Date(entry.occurredAt))}
+                  </Typography>
+                </Stack>
+                {entry.summary && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                    {entry.summary}
+                  </Typography>
+                )}
+                {entry.changes.length > 0 && (
+                  <Table size="small" aria-label="Changes" sx={{ mt: 1 }}>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Field</TableCell>
+                        <TableCell>Old value</TableCell>
+                        <TableCell>New value</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {entry.changes.map((change) => (
+                        <TableRow key={change.field}>
+                          <TableCell>{change.label}</TableCell>
+                          <TableCell sx={{ color: 'text.secondary' }}>
+                            {change.before ?? EMPTY}
+                          </TableCell>
+                          <TableCell>{change.after ?? EMPTY}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </ListItem>
+            </Box>
+          ))}
+        </List>
+      )}
+    </Paper>
+  );
+}

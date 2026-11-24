@@ -1,0 +1,167 @@
+import { EMAIL_PATTERN, PHONE_PATTERN } from './company';
+import {
+  checkGstin,
+  isIndianStateCode,
+  isValidPan,
+  isValidPincode,
+  panFromGstin,
+  stateName,
+} from './india';
+import { formatPaise } from './money';
+
+export const PARTY_TYPES = [
+  { value: 'customer', label: 'Customer' },
+  { value: 'supplier', label: 'Supplier' },
+  { value: 'subcontractor', label: 'Subcontractor' },
+  { value: 'labour_contractor', label: 'Labour contractor' },
+  { value: 'employee', label: 'Employee' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+export type PartyType = (typeof PARTY_TYPES)[number]['value'];
+
+export const partyTypeLabel = (type: PartyType) =>
+  PARTY_TYPES.find((option) => option.value === type)?.label ?? type;
+
+export const isPartyType = (value: unknown): value is PartyType =>
+  PARTY_TYPES.some((option) => option.value === value);
+
+/** Editable party fields. Optional text fields are empty strings when not provided. */
+export interface PartyInput {
+  code: string;
+  name: string;
+  type: PartyType;
+  contactName: string;
+  phone: string;
+  email: string;
+  address: string;
+  stateCode: string;
+  pincode: string;
+  pan: string;
+  gstin: string;
+  /** Days after the document date that payment falls due; null when not agreed. */
+  paymentTermsDays: number | null;
+  /** Null when no credit limit is used for this party. */
+  creditLimitPaise: number | null;
+}
+
+export interface Party extends PartyInput {
+  id: string;
+  active: boolean;
+  createdAt: string;
+}
+
+export type PartyField = keyof PartyInput;
+export type PartyFieldErrors = Partial<Record<PartyField, string>>;
+
+export const EMPTY_PARTY: PartyInput = {
+  code: '',
+  name: '',
+  type: 'supplier',
+  contactName: '',
+  phone: '',
+  email: '',
+  address: '',
+  stateCode: '',
+  pincode: '',
+  pan: '',
+  gstin: '',
+  paymentTermsDays: null,
+  creditLimitPaise: null,
+};
+
+/** Labels used in the party's change history. */
+export const PARTY_FIELD_LABELS: Record<PartyField, string> = {
+  code: 'Party code',
+  name: 'Name',
+  type: 'Party type',
+  contactName: 'Contact person',
+  phone: 'Phone',
+  email: 'Email',
+  address: 'Address',
+  stateCode: 'State',
+  pincode: 'PIN code',
+  pan: 'PAN',
+  gstin: 'GSTIN',
+  paymentTermsDays: 'Payment terms',
+  creditLimitPaise: 'Credit limit',
+};
+
+/** Readable value of a party field for history. */
+export function formatPartyField(
+  field: PartyField,
+  value: string | number | boolean | null | undefined,
+): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (field === 'type') return partyTypeLabel(value as PartyType);
+  if (field === 'stateCode') return stateName(String(value)) ?? String(value);
+  if (field === 'paymentTermsDays') return paymentTermsLabel(Number(value));
+  if (field === 'creditLimitPaise') return formatPaise(Number(value));
+  return String(value);
+}
+
+export const paymentTermsLabel = (days: number | null) =>
+  days === null ? 'Not set' : days === 0 ? 'Due immediately' : `${days} days`;
+
+/** "SUP-001 · Shree Cement" for pickers. */
+export const partyLabel = (party: Pick<Party, 'code' | 'name'>) => `${party.code} · ${party.name}`;
+
+export function normalizePartyInput(input: PartyInput): PartyInput {
+  const result = { ...input };
+  for (const [key, value] of Object.entries(result)) {
+    if (typeof value === 'string') (result as Record<string, unknown>)[key] = value.trim();
+  }
+  result.code = result.code.toUpperCase();
+  result.pan = result.pan.toUpperCase();
+  result.gstin = result.gstin.toUpperCase();
+  result.email = result.email.toLowerCase();
+  return result;
+}
+
+/** Validates a normalised party; returns a message per invalid field. */
+export function validateParty(input: PartyInput): PartyFieldErrors {
+  const errors: PartyFieldErrors = {};
+  if (!input.code) errors.code = 'Enter a short party code.';
+  else if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(input.code)) {
+    errors.code = 'Use up to 20 letters, digits or hyphens.';
+  }
+  if (!input.name) errors.name = 'Enter the party name.';
+  else if (input.name.length > 200) errors.name = 'Use at most 200 characters.';
+  if (!isPartyType(input.type)) errors.type = 'Choose the party type.';
+  if (input.contactName.length > 120) errors.contactName = 'Use at most 120 characters.';
+  if (input.address.length > 500) errors.address = 'Use at most 500 characters.';
+  if (input.email && !EMAIL_PATTERN.test(input.email))
+    errors.email = 'Enter a valid email address.';
+  if (input.phone && !PHONE_PATTERN.test(input.phone)) errors.phone = 'Enter a valid phone number.';
+  if (input.stateCode && !isIndianStateCode(input.stateCode))
+    errors.stateCode = 'Choose the state.';
+  if (input.pincode && !isValidPincode(input.pincode)) errors.pincode = 'Enter a 6-digit PIN code.';
+  if (input.pan && !isValidPan(input.pan)) {
+    errors.pan = 'Enter a 10-character PAN, e.g. AAACL1234F.';
+  }
+  if (input.gstin) {
+    const problem = checkGstin(input.gstin);
+    if (problem === 'format') {
+      errors.gstin = 'Enter a 15-character GSTIN, e.g. 27AAACL1234F1Z5.';
+    } else if (problem) {
+      errors.gstin = 'This GSTIN is not valid. Check it for typing mistakes.';
+    } else if (input.stateCode && input.gstin.slice(0, 2) !== input.stateCode) {
+      errors.gstin = 'The GSTIN belongs to a different state from the address.';
+    } else if (input.pan && panFromGstin(input.gstin) !== input.pan) {
+      errors.gstin = "The GSTIN does not contain the party's PAN.";
+    }
+  }
+  const days = input.paymentTermsDays;
+  if (days !== null && (!Number.isInteger(days) || days < 0 || days > 365)) {
+    errors.paymentTermsDays = 'Enter whole days from 0 to 365.';
+  }
+  const limit = input.creditLimitPaise;
+  if (limit !== null && (!Number.isSafeInteger(limit) || limit < 0)) {
+    errors.creditLimitPaise = 'Enter a valid amount.';
+  }
+  return errors;
+}
+
+/** Message when a document line uses a party that has been deactivated. */
+export const inactivePartyMessage = (party: Pick<Party, 'code' | 'name'>) =>
+  `${partyLabel(party)} is inactive, so it cannot be used on new documents.`;

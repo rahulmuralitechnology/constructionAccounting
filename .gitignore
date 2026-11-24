@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+dist/
+apps/desktop/renderer/
+.turbo/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store

@@ -1,0 +1,23 @@
+{
+  "name": "@ledgerworks/desktop",
+  "productName": "LedgerWorks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsup && node scripts/build-renderer.mjs",
+    "dev": "tsup && cross-env LEDGERWORKS_RENDERER_URL=http://localhost:5317 electron .",
+    "start": "electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "devDependencies": {
+    "@ledgerworks/core": "workspace:^",
+    "@ledgerworks/web": "workspace:^",
+    "@types/node": "^26.6.5",
+    "cross-env": "^10.1.0",
+    "electron": "^45.0.0",
+    "tsup": "^9.0.0"
+  }
+}

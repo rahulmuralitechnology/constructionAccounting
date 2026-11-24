@@ -1,0 +1,123 @@
+name: ledgerworks
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: deploy/api.Dockerfile
+
+x-api-environment: &api-environment
+  NODE_ENV: production
+  APP_VERSION: ${APP_VERSION:-0.0.0}
+  TRUST_PROXY: 'true'
+  SESSION_IDLE_TIMEOUT_MINUTES: ${SESSION_IDLE_TIMEOUT_MINUTES:-30}
+  SESSION_ABSOLUTE_TIMEOUT_HOURS: ${SESSION_ABSOLUTE_TIMEOUT_HOURS:-12}
+  LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+  LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
+  PUBLIC_URL: ${PUBLIC_URL:-https://${LEDGERWORKS_HOST:-localhost}:${HTTPS_PORT:-443}}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-false}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  MAIL_FROM: ${MAIL_FROM:-LedgerWorks <no-reply@ledgerworks.local>}
+  MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?MFA_ENCRYPTION_KEY must be set in deploy/.env}
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  S3_ENDPOINT: http://storage:8333
+  S3_REGION: us-east-1
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  S3_BUCKET: ${S3_BUCKET:-ledgerworks-attachments}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in deploy/.env}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in deploy/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # S3-compatible file storage for receipts, contracts and other attachments.
+  storage:
+    image: chrislusf/seaweedfs:4.50
+    restart: unless-stopped
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in deploy/.env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in deploy/.env}
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        printf '{"identities":[{"name":"ledgerworks","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' \
+          "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json \
+          -master.volumeSizeLimitMB=1024 -volume.max=0
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/healthz || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # One-off job: applies database migrations and prepares storage before the API starts.
+  setup:
+    build: *api-build
+    image: ledgerworks-api:${APP_VERSION:-0.0.0}
+    command: ['node', 'dist/seed.js']
+    restart: 'no'
+    environment:
+      <<: *api-environment
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in deploy/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+
+  api:
+    build: *api-build
+    image: ledgerworks-api:${APP_VERSION:-0.0.0}
+    restart: unless-stopped
+    environment:
+      <<: *api-environment
+      # Restricted role created by the setup job; row-level security applies to it.
+      DATABASE_URL: postgres://ledgerworks_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in deploy/.env}@postgres:5432/${POSTGRES_DB}
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Caddy serves the web app and terminates HTTPS, proxying /api to the API.
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    image: ledgerworks-web:${APP_VERSION:-0.0.0}
+    restart: unless-stopped
+    environment:
+      LEDGERWORKS_HOST: ${LEDGERWORKS_HOST:-localhost}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  storage-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,2 @@
+ALTER TABLE "bills" ADD COLUMN "voucher_id" uuid;--> statement-breakpoint
+ALTER TABLE "bills" ADD CONSTRAINT "bills_voucher_id_vouchers_id_fk" FOREIGN KEY ("voucher_id") REFERENCES "public"."vouchers"("id") ON DELETE restrict ON UPDATE no action;
