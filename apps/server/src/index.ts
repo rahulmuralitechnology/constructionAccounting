@@ -18,6 +18,7 @@ const mailer = createMailer(config, {
 
 const app = buildApp({
   healthChecks: createHealthChecks(services, config),
+  appVersion: config.APP_VERSION,
   trustProxy: config.TRUST_PROXY,
   updatesDir: config.UPDATES_DIR,
   remoteAccess: {

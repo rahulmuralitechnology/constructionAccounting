@@ -1,0 +1,26 @@
+{
+  "roleSlug": "approver",
+  "verifiedAt": "2026-11-25T19:24:12.349Z",
+  "status": "PASSED",
+  "sceneCount": 11,
+  "totalAudioSpeechSec": 110.16,
+  "srtCueCount": 22,
+  "baseVideo": {
+    "durationSec": 115.6,
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "resolution": "1920x1080",
+    "fps": "30/1",
+    "audioDurationSec": 115.594
+  },
+  "subtitledVideo": {
+    "durationSec": 115.6,
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "resolution": "1920x1080",
+    "fps": "30/1",
+    "audioDurationSec": 115.594
+  },
+  "reviewFrameCount": 23,
+  "reviewFramesDir": "demo/roles/approver/output/review-frames"
+}

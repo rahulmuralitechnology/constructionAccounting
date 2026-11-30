@@ -1,0 +1,232 @@
+{
+  "roleSlug": "owner",
+  "roleName": "Group Owner (`isOwner = true`)",
+  "modelId": "eleven_v4",
+  "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+  "languageCode": "ml",
+  "generatedAt": "2026-11-26T09:35:57.672Z",
+  "totalAudioDurationSec": 203.68,
+  "totalHoldDurationSec": 211.18,
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "title": "Intro Title Card",
+      "audioFile": "scene-01.mp3",
+      "durationSec": 8.16,
+      "holdDurationSec": 8.66,
+      "narrationText": "നമസ്കാരം! നിർമ്മാണ മേഖലയ്ക്കും മൾട്ടി-കമ്പനി അക്കൗണ്ടിംഗിനുമായുള്ള LedgerWorks-ന്റെ ഗ്രൂപ്പ് ഓണർ പോർട്ടലിലേക്ക് സ്വാഗതം.",
+      "subtitleText": "Welcome to the Group Owner portal of LedgerWorks, built for construction operations and multi-company accounting.",
+      "subtitleCues": [
+        "Welcome to the Group Owner portal of LedgerWorks,",
+        "built for construction operations and multi-company accounting."
+      ],
+      "narrationHash": "464ef3d0efd69fbd9724fa41c26780819f60580224048961c4ddd2703f8f0233"
+    },
+    {
+      "sceneId": "scene-02",
+      "title": "Secure Login & Group Home Overview",
+      "audioFile": "scene-02.mp3",
+      "durationSec": 14,
+      "holdDurationSec": 14.5,
+      "narrationText": "നിങ്ങളുടെ അക്കൗണ്ട് വിവരങ്ങൾ നൽകി സുരക്ഷിതമായി സൈൻ ഇൻ ചെയ്യാം. ഹോം സ്ക്രീനിൽ തന്നെ നിങ്ങളുടെ ഗ്രൂപ്പിലെ എല്ലാ കമ്പനികളും, യൂസേഴ്സ്, ഡിവൈസുകൾ, സെക്യൂരിറ്റി സെറ്റിംഗ്സ് എന്നിവയിലേക്കുള്ള ലിങ്കുകളും കാണാൻ സാധിക്കും.",
+      "subtitleText": "Sign in securely using your account credentials. On the Home screen, you can view every company in your group along with quick links to Companies, Devices, Users, and Security.",
+      "subtitleCues": [
+        "Sign in securely using your account credentials.",
+        "On the Home screen, you can view every company in your group",
+        "along with quick links to Companies, Devices, Users, and Security."
+      ],
+      "narrationHash": "33f6a09bb8f41bb497724ca8c68ccfd241279d63efca06e578534f368f1a7e4f"
+    },
+    {
+      "sceneId": "scene-03",
+      "title": "Owner Dashboard & Company Drill-Down",
+      "audioFile": "scene-03.mp3",
+      "durationSec": 13.76,
+      "holdDurationSec": 14.26,
+      "narrationText": "ഓണർ ഡാഷ്‌ബോർഡിലൂടെ എല്ലാ കമ്പനികളുടെയും വരുമാനം, ചെലവ്, ക്യാഷ് ബാലൻസ്, പ്രോജക്റ്റ് ചെലവുകൾ എന്നിവ ഒറ്റ നോട്ടത്തിൽ പരിശോധിക്കാം. തീയതിയും കമ്പനികളും ഫിൽട്ടർ ചെയ്ത് വിശദമായ കണക്കുകളിലേക്ക് കടക്കാനും സാധിക്കും.",
+      "subtitleText": "On the Owner Dashboard, review revenue, expenses, cash balances, and project costs across all companies at a glance. You can filter by date and company to drill into detailed figures.",
+      "subtitleCues": [
+        "On the Owner Dashboard, review revenue, expenses, cash balances,",
+        "and project costs across all companies at a glance.",
+        "You can filter by date and company to drill into detailed figures."
+      ],
+      "narrationHash": "88ccdc05dae6f763fcfa88dbab95cbce419f20d150b154023c3055e97b560614"
+    },
+    {
+      "sceneId": "scene-04",
+      "title": "Companies Management",
+      "audioFile": "scene-04.mp3",
+      "durationSec": 12.64,
+      "holdDurationSec": 13.14,
+      "narrationText": "കമ്പനീസ് പേജിൽ നിങ്ങളുടെ ഗ്രൂപ്പിലെ എല്ലാ സ്ഥാപനങ്ങളും നിയന്ത്രിക്കാം. പുതിയ കമ്പനി ചേർക്കുമ്പോൾ PAN, GSTIN, സാമ്പത്തിക വർഷത്തിന്റെ തുടക്കം എന്നിവ കൃത്യമായി സാധൂകരിക്കപ്പെടും.",
+      "subtitleText": "Manage every legal entity in your group from the Companies page. When adding a company, PAN, GSTIN, and financial year settings are automatically validated.",
+      "subtitleCues": [
+        "Manage every legal entity in your group from the Companies page.",
+        "When adding a company, PAN, GSTIN, and financial year settings",
+        "are automatically validated."
+      ],
+      "narrationHash": "92a1b416d057486572a6ee1dcfebb0fd143164803f0818c487265c4982d595d7"
+    },
+    {
+      "sceneId": "scene-05",
+      "title": "Group Cash Position & Inter-Company Transactions",
+      "audioFile": "scene-05.mp3",
+      "durationSec": 15.52,
+      "holdDurationSec": 16.02,
+      "narrationText": "ഗ്രൂപ്പ് ക്യാഷ് പൊസിഷനിൽ എല്ലാ കമ്പനികളിലെയും ബാങ്ക്, ക്യാഷ് ബാലൻസുകൾ ഒരുമിച്ച് കാണാം. ഇന്റർ-കമ്പനി വിഭാഗത്തിൽ കമ്പനികൾ തമ്മിലുള്ള പങ്കിട്ട ചെലവുകളും വായ്പകളും ഓട്ടോമാറ്റിക് അക്കൗണ്ടിംഗ് എൻട്രികളോടെ രേഖപ്പെടുത്താനും അംഗീകരിക്കാനും കഴിയും.",
+      "subtitleText": "Group Cash Position shows combined bank and cash balances across companies. Under Inter-Company, shared expenses and loans between entities can be recorded and approved with automatic linked entries.",
+      "subtitleCues": [
+        "Group Cash Position shows combined bank and cash balances across companies.",
+        "Under Inter-Company, shared expenses and loans between entities",
+        "can be recorded and approved with automatic linked entries."
+      ],
+      "narrationHash": "50c6d375a66458eb198ee52771539abb1d3503dea5906dfe76e486e8012b96d3"
+    },
+    {
+      "sceneId": "scene-06",
+      "title": "Group Account Mapping, Consolidated Reports & Cash Flow",
+      "audioFile": "scene-06.mp3",
+      "durationSec": 17.76,
+      "holdDurationSec": 18.26,
+      "narrationText": "കൺസോളിഡേഷൻ നടത്തുന്നതിന് മുമ്പ് ഓരോ കമ്പനിയിലെയും ലെഡ്ജറുകൾ ഗ്രൂപ്പ് അക്കൗണ്ട് മാപ്പിംഗിൽ ബന്ധിപ്പിക്കാം. മാപ്പ് ചെയ്യാത്ത ലെഡ്ജറുകൾ സിസ്റ്റം സ്വയം കണ്ടെത്തി അറിയിക്കും. തുടർന്ന് ഇന്റർ-കമ്പനി എലിമിനേഷനോടെയുള്ള കൺസോളിഡേറ്റഡ് റിപ്പോർട്ടുകളും ക്യാഷ് ഫ്ലോയും പരിശോധിക്കാം.",
+      "subtitleText": "Before consolidating, map each company's ledgers in Group Account Mapping. The system automatically flags any unmapped ledgers first. You can then review consolidated statements and cash flow with eliminations.",
+      "subtitleCues": [
+        "Before consolidating, map each company's ledgers in Group Account Mapping.",
+        "The system automatically flags any unmapped ledgers first.",
+        "You can then review consolidated statements and cash flow with eliminations."
+      ],
+      "narrationHash": "9d5a9deb55a3aad8ff779d34a49663c37508e2b3532275279be4d02bb8988277"
+    },
+    {
+      "sceneId": "scene-07",
+      "title": "Company Switcher & Operational Oversight",
+      "audioFile": "scene-07.mp3",
+      "durationSec": 14.4,
+      "holdDurationSec": 14.9,
+      "narrationText": "മുകളിലുള്ള കമ്പനി സ്വിച്ചർ വഴി നിങ്ങൾക്ക് എപ്പോൾ വേണമെങ്കിലും കമ്പനികൾ മാറാൻ സാധിക്കും. ഓരോ കമ്പനിയുടെയും ലെഡ്ജറുകൾ, വൗച്ചറുകൾ, ബില്ലുകൾ, ഇൻവോയ്‌സുകൾ, നിർമ്മാണ പ്രോജക്റ്റുകൾ എന്നിവയെല്ലാം പൂർണ്ണമായി നിയന്ത്രിക്കാം.",
+      "subtitleText": "Switch between companies anytime using the Company Switcher at the top. Inside any company, you have full oversight of ledgers, vouchers, supplier bills, client invoices, and construction projects.",
+      "subtitleCues": [
+        "Switch between companies anytime using the Company Switcher at the top.",
+        "Inside any company, you have full oversight of ledgers, vouchers,",
+        "supplier bills, client invoices, and construction projects."
+      ],
+      "narrationHash": "7e32256d003366b2f8b1bfcb31f18647b85a3f0980307e054a690ac2e1ab2a53"
+    },
+    {
+      "sceneId": "scene-08",
+      "title": "Approvals & Monthly Period Soft Close",
+      "audioFile": "scene-08.mp3",
+      "durationSec": 15.76,
+      "holdDurationSec": 16.26,
+      "narrationText": "അപ്രൂവൽസ് ഇൻബോക്സിൽ തീർപ്പാക്കാനുള്ള ബില്ലുകളും ക്ലെയിമുകളും ഓണർക്ക് നേരിട്ട് പരിശോധിക്കാം. പീരിയഡ് ക്ലോസ് പേജിൽ ബാങ്ക് റീകൺസിലിയേഷൻ, പെൻഡിംഗ് അപ്രൂവലുകൾ തുടങ്ങിയ ചെക്ക്‌ലിസ്റ്റുകൾ പൂർത്തിയായ ശേഷം മാസം ക്ലോസ് ചെയ്യാനും സാധിക്കും.",
+      "subtitleText": "In the Approvals inbox, the Owner can review pending bills and claims. On Period Close, review the close checklist for reconciliations and pending items before soft-closing the monthly period.",
+      "subtitleCues": [
+        "In the Approvals inbox, the Owner can review pending bills and claims.",
+        "On Period Close, review the close checklist for reconciliations",
+        "and pending items before soft-closing the monthly period."
+      ],
+      "narrationHash": "8245224b347d628faafa605b7c12cd6bce64099661ae1a9b8db1c6b373f483d9"
+    },
+    {
+      "sceneId": "scene-09",
+      "title": "Financial Statements, Exports & Owner Year-End Hard Close",
+      "audioFile": "scene-09.mp3",
+      "durationSec": 17.36,
+      "holdDurationSec": 17.86,
+      "narrationText": "ട്രയൽ ബാലൻസ്, പ്രോഫിറ്റ് ആൻഡ് ലോസ്, ബാലൻസ് ഷീറ്റ് തുടങ്ങിയ എല്ലാ റിപ്പോർട്ടുകളും Excel, CSV, PDF രൂപത്തിൽ എക്സ്പോർട്ട് ചെയ്യാം. കൂടാതെ ഫിനാൻഷ്യൽ ഇയേഴ്സ് പേജിൽ ഗ്രൂപ്പ് ഓണർക്ക് മാത്രമായി നൽകിയിട്ടുള്ള ഇയർ-എൻഡ് ഹാർഡ് ക്ലോസ് സൗകര്യവും ലഭ്യമാണ്.",
+      "subtitleText": "Export Trial Balance, Profit & Loss, and Balance Sheet reports in Excel, CSV, and PDF formats anytime. On Financial Years, the Group Owner also controls the exclusive year-end hard close.",
+      "subtitleCues": [
+        "Export Trial Balance, Profit & Loss, and Balance Sheet reports",
+        "in Excel, CSV, and PDF formats anytime.",
+        "On Financial Years, the Group Owner also controls the exclusive year-end hard close."
+      ],
+      "narrationHash": "ffbfd68942dbc6e9a7454b6898fc9487492c8011bec3d77901b267295fb300d8"
+    },
+    {
+      "sceneId": "scene-10",
+      "title": "User & Role Management",
+      "audioFile": "scene-10.mp3",
+      "durationSec": 13.44,
+      "holdDurationSec": 13.94,
+      "narrationText": "യൂസേഴ്സ് വിഭാഗത്തിൽ ഓരോ ജീവനക്കാരനും ആവശ്യമായ റോൾ, കമ്പനി ആക്സസ്, അപ്രൂവൽ പരിധി എന്നിവ നിർണ്ണയിക്കാം. ആവശ്യമുള്ളപ്പോൾ അക്കൗണ്ടുകൾ നിർജ്ജീവമാക്കാനും പാസ്‌വേഡ് റീസെറ്റ് ചെയ്യാനും കഴിയും.",
+      "subtitleText": "Under Users, assign each team member their role, company access, and monetary approval limits, or deactivate accounts when needed.",
+      "subtitleCues": [
+        "Under Users, assign each team member their role, company access,",
+        "and monetary approval limits, or deactivate accounts when needed."
+      ],
+      "narrationHash": "90e6c906e919c889cceaaecb5bab974103bf15c276d6061f0a83b69f9bc91128"
+    },
+    {
+      "sceneId": "scene-11",
+      "title": "Device Registration & Offline Time Limits",
+      "audioFile": "scene-11.mp3",
+      "durationSec": 14.8,
+      "holdDurationSec": 15.3,
+      "narrationText": "ഡെസ്ക്ടോപ്പ് ആപ്പ് ഉപയോഗിക്കുന്ന കമ്പ്യൂട്ടറുകൾ ഡിവൈസസ് പേജിലൂടെ അപ്രൂവ് ചെയ്യാനും വേണമെങ്കിൽ റിമോട്ട് വൈപ്പ് ചെയ്യാനും കഴിയും. ഓഫ്‌ലൈൻ പ്രവർത്തനത്തിനുള്ള 3, 7, 14 ദിവസ പരിധികളും ഇവിടെ ഓണർക്ക് ക്രമീകരിക്കാം.",
+      "subtitleText": "Approve desktop workstations, revoke access, or trigger remote wipe from the Devices page. The Owner can also configure the 3-day, 7-day, and 14-day offline time limits here.",
+      "subtitleCues": [
+        "Approve desktop workstations, revoke access, or trigger remote wipe",
+        "from the Devices page. The Owner can also configure",
+        "the 3-day, 7-day, and 14-day offline time limits here."
+      ],
+      "narrationHash": "dd6fbb71da03ee5ac2465375e4b432c0d02cbb9e90c9635722bf7c13fd3e35db"
+    },
+    {
+      "sceneId": "scene-12",
+      "title": "Backups & Recovery Verification",
+      "audioFile": "scene-12.mp3",
+      "durationSec": 12.72,
+      "holdDurationSec": 13.22,
+      "narrationText": "ബാക്കപ്പ് ആൻഡ് റിക്കവറി പേജിൽ ഡാറ്റാബേസ് ബാക്കപ്പുകളുടെ സ്ഥിതിയും പോയിന്റ്-ഇൻ-ടൈം റിക്കവറി വിൻഡോയും പരിശോധിക്കാം. സ്റ്റോറേജും ആർക്കൈവറും ശരിയായി പ്രവർത്തിക്കുന്നുണ്ടോ എന്ന് ഇവിടെ നിന്ന് ഉറപ്പുവരുത്താം.",
+      "subtitleText": "Check database backup health and your point-in-time recovery window on Backups & Recovery, and verify storage and archiver status directly.",
+      "subtitleCues": [
+        "Check database backup health and your point-in-time recovery window",
+        "on Backups & Recovery, and verify storage and archiver status directly."
+      ],
+      "narrationHash": "1e291c6ffab8c4622fbd9dde73f9370161f130dff2253365635495e5911853f8"
+    },
+    {
+      "sceneId": "scene-13",
+      "title": "Security Settings, MFA & Remote Access Configuration",
+      "audioFile": "scene-13.mp3",
+      "durationSec": 14.72,
+      "holdDurationSec": 15.22,
+      "narrationText": "സെക്യൂരിറ്റി സെറ്റിംഗ്സിൽ ടൂ-സ്റ്റെപ്പ് വെരിഫിക്കേഷൻ അഥവാ TOTP MFA സജ്ജമാക്കാം. കൂടാതെ ഓഫീസ് LAN, Tailscale, എക്സ്റ്റേണൽ ഓഡിറ്റർക്കുള്ള റീഡ്-ഒൺലി ടണൽ വിവരങ്ങളും ഓണർക്ക് ഇവിടെ കാണാം.",
+      "subtitleText": "Configure two-step verification (TOTP MFA) in Security Settings. The Owner can also inspect office LAN, Tailscale, and read-only external auditor tunnel endpoints here.",
+      "subtitleCues": [
+        "Configure two-step verification (TOTP MFA) in Security Settings.",
+        "The Owner can also inspect office LAN, Tailscale,",
+        "and read-only external auditor tunnel endpoints here."
+      ],
+      "narrationHash": "fa175ed9d3cdfcee123899456e87709307480892ec7abeb56b1b8a0951b8c889"
+    },
+    {
+      "sceneId": "scene-14",
+      "title": "Search, Notifications, Help Centre & Sign Out",
+      "audioFile": "scene-14.mp3",
+      "durationSec": 16.24,
+      "holdDurationSec": 16.74,
+      "narrationText": "Ctrl+K അമർത്തി ഗ്ലോബൽ സെർച്ചിലൂടെ ഏത് ബില്ലും ഇൻവോയ്‌സും വേഗത്തിൽ കണ്ടെത്താം. നോട്ടിഫിക്കേഷൻ സെന്ററിൽ അലർട്ടുകളും, ഹെൽപ്പ് സെന്ററിൽ എല്ലാ റോളുകൾക്കുമുള്ള ഗൈഡുകളും ലഭ്യമാണ്. ആവശ്യമായ പരിശോധനകൾക്ക് ശേഷം സുരക്ഷിതമായി സൈൻ ഔട്ട് ചെയ്യാം.",
+      "subtitleText": "Press Ctrl+K anytime for Global Search across bills and records. Check alerts in Notifications, browse role guides in the Help Centre, and sign out securely from Home when finished.",
+      "subtitleCues": [
+        "Press Ctrl+K anytime for Global Search across bills and records.",
+        "Check alerts in Notifications, browse role guides in the Help Centre,",
+        "and sign out securely from Home when finished."
+      ],
+      "narrationHash": "279f45e9a0e6ad10f4ec3706b1f825c533ffccc62fa372fb28352417c7650952"
+    },
+    {
+      "sceneId": "scene-15",
+      "title": "Outro Card",
+      "audioFile": "scene-15.mp3",
+      "durationSec": 2.4,
+      "holdDurationSec": 2.9,
+      "narrationText": "LedgerWorks ഉപയോഗിച്ചതിന് നന്ദി!",
+      "subtitleText": "Thank you for using LedgerWorks.",
+      "subtitleCues": [
+        "Thank you for using LedgerWorks."
+      ],
+      "narrationHash": "cc93e9d5de9aad6e37c876a2537cedd3565beaa9e2692a8150e534a1eba1722c"
+    }
+  ]
+}

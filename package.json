@@ -18,13 +18,18 @@
     "deploy:down": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml down",
     "deploy:seed": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml run --rm setup",
     "deploy:logs": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml logs -f",
+    "deploy:ngrok:up": "node deploy/scripts/init-env.mjs && docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --profile ngrok up -d --build --wait",
+    "deploy:ngrok:down": "docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.dev.yml --profile ngrok down",
+    "deploy:ngrok:host": "sh deploy/remote-access/setup-ngrok.sh",
+    "deploy:bundle": "node deploy/scripts/build-client-bundle.mjs",
     "backup:run": "node deploy/scripts/backup-run.mjs",
     "backup:restore-staging": "node deploy/scripts/restore-staging.mjs",
     "e2e": "pnpm build && pnpm deploy:up && playwright test",
     "e2e:web": "pnpm deploy:up && playwright test --project=web",
     "e2e:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop",
     "e2e:headed:web": "pnpm deploy:up && playwright test --project=web --headed",
-    "e2e:headed:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop --headed"
+    "e2e:headed:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop --headed",
+    "demo:record": "node demo/scripts/run-demo.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

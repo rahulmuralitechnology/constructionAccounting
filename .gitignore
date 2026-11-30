@@ -12,3 +12,4 @@ blob-report/
 !.env.example
 *.log
 .DS_Store
+release/

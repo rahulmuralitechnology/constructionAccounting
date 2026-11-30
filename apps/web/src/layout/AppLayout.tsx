@@ -73,6 +73,7 @@ import ScheduleIcon from '@mui/icons-material/Schedule';
 import SearchIcon from '@mui/icons-material/Search';
 import SecurityIcon from '@mui/icons-material/Security';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
+import SmartToyIcon from '@mui/icons-material/SmartToy';
 import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import SyncAltIcon from '@mui/icons-material/SyncAlt';
@@ -200,6 +201,7 @@ function groupItems(
       : []),
     ...(managesUsers ? [{ label: 'Users', to: '/users', icon: <PeopleIcon /> }] : []),
     ...(managesDevices ? [{ label: 'Devices', to: '/devices', icon: <ComputerIcon /> }] : []),
+    { label: 'AI & MCP', to: '/mcp', icon: <SmartToyIcon /> },
     {
       label: 'Help centre',
       to: current ? `/help?companyId=${current.id}` : '/help',

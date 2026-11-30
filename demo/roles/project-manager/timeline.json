@@ -1,0 +1,111 @@
+{
+  "roleSlug": "project-manager",
+  "recordedAt": "2026-11-26T07:48:50.155Z",
+  "viewport": {
+    "width": 1920,
+    "height": 1080,
+    "deviceScaleFactor": 1
+  },
+  "totalDurationSec": 144.007,
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "startingRoute": "Title Card",
+      "startSec": 0.328,
+      "endSec": 8.515,
+      "actualDurationSec": 8.187,
+      "targetHoldSec": 8.18,
+      "audioDurationSec": 7.68
+    },
+    {
+      "sceneId": "scene-02",
+      "startingRoute": "/",
+      "startSec": 8.515,
+      "endSec": 23.041,
+      "actualDurationSec": 14.526,
+      "targetHoldSec": 14.5,
+      "audioDurationSec": 14
+    },
+    {
+      "sceneId": "scene-03",
+      "startingRoute": "/c/:mipId/projects/:proj1Id",
+      "startSec": 23.041,
+      "endSec": 37.789,
+      "actualDurationSec": 14.748,
+      "targetHoldSec": 14.74,
+      "audioDurationSec": 14.24
+    },
+    {
+      "sceneId": "scene-04",
+      "startingRoute": "/c/:mipId/projects/:proj1Id",
+      "startSec": 37.789,
+      "endSec": 50.053,
+      "actualDurationSec": 12.264,
+      "targetHoldSec": 12.26,
+      "audioDurationSec": 11.76
+    },
+    {
+      "sceneId": "scene-05",
+      "startingRoute": "/c/:mipId/projects/:proj1Id",
+      "startSec": 50.053,
+      "endSec": 63.598,
+      "actualDurationSec": 13.545,
+      "targetHoldSec": 13.54,
+      "audioDurationSec": 13.04
+    },
+    {
+      "sceneId": "scene-06",
+      "startingRoute": "/c/:mipId/projects/:proj1Id",
+      "startSec": 63.598,
+      "endSec": 78.024,
+      "actualDurationSec": 14.426,
+      "targetHoldSec": 14.42,
+      "audioDurationSec": 13.92
+    },
+    {
+      "sceneId": "scene-07",
+      "startingRoute": "/c/:mipId/projects/:proj1Id",
+      "startSec": 78.024,
+      "endSec": 91.828,
+      "actualDurationSec": 13.804,
+      "targetHoldSec": 13.78,
+      "audioDurationSec": 13.28
+    },
+    {
+      "sceneId": "scene-08",
+      "startingRoute": "/c/:mipId/project-reports",
+      "startSec": 91.828,
+      "endSec": 111.131,
+      "actualDurationSec": 19.303,
+      "targetHoldSec": 19.3,
+      "audioDurationSec": 18.8
+    },
+    {
+      "sceneId": "scene-09",
+      "startingRoute": "/c/:mipId/bills",
+      "startSec": 111.131,
+      "endSec": 126.597,
+      "actualDurationSec": 15.466,
+      "targetHoldSec": 15.46,
+      "audioDurationSec": 14.96
+    },
+    {
+      "sceneId": "scene-10",
+      "startingRoute": "/c/:mipId/billable-costs",
+      "startSec": 126.597,
+      "endSec": 141.181,
+      "actualDurationSec": 14.584,
+      "targetHoldSec": 14.58,
+      "audioDurationSec": 14.08
+    },
+    {
+      "sceneId": "scene-11",
+      "startingRoute": "Outro Card",
+      "startSec": 141.181,
+      "endSec": 144.007,
+      "actualDurationSec": 2.826,
+      "targetHoldSec": 2.82,
+      "audioDurationSec": 2.32
+    }
+  ]
+}

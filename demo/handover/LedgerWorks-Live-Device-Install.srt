@@ -1,0 +1,99 @@
+1
+00:00:00,408 --> 00:00:03,131
+Live recording: installing the zero-source
+LedgerWorks client build on this Mac.
+
+2
+00:00:03,171 --> 00:00:06,245
+Running side-by-side at https://localhost:9443
+with a brand-new database and Group Owner.
+
+3
+00:00:06,425 --> 00:00:11,491
+Step 1: We copied only
+release/ledgerworks-client-1.0.0 into ~/LedgerWorks.
+
+4
+00:00:11,531 --> 00:00:17,250
+Source code check confirmed zero .ts, .tsx,
+Dockerfile, or .env secret files inside.
+
+5
+00:00:17,430 --> 00:00:22,975
+Step 2: Ran docker load on the compressed
+archive to import all 4 runtime images.
+
+6
+00:00:23,015 --> 00:00:28,255
+No source code, package manager, or build
+toolchain ran during installation.
+
+7
+00:00:28,435 --> 00:00:33,838
+Step 3: Generated deploy/.env with unique random
+database, MFA, and backup encryption keys.
+
+8
+00:00:33,878 --> 00:00:39,261
+Configured ports 9080 and 9443 so this install
+runs cleanly alongside your existing stack.
+
+9
+00:00:39,441 --> 00:00:46,255
+Step 4: Started isolated containers under project
+ledgerworks-client and exported ledgerworks-ca.crt.
+
+10
+00:00:46,295 --> 00:00:52,266
+Health check on
+https://localhost:9443/api/health returned healthy database and storage.
+
+11
+00:00:52,446 --> 00:00:58,300
+Step 5: Bootstrapped the first Group Owner
+(owner@ledgerworks.local) using dist/cli.js inside api.
+
+12
+00:00:58,340 --> 00:01:03,271
+You can later enforce mandatory 2FA anytime
+by running require-mfa for that email.
+
+13
+00:01:03,451 --> 00:01:09,323
+Step 6: Opened the newly installed app at
+https://localhost:9443 and signed in as Group Owner.
+
+14
+00:01:09,363 --> 00:01:15,275
+The fresh database welcomes Managing Director with
+an empty workspace ready for company setup.
+
+15
+00:01:15,455 --> 00:01:21,055
+Step 7: Checked Users (/users)—confirming
+Managing Director is registered as Owner.
+
+16
+00:01:21,095 --> 00:01:27,279
+Opened Security settings (/security) where you can
+enroll your two-step TOTP authenticator.
+
+17
+00:01:27,459 --> 00:01:32,947
+Step 8: Opened Companies (/companies) and clicked
+New company to start adding your legal entity.
+
+18
+00:01:32,987 --> 00:01:38,284
+Fill in the company legal name, code, GSTIN,
+state, and financial year to begin bookkeeping.
+
+19
+00:01:38,464 --> 00:01:41,890
+LedgerWorks is live on this device at
+https://localhost:9443 with owner@ledgerworks.local ready.
+
+20
+00:01:41,930 --> 00:01:45,288
+Trust ~/LedgerWorks/ledgerworks-ca.crt in Keychain
+or mobile devices for zero HTTPS warnings.

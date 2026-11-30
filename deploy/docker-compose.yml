@@ -132,6 +132,7 @@ services:
     ports:
       - '${HTTP_PORT:-80}:80'
       - '${HTTPS_PORT:-443}:443'
+      - '127.0.0.1:${NGROK_UPSTREAM_PORT:-8081}:8081'
     volumes:
       - caddy-data:/data
       - caddy-config:/config
@@ -172,6 +173,30 @@ services:
       TUNNEL_TOKEN: ${CLOUDFLARED_TUNNEL_TOKEN:-}
     volumes:
       - ./cloudflared-config.yml:/etc/cloudflared/config.yml:ro
+    depends_on:
+      web:
+        condition: service_started
+
+  # Optional sidecar exposing full staff access on a permanent ngrok static domain.
+  # Enable with: docker compose -f deploy/docker-compose.yml --profile ngrok up -d
+  ngrok:
+    image: ngrok/ngrok:alpine
+    profiles: ['ngrok']
+    restart: unless-stopped
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - |
+        if [ -z "$$NGROK_AUTHTOKEN" ] || [ -z "$$NGROK_DOMAIN" ]; then
+          echo "Set NGROK_AUTHTOKEN and NGROK_DOMAIN in deploy/.env before starting the ngrok profile." >&2
+          exit 1
+        fi
+        NGROK_DOMAIN="$${NGROK_DOMAIN#https://}"
+        NGROK_DOMAIN="$${NGROK_DOMAIN#http://}"
+        NGROK_DOMAIN="$${NGROK_DOMAIN%/}"
+        exec ngrok http http://web:8081 --url="https://$${NGROK_DOMAIN}"
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+      NGROK_DOMAIN: ${NGROK_DOMAIN:-}
     depends_on:
       web:
         condition: service_started

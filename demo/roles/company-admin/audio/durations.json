@@ -1,0 +1,215 @@
+{
+  "roleSlug": "company-admin",
+  "roleName": "Company Administrator (`company_admin`)",
+  "modelId": "eleven_v4",
+  "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+  "languageCode": "ml",
+  "generatedAt": "2026-11-26T07:53:34.196Z",
+  "totalAudioDurationSec": 168.32,
+  "totalHoldDurationSec": 175.32,
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "title": "Intro Title Card",
+      "audioFile": "scene-01.mp3",
+      "durationSec": 6.16,
+      "holdDurationSec": 6.66,
+      "narrationText": "നമസ്കാരം! LedgerWorks-ലെ കമ്പനി അഡ്മിനിസ്ട്രേറ്റർ റോളിന്റെ സമ്പൂർണ്ണ ഡെമോയിലേക്ക് സ്വാഗതം.",
+      "subtitleText": "Welcome to the complete demonstration of the Company Administrator role in LedgerWorks.",
+      "subtitleCues": [
+        "Welcome to the complete demonstration of",
+        "the Company Administrator role in LedgerWorks."
+      ],
+      "narrationHash": "dae0d65d78183dd61683b521a5e7da5b229887290a67e3e470f17838f7291175"
+    },
+    {
+      "sceneId": "scene-02",
+      "title": "Login & Company Isolation Overview",
+      "audioFile": "scene-02.mp3",
+      "durationSec": 13.04,
+      "holdDurationSec": 13.54,
+      "narrationText": "കമ്പനി അഡ്മിനായി സൈൻ ഇൻ ചെയ്യുമ്പോൾ നിങ്ങൾക്ക് അനുവദിച്ച കമ്പനി മാത്രമേ ഇവിടെ കാണുകയുള്ളൂ. മറ്റ് കമ്പനികളുടെ വിവരങ്ങൾ പൂർണ്ണമായും വേർതിരിച്ചിരിക്കുന്നു. ഇനി നമുക്ക് കമ്പനി അഡ്മിനിസ്ട്രേഷൻ സൗകര്യങ്ങൾ നോക്കാം.",
+      "subtitleText": "When signing in as a Company Administrator, you only see the companies assigned to you, keeping data strictly isolated. Let's explore the company administration tools.",
+      "subtitleCues": [
+        "When signing in as a Company Administrator,",
+        "you only see the companies assigned to you, keeping data strictly isolated.",
+        "Let's explore the company administration tools."
+      ],
+      "narrationHash": "cc434e0f52f86ea6457782c792bbfc9ea09ed538aca4fe1dc2275b2e148bf9c2"
+    },
+    {
+      "sceneId": "scene-03",
+      "title": "Company-Scoped User Management",
+      "audioFile": "scene-03.mp3",
+      "durationSec": 12.64,
+      "holdDurationSec": 13.14,
+      "narrationText": "യൂസേഴ്സ് പേജിൽ നിങ്ങളുടെ കമ്പനിയിലെ ജീവനക്കാരെ ക്ഷണിക്കാനും, അവർക്ക് Accountant, Project Manager, Approver, Cashier, Auditor തുടങ്ങിയ റോളുകളും അപ്രൂവൽ പരിധികളും നൽകാനും സാധിക്കും.",
+      "subtitleText": "On the Users page, invite colleagues to your company and assign roles such as Accountant, Project Manager, Approver, Cashier, or Auditor, along with approval limits.",
+      "subtitleCues": [
+        "On the Users page, invite colleagues to your company",
+        "and assign roles such as Accountant, Project Manager, Approver,",
+        "Cashier, or Auditor, along with approval limits."
+      ],
+      "narrationHash": "cf06e74b6cb80b0ed040112011f3bd7bf544e610b9141ad85ecbbcbc762d3082"
+    },
+    {
+      "sceneId": "scene-04",
+      "title": "Workstation Device Management",
+      "audioFile": "scene-04.mp3",
+      "durationSec": 10.24,
+      "holdDurationSec": 10.74,
+      "narrationText": "ഡെസ്ക്ടോപ്പ് ആപ്പ് ഉപയോഗിക്കുന്ന ജീവനക്കാരുടെ കമ്പ്യൂട്ടറുകൾ അപ്രൂവ് ചെയ്യാനും, ആവശ്യമെങ്കിൽ ആക്സസ് റദ്ദാക്കാനും ഡീ-രജിസ്റ്റർ ചെയ്യാനും ഡിവൈസസ് പേജ് സഹായിക്കുന്നു.",
+      "subtitleText": "The Devices page lets you approve Windows desktop installations, review device voucher prefixes, and revoke or de-register devices when needed.",
+      "subtitleCues": [
+        "The Devices page lets you approve Windows desktop installations,",
+        "review device voucher prefixes, and revoke or de-register devices when needed."
+      ],
+      "narrationHash": "aaa0a2b64efda7d2294889b75480d0bbd8e0a1b1799ee6a36a4404d6dd460c10"
+    },
+    {
+      "sceneId": "scene-05",
+      "title": "Chart of Accounts & Cost Dimensions",
+      "audioFile": "scene-05.mp3",
+      "durationSec": 13.68,
+      "holdDurationSec": 14.18,
+      "narrationText": "ചാർട്ട് ഓഫ് അക്കൗണ്ട്സിൽ ലെഡ്ജർ ഗ്രൂപ്പുകളും അക്കൗണ്ടുകളും ക്രമീകരിക്കാം. കോസ്റ്റ് ഡൈമെൻഷൻസിൽ സൈറ്റുകൾ, ഡിപ്പാർട്ട്‌മെന്റുകൾ, കോസ്റ്റ് കോഡുകൾ, കോസ്റ്റ് സെന്ററുകൾ എന്നിവ ചേർത്ത് ചെലവുകൾ കൃത്യമായി ട്രാക്ക് ചെയ്യാം.",
+      "subtitleText": "Organize ledger groups and accounts in the Chart of Accounts. In Cost Dimensions, configure sites, departments, cost codes, and cost centres to track expenses accurately.",
+      "subtitleCues": [
+        "Organize ledger groups and accounts in the Chart of Accounts.",
+        "In Cost Dimensions, configure sites, departments, cost codes,",
+        "and cost centres to track expenses accurately."
+      ],
+      "narrationHash": "769d8d218575092a64ae876eac88b4e69b322e89cc2aae929944f7cdef8aed05"
+    },
+    {
+      "sceneId": "scene-06",
+      "title": "Voucher Numbering & Approval Workflows",
+      "audioFile": "scene-06.mp3",
+      "durationSec": 14.16,
+      "holdDurationSec": 14.66,
+      "narrationText": "ഓരോ വൗച്ചർ ടൈപ്പിനും സാമ്പത്തിക വർഷമനുസരിച്ച് നമ്പറിംഗ് പ്രിഫിക്സുകൾ ഇവിടെ സെറ്റ് ചെയ്യാം. അപ്രൂവൽ വർക്ക്‌ഫ്ലോകളിൽ ബില്ലുകൾക്കും ഇൻവോയ്‌സുകൾക്കും തുകയും പ്രോജക്റ്റും അടിസ്ഥാനമാക്കി മൾട്ടി-സ്റ്റെപ്പ് അപ്രൂവൽ നിയമങ്ങൾ നിർമ്മിക്കാം.",
+      "subtitleText": "Configure voucher numbering prefixes and padding per financial year. Under Approval Workflows, set up multi-step routing rules based on amount thresholds, roles, and projects.",
+      "subtitleCues": [
+        "Configure voucher numbering prefixes and padding per financial year.",
+        "Under Approval Workflows, set up multi-step routing rules",
+        "based on amount thresholds, roles, and projects."
+      ],
+      "narrationHash": "009fe405bfad4c01a4f00f11f3ca544f2580bd54b8b9b5f26b5a7f625b0fa525"
+    },
+    {
+      "sceneId": "scene-07",
+      "title": "Document Templates, Tax Codes, TDS & CA Tax Sign-Off",
+      "audioFile": "scene-07.mp3",
+      "durationSec": 13.04,
+      "holdDurationSec": 13.54,
+      "narrationText": "ഡോക്യുമെന്റ് ടെംപ്ലേറ്റുകളിൽ ഇൻവോയ്‌സ്, വൗച്ചർ PDF ഡിസൈനുകൾ ക്രമീകരിക്കാം. ടാക്സ് കോഡുകളും TDS സെക്ഷനുകളും സജ്ജമാക്കിയ ശേഷം അഡ്മിനിസ്ട്രേറ്റർക്ക് CA ടാക്സ് സൈൻ-ഓഫ് രേഖപ്പെടുത്താനും സാധിക്കും.",
+      "subtitleText": "Customize PDF layouts in Document Templates for invoices and vouchers. After configuring GST tax codes and TDS sections, an administrator can record the Chartered Accountant tax sign-off.",
+      "subtitleCues": [
+        "Customize PDF layouts in Document Templates for invoices and vouchers.",
+        "After configuring GST tax codes and TDS sections,",
+        "an administrator can record the Chartered Accountant tax sign-off."
+      ],
+      "narrationHash": "9342c087683904d756603f8f7112fd468cb2ee1d044507e3d0fc8d56b36ce6a1"
+    },
+    {
+      "sceneId": "scene-08",
+      "title": "Operational Oversight & Approvals",
+      "audioFile": "scene-08.mp3",
+      "durationSec": 11.84,
+      "holdDurationSec": 12.34,
+      "narrationText": "കമ്പനി അഡ്മിനിസ്ട്രേറ്റർക്ക് അപ്രൂവൽസ്, വൗച്ചറുകൾ, ബില്ലുകൾ, ഇൻവോയ്‌സുകൾ, ചെലവുകൾ തുടങ്ങി കമ്പനിയിലെ എല്ലാ ദൈനംദിന അക്കൗണ്ടിംഗ് പ്രവർത്തനങ്ങളിലും പൂർണ്ണ അധികാരമുണ്ട്.",
+      "subtitleText": "A Company Administrator has full operational authority across approvals, vouchers, supplier bills, client invoices, and expense workflows.",
+      "subtitleCues": [
+        "A Company Administrator has full operational authority across approvals,",
+        "vouchers, supplier bills, client invoices, and expense workflows."
+      ],
+      "narrationHash": "5dd341a05c63e6cbb1948fc491977c3125831ac2a1fe31d447006548f6711865"
+    },
+    {
+      "sceneId": "scene-09",
+      "title": "Monthly Period Soft Close & Financial Years",
+      "audioFile": "scene-09.mp3",
+      "durationSec": 14.48,
+      "holdDurationSec": 14.98,
+      "narrationText": "പീരിയഡ് ക്ലോസ് സ്ക്രീനിൽ മാസാന്ത്യ ചെക്ക്‌ലിസ്റ്റ് പരിശോധിച്ച് അഡ്മിന് മാസം സോഫ്റ്റ്-ക്ലോസ് ചെയ്യാനും ആവശ്യമെങ്കിൽ കാരണത്തോടെ റീഓപ്പൺ ചെയ്യാനും സാധിക്കും. ഫിനാൻഷ്യൽ ഇയേഴ്സിൽ പുതിയ സാമ്പത്തിക വർഷങ്ങൾ സൃഷ്ടിക്കാം.",
+      "subtitleText": "On Period Close, review the monthly checklist to soft-close a period or reopen it with an audited reason. You can also set up new financial years from Financial Years.",
+      "subtitleCues": [
+        "On Period Close, review the monthly checklist to soft-close a period",
+        "or reopen it with an audited reason.",
+        "You can also set up new financial years from Financial Years."
+      ],
+      "narrationHash": "4f4f227744c0edbd77861697406deee7baf3fcd5c4cb1286553bd254c1160805"
+    },
+    {
+      "sceneId": "scene-10",
+      "title": "Projects Setup & Team Assignment",
+      "audioFile": "scene-10.mp3",
+      "durationSec": 14.08,
+      "holdDurationSec": 14.58,
+      "narrationText": "പ്രോജക്റ്റുകൾ സൃഷ്ടിക്കാനും, ബജറ്റുകളും സൈറ്റുകളും നിർണ്ണയിക്കാനും, പ്രോജക്റ്റ് മാനേജർമാരെ നിർദ്ദിഷ്ട പ്രോജക്റ്റുകളിൽ മാത്രം അസൈൻ ചെയ്യാനും കമ്പനി അഡ്മിന് സാധിക്കും. അസൈൻ ചെയ്ത പ്രോജക്റ്റുകൾ മാത്രമേ അവർക്ക് കാണാനാകൂ.",
+      "subtitleText": "Create construction projects, define sites and budgets, and assign Project Managers to specific project teams. Project Managers will only see the projects assigned to them.",
+      "subtitleCues": [
+        "Create construction projects, define sites and budgets,",
+        "and assign Project Managers to specific project teams.",
+        "Project Managers will only see the projects assigned to them."
+      ],
+      "narrationHash": "e36a573d2796b9d9688c066b09dfad4ca078e52171a575a6171c82a0f83411a1"
+    },
+    {
+      "sceneId": "scene-11",
+      "title": "Bulk Import & Legacy Data Migration",
+      "audioFile": "scene-11.mp3",
+      "durationSec": 15.28,
+      "holdDurationSec": 15.78,
+      "narrationText": "ബൾക്ക് ഇംപോർട്ട് വഴി പാർട്ടികൾ, ലെഡ്ജറുകൾ, ഓപ്പണിംഗ് ബാലൻസുകൾ, പ്രോജക്റ്റുകൾ എന്നിവ CSV അല്ലെങ്കിൽ Excel വഴി വേഗത്തിൽ അപ്‌ലോഡ് ചെയ്യാം. ടാലി XML ഫയലുകൾ ഇംപോർട്ട് ചെയ്യാൻ ഡാറ്റ മൈഗ്രേഷനും ഉപയോഗിക്കാം.",
+      "subtitleText": "Use Bulk Import to upload parties, ledgers, opening balances, and projects using CSV or Excel templates. For legacy Tally XML or Excel workbooks, use Data Migration.",
+      "subtitleCues": [
+        "Use Bulk Import to upload parties, ledgers, opening balances,",
+        "and projects using CSV or Excel templates.",
+        "For legacy Tally XML or Excel workbooks, use Data Migration."
+      ],
+      "narrationHash": "54e9c119fce8836525c4f6073677d62ff7c496d5e556c402be9566ce5caccfa1"
+    },
+    {
+      "sceneId": "scene-12",
+      "title": "Company Financial, Project & Tax Reports",
+      "audioFile": "scene-12.mp3",
+      "durationSec": 13.92,
+      "holdDurationSec": 14.42,
+      "narrationText": "ട്രയൽ ബാലൻസ്, പ്രോജക്റ്റ് റിപ്പോർട്ടുകൾ, GST-TDS ടാക്സ് റിപ്പോർട്ടുകൾ എന്നിവയെല്ലാം ഇവിടെ ലഭ്യമാണ്. ആവശ്യമുള്ള റിപ്പോർട്ടുകൾ Excel, CSV, PDF ഫോർമാറ്റുകളിൽ ഡൗൺലോഡ് ചെയ്യാനും സാധിക്കും.",
+      "subtitleText": "Review Trial Balance, Project Reports, and GST/TDS Tax Reports here. Every report can be exported cleanly to Excel, CSV, or PDF.",
+      "subtitleCues": [
+        "Review Trial Balance, Project Reports, and GST/TDS Tax Reports here.",
+        "Every report can be exported cleanly to Excel, CSV, or PDF."
+      ],
+      "narrationHash": "c09c4e7d8d3dc429c0436e7291ab238dc62382889b0db57caa5a421c920db42d"
+    },
+    {
+      "sceneId": "scene-13",
+      "title": "Notifications, Help Centre, MFA Security & Sign Out",
+      "audioFile": "scene-13.mp3",
+      "durationSec": 13.44,
+      "holdDurationSec": 13.94,
+      "narrationText": "നോട്ടിഫിക്കേഷനുകളിലൂടെ പ്രധാന അലർട്ടുകൾ അറിയാനും, ഹെൽപ്പ് സെന്ററിൽ ഗൈഡുകൾ വായിക്കാനും, സെക്യൂരിറ്റി സെറ്റിംഗ്സിൽ MFA ഓൺ ചെയ്യാനും കഴിയും. ജോലി പൂർത്തിയാക്കിയ ശേഷം ഹോമിൽ നിന്ന് സൈൻ ഔട്ട് ചെയ്യാം.",
+      "subtitleText": "Track alerts in Notifications, read guides in the Help Centre, and enable MFA in Security Settings before signing out from Home.",
+      "subtitleCues": [
+        "Track alerts in Notifications, read guides in the Help Centre,",
+        "and enable MFA in Security Settings before signing out from Home."
+      ],
+      "narrationHash": "3a7576ea8d18ae375904a5396226d861f20956c1f55ceb3610431384ef1cf2ce"
+    },
+    {
+      "sceneId": "scene-14",
+      "title": "Outro Card",
+      "audioFile": "scene-14.mp3",
+      "durationSec": 2.32,
+      "holdDurationSec": 2.82,
+      "narrationText": "LedgerWorks ഉപയോഗിച്ചതിന് നന്ദി!",
+      "subtitleText": "Thank you for using LedgerWorks.",
+      "subtitleCues": [
+        "Thank you for using LedgerWorks."
+      ],
+      "narrationHash": "cc93e9d5de9aad6e37c876a2537cedd3565beaa9e2692a8150e534a1eba1722c"
+    }
+  ]
+}

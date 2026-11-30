@@ -1,0 +1,112 @@
+1
+00:00:00,209 --> 00:00:03,948
+Welcome to the LedgerWorks Cashier portal
+
+2
+00:00:03,988 --> 00:00:08,639
+for managing office and site
+petty cash operations.
+
+3
+00:00:09,198 --> 00:00:13,947
+Sign in with your Cashier
+account and open your company.
+
+4
+00:00:13,987 --> 00:00:19,068
+Let's head straight into your
+primary workspace: Petty Cash.
+
+5
+00:00:19,624 --> 00:00:23,568
+On the Petty Cash page, monitor active funds,
+
+6
+00:00:23,608 --> 00:00:28,694
+authorized imprest float, and
+total expected cash balance.
+
+7
+00:00:29,250 --> 00:00:34,807
+Inside a fund, inspect custodian
+details and transaction history.
+
+8
+00:00:34,847 --> 00:00:39,285
+Use Issue Float / Replenish to
+record bank transfers
+
+9
+00:00:39,325 --> 00:00:42,720
+or cash top-ups into the petty cash box.
+
+10
+00:00:43,276 --> 00:00:48,781
+Click New Petty Cash Voucher to
+log daily site expenses
+
+11
+00:00:48,821 --> 00:00:54,125
+with category, amount, payee,
+project, and site tags,
+
+12
+00:00:54,165 --> 00:00:57,946
+plus receipt photo or PDF attachments.
+
+13
+00:00:58,501 --> 00:01:03,794
+At day end, enter physical note
+denominations in Reconcile Cash Count.
+
+14
+00:01:03,834 --> 00:01:09,651
+The system automatically compares your
+counted cash against expected balance.
+
+15
+00:01:10,206 --> 00:01:18,043
+Beyond petty cash, a Cashier can
+draft and submit office expenses,
+
+16
+00:01:18,083 --> 00:01:24,956
+TA/DA claims, and draft vouchers
+for approval and posting.
+
+17
+00:01:25,528 --> 00:01:31,920
+Monitor live Cash Position, Bank
+Accounts, and the Cheque Register,
+
+18
+00:01:31,960 --> 00:01:38,438
+and track Supplier Payments and
+Customer Receipts in read-only view.
+
+19
+00:01:38,993 --> 00:01:43,153
+Use Global Search to locate
+vouchers and expenses fast.
+
+20
+00:01:43,193 --> 00:01:46,666
+Low petty cash alerts appear in Notifications,
+
+21
+00:01:46,706 --> 00:01:50,703
+and step-by-step guides are
+ready in the Help Centre.
+
+22
+00:01:51,259 --> 00:01:56,385
+Protect your account with two-step
+MFA in Security Settings,
+
+23
+00:01:56,425 --> 00:02:00,249
+and sign out cleanly from Home when finished.
+
+24
+00:02:00,806 --> 00:02:03,076
+Thank you for using LedgerWorks.

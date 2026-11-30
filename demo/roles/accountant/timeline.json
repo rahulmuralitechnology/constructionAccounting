@@ -1,0 +1,147 @@
+{
+  "roleSlug": "accountant",
+  "recordedAt": "2026-11-26T08:07:04.976Z",
+  "viewport": {
+    "width": 1920,
+    "height": 1080,
+    "deviceScaleFactor": 1
+  },
+  "totalDurationSec": 209.698,
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "startingRoute": "Title Card",
+      "startSec": 0.295,
+      "endSec": 6.332,
+      "actualDurationSec": 6.037,
+      "targetHoldSec": 6.02,
+      "audioDurationSec": 5.52
+    },
+    {
+      "sceneId": "scene-02",
+      "startingRoute": "/",
+      "startSec": 6.332,
+      "endSec": 17.558,
+      "actualDurationSec": 11.226,
+      "targetHoldSec": 11.22,
+      "audioDurationSec": 10.72
+    },
+    {
+      "sceneId": "scene-03",
+      "startingRoute": "/c/:mipId/chart",
+      "startSec": 17.558,
+      "endSec": 31.424,
+      "actualDurationSec": 13.866,
+      "targetHoldSec": 13.86,
+      "audioDurationSec": 13.36
+    },
+    {
+      "sceneId": "scene-04",
+      "startingRoute": "/c/:mipId/vouchers",
+      "startSec": 31.424,
+      "endSec": 46.249,
+      "actualDurationSec": 14.825,
+      "targetHoldSec": 14.82,
+      "audioDurationSec": 14.32
+    },
+    {
+      "sceneId": "scene-05",
+      "startingRoute": "/c/:mipId/parties",
+      "startSec": 46.249,
+      "endSec": 61.814,
+      "actualDurationSec": 15.565,
+      "targetHoldSec": 15.54,
+      "audioDurationSec": 15.04
+    },
+    {
+      "sceneId": "scene-06",
+      "startingRoute": "/c/:mipId/bills",
+      "startSec": 61.814,
+      "endSec": 81.445,
+      "actualDurationSec": 19.631,
+      "targetHoldSec": 19.62,
+      "audioDurationSec": 19.12
+    },
+    {
+      "sceneId": "scene-07",
+      "startingRoute": "/c/:mipId/invoices",
+      "startSec": 81.445,
+      "endSec": 96.431,
+      "actualDurationSec": 14.986,
+      "targetHoldSec": 14.98,
+      "audioDurationSec": 14.48
+    },
+    {
+      "sceneId": "scene-08",
+      "startingRoute": "/c/:mipId/expenses",
+      "startSec": 96.431,
+      "endSec": 113.896,
+      "actualDurationSec": 17.465,
+      "targetHoldSec": 17.46,
+      "audioDurationSec": 16.96
+    },
+    {
+      "sceneId": "scene-09",
+      "startingRoute": "/c/:mipId/petty-cash",
+      "startSec": 113.896,
+      "endSec": 124.48,
+      "actualDurationSec": 10.584,
+      "targetHoldSec": 10.58,
+      "audioDurationSec": 10.08
+    },
+    {
+      "sceneId": "scene-10",
+      "startingRoute": "/c/:mipId/banking",
+      "startSec": 124.48,
+      "endSec": 141.067,
+      "actualDurationSec": 16.587,
+      "targetHoldSec": 16.58,
+      "audioDurationSec": 16.08
+    },
+    {
+      "sceneId": "scene-11",
+      "startingRoute": "/c/:mipId/tax-codes",
+      "startSec": 141.067,
+      "endSec": 159.413,
+      "actualDurationSec": 18.346,
+      "targetHoldSec": 18.34,
+      "audioDurationSec": 17.84
+    },
+    {
+      "sceneId": "scene-12",
+      "startingRoute": "/c/:mipId/trial-balance",
+      "startSec": 159.413,
+      "endSec": 177.996,
+      "actualDurationSec": 18.583,
+      "targetHoldSec": 18.58,
+      "audioDurationSec": 18.08
+    },
+    {
+      "sceneId": "scene-13",
+      "startingRoute": "/inter-company",
+      "startSec": 177.996,
+      "endSec": 193.326,
+      "actualDurationSec": 15.33,
+      "targetHoldSec": 15.3,
+      "audioDurationSec": 14.8
+    },
+    {
+      "sceneId": "scene-14",
+      "startingRoute": "/c/:mipId/document-templates",
+      "startSec": 193.326,
+      "endSec": 206.872,
+      "actualDurationSec": 13.546,
+      "targetHoldSec": 13.54,
+      "audioDurationSec": 13.04
+    },
+    {
+      "sceneId": "scene-15",
+      "startingRoute": "Outro Card",
+      "startSec": 206.872,
+      "endSec": 209.698,
+      "actualDurationSec": 2.826,
+      "targetHoldSec": 2.82,
+      "audioDurationSec": 2.32
+    }
+  ]
+}

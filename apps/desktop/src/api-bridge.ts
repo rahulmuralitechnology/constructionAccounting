@@ -654,6 +654,7 @@ export function registerApiBridge({
           timeout: isLongRequest ? LONG_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
           headers: {
             accept: 'application/json',
+            'ngrok-skip-browser-warning': '1',
             [CLIENT_HEADER]: 'desktop',
             [DEVICE_ID_HEADER]: targetDevice.id,
             [DEVICE_TOKEN_HEADER]: targetDevice.token,

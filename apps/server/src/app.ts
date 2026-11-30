@@ -68,6 +68,7 @@ import {
   registerDesktopUpdateFeedRoutes,
 } from './operations/updates';
 import { registerUserRoutes } from './users/routes';
+import { registerMcpRoutes } from './mcp/routes';
 
 export type HealthChecks = Record<string, () => Promise<void>>;
 
@@ -92,6 +93,7 @@ export interface AppOptions {
   healthCheckTimeoutMs?: number;
   updatesDir?: string;
   remoteAccess?: RemoteAccessOptions;
+  appVersion?: string;
 }
 
 export function buildApp({
@@ -104,6 +106,7 @@ export function buildApp({
   healthCheckTimeoutMs = 3_000,
   updatesDir = '/tmp/ledgerworks-updates',
   remoteAccess,
+  appVersion = '0.0.0',
 }: AppOptions) {
   const app = Fastify({ logger, trustProxy });
   void app.register(cookie);
@@ -241,6 +244,13 @@ export function buildApp({
         requireSession,
         publicUrl: auth.publicUrl,
         remoteAccess: remoteAccessOptions,
+      });
+      registerMcpRoutes(scope, {
+        db: auth.db,
+        rootApp: app,
+        requireSession,
+        publicUrl: auth.publicUrl,
+        appVersion,
       });
     });
   }

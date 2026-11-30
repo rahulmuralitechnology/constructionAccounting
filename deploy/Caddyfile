@@ -1,5 +1,8 @@
 {
 	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 (security_headers) {
@@ -21,12 +24,7 @@
 	}
 }
 
-# Office LAN and Tailscale/Headscale HTTPS hostnames (full read/write access).
-{$LEDGERWORKS_HOST:localhost}, {$LEDGERWORKS_TAILSCALE_HOST:ledgerworks-ts.localhost} {
-	# Certificates come from Caddy's own local certificate authority.
-	# Client devices must trust its root certificate (stored in the caddy-data volume).
-	tls internal
-
+(app_routes) {
 	import security_headers
 
 	handle_path /api/* {
@@ -41,6 +39,21 @@
 	}
 
 	import spa_static
+}
+
+# Office LAN and Tailscale/Headscale HTTPS hostnames (full read/write access).
+{$LEDGERWORKS_HOST:localhost}, {$LEDGERWORKS_TAILSCALE_HOST:ledgerworks-ts.localhost} {
+	# Certificates come from Caddy's own local certificate authority.
+	# Client devices must trust its root certificate (stored in the caddy-data volume).
+	tls internal
+
+	import app_routes
+}
+
+# Internal HTTP listener for TLS-terminating tunnels (e.g. ngrok) that already terminate
+# HTTPS at the edge and forward over the Docker network or 127.0.0.1.
+http://:8081 {
+	import app_routes
 }
 
 # External auditor access via Cloudflare Tunnel + Cloudflare Access (strictly read-only on API).

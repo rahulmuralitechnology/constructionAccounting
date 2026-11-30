@@ -1,0 +1,111 @@
+1
+00:00:00,517 --> 00:00:04,851
+Welcome to the LedgerWorks
+Read-only Auditor portal
+
+2
+00:00:04,891 --> 00:00:09,987
+for inspecting financial
+statements and audit trails safely.
+
+3
+00:00:10,547 --> 00:00:15,232
+Sign in to your Auditor account and
+open your assigned company.
+
+4
+00:00:15,272 --> 00:00:20,097
+Every screen is strictly read-only,
+with all edit buttons hidden.
+
+5
+00:00:20,656 --> 00:00:24,455
+Inspect the Chart of Accounts
+and ledger balances here.
+
+6
+00:00:24,495 --> 00:00:28,155
+Click any ledger to review its
+transaction statement,
+
+7
+00:00:28,195 --> 00:00:31,566
+running balance, and chronological audit history.
+
+8
+00:00:32,132 --> 00:00:37,540
+Open any voucher, supplier bill,
+or client invoice to verify
+
+9
+00:00:37,580 --> 00:00:43,522
+who created, approved, and posted it
+in the append-only audit log.
+
+10
+00:00:44,089 --> 00:00:48,923
+Review separate payable and receivable
+balances on each party statement,
+
+11
+00:00:48,963 --> 00:00:53,719
+and download supporting contracts or tax
+certificates for verification.
+
+12
+00:00:54,275 --> 00:01:00,685
+Verify Trial Balance, General Ledger,
+P&L, and Balance Sheet figures.
+
+13
+00:01:00,725 --> 00:01:04,799
+Export any statement to Excel, CSV, or PDF —
+
+14
+00:01:04,839 --> 00:01:10,865
+every export action is automatically
+recorded in the audit trail.
+
+15
+00:01:11,430 --> 00:01:19,097
+Review Cash Flow, AP/AR Ageing
+buckets, Expense Reports,
+
+16
+00:01:19,137 --> 00:01:27,620
+and Project Profitability packs,
+all with full export support.
+
+17
+00:01:28,176 --> 00:01:35,217
+Inspect GST Output, Input, and
+party-wise TDS summaries in Tax Reports.
+
+18
+00:01:35,257 --> 00:01:42,686
+You can also audit legacy data migration
+reconciliations in read-only mode.
+
+19
+00:01:43,244 --> 00:01:48,699
+Preview sample PDF layouts, search
+any record quickly with Ctrl+K,
+
+20
+00:01:48,739 --> 00:01:53,434
+and open the Auditor inspection
+guide in the Help Centre.
+
+21
+00:01:53,992 --> 00:02:00,395
+External auditors can also connect via a
+read-only tunnel with TOTP MFA.
+
+22
+00:02:00,435 --> 00:02:06,022
+Sign out securely from Home once
+your audit review is complete.
+
+23
+00:02:06,578 --> 00:02:08,928
+Thank you for using LedgerWorks.

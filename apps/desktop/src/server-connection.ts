@@ -68,7 +68,14 @@ export function httpProbe(ca: Buffer | undefined, timeoutMs = PROBE_TIMEOUT_MS):
       const transport = target.protocol === 'https:' ? https : http;
       const request = transport.get(
         target,
-        { ca, timeout: timeoutMs, headers: { accept: 'application/json' } },
+        {
+          ca,
+          timeout: timeoutMs,
+          headers: {
+            accept: 'application/json',
+            'ngrok-skip-browser-warning': '1',
+          },
+        },
         (response) => {
           response.resume();
           const json = String(response.headers['content-type'] ?? '').includes('json');

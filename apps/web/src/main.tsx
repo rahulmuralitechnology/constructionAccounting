@@ -145,8 +145,14 @@ import {
   getTaxSignoff,
   getNotifications,
   globalSearch,
+  getMcpCatalog,
+  listMcpTokens,
 } from './api';
 import { AppLayout, type LayoutData } from './layout/AppLayout';
+import {
+  McpConnectionsPage,
+  type McpConnectionsData,
+} from './pages/mcp/McpConnectionsPage';
 import {
   NotificationsPage,
   type NotificationsPageData,
@@ -745,6 +751,24 @@ const routes: RouteObject[] = [
                 window.ledgerworks ? getSyncStatus().catch(() => null) : null,
               ]);
               return { issues, syncStatus };
+            },
+          },
+          {
+            path: '/mcp',
+            element: <McpConnectionsPage />,
+            loader: async (): Promise<McpConnectionsData> => {
+              const session = await requireSession();
+              const companies = await listMyCompanies();
+              try {
+                const [catalog, tokens] = await Promise.all([getMcpCatalog(), listMcpTokens()]);
+                return { session, companies, catalog, tokens, offlineError: null };
+              } catch (caught) {
+                const message =
+                  caught instanceof Error && caught.message
+                    ? caught.message
+                    : 'MCP connections require an online connection to the LedgerWorks server.';
+                return { session, companies, catalog: null, tokens: [], offlineError: message };
+              }
             },
           },
           {

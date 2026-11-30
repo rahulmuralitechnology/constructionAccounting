@@ -118,6 +118,10 @@ import type {
   LedgerMappingUpdateInput,
   OfflineTimeLimits,
   ExpenseCategory,
+  CreatedMcpTokenResponse,
+  CreateMcpTokenInput,
+  McpCatalogResponse,
+  McpTokenSummary,
   ExpenseCategoryInput,
   ExpenseCategoryUpdateInput,
   ExpensePolicyInput,
@@ -3070,3 +3074,15 @@ export const getBackupStatus = () =>
 
 export const verifyBackupStatus = () =>
   call<BackupStatusResponse>({ method: 'POST', path: '/admin/backups/verify' });
+
+export const getMcpCatalog = () =>
+  call<McpCatalogResponse>({ method: 'GET', path: '/mcp/catalog' });
+
+export const listMcpTokens = () =>
+  call<McpTokenSummary[]>({ method: 'GET', path: '/mcp/tokens' });
+
+export const createMcpToken = (input: CreateMcpTokenInput) =>
+  call<CreatedMcpTokenResponse>({ method: 'POST', path: '/mcp/tokens', body: input });
+
+export const revokeMcpToken = (tokenId: string) =>
+  call<null>({ method: 'DELETE', path: `/mcp/tokens/${encodeURIComponent(tokenId)}` });

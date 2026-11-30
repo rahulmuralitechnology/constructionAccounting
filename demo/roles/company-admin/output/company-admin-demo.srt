@@ -1,0 +1,163 @@
+1
+00:00:00,441 --> 00:00:03,266
+Welcome to the complete demonstration of
+
+2
+00:00:03,306 --> 00:00:06,551
+the Company Administrator role in LedgerWorks.
+
+3
+00:00:07,113 --> 00:00:10,471
+When signing in as a Company Administrator,
+
+4
+00:00:10,511 --> 00:00:16,399
+you only see the companies assigned to
+you, keeping data strictly isolated.
+
+5
+00:00:16,439 --> 00:00:20,103
+Let's explore the company administration tools.
+
+6
+00:00:20,658 --> 00:00:24,650
+On the Users page, invite
+colleagues to your company
+
+7
+00:00:24,690 --> 00:00:29,536
+and assign roles such as Accountant,
+Project Manager, Approver,
+
+8
+00:00:29,576 --> 00:00:33,248
+Cashier, or Auditor, along with approval limits.
+
+9
+00:00:33,803 --> 00:00:38,378
+The Devices page lets you approve
+Windows desktop installations,
+
+10
+00:00:38,418 --> 00:00:43,993
+review device voucher prefixes, and revoke
+or de-register devices when needed.
+
+11
+00:00:44,549 --> 00:00:49,476
+Organize ledger groups and accounts
+in the Chart of Accounts.
+
+12
+00:00:49,516 --> 00:00:54,443
+In Cost Dimensions, configure
+sites, departments, cost codes,
+
+13
+00:00:54,483 --> 00:00:58,179
+and cost centres to track expenses accurately.
+
+14
+00:00:58,735 --> 00:01:04,261
+Configure voucher numbering prefixes
+and padding per financial year.
+
+15
+00:01:04,301 --> 00:01:08,926
+Under Approval Workflows, set up
+multi-step routing rules
+
+16
+00:01:08,966 --> 00:01:12,845
+based on amount thresholds, roles, and projects.
+
+17
+00:01:13,400 --> 00:01:18,294
+Customize PDF layouts in Document
+Templates for invoices and vouchers.
+
+18
+00:01:18,334 --> 00:01:21,748
+After configuring GST tax codes and TDS sections,
+
+19
+00:01:21,788 --> 00:01:26,390
+an administrator can record the
+Chartered Accountant tax sign-off.
+
+20
+00:01:26,946 --> 00:01:33,128
+A Company Administrator has full
+operational authority across approvals,
+
+21
+00:01:33,168 --> 00:01:38,736
+vouchers, supplier bills, client
+invoices, and expense workflows.
+
+22
+00:01:39,292 --> 00:01:45,220
+On Period Close, review the monthly
+checklist to soft-close a period
+
+23
+00:01:45,260 --> 00:01:48,379
+or reopen it with an audited reason.
+
+24
+00:01:48,419 --> 00:01:53,722
+You can also set up new financial
+years from Financial Years.
+
+25
+00:01:54,276 --> 00:01:58,791
+Create construction projects,
+define sites and budgets,
+
+26
+00:01:58,831 --> 00:02:03,264
+and assign Project Managers to
+specific project teams.
+
+27
+00:02:03,304 --> 00:02:08,306
+Project Managers will only see the
+projects assigned to them.
+
+28
+00:02:08,862 --> 00:02:14,540
+Use Bulk Import to upload parties,
+ledgers, opening balances,
+
+29
+00:02:14,580 --> 00:02:18,477
+and projects using CSV or Excel templates.
+
+30
+00:02:18,517 --> 00:02:24,092
+For legacy Tally XML or Excel
+workbooks, use Data Migration.
+
+31
+00:02:24,647 --> 00:02:32,060
+Review Trial Balance, Project Reports,
+and GST/TDS Tax Reports here.
+
+32
+00:02:32,100 --> 00:02:38,517
+Every report can be exported
+cleanly to Excel, CSV, or PDF.
+
+33
+00:02:39,074 --> 00:02:45,595
+Track alerts in Notifications, read
+guides in the Help Centre,
+
+34
+00:02:45,635 --> 00:02:52,464
+and enable MFA in Security Settings
+before signing out from Home.
+
+35
+00:02:53,020 --> 00:02:55,290
+Thank you for using LedgerWorks.

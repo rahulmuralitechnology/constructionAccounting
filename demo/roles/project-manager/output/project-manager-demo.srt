@@ -1,0 +1,127 @@
+1
+00:00:00,378 --> 00:00:04,139
+Welcome to the LedgerWorks Project Manager portal
+
+2
+00:00:04,179 --> 00:00:08,008
+for managing construction sites and project costs.
+
+3
+00:00:08,565 --> 00:00:12,306
+When signing in as a Project Manager,
+
+4
+00:00:12,346 --> 00:00:16,598
+only projects assigned to you are visible.
+
+5
+00:00:16,638 --> 00:00:22,515
+Here, you see only the NH-66
+Kochi Bypass Flyover project.
+
+6
+00:00:23,091 --> 00:00:27,886
+Inside the project view, inspect
+contract value, dates,
+
+7
+00:00:27,926 --> 00:00:31,402
+category-wise budgets, and active sites.
+
+8
+00:00:31,442 --> 00:00:37,281
+You can update site details and manage
+project operations directly.
+
+9
+00:00:37,839 --> 00:00:43,724
+In the Materials section, record
+goods received notes at the site,
+
+10
+00:00:43,764 --> 00:00:49,549
+log material issues to works, and
+track live site stock and cost.
+
+11
+00:00:50,103 --> 00:00:57,049
+Record daily labour attendance and hours
+by contractor, site, and activity.
+
+12
+00:00:57,089 --> 00:01:03,093
+Attendance can also be logged offline
+in the Windows desktop app.
+
+13
+00:01:03,648 --> 00:01:07,983
+Log equipment hire durations,
+draft variation requests,
+
+14
+00:01:08,023 --> 00:01:13,233
+and track contract milestones right
+inside your project workspace.
+
+15
+00:01:13,273 --> 00:01:17,518
+Once approved, Accounting can
+bill them to the client.
+
+16
+00:01:18,074 --> 00:01:23,936
+All bills, vouchers, and
+expenses tagged to your project
+
+17
+00:01:23,976 --> 00:01:31,304
+roll up automatically by category,
+showing budget variance and margin.
+
+18
+00:01:31,878 --> 00:01:38,073
+Project Reports offers five focused
+views: Costs, Budget Variance,
+
+19
+00:01:38,113 --> 00:01:44,403
+Billing, Contractors, and
+Profitability for your assigned projects.
+
+20
+00:01:44,443 --> 00:01:50,628
+Filter by site or period to review
+costs and net margin in detail.
+
+21
+00:01:51,181 --> 00:01:56,360
+You can inspect supplier bills,
+expenses, and billable costs
+
+22
+00:01:56,400 --> 00:02:00,795
+linked to your assigned
+projects in read-only mode,
+
+23
+00:02:00,835 --> 00:02:06,091
+while accounting edits and party
+documents remain restricted.
+
+24
+00:02:06,647 --> 00:02:12,144
+Global Search and Notifications stay
+scoped to your assigned projects.
+
+25
+00:02:12,184 --> 00:02:16,020
+Browse Project Manager guides in the Help Centre,
+
+26
+00:02:16,060 --> 00:02:20,677
+configure MFA in Security
+Settings, and sign out from Home.
+
+27
+00:02:21,231 --> 00:02:23,501
+Thank you for using LedgerWorks.

@@ -1,0 +1,129 @@
+1
+00:00:01,051 --> 00:00:04,175
+Welcome to the end-to-end LedgerWorks
+client handover and setup walkthrough.
+
+2
+00:00:04,215 --> 00:00:07,879
+Build once on your dev laptop and deploy on a
+client PC or server with zero source code.
+
+3
+00:00:08,059 --> 00:00:13,688
+Step 1: On your dev laptop, run pnpm deploy:bundle
+to package linux/amd64 images and scripts.
+
+4
+00:00:13,728 --> 00:00:19,884
+The bundler strips Dockerfiles and verifies zero source
+code inside release/ledgerworks-client-1.0.0.
+
+5
+00:00:20,064 --> 00:00:26,007
+Step 2: Copy only the release folder to
+C:\LedgerWorks and run .\scripts\start-client.ps1.
+
+6
+00:00:26,047 --> 00:00:32,894
+Set LEDGERWORKS_HOST, PUBLIC_URL, and SMTP in
+deploy\.env, back it up off-server, and start containers.
+
+7
+00:00:33,074 --> 00:00:39,100
+Step 3: Fresh databases start with no users—run
+.\scripts\create-first-owner.ps1 to create the Group Owner.
+
+8
+00:00:39,140 --> 00:00:43,902
+The script creates the Owner account and
+enforces mandatory two-step MFA right away.
+
+9
+00:00:44,082 --> 00:00:50,920
+Step 4: Install ledgerworks-ca.crt on every PC and
+phone so HTTPS works with zero browser warnings.
+
+10
+00:00:50,960 --> 00:00:57,908
+On iPhone and Android, trust the CA certificate and
+install LedgerWorks to the Home Screen as a PWA.
+
+11
+00:00:58,088 --> 00:01:03,747
+Step 5: Open https://<LEDGERWORKS_HOST> and sign in
+with the Group Owner account you created.
+
+12
+00:01:03,787 --> 00:01:09,914
+Open Security settings (/security) and enroll your
+TOTP authenticator app for two-step verification.
+
+13
+00:01:10,094 --> 00:01:15,466
+Next, open Companies (/companies) and click New
+company to set up your first legal entity.
+
+14
+00:01:15,506 --> 00:01:20,918
+Enter the legal name, short code, GSTIN, state,
+and financial year, then save the company.
+
+15
+00:01:21,098 --> 00:01:28,386
+Inside your new company, configure Chart of accounts,
+Opening balances, Tax codes, and TDS rules.
+
+16
+00:01:28,426 --> 00:01:34,923
+Set up Approval workflows and Projects before
+staff begin live voucher and bill entry.
+
+17
+00:01:35,103 --> 00:01:40,418
+Open Users (/users) and click Invite user to
+onboard staff with company-scoped permissions.
+
+18
+00:01:40,458 --> 00:01:45,930
+Assign roles from company_admin, accountant,
+project_manager, approver, cashier, and auditor.
+
+19
+00:01:46,110 --> 00:01:52,548
+Step 6: For offline-capable Windows PCs, build
+LedgerWorks-Setup-1.0.0.exe on Windows and place it in windows-app/.
+
+20
+00:01:52,588 --> 00:01:57,940
+Run the installer on staff PCs, set the server URL
+on /server, sign in, and copy the Device ID.
+
+21
+00:01:58,120 --> 00:02:03,502
+As Owner, open Devices (/devices), assign a unique
+voucher prefix like PC1, and approve the staff PC.
+
+22
+00:02:03,542 --> 00:02:07,944
+Back on the staff PC, clicking Check again
+activates encrypted Offline ready mode.
+
+23
+00:02:08,124 --> 00:02:14,328
+Step 7: Open Backups & recovery (/backups) and run
+Verify storage & archiver before go-live.
+
+24
+00:02:14,368 --> 00:02:20,951
+Run an initial full backup, verify a staging restore
+drill, and enable nightly automated backups.
+
+25
+00:02:21,131 --> 00:02:24,399
+Your zero-source LedgerWorks client setup is
+complete—ready for desktop, web, and mobile teams.
+
+26
+00:02:24,439 --> 00:02:27,956
+See CLIENT-SETUP-GUIDE.md and docs/go-live-checklist.md
+inside the release bundle for full reference.

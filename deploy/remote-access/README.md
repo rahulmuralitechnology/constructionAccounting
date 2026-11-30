@@ -1,6 +1,6 @@
-# LedgerWorks Remote Access (Tailscale / Headscale & Cloudflare Tunnel)
+# LedgerWorks Remote Access (Tailscale / Headscale, Cloudflare Tunnel & ngrok)
 
-LedgerWorks supports two remote-access paths alongside the office LAN:
+LedgerWorks supports three remote-access paths alongside the office LAN:
 
 ## 1. Staff Remote Access via Tailscale or Self-Hosted Headscale
 
@@ -36,3 +36,24 @@ LedgerWorks supports two remote-access paths alongside the office LAN:
 5. Caddy injects `X-LedgerWorks-Tunnel: cloudflare-auditor` exclusively on the auditor virtual host and strips it on LAN/Tailscale hosts. Fastify enforces:
    - Only read-only `auditor` accounts may sign in on this hostname (`403 TUNNEL_ACCESS_DENIED` for owners/staff or CF Access identity mismatches).
    - Every non-auth write request (`POST`, `PUT`, `PATCH`, `DELETE`) is blocked server-side with `403 TUNNEL_READ_ONLY`.
+
+## 3. Permanent Random URL via ngrok (Full Read/Write Staff Access)
+
+If you do not own a custom domain and want a permanent URL that keeps working even when your ISP or office IP changes, use ngrok's free static domain:
+
+1. Create or open a free ngrok account, claim your **1 free static domain** at <https://dashboard.ngrok.com/domains>, and copy your authtoken from <https://dashboard.ngrok.com/get-started/your-authtoken>.
+2. Add the bare hostname (for example `happy-turtle-1234.ngrok-free.app`) and token to `deploy/.env`:
+   ```env
+   NGROK_AUTHTOKEN=<your-ngrok-authtoken>
+   NGROK_DOMAIN=<your-static-domain>.ngrok-free.app
+   PUBLIC_URL=https://<your-static-domain>.ngrok-free.app
+   ```
+3. Start the tunnel using either option:
+   - **Self-healing Docker sidecar (recommended):**
+     - Dev / single machine: `pnpm deploy:ngrok:up`
+     - Production office server: `docker compose -f deploy/docker-compose.yml --profile ngrok up -d`
+   - **Host ngrok CLI (uses the local `ngrok` binary against `127.0.0.1:8081`):**
+     ```sh
+     pnpm deploy:ngrok:host
+     ```
+4. The `https://<your-static-domain>.ngrok-free.app` URL stays identical across IP changes and restarts and provides full read/write staff access. On the ngrok free tier, first-time browser visitors see a one-click ngrok warning screen; the LedgerWorks Desktop app sends `ngrok-skip-browser-warning` automatically so desktop sync and health checks bypass it.

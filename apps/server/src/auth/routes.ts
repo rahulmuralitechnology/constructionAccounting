@@ -47,6 +47,7 @@ import {
   type SessionPolicy,
 } from './sessions';
 import { checkLoginAllowed, recordLoginAttempt, type ThrottlePolicy } from './throttle';
+import { consumeInternalMcpAuth } from '../mcp/internal-auth';
 
 export interface AuthOptions {
   db: Database;
@@ -179,6 +180,11 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
 
   /** Accepts any signed-in user, including one who still has to enrol in required MFA. */
   async function requireAnySession(request: FastifyRequest, reply: FastifyReply) {
+    const internalMcpAuth = consumeInternalMcpAuth(request);
+    if (internalMcpAuth) {
+      request.auth = internalMcpAuth;
+      return;
+    }
     const result = await resolveSession(db, request.cookies[SESSION_COOKIE], sessionPolicy);
     if (result.status === 'active') {
       if (await isDesktopDeviceDeregistered(db, desktopDeviceIdOf(request))) {

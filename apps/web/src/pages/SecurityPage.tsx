@@ -221,6 +221,26 @@ export function SecurityPage() {
             </Stack>
           </Paper>
         )}
+
+        <Paper variant="outlined" sx={{ p: 3 }}>
+          <Stack spacing={1.5}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Typography variant="h6" component="h2">
+                AI &amp; MCP connections
+              </Typography>
+              <Chip size="small" label="Read-only" color="info" variant="outlined" />
+            </Stack>
+            <Typography variant="body2" color="text.secondary">
+              Create scoped read-only MCP access tokens to connect Cursor, Claude, Antigravity, or
+              other AI agents and ask live LedgerWorks accounting, project, and policy questions.
+            </Typography>
+            <Box>
+              <Button variant="outlined" onClick={() => navigate('/mcp')}>
+                Manage MCP connections
+              </Button>
+            </Box>
+          </Stack>
+        </Paper>
       </Stack>
 
       <DisableMfaDialog

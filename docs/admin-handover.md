@@ -18,6 +18,7 @@ LedgerWorks runs as a Docker Compose stack defined in `deploy/docker-compose.yml
 | `web`                              | `deploy/web.Dockerfile` (Caddy 2)                   | Terminates HTTPS (`tls internal` or custom cert), serves the React SPA, and proxies `/api/*` and `/updates/*` to `api:3000`. Volumes: `caddy-data`, `caddy-config`. |
 | `tailscale` _(optional profile)_   | `tailscale/tailscale:v1.78`                         | Optional mesh VPN sidecar (`--profile tailscale`). Volume: `tailscale-data`.                                                                                        |
 | `cloudflared` _(optional profile)_ | `cloudflare/cloudflared:2025.2.0`                   | Optional read-only external auditor ingress (`--profile cloudflare-tunnel`). Mounts `deploy/cloudflared-config.yml`.                                                |
+| `ngrok` _(optional profile)_       | `ngrok/ngrok:alpine`                                | Optional staff remote-access sidecar (`--profile ngrok`) exposing full read/write access on a permanent ngrok static domain.                                        |
 
 ### Initial Server Boot & Configuration
 
@@ -31,6 +32,7 @@ LedgerWorks runs as a Docker Compose stack defined in `deploy/docker-compose.yml
    - `LEDGERWORKS_TAILSCALE_HOST`: Tailscale MagicDNS or Headscale hostname (e.g., `ledgerworks.tail1234.ts.net`).
    - `CLOUDFLARE_AUDITOR_HOST`: Dedicated hostname exposed via Cloudflare Tunnel + Access for external auditors.
    - `CLOUDFLARE_ACCESS_REQUIRED`, `CLOUDFLARE_ACCESS_TEAM_DOMAIN`, `CLOUDFLARE_ACCESS_AUD`: Enforce Zero Trust Access identity & JWT audience verification on auditor tunnel logins.
+   - `NGROK_AUTHTOKEN`, `NGROK_DOMAIN`: Optional ngrok authtoken and bare static domain hostname for `--profile ngrok` or `pnpm deploy:ngrok:host`.
    - `HTTP_PORT` / `HTTPS_PORT`: Defaults to `8080`/`8443` in `deploy/.env.example` (`80`/`443` recommended on dedicated office server).
    - `PUBLIC_URL`: Base URL embedded in password-reset and notification emails.
    - `MFA_ENCRYPTION_KEY`: Encrypts TOTP secrets at rest (must be backed up; rotating it invalidates existing TOTP enrolments).
@@ -128,11 +130,12 @@ Desktop clients poll `/updates/latest.yml` (`electron-updater` generic provider)
 
 ---
 
-## 5. Remote Access (Tailscale / Headscale & External Auditors)
+## 5. Remote Access (Tailscale / Headscale, External Auditors & ngrok)
 
 Refer to `deploy/remote-access/README.md` for full network setup commands. Key guarantees enforced at the Caddy + Fastify boundary:
 
 - **Staff Remote Access (`LEDGERWORKS_TAILSCALE_HOST`)**: Caddy strips any client-supplied `X-LedgerWorks-Tunnel` headers on both LAN and Tailscale hosts; staff retain normal role permissions over HTTPS. Desktop clients prefer Office LAN first and automatically fail over mid-session to Tailscale if LAN becomes unreachable.
+- **Permanent ngrok URL (`NGROK_DOMAIN`)**: Routed via Caddy's internal `http://:8081` listener (`127.0.0.1:${NGROK_UPSTREAM_PORT:-8081}:8081`), which strips `X-LedgerWorks-Tunnel` and `X-LedgerWorks-Auditor-Host` so staff keep full read/write access across ISP IP changes. Desktop clients automatically send `ngrok-skip-browser-warning: 1`.
 - **External Auditor Access (`CLOUDFLARE_AUDITOR_HOST`)**: Caddy injects `X-LedgerWorks-Tunnel: cloudflare-auditor` strictly on the Cloudflare Tunnel host. Fastify:
   1. Rejects logins/sessions for owners and non-auditor roles (`403 TUNNEL_ACCESS_DENIED`).
   2. Rejects every business/configuration mutation (`POST`, `PUT`, `PATCH`, `DELETE` outside login/MFA-verify/logout) with `403 TUNNEL_READ_ONLY`.

@@ -3556,3 +3556,32 @@ export const migrationBatches = pgTable(
     companyIsolation('migration_batches'),
   ],
 );
+
+/** User-created read-only MCP (Model Context Protocol) bearer tokens for connecting AI agents. */
+export const mcpTokens = pgTable(
+  'mcp_tokens',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description').notNull().default(''),
+    /** Safe non-secret prefix (e.g. `lwmcp_Ab12Cd34`) shown in the UI to identify the token. */
+    tokenPrefix: text('token_prefix').notNull(),
+    /** SHA-256 hex digest of the bearer secret; plaintext is never stored. */
+    tokenHash: text('token_hash').notNull(),
+    /** Null = all companies accessible to the user; non-null array = restricted subset of company IDs. */
+    allowedCompanyIds: jsonb('allowed_company_ids').$type<string[] | null>().default(null),
+    expiresAt: timestamptz('expires_at'),
+    lastUsedAt: timestamptz('last_used_at'),
+    usageCount: integer('usage_count').notNull().default(0),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    revokedAt: timestamptz('revoked_at'),
+    revokedReason: text('revoked_reason'),
+  },
+  (table) => [
+    uniqueIndex('mcp_tokens_token_hash_key').on(table.tokenHash),
+    index('mcp_tokens_user_created_idx').on(table.userId, table.createdAt),
+  ],
+);

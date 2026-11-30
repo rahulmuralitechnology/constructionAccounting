@@ -1,0 +1,192 @@
+1
+00:00:00,467 --> 00:00:03,997
+Welcome to the Group Owner portal of LedgerWorks,
+
+2
+00:00:04,037 --> 00:00:08,577
+built for construction operations
+and multi-company accounting.
+
+3
+00:00:09,175 --> 00:00:12,997
+Sign in securely using your account credentials.
+
+4
+00:00:13,037 --> 00:00:17,825
+On the Home screen, you can view
+every company in your group
+
+5
+00:00:17,865 --> 00:00:23,125
+along with quick links to Companies,
+Devices, Users, and Security.
+
+6
+00:00:23,681 --> 00:00:28,506
+On the Owner Dashboard, review
+revenue, expenses, cash balances,
+
+7
+00:00:28,546 --> 00:00:32,384
+and project costs across all
+companies at a glance.
+
+8
+00:00:32,424 --> 00:00:37,391
+You can filter by date and company to
+drill into detailed figures.
+
+9
+00:00:37,964 --> 00:00:43,177
+Manage every legal entity in your
+group from the Companies page.
+
+10
+00:00:43,217 --> 00:00:48,266
+When adding a company, PAN, GSTIN,
+and financial year settings
+
+11
+00:00:48,306 --> 00:00:50,554
+are automatically validated.
+
+12
+00:00:51,111 --> 00:00:56,980
+Group Cash Position shows combined bank
+and cash balances across companies.
+
+13
+00:00:57,020 --> 00:01:01,943
+Under Inter-Company, shared expenses
+and loans between entities
+
+14
+00:01:01,983 --> 00:01:06,581
+can be recorded and approved with
+automatic linked entries.
+
+15
+00:01:07,136 --> 00:01:13,414
+Before consolidating, map each company's
+ledgers in Group Account Mapping.
+
+16
+00:01:13,454 --> 00:01:18,367
+The system automatically flags
+any unmapped ledgers first.
+
+17
+00:01:18,407 --> 00:01:24,846
+You can then review consolidated
+statements and cash flow with eliminations.
+
+18
+00:01:25,401 --> 00:01:30,604
+Switch between companies anytime using
+the Company Switcher at the top.
+
+19
+00:01:30,644 --> 00:01:35,404
+Inside any company, you have full
+oversight of ledgers, vouchers,
+
+20
+00:01:35,444 --> 00:01:39,751
+supplier bills, client invoices,
+and construction projects.
+
+21
+00:01:40,306 --> 00:01:46,072
+In the Approvals inbox, the Owner can
+review pending bills and claims.
+
+22
+00:01:46,112 --> 00:01:51,298
+On Period Close, review the close
+checklist for reconciliations
+
+23
+00:01:51,338 --> 00:01:56,016
+and pending items before
+soft-closing the monthly period.
+
+24
+00:01:56,573 --> 00:02:02,351
+Export Trial Balance, Profit &
+Loss, and Balance Sheet reports
+
+25
+00:02:02,391 --> 00:02:06,011
+in Excel, CSV, and PDF formats anytime.
+
+26
+00:02:06,051 --> 00:02:13,883
+On Financial Years, the Group Owner also
+controls the exclusive year-end hard close.
+
+27
+00:02:14,438 --> 00:02:21,066
+Under Users, assign each team member
+their role, company access,
+
+28
+00:02:21,106 --> 00:02:27,828
+and monetary approval limits, or
+deactivate accounts when needed.
+
+29
+00:02:28,401 --> 00:02:34,126
+Approve desktop workstations, revoke
+access, or trigger remote wipe
+
+30
+00:02:34,166 --> 00:02:38,514
+from the Devices page. The
+Owner can also configure
+
+31
+00:02:38,554 --> 00:02:43,151
+the 3-day, 7-day, and 14-day
+offline time limits here.
+
+32
+00:02:43,715 --> 00:02:49,851
+Check database backup health and your
+point-in-time recovery window
+
+33
+00:02:49,891 --> 00:02:56,385
+on Backups & Recovery, and verify
+storage and archiver status directly.
+
+34
+00:02:56,941 --> 00:03:02,576
+Configure two-step verification
+(TOTP MFA) in Security Settings.
+
+35
+00:03:02,616 --> 00:03:06,921
+The Owner can also inspect office LAN, Tailscale,
+
+36
+00:03:06,961 --> 00:03:11,611
+and read-only external auditor
+tunnel endpoints here.
+
+37
+00:03:12,166 --> 00:03:17,932
+Press Ctrl+K anytime for Global
+Search across bills and records.
+
+38
+00:03:17,972 --> 00:03:24,193
+Check alerts in Notifications, browse
+role guides in the Help Centre,
+
+39
+00:03:24,233 --> 00:03:28,356
+and sign out securely from Home when finished.
+
+40
+00:03:28,910 --> 00:03:31,260
+Thank you for using LedgerWorks.

@@ -1,0 +1,111 @@
+{
+  "roleSlug": "auditor",
+  "recordedAt": "2026-11-26T07:42:45.862Z",
+  "viewport": {
+    "width": 1920,
+    "height": 1080,
+    "deviceScaleFactor": 1
+  },
+  "totalDurationSec": 129.435,
+  "scenes": [
+    {
+      "sceneId": "scene-01",
+      "startingRoute": "Title Card",
+      "startSec": 0.467,
+      "endSec": 10.497,
+      "actualDurationSec": 10.03,
+      "targetHoldSec": 10.02,
+      "audioDurationSec": 9.52
+    },
+    {
+      "sceneId": "scene-02",
+      "startingRoute": "/",
+      "startSec": 10.497,
+      "endSec": 20.606,
+      "actualDurationSec": 10.109,
+      "targetHoldSec": 10.1,
+      "audioDurationSec": 9.6
+    },
+    {
+      "sceneId": "scene-03",
+      "startingRoute": "/c/:mipId/chart",
+      "startSec": 20.606,
+      "endSec": 32.082,
+      "actualDurationSec": 11.476,
+      "targetHoldSec": 11.46,
+      "audioDurationSec": 10.96
+    },
+    {
+      "sceneId": "scene-04",
+      "startingRoute": "/c/:mipId/vouchers",
+      "startSec": 32.082,
+      "endSec": 44.039,
+      "actualDurationSec": 11.957,
+      "targetHoldSec": 11.94,
+      "audioDurationSec": 11.44
+    },
+    {
+      "sceneId": "scene-05",
+      "startingRoute": "/c/:mipId/parties",
+      "startSec": 44.039,
+      "endSec": 54.225,
+      "actualDurationSec": 10.186,
+      "targetHoldSec": 10.18,
+      "audioDurationSec": 9.68
+    },
+    {
+      "sceneId": "scene-06",
+      "startingRoute": "/c/:mipId/trial-balance",
+      "startSec": 54.225,
+      "endSec": 71.38,
+      "actualDurationSec": 17.155,
+      "targetHoldSec": 17.14,
+      "audioDurationSec": 16.64
+    },
+    {
+      "sceneId": "scene-07",
+      "startingRoute": "/c/:mipId/cash-flow",
+      "startSec": 71.38,
+      "endSec": 88.126,
+      "actualDurationSec": 16.746,
+      "targetHoldSec": 16.74,
+      "audioDurationSec": 16.24
+    },
+    {
+      "sceneId": "scene-08",
+      "startingRoute": "/c/:mipId/tax-reports",
+      "startSec": 88.126,
+      "endSec": 103.194,
+      "actualDurationSec": 15.068,
+      "targetHoldSec": 15.06,
+      "audioDurationSec": 14.56
+    },
+    {
+      "sceneId": "scene-09",
+      "startingRoute": "/c/:mipId/document-templates",
+      "startSec": 103.194,
+      "endSec": 113.942,
+      "actualDurationSec": 10.748,
+      "targetHoldSec": 10.74,
+      "audioDurationSec": 10.24
+    },
+    {
+      "sceneId": "scene-10",
+      "startingRoute": "/security",
+      "startSec": 113.942,
+      "endSec": 126.528,
+      "actualDurationSec": 12.586,
+      "targetHoldSec": 12.58,
+      "audioDurationSec": 12.08
+    },
+    {
+      "sceneId": "scene-11",
+      "startingRoute": "Outro Card",
+      "startSec": 126.528,
+      "endSec": 129.435,
+      "actualDurationSec": 2.907,
+      "targetHoldSec": 2.9,
+      "audioDurationSec": 2.4
+    }
+  ]
+}

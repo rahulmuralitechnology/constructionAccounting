@@ -78,3 +78,4 @@ export * from './data-migration';
 export * from './help';
 export * from './desktop-update';
 export * from './remote-access';
+export * from './mcp';
