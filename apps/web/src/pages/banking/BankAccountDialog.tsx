@@ -22,7 +22,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createBankAccount, updateBankAccount } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function BankAccountDialog({
   companyId,

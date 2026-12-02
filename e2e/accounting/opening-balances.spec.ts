@@ -13,28 +13,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi as signIn } from '../support/ui';
 
 async function openSection(page: Page, company: Company, section: string) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: section })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+  await openCompanySection(page, company, section);
 }
 
 async function fillRow(

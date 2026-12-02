@@ -25,6 +25,7 @@ import {
   type ProfitLossSection,
 } from '@ledgerworks/domain';
 import { ReportExportButtons } from '../../components/ReportExportButtons';
+import { ReportSummaryStrip } from '../../components/ReportSummaryStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
@@ -140,7 +141,8 @@ export function ProfitLossPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Profit and loss"
+          title="Profit & Loss"
+          subtitle="Income earned minus expenses for the selected period"
           actions={
             <ReportExportButtons
               company={company}
@@ -154,6 +156,25 @@ export function ProfitLossPage() {
           }
         />
         <UnsyncedReportBanner companyId={company.id} />
+        <ReportSummaryStrip
+          headline={`In plain English: You earned ${signed(report.income.totalPaise)} and spent ${signed(report.expenses.totalPaise)} in ${report.range.label}, leaving a net ${report.netPaise < 0 ? 'loss' : 'profit'} of ${signed(Math.abs(report.netPaise))}.`}
+          cards={[
+            { label: 'Total earned (Income)', value: signed(report.income.totalPaise) },
+            { label: 'Total spent (Expenses)', value: signed(report.expenses.totalPaise) },
+            {
+              label: `Net ${netLabel(report.netPaise)}`,
+              value: signed(report.netPaise),
+              tone: report.netPaise < 0 ? 'error.main' : 'success.main',
+            },
+            {
+              label: 'Profit margin',
+              value:
+                report.income.totalPaise > 0
+                  ? `${((report.netPaise / report.income.totalPaise) * 100).toFixed(1)}%`
+                  : '—',
+            },
+          ]}
+        />
         <Stack
           direction={{ xs: 'column', md: 'row' }}
           spacing={2}

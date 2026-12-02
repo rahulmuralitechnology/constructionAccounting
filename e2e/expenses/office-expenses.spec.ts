@@ -9,39 +9,15 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -128,8 +104,8 @@ test.describe('F4.01 Office expense management', () => {
   test('built-in categories are available and an office expense is created, approved and posted to its expense ledger', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Office expenses');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Office Expenses');
 
     // Verify all 10 built-in categories appear in Manage categories.
     await appPage.getByRole('button', { name: 'Manage categories' }).click();
@@ -161,8 +137,9 @@ test.describe('F4.01 Office expense management', () => {
     const description = `Head office electricity ${randomDigits(5)}`;
     await appPage.getByLabel(/^Description/).fill(description);
     await appPage.getByLabel(/^Amount \(₹\)/).fill('8500');
-    await appPage.getByRole('combobox', { name: /^GST rate/ }).click();
-    await appPage.getByRole('option', { name: '18%' }).click();
+    await appPage.getByRole('combobox', { name: /^Tax code/ }).click();
+    await appPage.getByRole('option', { name: /^GST18\b/ }).click();
+    await expect(appPage.getByLabel('GST rate')).toHaveValue('18%');
     await appPage.getByLabel('Reference').fill('MSEDCL-OCT-26');
     await appPage.getByLabel('Vendor or payee').fill('MSEDCL');
 
@@ -185,7 +162,7 @@ test.describe('F4.01 Office expense management', () => {
     );
 
     // Submit the draft for approval.
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(expenseNumber) })
@@ -197,18 +174,18 @@ test.describe('F4.01 Office expense management', () => {
     await expect(
       appPage.getByRole('region', { name: 'Approval' }).getByLabel('Approval status'),
     ).toHaveText('Awaiting approval');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Approver opens the expense from the Approvals inbox and approves it.
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(expenseNumber) });
     await expect(inboxRow).toContainText('Expenses');
     await expect(inboxRow).toContainText('Step 1 of 1 · Admin expense approval');
     await expect(inboxRow).toContainText(accountant.displayName);
-    await inboxRow.click();
+    await openApprovalDocumentFromInbox(appPage, new RegExp(expenseNumber), expenseNumber);
 
     await expect(heading).toBeVisible();
     const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
@@ -219,14 +196,14 @@ test.describe('F4.01 Office expense management', () => {
     await expect(appPage.getByText('Approved.', { exact: true })).toBeVisible();
     await expect(appPage.getByLabel('Expense status')).toHaveText('Approved');
     await expect(approvalRegion.getByLabel('Approval status')).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Accountant verifies the ledger is still untouched before posting, then posts the expense.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openLedger(appPage, company, electricityLedger);
     await expect(appPage.getByLabel('Closing balance')).toHaveText(formatPaise(0));
 
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(expenseNumber) })
@@ -246,7 +223,7 @@ test.describe('F4.01 Office expense management', () => {
     await postDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postDialog).toHaveCount(0);
     await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
     await expect(appPage.getByRole('button', { name: 'Post expense' })).toHaveCount(0);
 
     const voucherNumber = (await appPage
@@ -273,8 +250,8 @@ test.describe('F4.01 Office expense management', () => {
   test('custom categories can be created and unapproved or rejected expenses cannot be posted', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Office expenses');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage.getByRole('button', { name: 'New office expense' }).click();
 
     const customCategoryName = `Courier & Postage ${randomDigits(4)}`;
@@ -343,7 +320,7 @@ test.describe('F4.01 Office expense management', () => {
     );
     expect(rejectedPost.status()).toBe(409);
 
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(created.expenseNumber) })

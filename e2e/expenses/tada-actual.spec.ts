@@ -13,6 +13,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -71,38 +77,8 @@ function makeReceiptPng(): Buffer {
   ]);
 }
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
-
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -174,11 +150,20 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     expect(projRes.status()).toBe(201);
     project = (await projRes.json()) as Project;
 
-    const siteRes = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-      data: { kind: 'site', code: `SITE-HJW-${randomDigits(3)}`, name: 'Hinjewadi Yard' },
+    const siteCode = `SITE-HJW-${randomDigits(3)}`;
+    const siteRes = await ownerApi.post(`/api/c/${company.id}/projects/${project.id}/sites`, {
+      data: { code: siteCode, name: 'Hinjewadi Yard' },
     });
     expect(siteRes.status()).toBe(201);
-    site = (await siteRes.json()) as DimensionValue;
+    const siteBody = (await siteRes.json()) as { sites: DimensionValue[] };
+    site = siteBody.sites.find((s) => s.code === siteCode)!;
+    const siblingSiteRes = await ownerApi.post(
+      `/api/c/${company.id}/projects/${project.id}/sites`,
+      {
+        data: { code: `SITE-VAN-${randomDigits(3)}`, name: 'Vanaz Car Shed' },
+      },
+    );
+    expect(siblingSiteRes.status()).toBe(201);
 
     const empRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
       data: {
@@ -232,11 +217,13 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     const day2 = `${yearMonth}-06`;
     const day3 = `${yearMonth}-07`;
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
 
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     // Only active employee parties appear in the Employee picker.
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
@@ -332,9 +319,12 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     await appPage.getByRole('button', { name: 'Save claim' }).click();
 
     // Claim detail page verifies saved totals, route, dimensions, receipts, and missing-receipt flag.
-    const heading = appPage.getByRole('heading', { level: 1, name: /^TA\/DA claim CLM-\d+$/ });
+    const heading = appPage.getByRole('heading', {
+      level: 1,
+      name: /^Travel & site claim CLM-\d+$/,
+    });
     await expect(heading).toBeVisible();
-    const claimNumber = (await heading.textContent())!.replace('TA/DA claim ', '').trim();
+    const claimNumber = (await heading.textContent())!.replace('Travel & site claim ', '').trim();
 
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expect(appPage.getByLabel('Receipt status')).toHaveText('Missing receipt (1)');
@@ -392,7 +382,7 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     await expect(previewDialog).toHaveCount(0);
 
     // List grid also surfaces total and missing-receipt flag.
-    await appPage.getByRole('button', { name: 'All TA/DA claims' }).click();
+    await appPage.getByRole('button', { name: 'All travel & site claims' }).click();
     const gridRow = appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) });
@@ -419,16 +409,16 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(claimNumber) });
     await expect(inboxRow).toContainText('Employee claims');
     await expect(inboxRow).toContainText(formatPaise(510_000));
-    await inboxRow.click();
+    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
 
     await expect(heading).toBeVisible();
     const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
@@ -437,10 +427,10 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     await approveDialog.getByLabel('Comment').fill('Travel bills verified against site visit log.');
     await approveDialog.getByRole('button', { name: 'Approve' }).click();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) })
@@ -457,7 +447,7 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
     await postDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
 
     // Verify ledger postings: ₹3,200.00 Dr to Lodging, ₹1,900.00 Dr to Travel, ₹5,100.00 Cr to Bank.
     await openLedger(appPage, company, lodgingLedger);

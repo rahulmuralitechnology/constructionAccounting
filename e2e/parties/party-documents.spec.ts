@@ -11,25 +11,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openParty(page: Page, company: Company, party: Party) {
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Parties' })
-    .click();
-  await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -92,7 +79,7 @@ test.describe('F2.02 Party document storage', () => {
   });
 
   test('documents are uploaded to a party and downloaded again', async ({ appPage }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openParty(appPage, company, party);
     const documents = appPage.getByRole('region', { name: 'Documents' });
     const table = documents.getByRole('table', { name: 'Party documents' });
@@ -164,7 +151,7 @@ test.describe('F2.02 Party document storage', () => {
     expect(stored).toBeDefined();
 
     // The project manager can open the party but sees no documents.
-    await signIn(appPage, manager);
+    await signInUi(appPage, manager);
     await openParty(appPage, company, party);
     await expect(appPage.getByRole('region', { name: 'Documents' })).toHaveCount(0);
     await expect(appPage.getByText(contract.name)).toHaveCount(0);

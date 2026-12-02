@@ -21,7 +21,7 @@ async function expectSignedIn(page: Page, user: TestUser) {
 
 async function expectOnSignInPage(page: Page) {
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+    page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
   ).toBeVisible();
 }
 

@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -14,29 +14,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { DEPLOY_URL, createUser, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, openWorkspaceTab, signInUi, signOutUi } from '../support/ui';
 
 const rupees = (amount: number) => Math.round(amount * 100);
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-}
 
 test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => {
   test.skip(({ target }) => target !== 'web', 'Milestone billing is verified in the web app.');
@@ -100,13 +80,8 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     const openPeriod = years[0]!.periods.find((p) => p.startDate <= today && today <= p.endDate);
     txDate = openPeriod ? today : years[0]!.periods[0]!.startDate;
 
-    const createLedger = async (name: string, nature: string) => {
-      const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name, nature },
-      });
-      expect(res.status(), await res.text()).toBe(201);
-      return (await res.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, name, { nature });
 
     revenueLedger = await createLedger('Contract Milestone Revenue', 'income');
     receivableLedger = await createLedger('Trade Receivables', 'asset');
@@ -168,11 +143,12 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
 
     // 2. PM signs in, configures Milestone 1 (25% = ₹3,00,000) & Milestone 2 (30% = ₹3,60,000),
     //    verifies >100% cumulative milestone fails validation, and submits progress claim for Milestone 1.
-    await signIn(appPage, pm);
+    await signInUi(appPage, pm);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Clubhouse Lump-Sum Package' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const milestoneSection = appPage.getByRole('region', {
       name: 'Milestones & progress claims',
@@ -263,14 +239,15 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     await expect(claimDialog).toBeHidden();
     await expect(milestonesGrid).toContainText('Claim submitted');
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 3. Approver signs in and approves ONLY Milestone 1 (leaving Milestone 2 Pending/unapproved).
-    await signIn(appPage, approver);
+    await signInUi(appPage, approver);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Clubhouse Lump-Sum Package' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     await appPage.getByRole('button', { name: 'Approve Foundation & Plinth Completion' }).click();
     await expect(
@@ -282,7 +259,7 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
         .getByRole('grid', { name: 'Milestones' }),
     ).toContainText('Approved');
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Load IDs for API checks.
     const latestProj = (await (
@@ -297,11 +274,12 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
 
     // 4. Accountant signs in, verifies unapproved Milestone 2 cannot be billed (UI disabled + API 409),
     //    then bills Milestone 1 (25% -> ₹3,00,000.00 pre-tax + 18% GST = ₹3,54,000.00).
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Clubhouse Lump-Sum Package' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const acctSection = appPage.getByRole('region', {
       name: 'Milestones & progress claims',
@@ -407,9 +385,13 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     );
     expect(doubleBillRes.status()).toBe(409);
 
-    // Edit invoice: customer, project, quantity, and rate are locked; narration edits cleanly.
+    // Edit invoice: client, project, quantity, and rate are locked; narration edits cleanly.
     await appPage.getByRole('button', { name: 'Edit invoice' }).click();
-    await expect(appPage.getByLabel('Customer')).toBeDisabled();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Edit invoice ${invoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByText(/Client:.*derived from project/)).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Change client' })).toHaveCount(0);
     await expect(appPage.getByLabel('Project')).toBeDisabled();
     await expect(appPage.getByLabel('Quantity for line 1')).toBeDisabled();
     await expect(appPage.getByLabel('Rate for line 1')).toBeDisabled();
@@ -434,13 +416,13 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
-    await postDialog.getByLabel('Customer receivable ledger').click();
+    await postDialog.getByLabel('Client receivable account').click();
     await appPage.getByRole('option', { name: receivableLedger.name }).click();
     await postDialog.getByLabel('Output GST ledger').click();
     await appPage.getByRole('option', { name: outputGstLedger.name }).click();
     await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(postDialog).toBeHidden();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
 
     // Return to ProjectPage -> verify F5.09 profitability & Milestone 1 status Billed (INV-...).
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
@@ -459,6 +441,7 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
         .nth(2),
     ).toHaveText(formatPaise(rupees(900_000)));
 
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
     const sectionAfterPost = appPage.getByRole('region', {
       name: 'Milestones & progress claims',
     });
@@ -516,13 +499,14 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     expect(rejectRes.status(), await rejectRes.text()).toBe(200);
 
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
     await expect(
       appPage
         .getByRole('region', { name: 'Milestones & progress claims' })
         .getByRole('checkbox', { name: 'Select Superstructure Completion' }),
     ).toBeEnabled();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 8. Closed project blocks new milestones.
     const closeRes = await ownerApi.post(`/api/c/${company.id}/projects/${projectId}/close`);

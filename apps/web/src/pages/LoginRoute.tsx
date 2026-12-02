@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useLoaderData, useNavigate, useSearchParams } from 'react-router';
 import { LoginPage, MfaChallengePage } from '@ledgerworks/ui';
 import { ApiError, login, verifyMfa } from '../api';
-import { landingPath, SIGN_IN_NOTICES, type LoginData, type SignInReason } from '../session';
+import { resolveLandingPath, SIGN_IN_NOTICES, type LoginData, type SignInReason } from '../session';
 import { ServerConnectionNote } from './server/ServerConnectionNote';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function LoginRoute() {
   const { connection } = useLoaderData() as LoginData;
@@ -33,7 +33,7 @@ export function LoginRoute() {
         setChallengeToken(result.challengeToken);
         setSubmitting(false);
       } else {
-        navigate(landingPath(result.session), { replace: true });
+        navigate(await resolveLandingPath(result.session), { replace: true });
       }
     } catch (error) {
       fail(error);
@@ -45,7 +45,8 @@ export function LoginRoute() {
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      navigate(landingPath(await verifyMfa(challengeToken, code)), { replace: true });
+      const session = await verifyMfa(challengeToken, code);
+      navigate(await resolveLandingPath(session), { replace: true });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'MFA_CHALLENGE_EXPIRED') {
         setChallengeToken(null);

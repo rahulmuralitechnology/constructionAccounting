@@ -11,27 +11,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'Ledgers');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -40,18 +23,16 @@ async function openLedger(page: Page, company: Company, ledger: Ledger) {
 }
 
 async function openParty(page: Page, company: Company, party: Party) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: 'Parties' }).click();
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
 }
 
 async function openBill(page: Page, company: Company, bill: Bill) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: 'Supplier bills' }).click();
+  await openCompanySection(page, company, 'Purchase Bills');
   await page
     .getByRole('grid', { name: 'Bills' })
     .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) })
@@ -174,7 +155,7 @@ test.describe('F2.08 Bill approval and posting', () => {
     const draft = await createBill(invoiceNumber, electricity, 600_000, 0, 'Office electricity');
     expect(draft.totalPaise).toBe(600_000);
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     const notPosted = async () => {
       await openLedger(appPage, company, electricity);
       await expect(appPage.getByLabel('Closing balance')).toHaveText(formatPaise(0));
@@ -213,7 +194,7 @@ test.describe('F2.08 Bill approval and posting', () => {
     await dialog.getByRole('button', { name: 'Post' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
     const voucherNumber = (await appPage
       .getByRole('link', { name: 'Voucher', exact: true })
       .textContent())!;

@@ -28,6 +28,7 @@ import {
   type FinancialYear,
 } from '@ledgerworks/domain';
 import { ReportExportButtons } from '../../components/ReportExportButtons';
+import { ReportSummaryStrip } from '../../components/ReportSummaryStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 import {
@@ -175,7 +176,8 @@ export function CashFlowPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Cash flow statement"
+          title="Cash Flow"
+          subtitle="How cash moved in and out across operations, investments, and financing"
           actions={
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
               <ReportExportButtons
@@ -254,6 +256,30 @@ export function CashFlowPage() {
             {warning}
           </Alert>
         ))}
+
+        <ReportSummaryStrip
+          headline={`In plain English: Cash & bank balances started at ${formatCashAmount(report.openingCashAndBankPaise)} and ended at ${formatCashAmount(report.closingCashAndBankPaise)}, a net ${report.netCashMovementPaise < 0 ? 'decrease' : 'increase'} of ${formatCashAmount(Math.abs(report.netCashMovementPaise))}.`}
+          cards={[
+            {
+              label: 'Cash & bank at start',
+              value: formatCashAmount(report.openingCashAndBankPaise),
+            },
+            {
+              label: 'Day-to-day operations cash',
+              value: formatCashAmount(report.operatingCashFlowPaise),
+              tone: report.operatingCashFlowPaise < 0 ? 'warning.main' : 'success.main',
+            },
+            {
+              label: 'Net cash change',
+              value: formatCashAmount(report.netCashMovementPaise),
+              tone: report.netCashMovementPaise < 0 ? 'error.main' : 'success.main',
+            },
+            {
+              label: 'Cash & bank at end',
+              value: formatCashAmount(report.closingCashAndBankPaise),
+            },
+          ]}
+        />
 
         <CashFlowKpiStrip
           operatingPaise={report.operatingCashFlowPaise}

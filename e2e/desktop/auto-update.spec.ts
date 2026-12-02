@@ -133,7 +133,7 @@ test.describe('F8.05 Windows installer and auto-update', () => {
 
       await desktop.page.getByRole('button', { name: 'Check for updates' }).click();
       await expect(
-        desktop.page.getByText(`LedgerWorks Desktop v${targetVersion} is up to date.`),
+        desktop.page.getByText(`SAAMS Accountings Desktop v${targetVersion} is up to date.`),
       ).toBeVisible();
     } finally {
       await desktop.close();

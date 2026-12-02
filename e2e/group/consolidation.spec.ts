@@ -14,15 +14,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openSideNavItem, signInUi } from '../support/ui';
 
 async function setDatePicker(page: Page, labelPrefix: string, isoDate: string) {
   const [year, month, day] = isoDate.split('-');
@@ -239,10 +231,10 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
     appPage,
     openRoute,
   }) => {
-    await signIn(appPage, accountant);
-    await expect(sideNav(appPage).getByRole('link', { name: 'Consolidated reports' })).toHaveCount(
-      0,
-    );
+    await signInUi(appPage, accountant);
+    await expect(
+      appPage.getByRole('navigation', { name: 'Side navigation' }).getByRole('link', { name: 'Consolidated reports' }),
+    ).toHaveCount(0);
 
     const apiRes = await accountantApi.get(
       `/api/group/consolidation?companyIds=${companyA.id},${companyB.id}`,
@@ -260,7 +252,7 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
     appPage,
     openRoute,
   }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
 
     // 1. Before mapping, /group/consolidation blocks with unmapped ledger list.
     await openRoute(`/group/consolidation?companyIds=${companyA.id},${companyB.id}`);
@@ -284,42 +276,59 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
     const lineId = (code: string) =>
       mappingState.groupLines.find((line) => line.code === code)!.id;
 
+    const explicitUpdates = [
+      { companyId: companyA.id, ledgerId: bankA.id, groupLineId: lineId('GRP-AST-CASH') },
+      { companyId: companyA.id, ledgerId: dueFromB.id, groupLineId: lineId('GRP-AST-IC') },
+      { companyId: companyA.id, ledgerId: capitalA.id, groupLineId: lineId('GRP-EQ-CAP') },
+      { companyId: companyA.id, ledgerId: revenueA.id, groupLineId: lineId('GRP-INC-CONT') },
+      {
+        companyId: companyA.id,
+        ledgerId: icRecoveryIncomeA.id,
+        groupLineId: lineId('GRP-INC-IC'),
+      },
+      {
+        companyId: companyA.id,
+        ledgerId: electricityA.id,
+        groupLineId: lineId('GRP-EXP-OPS'),
+      },
+      { companyId: companyB.id, ledgerId: bankB.id, groupLineId: lineId('GRP-AST-CASH') },
+      { companyId: companyB.id, ledgerId: dueToA.id, groupLineId: lineId('GRP-LIB-IC') },
+      { companyId: companyB.id, ledgerId: capitalB.id, groupLineId: lineId('GRP-EQ-CAP') },
+      { companyId: companyB.id, ledgerId: revenueB.id, groupLineId: lineId('GRP-INC-CONT') },
+      {
+        companyId: companyB.id,
+        ledgerId: icSharedCostB.id,
+        groupLineId: lineId('GRP-EXP-IC'),
+      },
+    ];
+    const explicitIds = new Set(explicitUpdates.map((u) => u.ledgerId));
+    const defaultCodeByNature: Record<string, string> = {
+      asset: 'GRP-AST-CASH',
+      liability: 'GRP-LIB-AP',
+      equity: 'GRP-EQ-CAP',
+      income: 'GRP-INC-CONT',
+      expense: 'GRP-EXP-OPS',
+    };
+    const starterUpdates = mappingState.companyLedgers
+      .filter((l) => !explicitIds.has(l.ledgerId))
+      .map((l) => ({
+        companyId: l.companyId,
+        ledgerId: l.ledgerId,
+        groupLineId:
+          mappingState.groupLines.find((gl) => gl.code === defaultCodeByNature[l.nature])?.id ??
+          mappingState.groupLines.find((gl) => gl.nature === l.nature)!.id,
+      }));
+
     const saveMappingsRes = await ownerApi.put('/api/group/account-mappings', {
       data: {
         selectedCompanyIds: [companyA.id, companyB.id],
-        updates: [
-          { companyId: companyA.id, ledgerId: bankA.id, groupLineId: lineId('GRP-AST-CASH') },
-          { companyId: companyA.id, ledgerId: dueFromB.id, groupLineId: lineId('GRP-AST-IC') },
-          { companyId: companyA.id, ledgerId: capitalA.id, groupLineId: lineId('GRP-EQ-CAP') },
-          { companyId: companyA.id, ledgerId: revenueA.id, groupLineId: lineId('GRP-INC-CONT') },
-          {
-            companyId: companyA.id,
-            ledgerId: icRecoveryIncomeA.id,
-            groupLineId: lineId('GRP-INC-IC'),
-          },
-          {
-            companyId: companyA.id,
-            ledgerId: electricityA.id,
-            groupLineId: lineId('GRP-EXP-OPS'),
-          },
-          { companyId: companyB.id, ledgerId: bankB.id, groupLineId: lineId('GRP-AST-CASH') },
-          { companyId: companyB.id, ledgerId: dueToA.id, groupLineId: lineId('GRP-LIB-IC') },
-          { companyId: companyB.id, ledgerId: capitalB.id, groupLineId: lineId('GRP-EQ-CAP') },
-          { companyId: companyB.id, ledgerId: revenueB.id, groupLineId: lineId('GRP-INC-CONT') },
-          {
-            companyId: companyB.id,
-            ledgerId: icSharedCostB.id,
-            groupLineId: lineId('GRP-EXP-IC'),
-          },
-        ],
+        updates: [...explicitUpdates, ...starterUpdates],
       },
     });
     expect(saveMappingsRes.status(), await saveMappingsRes.text()).toBe(200);
 
     // 2. Navigate via side nav and select Company A, Company B, and period.
-    const navLink = sideNav(appPage).getByRole('link', { name: 'Consolidated reports' });
-    await expect(navLink).toBeVisible();
-    await navLink.click();
+    await openSideNavItem(appPage, 'Group', 'Consolidated reports');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Consolidated financial reports' }),
     ).toBeVisible();

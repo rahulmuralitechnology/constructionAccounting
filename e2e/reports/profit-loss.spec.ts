@@ -14,23 +14,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openProfitLoss(page: Page, company: Company) {
-  const sideNav = page.getByRole('navigation', { name: 'Side navigation' });
-  await sideNav.getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav.getByRole('link', { name: 'Profit and loss' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Profit and loss' })).toBeVisible();
+  await openCompanySection(page, company, 'Profit & Loss');
 }
 
 async function choosePeriod(page: Page, label: string) {
@@ -147,7 +134,7 @@ test.describe('F1.11 Profit and loss', () => {
   });
 
   test('totals match the posted sample data', async ({ appPage }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openProfitLoss(appPage, company);
     await expect(appPage.getByRole('combobox', { name: /^Financial year/ })).toHaveText(year.label);
     await expect(appPage.getByRole('combobox', { name: /^Period/ })).toHaveText('Whole year');
@@ -180,14 +167,14 @@ test.describe('F1.11 Profit and loss', () => {
       .getByRole('grid', { name: 'Expenses' })
       .getByRole('link', { name: wages.name })
       .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'General ledger' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'General Ledger' })).toBeVisible();
     await expect(appPage.getByRole('heading', { level: 2, name: wages.name })).toBeVisible();
     await expect(appPage.getByLabel('Closing balance')).toHaveText(`${money(20_000)} Dr`);
   });
 
   test('the period filter and comparison change the figures', async ({ appPage }) => {
     const [first, second] = year.periods;
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openProfitLoss(appPage, company);
 
     await choosePeriod(appPage, second!.label);

@@ -56,7 +56,7 @@ export function McpSetupDialog({
         return {
           label: 'Claude Code command',
           code: configs.claudeCodeCommand,
-          note: 'Run once in your terminal to register LedgerWorks with Claude Code.',
+          note: 'Run once in your terminal to register SAAMS Accountings with Claude Code.',
         };
       case 2:
         return {
@@ -80,7 +80,7 @@ export function McpSetupDialog({
         {created && configs && (
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <Alert severity="warning">
-              Copy your MCP access token now. For security, LedgerWorks stores only a cryptographic
+              Copy your MCP access token now. For security, SAAMS Accountings stores only a cryptographic
               hash and will not show this token again after you close this dialog.
             </Alert>
 

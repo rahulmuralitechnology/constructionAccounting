@@ -10,7 +10,7 @@ import {
 import { formatPaise } from './money';
 
 export const PARTY_TYPES = [
-  { value: 'customer', label: 'Customer' },
+  { value: 'customer', label: 'Client' },
   { value: 'supplier', label: 'Supplier' },
   { value: 'subcontractor', label: 'Subcontractor' },
   { value: 'labour_contractor', label: 'Labour contractor' },

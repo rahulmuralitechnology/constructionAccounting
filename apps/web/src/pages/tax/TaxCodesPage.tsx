@@ -60,7 +60,7 @@ export interface TaxCodesData {
   taxSignoff?: TaxSignoffState | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (value: Dayjs | null) =>
   value && value.isValid() ? value.format('YYYY-MM-DD') : '';

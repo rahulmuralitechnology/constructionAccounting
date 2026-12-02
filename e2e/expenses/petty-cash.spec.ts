@@ -15,33 +15,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -204,8 +181,8 @@ test.describe('F4.10 Petty cash', () => {
       },
     });
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Petty cash');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Petty cash');
 
     await expect(appPage.getByLabel('Active petty cash funds')).toHaveText('0');
     await expect(appPage.getByLabel('Total authorized float')).toHaveText(formatPaise(0));

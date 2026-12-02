@@ -3,13 +3,7 @@ import type { Company, Ledger } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, sqlAsApp, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { signInUi as signIn } from '../support/ui';
 
 const history = (page: Page) => page.getByRole('list', { name: 'History' });
 const entries = (page: Page) => history(page).getByRole('listitem');

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   todayInIndia,
@@ -15,15 +15,9 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi, signOutUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-
-async function signInUi(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function signInApi(request: APIRequestContext, user: TestUser) {
   const res = await request.post(`${DEPLOY_URL}/api/auth/login`, {
@@ -245,6 +239,7 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
       let desktop = await launchDesktop(playwright, { profileDir });
       try {
         await signInUi(desktop.page, accountant);
+        await openHome(desktop.page);
 
         const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
         await expect(deviceCard).toContainText('Waiting for approval');
@@ -303,7 +298,7 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
       try {
         const { page } = desktop;
         await expect(
-          page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+          page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
         ).toBeVisible();
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
@@ -317,8 +312,9 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
 
         // Valid cached password logs in offline.
         await signInUi(page, accountant);
+        await openHome(page);
 
-        const companiesList = page.getByRole('list', { name: 'Your companies' });
+        const companiesList = page.getByLabel('Your companies');
         await expect(companiesList).toContainText(permitted.legalName);
         await expect(companiesList).not.toContainText(unpermitted.legalName);
 
@@ -329,18 +325,16 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
 
         // 5. Open the permitted company offline and browse its synced records.
         await companiesList.getByRole('button', { name: new RegExp(permitted.legalName) }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
         await expect(page.getByText('Working offline')).toBeVisible();
 
+        await openCompanySection(page, permitted, 'Ledgers');
         const ledgersGrid = page.getByRole('grid', { name: 'Ledgers' });
         await expect(ledgersGrid).toContainText('Ready Mix Concrete M40');
         await expect(ledgersGrid).toContainText('₹5,000.00 Dr');
 
-        const nav = page.getByRole('navigation', { name: 'Side navigation' });
-
-        // Parties + Party ledger offline.
-        await nav.getByRole('link', { name: 'Parties' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
+        // Contacts + Contact ledger offline.
+        await openCompanySection(page, permitted, 'Contacts');
         await expect(page.getByText('Sahyadri Ready Mix Pvt Ltd')).toBeVisible();
         await expect(page.getByText('MahaMetro Rail Corporation')).toBeVisible();
         await page.getByText('Sahyadri Ready Mix Pvt Ltd').click();
@@ -349,24 +343,19 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
         ).toBeVisible();
         await expect(page.getByText('₹5,000.00').first()).toBeVisible();
 
-        // Supplier bills + Bill detail offline.
-        await nav.getByRole('link', { name: 'Supplier bills' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
+        // Purchase bills + Bill detail offline.
+        await openCompanySection(page, permitted, 'Purchase Bills');
         await expect(page.getByText('SRM/26-27/901')).toBeVisible();
         await page.getByText('SRM/26-27/901').click();
         await expect(page.getByText('RMC M40 Grade pumpable')).toBeVisible();
 
         // Client invoices offline.
-        await nav.getByRole('link', { name: 'Client invoices' }).click();
-        await expect(
-          page.getByRole('heading', { level: 1, name: 'Client invoices' }),
-        ).toBeVisible();
+        await openCompanySection(page, permitted, 'Client Invoices');
         await expect(page.getByText(postedInvoice.invoiceNumber)).toBeVisible();
         await expect(page.getByText('MahaMetro Rail Corporation')).toBeVisible();
 
         // Vouchers offline.
-        await nav.getByRole('link', { name: 'Vouchers' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible();
+        await openCompanySection(page, permitted, 'Vouchers');
         const vouchersGrid = page.getByRole('grid', { name: 'Vouchers' });
         await expect(
           vouchersGrid.getByText('Bill SRM/26-27/901 from SUP-OFF · Sahyadri Ready Mix Pvt Ltd'),
@@ -378,14 +367,12 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
         ).toBeVisible();
 
         // Trial balance offline.
-        await nav.getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, permitted, 'Trial Balance');
         await expect(page.getByText('Ready Mix Concrete M40')).toBeVisible();
         await expect(page.getByText('Civil Works Revenue')).toBeVisible();
 
         // Projects offline.
-        await nav.getByRole('link', { name: 'Projects' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+        await openCompanySection(page, permitted, 'Projects');
         await expect(page.getByText('Elevated Corridor Package 2')).toBeVisible();
 
         // Unpermitted company remains strictly inaccessible offline.
@@ -398,12 +385,7 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
         expect(unpermittedCheck.status).toBe(403);
 
         // Sign out clears the offline session and returns to the offline sign-in screen.
-        await nav.getByRole('link', { name: 'Home' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-        await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-        await expect(
-          page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-        ).toBeVisible();
+        await signOutUi(page);
       } finally {
         await desktop.close();
       }

@@ -17,6 +17,24 @@ export function landingPath(session: SessionInfo): string {
   return session.user.mfaSetupRequired ? '/security' : '/home';
 }
 
+/**
+ * Resolves the post-login destination cleanly: single-company non-owner users land directly on
+ * their company's Overview, while multi-company users and owners land on `/home`.
+ */
+export async function resolveLandingPath(session: SessionInfo): Promise<string> {
+  if (session.user.mfaSetupRequired) return '/security';
+  if (session.user.isOwner) return '/home';
+  const companies = await listMyCompanies().catch(() => []);
+  const active = companies.filter((company) => company.status === 'active');
+  if (active.length === 1) {
+    return `/c/${active[0]!.id}/overview`;
+  }
+  if (active.length === 0 && companies.length === 1) {
+    return `/c/${companies[0]!.id}/overview`;
+  }
+  return '/home';
+}
+
 /** Loader for pages a user may open before completing required MFA enrolment. */
 export async function requireAnySession(): Promise<SessionInfo> {
   try {
@@ -94,7 +112,7 @@ export async function loginLoader(): Promise<LoginData> {
     throw redirect('/server');
   }
   const session = await getSession().catch(() => null);
-  if (session) throw redirect(landingPath(session));
+  if (session) throw redirect(await resolveLandingPath(session));
   return { connection, syncStatus };
 }
 

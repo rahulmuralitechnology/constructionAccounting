@@ -3,21 +3,16 @@ import type { Company, Ledger } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, sqlAsApp, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanyCard, openHome, signInUi as signIn } from '../support/ui';
 
 function companyList(page: Page) {
-  return page.getByRole('list', { name: 'Your companies' });
+  return page.getByLabel('Your companies');
 }
 
-async function openCompany(page: Page, company: Company) {
-  await companyList(page).getByRole('button', { name: company.legalName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+async function openCompanyLedgers(page: Page, company: Company) {
+  await openCompanyCard(page, company);
+  await page.goto(`/c/${company.id}/ledgers`);
+  await expect(page.getByRole('heading', { level: 1, name: 'All Accounts' })).toBeVisible();
   await expect(page.getByLabel('Current company')).toHaveText(company.legalName);
 }
 
@@ -51,7 +46,7 @@ test.describe('F0.07 Separate company data and isolation', () => {
     const ledgerName = `Site cash ${randomDigits(5)}`;
     await appPage.reload();
 
-    await openCompany(appPage, companyA);
+    await openCompanyLedgers(appPage, companyA);
     await appPage.getByRole('button', { name: 'New ledger' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'New ledger' });
     await dialog.getByLabel(/^Ledger name/).fill(ledgerName);
@@ -63,10 +58,8 @@ test.describe('F0.07 Separate company data and isolation', () => {
     const ledgerUrl = appPage.url();
 
     await appPage.getByRole('button', { name: 'All ledgers' }).click();
-    await appPage.getByRole('button', { name: 'Back to home' }).click();
-    await openCompany(appPage, companyB);
+    await openCompanyLedgers(appPage, companyB);
     await expect(ledgerRows(appPage).filter({ hasText: ledgerName })).toHaveCount(0);
-    await expect(appPage.getByText('No ledgers in this company yet.')).toBeVisible();
 
     // Company A's ledger opened under Company B's address is not found.
     const ledgerId = ledgerUrl.split('/').at(-1)!;
@@ -96,12 +89,13 @@ test.describe('F0.07 Separate company data and isolation', () => {
     const member = createUser('iso-member');
     grantCompany(member.email, companyB.code);
     await signIn(appPage, member);
+    await openHome(appPage);
 
     await expect(companyList(appPage).getByRole('button')).toHaveCount(1);
     await expect(companyList(appPage)).toContainText(companyB.legalName);
     await expect(companyList(appPage)).not.toContainText(companyA.legalName);
 
-    await openCompany(appPage, companyB);
+    await openCompanyLedgers(appPage, companyB);
     await expect(ledgerRows(appPage).filter({ hasText: ledgerB.name })).toHaveCount(1);
 
     await openRoute(`/c/${companyA.id}/ledgers/${ledgerA.id}`);

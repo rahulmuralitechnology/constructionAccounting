@@ -5,6 +5,7 @@ import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import { AuthLayout } from './AuthLayout';
+import { APP_NAME } from './BrandLogo';
 
 export interface LoginPageProps {
   onSubmit?: (credentials: { email: string; password: string }) => void | Promise<void>;
@@ -37,7 +38,7 @@ export function LoginPage({
 
   return (
     <AuthLayout
-      title="Sign in to LedgerWorks"
+      title={`Sign in to ${APP_NAME}`}
       description="Accounting and construction operations for your companies."
     >
       <Stack component="form" spacing={2} onSubmit={handleSubmit}>

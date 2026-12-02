@@ -9,25 +9,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sqlAsApp, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const pageOf = (scope: Page | Locator): Page => ('page' in scope ? scope.page() : scope);
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
 
 async function fillDate(scope: Page | Locator, label: RegExp, iso: string) {
   const [year, month, day] = iso.split('-');
@@ -114,12 +98,10 @@ test.describe('F6.10 Tax configuration sign-off', () => {
   test('shows non-blocking warning to Accountant across all tax screens and blocks non-admin sign-off', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openCompany(appPage, company);
+    await signInUi(appPage, accountant);
 
     // 1. Tax codes
-    await sideNav(appPage).getByRole('link', { name: 'Tax codes', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax codes' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Tax codes');
     await expect(signoffWarning(appPage)).toBeVisible();
     await expect(signoffWarning(appPage)).toContainText(
       'Chartered accountant tax configuration sign-off is pending',
@@ -128,24 +110,20 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
     // 2. TDS & summaries
-    await sideNav(appPage).getByRole('link', { name: 'TDS & summaries', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TDS configuration and summary' }),
-    ).toBeVisible();
+    await openCompanySection(appPage, company, 'TDS & Summaries');
     await expect(signoffWarning(appPage)).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
     // 3. Tax reports
-    await sideNav(appPage).getByRole('link', { name: 'Tax reports', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax reports' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Tax Reports');
     await expect(signoffWarning(appPage)).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
     // 4. New supplier bill (non-blocking: Save bill remains enabled)
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
@@ -154,8 +132,8 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     await expect(appPage.getByRole('button', { name: 'Save bill' })).toBeEnabled();
 
     // 5. New client invoice (non-blocking: Save invoice remains enabled)
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
@@ -181,11 +159,8 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     const firstReviewDate = '2026-10-20';
     const firstNotes = 'Verified GST slabs and 194C/194J TDS thresholds for FY 2026-27';
 
-    await signIn(appPage, admin);
-    await openCompany(appPage, company);
-
-    await sideNav(appPage).getByRole('link', { name: 'Tax reports', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax reports' })).toBeVisible();
+    await signInUi(appPage, admin);
+    await openCompanySection(appPage, company, 'Tax Reports');
     await expect(signoffWarning(appPage)).toBeVisible();
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
@@ -227,33 +202,29 @@ test.describe('F6.10 Tax configuration sign-off', () => {
 
     // Persists across full browser reload.
     await appPage.reload();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax reports' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: /Tax Reports/ })).toBeVisible();
     await expect(signoffWarning(appPage)).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Signed off');
     await expect(signoffSection(appPage)).toContainText(firstCaName);
 
     // Warning also stays gone across Tax codes, TDS & summaries, New supplier bill, and New client invoice.
-    await sideNav(appPage).getByRole('link', { name: 'Tax codes', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax codes' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Tax codes');
     await expect(signoffWarning(appPage)).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Signed off');
 
-    await sideNav(appPage).getByRole('link', { name: 'TDS & summaries', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TDS configuration and summary' }),
-    ).toBeVisible();
+    await openCompanySection(appPage, company, 'TDS & Summaries');
     await expect(signoffWarning(appPage)).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Signed off');
 
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
     await expect(signoffWarning(appPage)).toHaveCount(0);
 
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
@@ -293,11 +264,8 @@ test.describe('F6.10 Tax configuration sign-off', () => {
   test('modifying tax configuration transitions sign-off to stale until re-signed', async ({
     appPage,
   }) => {
-    await signIn(appPage, admin);
-    await openCompany(appPage, company);
-
-    await sideNav(appPage).getByRole('link', { name: 'Tax codes', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax codes' })).toBeVisible();
+    await signInUi(appPage, admin);
+    await openCompanySection(appPage, company, 'Tax codes');
     await expect(signoffWarning(appPage)).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Signed off');
 
@@ -328,8 +296,8 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     await expect(signoffSection(appPage)).toContainText('Needs re-review');
 
     // Warning also re-surfaces on production screens like New client invoice.
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(signoffWarning(appPage)).toBeVisible();
 
     // Re-record CA sign-off directly from the warning banner.
@@ -352,7 +320,7 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     await expect(signoffWarning(appPage)).toHaveCount(0);
 
     // Navigate back to Tax reports and verify latest sign-off + both audited entries.
-    await sideNav(appPage).getByRole('link', { name: 'Tax reports', exact: true }).click();
+    await openCompanySection(appPage, company, 'Tax Reports');
     await expect(signoffWarning(appPage)).toHaveCount(0);
 
     const section = signoffSection(appPage);

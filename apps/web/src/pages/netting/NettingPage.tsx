@@ -9,7 +9,6 @@ import {
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
@@ -32,6 +31,7 @@ import {
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, postNetting, submitNetting } from '../../api';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 
 export interface NettingData {
@@ -41,7 +41,7 @@ export interface NettingData {
   userId: string;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -121,7 +121,7 @@ export function NettingPage() {
             onClick={() => navigate(nettingsPath)}
             sx={{ mb: 1 }}
           >
-            All nettings
+            All mutual balance adjustments
           </Button>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -134,11 +134,11 @@ export function NettingPage() {
               </Typography>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                 <Typography variant="h4" component="h1">
-                  Netting {netting.nettingNumber}
+                  Balance adjustment {netting.nettingNumber}
                 </Typography>
-                <Chip
-                  aria-label="Netting status"
-                  color={netting.status === 'posted' ? 'success' : 'default'}
+                <DocumentStatusChip
+                  ariaLabel="Netting status"
+                  status={netting.status}
                   label={NETTING_STATUS_LABELS[netting.status]}
                 />
               </Stack>

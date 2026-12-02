@@ -93,7 +93,8 @@ export function TrialBalancePage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Trial balance"
+          title="Trial Balance"
+          subtitle="Summary of all account balances verifying debits equal credits"
           actions={
             <ReportExportButtons
               company={company}
@@ -134,7 +135,7 @@ export function TrialBalancePage() {
               onChange={(event) =>
                 navigate(
                   `/c/${company.id}/trial-balance?year=${report.year.id}` +
-                    (event.target.value === WHOLE_YEAR ? '' : `&period=${event.target.value}`),
+                  (event.target.value === WHOLE_YEAR ? '' : `&period=${event.target.value}`),
                 )
               }
               sx={{ minWidth: 180 }}

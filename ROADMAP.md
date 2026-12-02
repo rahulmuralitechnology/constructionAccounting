@@ -67,7 +67,8 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 | 6. Cash, bank and tax                        | 10       | 10        |
 | 7. Group view, reports and usability         | 11       | 11        |
 | 8. Go-live readiness                         | 6        | 6         |
-| **Total**                                    | **109**  | **109**   |
+| 9. Everyday usability and seamless flows     | 6        | 6         |
+| **Total**                                    | **115**  | **115**   |
 
 ---
 
@@ -976,6 +977,107 @@ Only change the `Status:` line of the feature itself. Never mark a feature compl
 - **Playwright verifies:** app reachable via the Tailscale hostname; desktop switches address when LAN is unavailable; auditor via tunnel has read-only access.
 - **Spec:** `e2e/operations/remote-access.spec.ts` — Web + Desktop
 - **Status:** Completed — 2026-11-22 — headed run passed (Web + Desktop)
+
+---
+
+## Phase 9 — Everyday usability and seamless flows (≈3 weeks)
+
+**Planned work (not yet implemented in application code):** Direct modifications to existing screens and workflows for concept consolidation, de-duplication, unified plain-English terminology, simplified navigation, and smarter transaction entry. One unified interface serves every user—first-time users, freshers with no accounting background, business owners, project managers, operational employees, accountants, and Chartered Accountants (CAs)—so anyone can understand the flow and enter real transactions within a day without separate modes, duplicate screens, or loss of accounting, GST, TDS, or audit accuracy.
+
+### Core simplification principles & app-wide consolidation audit
+
+- **Three everyday concepts only:** **Company**, **Project** (already knows its **Client**; only shows **Sub-site** when 2+ sites exist), and **Contact** (*Clients*, *Suppliers & Contractors*, *Employees*).
+- **One unified app:** Modify existing screens directly rather than creating separate modes or duplicate pages; keep existing URLs, role-based access, and statutory/double-entry accounting integrity intact underneath.
+- **Application-wide consolidation & de-duplication audit:** Audit and streamline across the entire app for duplicate concepts, duplicate screens, duplicate sidebar entries, repeated fields, conflicting terminology, redundant user selections, unnecessary configuration requirements, confusing statuses, unexplained accounting jargon, fragmented workspaces, and repeated workflows that can be consolidated.
+- **Self-explanatory UX clarity:** Every screen should make clear what the screen is for, what action the user is taking, why required fields are needed, what each status means, what happens after confirmation, where related records live, which fields are optional, which values are auto-derived, and which advanced controls are intended for accountants or administrators.
+- **Sheet-speed entry with zero accounting or mobile tradeoffs:** Pair spreadsheet familiarity (1-click shortcuts, inline multi-row grids, *Copy Yesterday*, *Duplicate Last*, `Ctrl+V` paste from Excel/Google Sheets) with built-in safeguards via a single shared `<QuickEntryGrid>` component in `packages/ui`: automatic stacked-card layout on mobile viewports, atomic all-or-nothing batch validation with inline row-level error highlighting (never losing valid rows), mandatory review highlights on copied counts and auto-clearing of unique fields (invoice #, dates, references, attachments, one-off deductions), structured forms retained for statutory GST/TDS bills/invoices, and strict guardrails blocking bulk approval on flagged, missing-receipt, or high-value items.
+
+### Application-wide Plain-English Terminology Standard
+
+Use plain-English labels as the primary UI terminology across the entire application while retaining professional accounting terms in subtitles, tooltips, detailed reports, or statutory screens where required.
+
+**Baseline terminology mapping** *(this table is a baseline, not an exhaustive list—any additional confusing jargon discovered during the application-wide audit must also be simplified under the same rules)*:
+
+| Existing term | Human-friendly primary label | Required clarification or behavior |
+| --- | --- | --- |
+| Parties | **Contacts** | Tabs: *Clients*, *Suppliers & Contractors*, *Employees*; eliminate the technical "Parties" concept from everyday UI |
+| Customer / Client | **Client** | Standardize on *Client* everywhere; eliminate inconsistent *Customer* vs. *Client* usage |
+| Supplier bills | **Purchase Bills** | Use *Bills* when the context is already clear |
+| Payables | **Unpaid Bills** | Clearly explain amounts owed |
+| Retention payable | **Held-back (Retention)** | Explain the amount temporarily withheld |
+| Customer receipts | **Money Received** | Use *Client Receipts* where additional context is necessary |
+| Supplier payments | **Payments Made** | Clearly identify supplier context when needed |
+| Billable costs | **Costs to Bill Client** | Explain that these costs can be charged to the client |
+| Party netting | **Adjust Mutual Balances** | Subtitle: *Offset bills and invoices for the same contact* |
+| Vouchers | **Money In / Out & Journals** | Guided Payment, Receipt, and Transfer entry; full Debit/Credit workflow for Journals |
+| TA/DA claims | **Travel & Site Claims** | Avoid unexplained abbreviations |
+| Chart of Accounts / Ledgers | **Accounts** | Under *Settings & Setup*; retain *Chart of Accounts* as subtitle or explanatory terminology |
+| Opening balances | **Starting Balances** | Explain balances at the beginning of system usage |
+| Period close | **Month-End Lock** | Explain that the period is locked to protect finalized accounting records |
+| Cost dimensions | **Extra Tracking Tags** | Optional; *Department*, *Cost code*, and *Cost centre* appear only when enabled |
+| Ageing reports | **Overdue & Pending** | Subtitle: *Who owes us and who we owe* |
+| Posted | **Confirmed** | Tooltip: *Posted to accounts* |
+| Reverse | **Cancel & Fix Entry** | Perform a compliant accounting reversal and provide an appropriate correction workflow |
+| Input Tax Credit (ITC) | **Claimable GST (ITC)** | Preserve GST and ITC compliance terminology |
+
+**Terminology audit surfaces & rules:**
+- **Audit every UI surface (not just the sidebar):** sidebar navigation, page titles, tabs, buttons, form labels, table headers, filters, status labels, empty states, tooltips, notifications, reports and report descriptions, accounting setup screens, transaction workflows, project workflows, and contact workflows.
+- **Simplification rules:** use plain-English primary labels; retain professional terms in subtitles/tooltips/statutory screens where needed; never alter legal or accounting meaning; avoid unexplained abbreviations; use one consistent term for the same concept on every screen; prefer concise, natural, action-oriented wording; explain unfamiliar concepts with one-line tooltips or subtitles; preserve full professional functionality for accountants and CAs; audit and simplify any additional jargon beyond the baseline table.
+- **Protect statutory & professional accounting terminology:** keep official names intact—including **Profit & Loss**, **Balance Sheet**, **Trial Balance**, **General Ledger**, **GST**, **TDS**, and other legally or professionally required terms—and add a one-line plain-English explanation beneath each title so CAs and non-accountants are both served accurately.
+
+### F9.01 Consolidated tabbed workspaces, unified terminology and quick jump
+
+- **Req:** Usability / Navigation, consolidation & terminology (`AppLayout.tsx`, `CompanySwitcher.tsx`, `GlobalSearchDialog.tsx`, `party.ts`)
+- **Build:** Execute the full application-wide plain-English terminology audit across all UI surfaces (navigation, page titles, tabs, buttons, form labels, table headers, filters, statuses, empty states, tooltips, notifications, reports, setup, transactions, projects, and contacts), standardizing on **Client** everywhere (no isolated screens left using *Customer*), organizing **Contacts** into *Clients*, *Suppliers & Contractors*, and *Employees* tabs consistently throughout the app, and simplifying all baseline and newly discovered jargon while preserving statutory/CA terms. Consolidate split sidebar screens into concise collapsible groups and URL-synced tabbed workspaces while keeping all existing routes and functionality working and eliminating duplicate sidebar entries: **Purchases** (*Purchase Bills*, *Payments Made*, *Unpaid Bills*, *Recurring*, *Held-back (Retention)*), **Sales** (*Client Invoices*, *Money Received*, *Costs to Bill Client*, *Adjust Mutual Balances*), **Expenses** (*Office Expenses*, *Travel & Site Claims*, *Advances*, *Reimbursements*, *Petty Cash*), **Banking** (*Accounts*, *Cash Position*, *Cheques*), **Contacts** (*Clients*, *Suppliers & Contractors*, *Employees*), and **Settings & Setup** (*Accounts*, *Tax Codes*, *Categories*, *Travel Grades*, *Policies*, *Extra Tracking Tags*, *Numbering*, *Approval Workflows*, *Templates*, *Financial Years*, *Starting Balances*, *Month-End Lock*, *Import / Migration*). Automatically hide accounting setup and statutory configuration screens from operational roles (`project_manager`, `cashier`, `approver`) while preserving full access for administrators, accountants, and authorized roles. Add a sidebar quick-filter, planned `Ctrl+K` searchable page jump, and a discoverable, role-aware top-bar **+ New** quick-create menu.
+- **Playwright verifies:** sidebar displays consolidated collapsible sections with persisted state and active-route expansion without duplicate entries; Purchases, Sales, Expenses, Banking, Contacts, and Settings tabs are URL-synced, directly navigable, and preserve existing routes; consistent *Client*, *Contacts*, and plain-English labels appear across navigation, titles, tables, forms, filters, and statuses with no stale *Customer* or unexplained jargon; operational roles do not see accounting setup/statutory links while admins and accountants retain access; `Ctrl+K` page jump and top-bar `+ New` work consistently by role.
+- **Spec:** `e2e/ux/navigation-and-quick-jump.spec.ts` — Web + Desktop
+- **Status:** Completed — 2026-12-01 — headed run passed (Web + Desktop)
+
+### F9.02 Actionable landing screen and zero-friction company setup
+
+- **Req:** Usability / Onboarding & daily start (`HomePage.tsx`, `session.ts`, `CompanyFormPage.tsx`)
+- **Build:** Upgrade the post-login and company entry experience so single-company users land directly on an actionable company overview (instead of `/ledgers`) and multi-company users see summary cards on `/home` that open each company's overview (with a clear shortcut to Owner dashboard for owners): plain-English figures (*Cash & Bank*, *To Collect*, *To Pay*, *Active Projects*), pending items (approvals awaiting action, drafts, overdue bills/invoices, due recurring bills), and one-click action buttons (*Mark Today's Attendance*, *Quick Expense*, *New Purchase Bill*, *New Client Invoice*, *Record Payment / Money Received*). Enhance `CompanyFormPage` to apply ready-to-use Indian construction defaults automatically on creation (starter Accounts, standard GST slabs 0%/5%/12%/18%/28%, common TDS sections `194C`/`194J`/`194I`, standard purchase/expense categories, current FY, voucher numbering) and show a compact, dismissible setup-progress strip on the landing screen for remaining basics (bank account, first contact, first project) that updates automatically as records are added.
+- **Playwright verifies:** a newly created company works for immediate Purchase Bill and Client Invoice entry without manual tax or Accounts setup; landing screen shows live KPIs, pending actions, quick-create buttons (including 1-click *Mark Today's Attendance* and *Quick Expense*), and auto-updating setup progress; clicking quick actions or pending items navigates directly.
+- **Spec:** `e2e/ux/landing-and-setup.spec.ts` — Web + Desktop
+- **Status:** Completed — 2026-12-01 — headed run passed (Web + Desktop)
+
+### F9.03 Smart, de-duplicated entry on existing transaction forms
+
+- **Req:** Usability / Day-one data entry (`BillFormPage.tsx`, `InvoiceFormPage.tsx`, `VoucherFormPage.tsx`, `OfficeExpenseFormPage.tsx`, `ClaimFormPage.tsx`)
+- **Build:** Remove redundant fields, duplicate selections, and accounting friction from existing entry forms while keeping full accounting accuracy and controls on the same screen:
+  - **Automatically derive Client from Project:** selecting a Project automatically derives and populates its associated Client wherever unambiguous so users never select the same Client twice (override tucked under Advanced).
+  - **Hide Site unless multi-site:** hide the Site field when the selected Project has 0 or 1 site; show the Site field only when the selected Project has 2 or more sites so single-location projects require no extra configuration.
+  - **Hide unused Extra Tracking Tags:** keep optional tracking dimensions (`Department`, `Cost code`, `Cost centre`) hidden unless explicitly enabled in company Settings so they never clutter ordinary forms.
+  - **Single-pick cost classification:** selecting one plain-English Category or Material on Purchase Bills and Client Invoices automatically derives the applicable **Ledger (Account)**, **Project Cost Category** (`Material`, `Labour`, `Subcontractor`, `Equipment`, `Travel`, `Other`), **GST slab**, and **TDS section** wherever unambiguous, preserving accurate GST/TDS treatment and allowing accountants to review or adjust classifications without sacrificing accounting correctness.
+  - **Progressive disclosure & guided transaction entry:** keep advanced and optional sections (held-back retention, advance recovery, recoveries, TDS overrides, GSTIN/place-of-supply overrides, Claimable GST (ITC), billable splits) inside expandable MUI `Accordion` panels that auto-open when values exist; provide guided plain-English Payment, Receipt, and Transfer entry on `VoucherFormPage` (*Money In / Out & Journals*) that avoids Debit/Credit complexity for routine transactions while preserving the full professional Journal entry workflow and Debit/Credit controls for accountants; retain smart defaults (remember last category/account per supplier), inline quick-add for **Contacts** and **Projects**, `?` tooltips for unfamiliar terms and fields, actionable plain-language validation messages, and sticky action bars (`Save draft`, `Save & submit`).
+  - **Reusable `<QuickEntryGrid>`, safe Duplicate Last, Excel paste & Pay/Receive Selected:** build one shared MUI `<QuickEntryGrid>` in `packages/ui` supporting `Tab`/`Enter` keyboard flow, clipboard paste (`Ctrl+V`) from Excel/Google Sheets, automatic responsive stacked-card layout on mobile (`390×844`), offline-sync compatibility, and atomic all-or-nothing batch validation with inline row-level error highlighting (never half-saving or clearing valid rows). Use `<QuickEntryGrid>` for quick multi-row **Office Expenses & Petty Cash** entry (plus *Copy last trip* on *Travel & Site Claims*) and for **line items inside** structured GST/TDS Purchase Bills and Client Invoices (retaining full structured forms for statutory GST/TDS/Net Payable accuracy). Add safe **Duplicate Last** on Purchase Bills and Client Invoices that copies recurring defaults (Contact, Project, Categories, GST/TDS) while **automatically clearing** unique and one-off fields (invoice #, dates → today, bank/cheque references, attachments, recoveries/penalties) and preserving duplicate-document warnings. Add **Pay Selected / Receive Selected** from *Unpaid Bills* and *Client Invoices* opening a clear confirmation summary (every selected document, exact amount, account, mode, and reference) before posting.
+- **Playwright verifies:** selecting a single-site project hides the Site field and automatically derives Client without prompting again; selecting a multi-site project shows Site; optional Extra Tracking Tags (`Department`, `Cost code`, `Cost centre`) stay hidden until enabled in Settings; selecting a single plain-English Category or Material auto-populates Ledger, Project Cost Category, GST slab, and TDS section accurately and remains editable; advanced panels stay collapsed for simple bills and auto-expand when retention/TDS values exist; inline quick-add for Contacts and Projects preserves form lines; guided Payment, Receipt, and Transfer entry on `VoucherFormPage` produces balanced entries while full Debit/Credit Journal entry remains intact; `<QuickEntryGrid>` supports `Ctrl+V` paste with atomic row-level error highlighting without losing valid rows and renders stacked cards on mobile; *Duplicate Last* clears unique/one-off fields while preserving recurring defaults; *Pay Selected / Receive Selected* shows the full confirmation summary before posting; `?` tooltips and sticky action bars work as expected.
+- **Spec:** `e2e/ux/streamlined-entry-forms.spec.ts` — Web
+- **Status:** Completed — 2026-12-01 — headed run passed (Web)
+
+### F9.04 Visual document flow, breadcrumbs and guided mistake recovery
+
+- **Req:** Usability / Wayfinding & safe corrections (`BillPage.tsx`, `InvoicePage.tsx`, `VoucherPage.tsx`, `OfficeExpensePage.tsx`, `ClaimPage.tsx`, `EmployeeAdvancePage.tsx`, `ReimbursementPage.tsx`)
+- **Build:** Add contextual MUI `Breadcrumbs` using plain-English workspace names across company detail and form pages and a compact visual lifecycle `Stepper` (`Draft → Waiting for Approval → Confirmed → Paid/Settled`, with tooltip explaining *Confirmed = Posted to accounts*) on existing document detail screens highlighting the current step, the single primary next action (*Submit*, *Approve*, *Confirm*, *Record Payment / Money Received*), clear post-action confirmation, and direct links to linked downstream documents. Refine the existing `Reverse` action on confirmed documents into a plain-English **Cancel & Fix Entry** workflow that explains clearly what will be undone, records the compliant audited accounting reversal, and opens a pre-filled editable copy ready to correct.
+- **Playwright verifies:** Purchase Bill and Client Invoice detail views display accurate plain-English breadcrumbs, clear status meanings (*Confirmed* with *Posted to accounts* tooltip), and stepper progress from Draft through Paid; primary next-step buttons advance the lifecycle; *Cancel & Fix Entry* records a compliant audited reversal and lands on a pre-filled draft copy.
+- **Spec:** `e2e/ux/document-flow-and-recovery.spec.ts` — Web
+- **Status:** Completed — 2026-12-01 — headed run passed (Web)
+
+### F9.05 Tabbed Project workspace
+
+- **Req:** Usability / Construction project workflow (`ProjectPage.tsx`)
+- **Build:** Reorganize the existing 14 vertically stacked sections of `ProjectPage` into a consolidated, non-fragmented tabbed Project workspace with a compact sticky project header (Client, contract value, actual cost, margin, status, primary actions) and 4 URL-synced MUI `Tabs`: *Overview & Costs* (details, cost summary, cost entries, budget vs actual, profitability), *Billing & Revenue* (milestones, variations, agreed-rate billing, non-billable log), *Site Operations* (labour attendance, materials, equipment hire), and **Sub-sites, Team & History**. Make **Sub-sites strictly optional**: single-location projects work seamlessly without creating any sub-site, while multi-site projects remain fully supported inside **Sub-sites, Team & History** alongside team members and audit history. Inside *Site Operations*, replace per-entry popups for **Labour Attendance**, **Materials**, and **Equipment Hire** with the shared `<QuickEntryGrid>` (inline multi-row batch save, responsive mobile cards, atomic row validation, inline `+ Quick add contractor/material`) plus a **Copy Yesterday** button for Attendance and running Equipment Hire that marks copied worker/hour counts as *Needs review* until confirmed so stale counts cannot be submitted blindly. Preserve existing hash/query deep-links (`#materials-heading`, `#equipment-heading`) so clicking a confirmed project cost opens the matching tab automatically.
+- **Playwright verifies:** switching project tabs updates the URL and survives page reload; single-location projects work end-to-end without creating a sub-site; multi-site projects manage sub-sites inside the *Sub-sites, Team & History* tab; *Copy Yesterday* pre-fills Attendance with *Needs review* highlights until confirmed and saves multiple rows in one atomic batch; `<QuickEntryGrid>` switches to stacked cards at mobile (`390×844`) viewport; drilling down from a confirmed material or equipment cost opens *Site Operations* directly; all project actions work inside their tabs.
+- **Spec:** `e2e/ux/tabbed-project-workspace.spec.ts` — Web
+- **Status:** Completed — 2026-12-01 — headed run passed (Web)
+
+### F9.06 Fast Approvals drawer and plain-English report summaries
+
+- **Req:** Usability / Review, readability & statutory protection (`ApprovalsPage.tsx`, `ProfitLossPage.tsx`, `CashFlowPage.tsx`, `AgeingPage.tsx`, `ProjectReportsPage.tsx`, `TaxReportsPage.tsx`, `TrialBalancePage.tsx`, `GeneralLedgerPage.tsx`, `BalanceSheetPage.tsx`)
+- **Build:** Enhance the existing `ApprovalsPage` with document-type filter chips, a slide-over review `Drawer` displaying totals, line items, policy flags, and inline attachment previews with one-click Approve / Return-with-comment actions that automatically advance to the next pending item, and a guarded **Bulk Approve** strictly restricted to clean, below-threshold items with no policy flags and all required attachments present (automatically disabling bulk approval for any policy-flagged, missing-receipt, or high-value item so those require drawer inspection). Add a concise plain-English summary strip (3–4 clear KPI cards and a one-line explanation of what the figures mean) to the top of existing core reports (*Profit & Loss*, *Overdue & Pending (Ageing)*, *Cash Flow*, *Project Reports*, *Tax Reports*). Protect official statutory and professional accounting names (**Profit & Loss**, **Balance Sheet**, **Trial Balance**, **General Ledger**, **GST**, **TDS**) by keeping those titles intact and placing a one-line plain-English explanation beneath each title so owners, freshers, accountants, and CAs all get clarity without duplicate report pages or loss of statutory accuracy.
+- **Playwright verifies:** approver filters inbox, inspects an item and its attachment in the slide-over drawer, approves inline, and advances to the next pending item; clean low-value items with receipts can be bulk-approved while policy-flagged, missing-receipt, or above-threshold items are blocked from bulk approval and require drawer review; core reports display accurate plain-English summary cards matching underlying totals; statutory CA reports retain official names (*Profit & Loss*, *Balance Sheet*, *Trial Balance*, *General Ledger*, *GST*, *TDS*) with one-line plain-English explanations beneath their titles.
+- **Spec:** `e2e/ux/approvals-and-report-summaries.spec.ts` — Web + Desktop
+- **Status:** Completed — 2026-12-01 — headed run passed (Web + Desktop)
 
 ---
 

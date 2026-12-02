@@ -25,8 +25,8 @@ export const CHEQUE_SOURCE_TYPES = [
 export type ChequeSourceType = (typeof CHEQUE_SOURCE_TYPES)[number];
 
 export const CHEQUE_SOURCE_LABELS: Record<ChequeSourceType, string> = {
-  supplier_payment: 'Supplier payment',
-  customer_receipt: 'Customer receipt',
+  supplier_payment: 'Payment made',
+  customer_receipt: 'Money received',
   account_transfer: 'Account transfer',
   employee_advance: 'Employee advance',
   advance_return: 'Advance return',

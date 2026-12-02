@@ -38,6 +38,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, getAgeingReport } from '../../api';
 import { ReportExportButtons } from '../../components/ReportExportButtons';
+import { ReportSummaryStrip } from '../../components/ReportSummaryStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
@@ -146,10 +147,10 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
   );
 
   const isPayables = tab === 'payables';
-  const partyHeader = isPayables ? 'Supplier' : 'Customer';
+  const partyHeader = isPayables ? 'Supplier' : 'Client';
   const countHeader = isPayables ? 'Bills' : 'Invoices';
-  const totalLabel = isPayables ? 'Total payable' : 'Total receivable';
-  const partyGridLabel = isPayables ? 'Payables ageing by party' : 'Receivables ageing by party';
+  const totalLabel = isPayables ? 'Total unpaid' : 'Total to collect';
+  const partyGridLabel = isPayables ? 'Unpaid bills by contact' : 'Client overdue by contact';
   const docsGridLabel = isPayables ? 'Open bills' : 'Open invoices';
   const showUnallocated =
     !isPayables &&
@@ -234,7 +235,8 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Ageing reports"
+          title="Overdue & Pending"
+          subtitle="Who owes us and who we owe (Ageing)"
           actions={
             <ReportExportButtons
               company={company}
@@ -248,6 +250,30 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
           }
         />
         <UnsyncedReportBanner companyId={company.id} />
+
+        <ReportSummaryStrip
+          headline={`In plain English: Clients still owe us ${formatPaise(report.receivables.totals.totalPaise)} (${formatPaise(report.receivables.overduePaise)} overdue) while we owe suppliers ${formatPaise(report.payables.totals.totalPaise)} (${formatPaise(report.payables.overduePaise)} overdue).`}
+          cards={[
+            {
+              label: 'To collect from clients (Receivables)',
+              value: formatPaise(report.receivables.totals.totalPaise),
+            },
+            {
+              label: 'Overdue from clients',
+              value: formatPaise(report.receivables.overduePaise),
+              tone: report.receivables.overduePaise > 0 ? 'warning.main' : 'default',
+            },
+            {
+              label: 'To pay suppliers (Payables)',
+              value: formatPaise(report.payables.totals.totalPaise),
+            },
+            {
+              label: 'Overdue to suppliers',
+              value: formatPaise(report.payables.overduePaise),
+              tone: report.payables.overduePaise > 0 ? 'warning.main' : 'default',
+            },
+          ]}
+        />
 
         <Paper variant="outlined">
           <Tabs

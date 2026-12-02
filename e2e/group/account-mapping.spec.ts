@@ -8,15 +8,9 @@ import type {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openSideNavItem, signInUi } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 test.describe('F7.02 Group account mapping', () => {
   test.skip(({ target }) => target !== 'web', 'Group account mapping is verified in the web app.');
@@ -99,7 +93,7 @@ test.describe('F7.02 Group account mapping', () => {
     appPage,
     openRoute,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await expect(sideNav(appPage).getByRole('link', { name: 'Group account mapping' })).toHaveCount(
       0,
     );
@@ -127,11 +121,53 @@ test.describe('F7.02 Group account mapping', () => {
   test('owner maps ledgers, persists across reloads, sees consolidation blocked until unmapped ledgers are fixed', async ({
     appPage,
   }) => {
-    await signIn(appPage, owner);
+    const initialState = (await (
+      await ownerApi.get(`/api/group/account-mappings?companyIds=${companyA.id},${companyB.id}`)
+    ).json()) as GroupAccountMappingsResponse;
+    const totalLedgers = initialState.readiness.totalLedgers;
+    const starterLedgers = initialState.companyLedgers.filter(
+      (l) =>
+        ![
+          bankA.id,
+          dueFromB.id,
+          subcontractorPayableA.id,
+          shareCapitalA.id,
+          contractRevenueA.id,
+          materialPurchasesA.id,
+          bankB.id,
+          dueToA.id,
+          ownerEquityB.id,
+          contractRevenueB.id,
+          siteMiscB.id,
+        ].includes(l.ledgerId),
+    );
+    const defaultCodeByNature: Record<string, string> = {
+      asset: 'GRP-AST-CASH',
+      liability: 'GRP-LIB-AP',
+      equity: 'GRP-EQ-CAP',
+      income: 'GRP-INC-CONT',
+      expense: 'GRP-EXP-OPS',
+    };
+    if (starterLedgers.length > 0) {
+      const lineIdByCode = new Map(initialState.groupLines.map((line) => [line.code, line.id]));
+      const seedRes = await ownerApi.put('/api/group/account-mappings', {
+        data: {
+          selectedCompanyIds: [companyA.id, companyB.id],
+          updates: starterLedgers.map((l) => ({
+            companyId: l.companyId,
+            ledgerId: l.ledgerId,
+            groupLineId:
+              lineIdByCode.get(defaultCodeByNature[l.nature]!) ??
+              initialState.groupLines.find((gl) => gl.nature === l.nature)!.id,
+          })),
+        },
+      });
+      expect(seedRes.status(), await seedRes.text()).toBe(200);
+    }
 
-    const navLink = sideNav(appPage).getByRole('link', { name: 'Group account mapping' });
-    await expect(navLink).toBeVisible();
-    await navLink.click();
+    await signInUi(appPage, owner);
+
+    await openSideNavItem(appPage, 'Group', 'Group account mapping');
 
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Group account mapping' }),
@@ -154,9 +190,9 @@ test.describe('F7.02 Group account mapping', () => {
     await appPage.keyboard.press('Escape');
 
     const grid = appPage.getByRole('grid', { name: 'Company ledger mappings' });
-    await expect(grid.getByRole('row')).toHaveCount(12); // header + 11 ledgers across A and B
+    await expect(grid.getByRole('row')).toHaveCount(totalLedgers + 1);
     await expect(appPage.getByRole('alert', { name: 'Unmapped ledger warning' })).toContainText(
-      '11 of 11 ledgers across selected companies are unmapped',
+      `11 of ${totalLedgers} ledgers across selected companies are unmapped`,
     );
 
     // Create a custom shared group line via "Add group line" dialog.
@@ -215,7 +251,7 @@ test.describe('F7.02 Group account mapping', () => {
       appPage.getByRole('heading', { level: 1, name: 'Group account mapping' }),
     ).toBeVisible();
     await expect(appPage.getByRole('alert', { name: 'Unmapped ledger warning' })).toContainText(
-      '2 of 11 ledgers across selected companies are unmapped',
+      `2 of ${totalLedgers} ledgers across selected companies are unmapped`,
     );
     await expect(grid.getByRole('row', { name: new RegExp(bankA.name) })).toContainText(
       'GRP-AST-CASH · Cash & Bank',
@@ -270,20 +306,20 @@ test.describe('F7.02 Group account mapping', () => {
     await appPage.getByRole('button', { name: 'Save mappings' }).click();
     await expect(appPage.getByText('Group account mappings saved.')).toBeVisible();
 
-    // Unmapped warning disappears and mapping status shows all 11 mapped.
+    // Unmapped warning disappears and mapping status shows all ledgers mapped.
     await expect(appPage.getByRole('alert', { name: 'Unmapped ledger warning' })).toHaveCount(0);
     await expect(appPage.getByRole('alert', { name: 'Mapping status' })).toContainText(
-      'All 11 ledgers across selected companies are mapped.',
+      `All ${totalLedgers} ledgers across selected companies are mapped.`,
     );
 
     // Turn off Unmapped only and verify consolidation preview now succeeds cleanly.
     await appPage.getByRole('switch', { name: 'Unmapped only' }).click();
-    await expect(grid.getByRole('row')).toHaveCount(12);
+    await expect(grid.getByRole('row')).toHaveCount(totalLedgers + 1);
 
     await appPage.getByRole('button', { name: 'Run consolidation preview' }).click();
     await expect(appPage.getByRole('alert', { name: 'Consolidation blocked' })).toHaveCount(0);
     await expect(appPage.getByRole('alert', { name: 'Consolidation ready' })).toContainText(
-      'Consolidation ready — all 11 ledgers across selected companies are mapped.',
+      `Consolidation ready — all ${totalLedgers} ledgers across selected companies are mapped.`,
     );
 
     const apiReadyRes = await ownerApi.get(
@@ -293,6 +329,6 @@ test.describe('F7.02 Group account mapping', () => {
     const apiReady = (await apiReadyRes.json()) as ConsolidationCheckResponse;
     expect(apiReady.ready).toBe(true);
     expect(apiReady.readiness.unmappedCount).toBe(0);
-    expect(apiReady.readiness.totalLedgers).toBe(11);
+    expect(apiReady.readiness.totalLedgers).toBe(totalLedgers);
   });
 });

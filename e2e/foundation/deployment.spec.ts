@@ -42,7 +42,7 @@ test.describe('F0.02 On-premise Docker deployment', () => {
     expect(security?.protocol).toMatch(/TLS 1\.[23]/);
     expect(response!.headers()['strict-transport-security']).toContain('max-age=');
 
-    await expect(appPage.getByRole('heading', { name: 'Sign in to LedgerWorks' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { name: 'Sign in to SAAMS Accountings' })).toBeVisible();
   });
 
   test('health page reports database and storage as healthy', async ({ appPage }) => {

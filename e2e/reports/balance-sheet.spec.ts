@@ -13,23 +13,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openBalanceSheet(page: Page, company: Company) {
-  const sideNav = page.getByRole('navigation', { name: 'Side navigation' });
-  await sideNav.getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav.getByRole('link', { name: 'Balance sheet' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Balance sheet' })).toBeVisible();
+  await openCompanySection(page, company, 'Balance Sheet');
 }
 
 /** Types the "As at" date (DD/MM/YYYY) and shows the sheet for it. */
@@ -183,7 +170,7 @@ test.describe('F1.12 Balance sheet', () => {
 
   test('assets equal liabilities plus equity for the sample data', async ({ appPage }) => {
     const [first, second] = year.periods;
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openBalanceSheet(appPage, company);
     await expect(appPage.getByLabel('Report date')).toContainText(
       `As at ${formatIsoDate(todayInIndia())}`,

@@ -14,33 +14,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import { expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'Ledgers');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -198,8 +175,8 @@ test.describe('F2.16 Credit notes and retention', () => {
   test('a credit note against an invoice reduces its receivable balance and appears in the party ledger', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Client invoices');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Client Invoices');
     await appPage
       .getByRole('grid', { name: 'Invoices' })
       .getByRole('row', { name: new RegExp(invoice.invoiceNumber) })
@@ -253,16 +230,16 @@ test.describe('F2.16 Credit notes and retention', () => {
     await expect(appPage.getByLabel('Receipt status')).toHaveText('Unpaid');
 
     // Invoices list and customer receipt allocation reflect the reduced balance.
-    await openSection(appPage, company, 'Client invoices');
+    await openCompanySection(appPage, company, 'Client Invoices');
     await expect(
       appPage
         .getByRole('grid', { name: 'Invoices' })
         .getByRole('row', { name: new RegExp(invoice.invoiceNumber) }),
     ).toContainText(rupees(531_000));
 
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
-    await chooseFrom(appPage, 'Customer', 'Shree Infra');
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
+    await chooseFrom(appPage, 'Client', 'Shree Infra');
     await expect(
       appPage
         .getByRole('table', { name: 'Invoice allocation' })
@@ -270,9 +247,9 @@ test.describe('F2.16 Credit notes and retention', () => {
     ).toContainText(rupees(531_000));
 
     // Party ledger shows the credit note and the lower receivable.
-    await openSection(appPage, company, 'Parties');
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^CUS-SHREE/ })
       .click();
     const partyLedger = appPage.getByRole('region', { name: 'Party ledger' });
@@ -295,20 +272,21 @@ test.describe('F2.16 Credit notes and retention', () => {
   test('retention is held separately on an invoice and released on its release date with a release document', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Client invoices');
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
 
-    await chooseFrom(appPage, 'Customer', 'Metro Rail');
+    await chooseFrom(appPage, 'Client', 'Metro Rail');
     await appPage.getByLabel('Description for line 1').fill('Station concourse civil works');
     await chooseFrom(appPage, 'Income ledger for line 1', revenue.name);
     await appPage.getByLabel('Quantity for line 1').fill('1');
     await appPage.getByLabel('Rate for line 1').fill('200000');
 
     // 10% retention on ₹2,00,000 work before GST = ₹20,000 held back; ₹2,16,000 due now.
+    await expandAccordion(appPage, /Held-back \(Retention\)/);
     await appPage.getByLabel('Retention (%)').fill('10');
     await expect(
       appPage.getByText(`${rupees(20_000)} held back on work before GST.`),
@@ -359,13 +337,13 @@ test.describe('F2.16 Credit notes and retention', () => {
     await expect(postDialog).toContainText(
       `debits ${rupees(216_000)} to the customer receivable against CUS-METRO · Metro Rail Corp and ${rupees(20_000)} separately to retention receivable`,
     );
-    await chooseFrom(appPage, 'Customer receivable ledger', debtors.name);
+    await chooseFrom(appPage, 'Client receivable account', debtors.name);
     await chooseFrom(appPage, 'Retention receivable ledger', retentionReceivable.name);
     await chooseFrom(appPage, 'Output GST ledger', outputGst.name);
     await postDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postDialog).toHaveCount(0);
 
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Receivable', { exact: true })).toHaveText(rupees(216_000));
     await expect(retention.getByLabel('Retention status')).toHaveText('Held');
     await expect(retention.getByLabel('Retention held')).toHaveText(rupees(20_000));
@@ -387,9 +365,9 @@ test.describe('F2.16 Credit notes and retention', () => {
     await openLedger(appPage, company, retentionReceivable);
     await expect(appPage.getByLabel('Closing balance')).toHaveText(`${rupees(20_000)} Dr`);
 
-    await openSection(appPage, company, 'Parties');
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^CUS-METRO/ })
       .click();
     await expect(
@@ -397,9 +375,9 @@ test.describe('F2.16 Credit notes and retention', () => {
     ).toHaveText(rupees(216_000));
 
     // Customer receipts only allow collecting up to the non-retained ₹2,16,000.
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
-    await chooseFrom(appPage, 'Customer', 'Metro Rail');
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
+    await chooseFrom(appPage, 'Client', 'Metro Rail');
     const allocationRow = appPage
       .getByRole('table', { name: 'Invoice allocation' })
       .getByRole('row', { name: new RegExp(invoiceNumber) });
@@ -428,7 +406,7 @@ test.describe('F2.16 Credit notes and retention', () => {
 
     // Advance calendar to the scheduled release date: retention is flagged due for release.
     await simulateDate(appPage, scheduledReleaseDate);
-    await openSection(appPage, company, 'Client invoices');
+    await openCompanySection(appPage, company, 'Client Invoices');
     const dueAlert = appPage.getByRole('alert', { name: 'Retention due for release' });
     await expect(dueAlert).toContainText(
       `Retention is due for release on ${invoiceNumber} (${rupees(20_000)}).`,
@@ -475,7 +453,7 @@ test.describe('F2.16 Credit notes and retention', () => {
     ).toBeVisible();
     await expect(appPage.getByLabel('Release document status')).toHaveText('Posted');
     await expect(appPage.getByLabel('Invoice', { exact: true })).toHaveText(invoiceNumber);
-    await expect(appPage.getByLabel('Customer', { exact: true })).toHaveText(
+    await expect(appPage.getByLabel('Client', { exact: true })).toHaveText(
       'CUS-METRO · Metro Rail Corp',
     );
     await expect(appPage.getByLabel('Release date', { exact: true })).toHaveText(
@@ -492,9 +470,9 @@ test.describe('F2.16 Credit notes and retention', () => {
     await openLedger(appPage, company, retentionReceivable);
     await expect(appPage.getByLabel('Closing balance')).toHaveText(rupees(0));
 
-    await openSection(appPage, company, 'Parties');
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^CUS-METRO/ })
       .click();
     const metroLedger = appPage.getByRole('region', { name: 'Party ledger' });
@@ -505,9 +483,9 @@ test.describe('F2.16 Credit notes and retention', () => {
         .getByRole('row', { name: /Retention release RET-00001/ }),
     ).toContainText(rupees(20_000));
 
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
-    await chooseFrom(appPage, 'Customer', 'Metro Rail');
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
+    await chooseFrom(appPage, 'Client', 'Metro Rail');
     await expect(
       appPage
         .getByRole('table', { name: 'Invoice allocation' })

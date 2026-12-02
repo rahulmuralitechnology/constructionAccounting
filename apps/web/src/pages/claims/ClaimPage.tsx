@@ -35,6 +35,7 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
@@ -101,6 +102,8 @@ import {
   uploadExpenseClaimAttachment,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { HelpLink } from '../help/HelpLink';
@@ -125,7 +128,7 @@ export interface ClaimData {
   template?: DocumentTemplate | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function ClaimPage() {
   const {
@@ -257,8 +260,16 @@ export function ClaimPage() {
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Expenses', to: `/c/${company.id}/expenses` },
+              { label: 'Travel & Site Claims', to: claimsPath },
+              { label: `Claim ${claim.claimNumber}` },
+            ]}
+          />
           <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(claimsPath)} sx={{ mb: 1 }}>
-            All TA/DA claims
+            All travel & site claims
           </Button>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -276,10 +287,11 @@ export function ClaimPage() {
                 sx={{ alignItems: 'center', flexWrap: 'wrap' }}
               >
                 <Typography variant="h4" component="h1">
-                  TA/DA claim {claim.claimNumber}
+                  Travel & site claim {claim.claimNumber}
                 </Typography>
-                <Chip
-                  aria-label="Claim status"
+                <DocumentStatusChip
+                  ariaLabel="Claim status"
+                  status={claim.status}
                   {...claimStatusChipProps(claim.status)}
                   label={CLAIM_STATUS_LABELS[claim.status]}
                 />
@@ -524,7 +536,15 @@ export function ClaimPage() {
           >
             {lifecycle.steps.map((step) => (
               <Step key={step.key} completed={step.completed}>
-                <StepLabel error={step.error}>{step.label}</StepLabel>
+                <StepLabel error={step.error}>
+                  {step.key === 'posted' ? (
+                    <Tooltip title="Posted to accounts" arrow enterTouchDelay={0}>
+                      <span>{step.label}</span>
+                    </Tooltip>
+                  ) : (
+                    step.label
+                  )}
+                </StepLabel>
               </Step>
             ))}
           </Stepper>

@@ -10,29 +10,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function newParty(page: Page, company: Company) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Parties' })
-    .click();
-  await page.getByRole('button', { name: 'New party' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
+  await openCompanySection(page, company, 'Contacts');
+  await page.getByRole('button', { name: 'New contact' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
 }
 
 test.describe('F2.03 Duplicate warnings', () => {
@@ -112,20 +95,20 @@ test.describe('F2.03 Duplicate warnings', () => {
   });
 
   test('a near-duplicate party shows a warning before it is created', async ({ appPage }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await newParty(appPage, company);
     const warning = appPage.getByRole('alert', { name: 'Possible duplicate' });
 
     // Same business written differently.
-    await appPage.getByLabel('Party code').fill('SUP-002');
-    await appPage.getByLabel('Party name').fill('M/s. Shree Cement Traders');
+    await appPage.getByLabel('Contact code').fill('SUP-002');
+    await appPage.getByLabel('Contact name').fill('M/s. Shree Cement Traders');
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(warning).toContainText(`SUP-001 · ${existing.name} (similar name)`);
     await appPage.getByRole('button', { name: 'Keep editing' }).click();
     await expect(warning).toHaveCount(0);
 
     // A different name but the same phone number.
-    await appPage.getByLabel('Party name').fill('Shree Hardware Mart');
+    await appPage.getByLabel('Contact name').fill('Shree Hardware Mart');
     await appPage.getByLabel('Phone').fill('098200 12345');
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(warning).toContainText(`SUP-001 · ${existing.name} (same phone)`);
@@ -148,8 +131,8 @@ test.describe('F2.03 Duplicate warnings', () => {
 
     // An unrelated party is created without a warning.
     await newParty(appPage, company);
-    await appPage.getByLabel('Party code').fill('SUP-003');
-    await appPage.getByLabel('Party name').fill('Ganesh Steel');
+    await appPage.getByLabel('Contact code').fill('SUP-003');
+    await appPage.getByLabel('Contact name').fill('Ganesh Steel');
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Ganesh Steel' })).toBeVisible();
   });
@@ -174,16 +157,9 @@ test.describe('F2.03 Duplicate warnings', () => {
   });
 
   test('entering the same supplier invoice twice is flagged', async ({ appPage }) => {
-    await signIn(appPage, accountant);
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await appPage
-      .getByRole('navigation', { name: 'Side navigation' })
-      .getByRole('link', { name: 'Supplier bills' })
-      .click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
 
     // The same invoice, typed with different punctuation, for the same amount.
     await appPage.getByRole('combobox', { name: /^Supplier/ }).fill('SUP-001');

@@ -84,7 +84,7 @@ import {
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const DEFAULT_TERMS_DAYS = 15;
 const money = { align: 'right', headerAlign: 'right' } as const;
@@ -520,10 +520,10 @@ function VariationBillingDialog({
       setErrors(validation.fieldErrors);
       setSubmitError(
         validation.conflictMessage ??
-          validation.fieldErrors.variationIds ??
-          validation.fieldErrors.partyId ??
-          validation.fieldErrors.incomeLedgerId ??
-          'Check the billing details and try again.',
+        validation.fieldErrors.variationIds ??
+        validation.fieldErrors.partyId ??
+        validation.fieldErrors.incomeLedgerId ??
+        'Check the billing details and try again.',
       );
       return;
     }
@@ -632,7 +632,7 @@ function VariationBillingDialog({
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        label="Customer"
+                        label="Client"
                         required
                         error={Boolean(errors.partyId)}
                         helperText={errors.partyId}
@@ -958,48 +958,48 @@ export function VariationsSection({
     },
     ...(canApprove
       ? ([
-          {
-            field: 'actions',
-            headerName: 'Actions',
-            width: 185,
-            sortable: false,
-            filterable: false,
-            renderCell: ({ row }) => (
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-                {row.status === 'pending' && (
-                  <>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      color="success"
-                      disabled={busyVariationId !== null}
-                      aria-label={`Approve ${row.variationNumber}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void handleApprove(row);
-                      }}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      color="error"
-                      disabled={busyVariationId !== null}
-                      aria-label={`Reject ${row.variationNumber}`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setRejectingVariation(row);
-                      }}
-                    >
-                      Reject
-                    </Button>
-                  </>
-                )}
-              </Stack>
-            ),
-          },
-        ] satisfies GridColDef<ProjectVariation>[])
+        {
+          field: 'actions',
+          headerName: 'Actions',
+          width: 185,
+          sortable: false,
+          filterable: false,
+          renderCell: ({ row }) => (
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
+              {row.status === 'pending' && (
+                <>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="success"
+                    disabled={busyVariationId !== null}
+                    aria-label={`Approve ${row.variationNumber}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleApprove(row);
+                    }}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    color="error"
+                    disabled={busyVariationId !== null}
+                    aria-label={`Reject ${row.variationNumber}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setRejectingVariation(row);
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </>
+              )}
+            </Stack>
+          ),
+        },
+      ] satisfies GridColDef<ProjectVariation>[])
       : []),
   ];
 

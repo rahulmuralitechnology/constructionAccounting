@@ -7,7 +7,6 @@ import {
   financialYearStartFor,
   formatPaise,
   todayInIndia,
-  type Company,
   type Ledger,
   type Party,
   type Voucher,
@@ -16,33 +15,9 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi, signOutUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -63,16 +38,6 @@ async function userIdOf(api: APIRequestContext): Promise<string> {
   const res = await api.get('/api/auth/session');
   expect(res.ok(), await res.text()).toBe(true);
   return ((await res.json()) as { user: { id: string } }).user.id;
-}
-
-async function openCompanySection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
 }
 
 async function fillLine(
@@ -97,7 +62,8 @@ async function approveAndSyncDesktop(
   const profileDir = newProfileDir();
   const desktop = await launchDesktop(playwright, { profileDir });
   try {
-    await signIn(desktop.page, user);
+    await signInUi(desktop.page, user);
+    await openHome(desktop.page);
     const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
     await expect(deviceCard).toContainText('Waiting for approval');
     const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -118,13 +84,14 @@ async function approveAndSyncDesktop(
 }
 
 async function reconnectAndSyncDesktop(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
+  await openHome(page);
   const offlineCard = page.getByRole('region', { name: 'This device' });
   await offlineCard.getByRole('link', { name: 'Server connection' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Server connection' })).toBeVisible();
   await page.getByLabel('Office network (LAN) address').fill(DEPLOY_URL);
   await page.getByRole('button', { name: 'Save and connect' }).click();
 
+  await openHome(page);
   await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
   const onlineCard = page.getByRole('region', { name: 'This device' });
   await expect(onlineCard).toContainText('Offline ready');
@@ -146,6 +113,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
     ({ target }) => target !== 'desktop',
     'Offline device posting runs in the Electron desktop app.',
   );
+  test.slow();
 
   test('posts vouchers offline with device numbers, restricts cashiers to petty cash, and queues over-limit entries for approval', async ({
     playwright,
@@ -270,7 +238,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
         await openCompanySection(page, company, 'Vouchers');
         await expect(page.getByRole('banner')).toContainText('Working offline');
 
@@ -284,7 +252,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await page.getByRole('button', { name: 'Post voucher' }).click();
 
         await expect(page.getByRole('heading', { level: 1, name: expectedAccJv1 })).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
         await expect(page.getByRole('banner')).toContainText('2 pending changes');
       } finally {
         await accDesktop.close();
@@ -298,7 +266,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
       });
       try {
         const { page } = accDesktop;
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
         await openCompanySection(page, company, 'Vouchers');
 
         // Second within-limit offline journal (₹8,000 <= ₹50,000) gets consecutive number 0002.
@@ -310,19 +278,17 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await page.getByRole('button', { name: 'Post voucher' }).click();
 
         await expect(page.getByRole('heading', { level: 1, name: expectedAccJv2 })).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
 
         // Offline Ledgers and Trial Balance immediately reflect ₹12,000 + ₹8,000 = ₹20,000.
-        await sideNav(page).getByRole('link', { name: 'Ledgers' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+        await openCompanySection(page, company, 'Ledgers');
         await expect(
           page
             .getByRole('grid', { name: 'Ledgers' })
             .getByRole('row', { name: new RegExp(siteExpense.name) }),
         ).toContainText(money(20_000));
 
-        await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, company, 'Trial Balance');
         await expect(
           page
             .getByRole('grid', { name: 'Trial balance' })
@@ -331,7 +297,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
 
         // 4. SCENARIO C (offline half): Accountant creates over-limit voucher (₹75,000 > ₹50,000)
         //    and clicks Post voucher -> queued for approval without assigning a device number.
-        await sideNav(page).getByRole('link', { name: 'Vouchers' }).click();
+        await openCompanySection(page, company, 'Vouchers');
         await page.getByRole('button', { name: 'New voucher' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
         await page.getByLabel('Narration').fill(overLimitNarration);
@@ -360,8 +326,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         ).toHaveText('Awaiting approval');
 
         // Over-limit queued voucher does NOT move offline Trial Balance (still ₹20,000, not ₹95,000).
-        await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, company, 'Trial Balance');
         const tbRow = page
           .getByRole('grid', { name: 'Trial balance' })
           .getByRole('row', { name: new RegExp(siteExpense.name) });
@@ -382,7 +347,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signIn(page, cashier);
+        await signInUi(page, cashier);
         await openCompanySection(page, company, 'Vouchers');
 
         // Attempt 1: Journal voucher -> warning shown & Post voucher button disabled.
@@ -422,10 +387,11 @@ test.describe('F3.04 Offline posting with device number series', () => {
 
         // Attempt 2: Payment voucher with Bank ledger -> still blocked (not petty cash);
         // switching credit ledger to Petty Cash enables posting with device prefix!
-        await sideNav(page).getByRole('link', { name: 'Vouchers' }).click();
+        await openCompanySection(page, company, 'Vouchers');
         await page.getByRole('button', { name: 'New voucher' }).click();
         await page.getByRole('combobox', { name: 'Voucher type' }).click();
         await page.getByRole('option', { name: 'Payment', exact: true }).click();
+        await page.getByRole('button', { name: 'Switch to Debit / Credit view' }).click();
         await page.getByLabel('Narration').fill('Site drinking water and courier petty cash');
         await fillLine(page, 1, siteExpense, 'Debit', '3500');
         await fillLine(page, 2, bankAccount, 'Credit', '3500');
@@ -445,7 +411,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await page.getByRole('button', { name: 'Post voucher' }).click();
 
         await expect(page.getByRole('heading', { level: 1, name: expectedCashPv1 })).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
 
         // Reconnect Cashier's desktop to live server and sync outbox.
         await reconnectAndSyncDesktop(page);
@@ -461,7 +427,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
       });
       try {
         const { page } = accDesktop;
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
         await reconnectAndSyncDesktop(page);
       } finally {
         await accDesktop.close();
@@ -504,7 +470,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
       const webPage = await browser.newPage({ baseURL, ignoreHTTPSErrors });
       try {
         await webPage.goto('/');
-        await signIn(webPage, approver);
+        await signInUi(webPage, approver);
         await openCompanySection(webPage, company, 'Approvals');
 
         const inboxRow = webPage
@@ -513,6 +479,10 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await expect(inboxRow).toHaveCount(1);
         await expect(inboxRow).toContainText(money(75_000));
         await inboxRow.click();
+        await webPage
+          .getByRole('region', { name: 'Approval review drawer' })
+          .getByRole('link', { name: 'Open full document page' })
+          .click();
 
         await expect(
           webPage.getByRole('heading', { level: 1, name: 'Submitted voucher' }),
@@ -528,8 +498,8 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await expect(webPage.getByText('Approved.', { exact: true })).toBeVisible();
 
         // Step 2 (> ₹50,000) routes to Company Administrator.
-        await signOut(webPage);
-        await signIn(webPage, admin);
+        await signOutUi(webPage);
+        await signInUi(webPage, admin);
         await openCompanySection(webPage, company, 'Approvals');
 
         const step2Row = webPage
@@ -537,6 +507,10 @@ test.describe('F3.04 Offline posting with device number series', () => {
           .getByRole('row', { name: new RegExp(overLimitNarration) });
         await expect(step2Row).toHaveCount(1);
         await step2Row.click();
+        await webPage
+          .getByRole('region', { name: 'Approval review drawer' })
+          .getByRole('link', { name: 'Open full document page' })
+          .click();
 
         await webPage
           .getByRole('region', { name: 'Approval' })

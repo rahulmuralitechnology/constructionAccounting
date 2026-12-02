@@ -2,21 +2,20 @@ import type { Page } from '@playwright/test';
 import type { Company } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
-import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { createUser, DEPLOY_URL } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import {
+  openCompanyCard,
+  openHome,
+  openSideNavItem,
+  signInUi as signIn,
+} from '../support/ui';
 
 /** Nothing listens on the discard port, so connections are refused straight away. */
 const UNREACHABLE = 'https://127.0.0.1:9';
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
 const signInHeading = (page: Page) =>
-  page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' });
+  page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' });
 const connectionNote = (page: Page) => page.getByRole('region', { name: 'Server connection' });
 const mainMenu = (page: Page) => page.getByRole('navigation', { name: 'Main menu' });
 
@@ -67,7 +66,7 @@ test.describe('F0.12 Windows app shell (online)', () => {
         page.getByRole('heading', { level: 1, name: 'Server connection' }),
       ).toBeVisible();
       await expect(page.getByRole('status')).toContainText(
-        `Could not reach the LedgerWorks server at ${UNREACHABLE}`,
+        `Could not reach the SAAMS Accountings server at ${UNREACHABLE}`,
       );
       const lan = page.getByLabel('Office network (LAN) address');
       await expect(lan).toHaveValue(UNREACHABLE);
@@ -122,32 +121,33 @@ test.describe('F0.12 Windows app shell (online)', () => {
     const web = await browser.newPage({ baseURL: DEPLOY_URL, ignoreHTTPSErrors: true });
     await web.goto('/');
     await signIn(web, admin);
+    await openHome(web);
     const webMenu = await mainMenu(web).getByRole('button').allInnerTexts();
     await browser.close();
     expect(webMenu).toEqual(expect.arrayContaining(['Users', 'Security settings']));
 
     // Desktop: signs in over the bridge and shows the same menu.
     await signIn(appPage, admin);
+    await openHome(appPage);
     expect(await mainMenu(appPage).getByRole('button').allInnerTexts()).toEqual(webMenu);
 
     await mainMenu(appPage).getByRole('button', { name: 'Users' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
     await expect(appPage.getByRole('grid', { name: 'Users' })).toBeVisible();
     await appPage.goBack();
+    await openHome(appPage);
 
     await mainMenu(appPage).getByRole('button', { name: 'Security settings' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
     await appPage.goBack();
+    await openHome(appPage);
 
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+    await openCompanyCard(appPage, company);
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
     await expect(appPage.getByLabel('Current company')).toHaveText(company.legalName);
-    await appPage.getByRole('tab', { name: 'Projects' }).click();
+    await openSideNavItem(appPage, 'Workspace', 'Projects');
     await expect(appPage.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
-    await appPage.getByRole('tab', { name: 'Ledgers' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+    await openSideNavItem(appPage, 'Settings & Setup', 'Accounts');
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
   });
 });

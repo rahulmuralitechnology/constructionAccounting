@@ -4,11 +4,11 @@ import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
+import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -23,8 +23,9 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import Chip from '@mui/material/Chip';
 import AddIcon from '@mui/icons-material/Add';
+import CheckIcon from '@mui/icons-material/Check';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { useNavigate } from 'react-router';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -33,21 +34,23 @@ import {
   attendanceStatus,
   billableAttendance,
   buildLabourBillLines,
-  formatPaise,
-  rupeesToPaise,
-  LABOUR_ATTENDANCE_STATUS_LABELS,
-  type LabourAttendance,
   formatHoursCenti,
   formatIsoDate,
+  formatPaise,
+  isLabourParty,
+  LABOUR_ATTENDANCE_STATUS_LABELS,
   parseHoursCenti,
+  rupeesToPaise,
   sortLabourAttendance,
   summarizeLabourAttendance,
   todayInIndia,
-  type LabourAttendanceInput,
+  validateLabourBillRequest,
+  type LabourAttendance,
   type LabourAttendanceTotal,
   type Party,
   type ProjectDetail,
 } from '@ledgerworks/domain';
+import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import {
   ApiError,
   approveProjectAttendance,
@@ -55,9 +58,31 @@ import {
   recordProjectAttendance,
   toggleProjectAttendanceBillable,
 } from '../../api';
+import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+
+interface AttendanceEntryRow {
+  id: string;
+  siteId: string;
+  contractorId: string;
+  activity: string;
+  workers: string;
+  hours: string;
+  isBillable: boolean;
+}
+
+let nextAttRowSeq = 1;
+const makeAttendanceRow = (defaultSiteId = ''): AttendanceEntryRow => ({
+  id: `att-row-${nextAttRowSeq++}`,
+  siteId: defaultSiteId,
+  contractorId: '',
+  activity: '',
+  workers: '',
+  hours: '',
+  isBillable: false,
+});
 
 function TotalsTable({
   label,
@@ -122,193 +147,6 @@ function TotalsTable({
   );
 }
 
-function AttendanceForm({
-  companyId,
-  project,
-  contractors,
-  onClose,
-  onSaved,
-}: {
-  companyId: string;
-  project: ProjectDetail;
-  contractors: Party[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const sites = project.sites.filter((site) => site.status !== 'closed');
-  const [workDate, setWorkDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
-  const [siteId, setSiteId] = useState(sites.length === 1 ? sites[0]!.id : '');
-  const [contractorId, setContractorId] = useState('');
-  const [activity, setActivity] = useState('');
-  const [workers, setWorkers] = useState('');
-  const [hours, setHours] = useState('');
-  const [notes, setNotes] = useState('');
-  const [isBillable, setIsBillable] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const clientErrors: Record<string, string> = {};
-    const iso = workDate && workDate.isValid() ? workDate.format('YYYY-MM-DD') : '';
-    if (!iso) clientErrors.workDate = 'Enter the work date.';
-    if (!siteId) clientErrors.siteId = 'Choose the site.';
-    if (!contractorId) clientErrors.contractorId = 'Choose the contractor.';
-    if (!activity.trim()) clientErrors.activity = 'Enter the activity.';
-    const workerCount = /^\d+$/.test(workers.trim()) ? Number(workers.trim()) : Number.NaN;
-    if (!Number.isInteger(workerCount) || workerCount < 1) {
-      clientErrors.workers = 'Enter a whole number of workers (at least 1).';
-    }
-    const hoursCenti = parseHoursCenti(hours);
-    if (!Number.isFinite(hoursCenti) || hoursCenti <= 0) {
-      clientErrors.hoursCenti = 'Enter the hours worked.';
-    }
-    if (Object.keys(clientErrors).length > 0) {
-      setErrors(clientErrors);
-      return;
-    }
-    const input: LabourAttendanceInput = {
-      workDate: iso,
-      siteId,
-      contractorId,
-      activity: activity.trim(),
-      workers: workerCount,
-      hoursCenti,
-      notes: notes.trim(),
-      isBillable,
-    };
-    setSaving(true);
-    setErrors({});
-    try {
-      await recordProjectAttendance(companyId, project.id, input);
-      onSaved();
-    } catch (caught) {
-      setErrors(
-        caught instanceof ApiError
-          ? { ...caught.fieldErrors, form: caught.message }
-          : { form: UNREACHABLE_MESSAGE },
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Box component="form" onSubmit={handleSubmit} noValidate>
-      <DialogTitle>Record attendance</DialogTitle>
-      <DialogContent dividers>
-        <Stack spacing={2}>
-          {errors.form && <Alert severity="error">{errors.form}</Alert>}
-          <DatePicker
-            label="Work date"
-            value={workDate}
-            onChange={(next) => setWorkDate(next)}
-            format="DD/MM/YYYY"
-            slotProps={{
-              textField: {
-                fullWidth: true,
-                required: true,
-                error: Boolean(errors.workDate),
-                helperText: errors.workDate,
-              },
-            }}
-          />
-          <TextField
-            select
-            label="Site"
-            value={siteId}
-            onChange={(event) => setSiteId(event.target.value)}
-            required
-            fullWidth
-            error={Boolean(errors.siteId)}
-            helperText={errors.siteId}
-          >
-            {sites.map((site) => (
-              <MenuItem key={site.id} value={site.id}>
-                {`${site.code} · ${site.name}`}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            select
-            label="Contractor"
-            value={contractorId}
-            onChange={(event) => setContractorId(event.target.value)}
-            required
-            fullWidth
-            error={Boolean(errors.contractorId)}
-            helperText={errors.contractorId ?? 'Labour contractors and subcontractors'}
-          >
-            {contractors.map((party) => (
-              <MenuItem key={party.id} value={party.id}>
-                {`${party.code} · ${party.name}`}
-              </MenuItem>
-            ))}
-          </TextField>
-          <TextField
-            label="Activity"
-            value={activity}
-            onChange={(event) => setActivity(event.target.value)}
-            required
-            fullWidth
-            error={Boolean(errors.activity)}
-            helperText={errors.activity ?? 'For example: Shuttering, Brickwork, Excavation'}
-          />
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField
-              label="Workers present"
-              value={workers}
-              onChange={(event) => setWorkers(event.target.value)}
-              required
-              fullWidth
-              slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-              error={Boolean(errors.workers)}
-              helperText={errors.workers}
-            />
-            <TextField
-              label="Total hours"
-              value={hours}
-              onChange={(event) => setHours(event.target.value)}
-              required
-              fullWidth
-              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-              error={Boolean(errors.hoursCenti)}
-              helperText={errors.hoursCenti ?? 'Total labour hours for the gang'}
-            />
-          </Stack>
-          <TextField
-            label="Notes"
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            fullWidth
-            multiline
-            minRows={2}
-            error={Boolean(errors.notes)}
-            helperText={errors.notes}
-          />
-          <FormControlLabel
-            control={
-              <Checkbox
-                checked={isBillable}
-                onChange={(event) => setIsBillable(event.target.checked)}
-              />
-            }
-            label="Billable to client"
-          />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="contained" disabled={saving}>
-          Save attendance
-        </Button>
-      </DialogActions>
-    </Box>
-  );
-}
-
 function LabourBillForm({
   companyId,
   project,
@@ -322,46 +160,59 @@ function LabourBillForm({
 }) {
   const navigate = useNavigate();
   const contractorOptions = useMemo(() => {
-    const map = new Map<string, string>();
+    const map = new Map<string, { id: string; label: string; count: number }>();
     for (const r of records) {
-      if (billableAttendance([r], r.contractorId).length) {
-        map.set(r.contractorId, `${r.contractorCode} · ${r.contractorName}`);
-      }
+      if (attendanceStatus(r) !== 'approved' || r.billedBillId) continue;
+      const existing = map.get(r.contractorId);
+      const label = `${r.contractorCode} · ${r.contractorName}`;
+      map.set(r.contractorId, {
+        id: r.contractorId,
+        label,
+        count: (existing?.count ?? 0) + 1,
+      });
     }
-    return [...map.entries()];
+    return [...map.values()];
   }, [records]);
-  const [contractorId, setContractorId] = useState(
-    contractorOptions.length === 1 ? contractorOptions[0]![0] : '',
+
+  const [contractorId, setContractorId] = useState(contractorOptions[0]?.id ?? '');
+  const billable = useMemo(
+    () => billableAttendance(records, contractorId),
+    [records, contractorId],
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => billable.map((r) => r.id));
   const [rate, setRate] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [billDate, setBillDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [dueDate, setDueDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const billable = useMemo(
-    () => (contractorId ? billableAttendance(records, contractorId) : []),
-    [records, contractorId],
-  );
-  const totalDays = billable.reduce((sum, r) => sum + attendanceManDays(r), 0);
+
+  function selectContractor(nextId: string) {
+    setContractorId(nextId);
+    setSelectedIds(billableAttendance(records, nextId).map((r) => r.id));
+    setErrors({});
+  }
+
+  function toggle(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  const chosen = billable.filter((r) => selectedIds.includes(r.id));
   const ratePaise = rupeesToPaise(rate);
-  const lines =
-    Number.isFinite(ratePaise) && ratePaise > 0 ? buildLabourBillLines(billable, ratePaise) : [];
-  const gross = lines.reduce((sum, l) => sum + l.amountPaise, 0);
+  const totalDays = chosen.reduce((sum, r) => sum + attendanceManDays(r), 0);
+  const gross = Number.isFinite(ratePaise) && ratePaise > 0 ? totalDays * ratePaise : 0;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const clientErrors: Record<string, string> = {};
-    if (!contractorId) clientErrors.contractorId = 'Choose the contractor.';
-    if (!Number.isFinite(ratePaise) || ratePaise <= 0) {
-      clientErrors.ratePaise = 'Enter the agreed rate per man-day.';
-    }
-    if (!billNumber.trim())
-      clientErrors.supplierInvoiceNumber = "Enter the contractor's bill number.";
-    const invoiceDate = billDate && billDate.isValid() ? billDate.format('YYYY-MM-DD') : '';
-    const due = dueDate && dueDate.isValid() ? dueDate.format('YYYY-MM-DD') : '';
-    if (!invoiceDate) clientErrors.invoiceDate = 'Enter the bill date.';
-    if (!due) clientErrors.dueDate = 'Enter the due date.';
+    const request = {
+      contractorId,
+      attendanceIds: selectedIds,
+      ratePaise,
+      supplierInvoiceNumber: billNumber.trim(),
+      invoiceDate: billDate && billDate.isValid() ? billDate.format('YYYY-MM-DD') : '',
+      dueDate: dueDate && dueDate.isValid() ? dueDate.format('YYYY-MM-DD') : '',
+    };
+    const clientErrors = validateLabourBillRequest(request, records);
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
       return;
@@ -369,15 +220,11 @@ function LabourBillForm({
     setSaving(true);
     setErrors({});
     try {
-      const bill = await createLabourBill(companyId, project.id, {
-        contractorId,
-        attendanceIds: billable.map((r) => r.id),
-        ratePaise,
-        supplierInvoiceNumber: billNumber.trim(),
-        invoiceDate,
-        dueDate: due,
+      const bill = await createLabourBill(companyId, project.id, request);
+      onClose();
+      navigate(`/c/${companyId}/bills/${bill.id}`, {
+        state: { notice: `Draft contractor bill created from ${chosen.length} attendance entries.` },
       });
-      navigate(`/c/${companyId}/bills/${bill.id}`);
     } catch (caught) {
       setErrors(
         caught instanceof ApiError
@@ -388,6 +235,10 @@ function LabourBillForm({
     }
   }
 
+  const previewLines =
+    Number.isFinite(ratePaise) && ratePaise > 0 ? buildLabourBillLines(chosen, ratePaise) : [];
+  void previewLines;
+
   return (
     <Box component="form" onSubmit={handleSubmit} noValidate>
       <DialogTitle>Create bill from attendance</DialogTitle>
@@ -395,28 +246,31 @@ function LabourBillForm({
         <Stack spacing={2}>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           {contractorOptions.length === 0 && (
-            <Alert severity="info">No approved attendance is waiting to be billed.</Alert>
+            <Alert severity="info">
+              Approve attendance entries first before raising a contractor bill.
+            </Alert>
           )}
           <TextField
             select
             label="Contractor"
             value={contractorId}
-            onChange={(event) => setContractorId(event.target.value)}
+            onChange={(event) => selectContractor(event.target.value)}
             required
             fullWidth
             error={Boolean(errors.contractorId)}
-            helperText={errors.contractorId ?? 'Contractors with approved, unbilled attendance'}
+            helperText={errors.contractorId}
           >
-            {contractorOptions.map(([id, label]) => (
-              <MenuItem key={id} value={id}>
-                {label}
+            {contractorOptions.map((opt) => (
+              <MenuItem key={opt.id} value={opt.id}>
+                {`${opt.label} (${opt.count} unbilled)`}
               </MenuItem>
             ))}
           </TextField>
           <TableContainer>
-            <Table size="small" aria-label="Approved attendance to bill">
+            <Table size="small" aria-label="Billable attendance">
               <TableHead>
                 <TableRow>
+                  <TableCell padding="checkbox" />
                   <TableCell>Date</TableCell>
                   <TableCell>Site</TableCell>
                   <TableCell>Activity</TableCell>
@@ -424,29 +278,28 @@ function LabourBillForm({
                 </TableRow>
               </TableHead>
               <TableBody>
-                {billable.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4}>
-                      <Typography variant="body2" color="text.secondary">
-                        Choose a contractor to list approved attendance.
-                      </Typography>
+                {billable.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        checked={selectedIds.includes(r.id)}
+                        onChange={() => toggle(r.id)}
+                        aria-label={`Select ${r.workDate} ${r.activity}`}
+                      />
                     </TableCell>
+                    <TableCell>{formatIsoDate(r.workDate)}</TableCell>
+                    <TableCell>{`${r.siteCode} · ${r.siteName}`}</TableCell>
+                    <TableCell>{r.activity}</TableCell>
+                    <TableCell align="right">{attendanceManDays(r)}</TableCell>
                   </TableRow>
-                ) : (
-                  billable.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell>{formatIsoDate(r.workDate)}</TableCell>
-                      <TableCell>{r.siteCode}</TableCell>
-                      <TableCell>{r.activity}</TableCell>
-                      <TableCell align="right">{attendanceManDays(r)}</TableCell>
-                    </TableRow>
-                  ))
-                )}
+                ))}
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={3}>Total man-days</TableCell>
-                  <TableCell align="right" aria-label="Total man-days">
+                  <TableCell colSpan={4} sx={{ fontWeight: 600 }}>
+                    Total man-days
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600 }}>
                     {totalDays}
                   </TableCell>
                 </TableRow>
@@ -540,11 +393,232 @@ export function AttendanceSection({
   canBill?: boolean;
   onRecorded: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const activeSites = useMemo(
+    () => project.sites.filter((site) => site.status !== 'closed'),
+    [project.sites],
+  );
+  const showSite = activeSites.length >= 2;
+  const defaultSiteId = activeSites.length === 1 ? activeSites[0]!.id : '';
+
+  const [addedContractors, setAddedContractors] = useState<Party[]>([]);
+  const contractorOptions = useMemo(() => {
+    const map = new Map<string, Party>();
+    for (const c of contractors) map.set(c.id, c);
+    for (const c of addedContractors) {
+      if (c.active && isLabourParty(c)) map.set(c.id, c);
+    }
+    return [...map.values()];
+  }, [contractors, addedContractors]);
+
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [workDate, setWorkDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [rows, setRows] = useState<AttendanceEntryRow[]>(() => [makeAttendanceRow(defaultSiteId)]);
+  const [rowErrors, setRowErrors] = useState<Record<number, Record<string, string>>>({});
+  const [reviewRows, setReviewRows] = useState<Record<string, boolean>>({});
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const [savingBatch, setSavingBatch] = useState(false);
+
   const [billOpen, setBillOpen] = useState(false);
   const [approving, setApproving] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const records = useMemo(() => sortLabourAttendance(project.attendance ?? []), [project]);
+  const summary = useMemo(() => summarizeLabourAttendance(records), [records]);
+  const unconfirmedCount = rows.filter((row) => reviewRows[row.id]).length;
+
+  function updateRow(
+    index: number,
+    patch: Partial<AttendanceEntryRow>,
+    options?: { clearReview?: boolean },
+  ) {
+    const targetId = rows[index]?.id;
+    setRows((current) =>
+      current.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+    );
+    setRowErrors((current) => {
+      if (!current[index]) return current;
+      const next = { ...current };
+      const updated = { ...next[index] };
+      for (const key of Object.keys(patch)) {
+        delete updated[key];
+        if (key === 'hours') delete updated.hoursCenti;
+      }
+      if (Object.keys(updated).length === 0) delete next[index];
+      else next[index] = updated;
+      return next;
+    });
+    if (options?.clearReview && targetId) {
+      setReviewRows((current) => {
+        if (!current[targetId]) return current;
+        const next = { ...current };
+        delete next[targetId];
+        return next;
+      });
+    }
+    setBatchError(null);
+  }
+
+  function handleCopyYesterday() {
+    if (records.length === 0) return;
+    const targetIso = workDate?.isValid() ? workDate.format('YYYY-MM-DD') : todayInIndia();
+    const prior = records.filter((r) => r.workDate < targetIso);
+    const sourceDate = prior[0]?.workDate ?? records[0]!.workDate;
+    const sourceRows = records.filter((r) => r.workDate === sourceDate);
+    if (sourceRows.length === 0) return;
+
+    const copied = sourceRows.map((entry) => ({
+      ...makeAttendanceRow(entry.siteId || defaultSiteId),
+      contractorId: entry.contractorId,
+      activity: entry.activity,
+      workers: String(entry.workers),
+      hours: formatHoursCenti(entry.hoursCenti),
+      isBillable: Boolean(entry.isBillable),
+    }));
+    const nextReview: Record<string, boolean> = {};
+    for (const row of copied) {
+      nextReview[row.id] = true;
+    }
+    setRows(copied);
+    setReviewRows(nextReview);
+    setRowErrors({});
+    setBatchError(null);
+    setNotice(
+      `Copied ${copied.length} attendance ${copied.length === 1 ? 'row' : 'rows'} from ${formatIsoDate(sourceDate)} — review workers & hours before saving.`,
+    );
+  }
+
+  function confirmAllCopied() {
+    setReviewRows({});
+    setBatchError(null);
+  }
+
+  function confirmOneRow(rowId: string) {
+    setReviewRows((current) => {
+      const next = { ...current };
+      delete next[rowId];
+      return next;
+    });
+    setBatchError(null);
+  }
+
+  function handlePasteMatrix(matrix: string[][], startRowIndex: number) {
+    setRows((current) => {
+      const next = [...current];
+      matrix.forEach((cells, offset) => {
+        const idx = startRowIndex + offset;
+        while (next.length <= idx) next.push(makeAttendanceRow(defaultSiteId));
+        const target = { ...next[idx]! };
+        if (cells.length >= 4) {
+          const contractorHint = cells[0]!.toLowerCase();
+          const match = contractorOptions.find(
+            (c) =>
+              c.name.toLowerCase().includes(contractorHint) ||
+              c.code.toLowerCase() === contractorHint,
+          );
+          if (match) target.contractorId = match.id;
+          target.activity = cells[1]!;
+          target.workers = cells[2]!;
+          target.hours = cells[3]!;
+        } else if (cells.length === 3) {
+          target.activity = cells[0]!;
+          target.workers = cells[1]!;
+          target.hours = cells[2]!;
+        } else if (cells.length === 2) {
+          target.activity = cells[0]!;
+          target.workers = cells[1]!;
+        }
+        next[idx] = target;
+      });
+      return next;
+    });
+    setRowErrors({});
+    setBatchError(null);
+  }
+
+  async function saveAttendanceBatch() {
+    const iso = workDate && workDate.isValid() ? workDate.format('YYYY-MM-DD') : '';
+    if (!iso) {
+      setBatchError('Choose a valid work date before saving.');
+      return;
+    }
+    if (unconfirmedCount > 0) {
+      setBatchError(
+        `Review and confirm ${unconfirmedCount} copied ${unconfirmedCount === 1 ? 'row' : 'rows'} marked "Needs review" before saving.`,
+      );
+      return;
+    }
+
+    const nextErrors: Record<number, Record<string, string>> = {};
+    const prepared: Array<{
+      siteId: string;
+      contractorId: string;
+      workDate: string;
+      activity: string;
+      workers: number;
+      hoursCenti: number;
+      notes: string;
+      isBillable: boolean;
+    }> = [];
+
+    rows.forEach((row, index) => {
+      const fieldErrors: Record<string, string> = {};
+      const resolvedSiteId = row.siteId || defaultSiteId;
+      if (showSite && !resolvedSiteId) fieldErrors.siteId = 'Choose site';
+      if (!row.contractorId) fieldErrors.contractorId = 'Choose contractor';
+      if (!row.activity.trim()) fieldErrors.activity = 'Enter activity';
+      const workerCount = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : Number.NaN;
+      if (!Number.isInteger(workerCount) || workerCount < 1) {
+        fieldErrors.workers = 'Workers >= 1';
+      }
+      const hoursCenti = parseHoursCenti(row.hours);
+      if (!Number.isFinite(hoursCenti) || hoursCenti <= 0) {
+        fieldErrors.hours = 'Hours > 0';
+      }
+      if (Object.keys(fieldErrors).length > 0) {
+        nextErrors[index] = fieldErrors;
+      } else {
+        prepared.push({
+          siteId: resolvedSiteId,
+          contractorId: row.contractorId,
+          workDate: iso,
+          activity: row.activity.trim(),
+          workers: workerCount,
+          hoursCenti,
+          notes: '',
+          isBillable: row.isBillable,
+        });
+      }
+    });
+
+    if (Object.keys(nextErrors).length > 0) {
+      const count = Object.keys(nextErrors).length;
+      setRowErrors(nextErrors);
+      setBatchError(
+        `Please fix the highlighted ${count === 1 ? 'row' : `${count} rows`} — nothing was saved yet.`,
+      );
+      return;
+    }
+
+    setSavingBatch(true);
+    setBatchError(null);
+    setRowErrors({});
+    try {
+      for (const payload of prepared) {
+        await recordProjectAttendance(companyId, project.id, payload);
+      }
+      setRows([makeAttendanceRow(defaultSiteId)]);
+      setReviewRows({});
+      setNotice(
+        `Recorded ${prepared.length} attendance ${prepared.length === 1 ? 'entry' : 'entries'}.`,
+      );
+      onRecorded();
+    } catch (caught) {
+      setBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+    } finally {
+      setSavingBatch(false);
+    }
+  }
 
   async function approve(record: LabourAttendance) {
     setApproving(record.id);
@@ -572,8 +646,166 @@ export function AttendanceSection({
       setToggling(null);
     }
   }
-  const records = useMemo(() => sortLabourAttendance(project.attendance ?? []), [project]);
-  const summary = useMemo(() => summarizeLabourAttendance(records), [records]);
+
+  const columns: QuickEntryColumn<AttendanceEntryRow>[] = [
+    ...(showSite
+      ? [
+          {
+            key: 'siteId',
+            label: 'Site',
+            minWidth: 150,
+            required: true,
+            renderCell: (row, rowIndex, ctx) => (
+              <TextField
+                select
+                size="small"
+                fullWidth
+                value={row.siteId}
+                disabled={savingBatch}
+                onChange={(event) => updateRow(rowIndex, { siteId: event.target.value })}
+                error={Boolean(ctx.fieldErrors.siteId)}
+                helperText={ctx.fieldErrors.siteId}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Site row ${rowIndex + 1}` } } }}
+              >
+                {activeSites.map((site) => (
+                  <MenuItem key={site.id} value={site.id}>
+                    {`${site.code} · ${site.name}`}
+                  </MenuItem>
+                ))}
+              </TextField>
+            ),
+          } satisfies QuickEntryColumn<AttendanceEntryRow>,
+        ]
+      : []),
+    {
+      key: 'contractorId',
+      label: 'Contractor',
+      minWidth: 190,
+      required: true,
+      renderCell: (row, rowIndex, ctx) => (
+        <TextField
+          select
+          size="small"
+          fullWidth
+          value={row.contractorId}
+          disabled={savingBatch}
+          onChange={(event) => updateRow(rowIndex, { contractorId: event.target.value })}
+          error={Boolean(ctx.fieldErrors.contractorId)}
+          helperText={ctx.fieldErrors.contractorId}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Contractor row ${rowIndex + 1}` } },
+          }}
+        >
+          {contractorOptions.map((party) => (
+            <MenuItem key={party.id} value={party.id}>
+              {`${party.code} · ${party.name}`}
+            </MenuItem>
+          ))}
+        </TextField>
+      ),
+    },
+    {
+      key: 'activity',
+      label: 'Activity',
+      minWidth: 170,
+      required: true,
+      renderCell: (row, rowIndex, ctx) => (
+        <TextField
+          size="small"
+          fullWidth
+          placeholder="Shuttering / Brickwork"
+          value={row.activity}
+          disabled={savingBatch}
+          onChange={(event) => updateRow(rowIndex, { activity: event.target.value })}
+          onKeyDown={ctx.onKeyDown}
+          error={Boolean(ctx.fieldErrors.activity)}
+          helperText={ctx.fieldErrors.activity}
+          slotProps={{ htmlInput: { 'aria-label': `Activity row ${rowIndex + 1}` } }}
+        />
+      ),
+    },
+    {
+      key: 'workers',
+      label: 'Workers',
+      width: 110,
+      align: 'right',
+      required: true,
+      renderCell: (row, rowIndex, ctx) => (
+        <TextField
+          size="small"
+          fullWidth
+          value={row.workers}
+          disabled={savingBatch}
+          onChange={(event) =>
+            updateRow(rowIndex, { workers: event.target.value }, { clearReview: true })
+          }
+          onKeyDown={ctx.onKeyDown}
+          error={Boolean(ctx.fieldErrors.workers)}
+          helperText={ctx.fieldErrors.workers}
+          slotProps={{
+            htmlInput: {
+              inputMode: 'numeric',
+              'aria-label': `Workers row ${rowIndex + 1}`,
+            },
+          }}
+        />
+      ),
+    },
+    {
+      key: 'hours',
+      label: 'Hours',
+      width: 110,
+      align: 'right',
+      required: true,
+      renderCell: (row, rowIndex, ctx) => (
+        <TextField
+          size="small"
+          fullWidth
+          value={row.hours}
+          disabled={savingBatch}
+          onChange={(event) =>
+            updateRow(rowIndex, { hours: event.target.value }, { clearReview: true })
+          }
+          onKeyDown={ctx.onKeyDown}
+          error={Boolean(ctx.fieldErrors.hours)}
+          helperText={ctx.fieldErrors.hours}
+          slotProps={{
+            htmlInput: {
+              inputMode: 'decimal',
+              'aria-label': `Hours row ${rowIndex + 1}`,
+            },
+          }}
+        />
+      ),
+    },
+    {
+      key: 'isBillable',
+      label: 'Billable',
+      width: 85,
+      renderCell: (row, rowIndex) => (
+        <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+          <Checkbox
+            size="small"
+            checked={row.isBillable}
+            disabled={savingBatch}
+            onChange={(event) => updateRow(rowIndex, { isBillable: event.target.checked })}
+            slotProps={{ input: { 'aria-label': `Billable row ${rowIndex + 1}` } }}
+          />
+          {reviewRows[row.id] && (
+            <Button
+              type="button"
+              size="small"
+              color="warning"
+              onClick={() => confirmOneRow(row.id)}
+              aria-label={`Confirm row ${rowIndex + 1}`}
+            >
+              Confirm
+            </Button>
+          )}
+        </Stack>
+      ),
+    },
+  ];
 
   return (
     <Paper
@@ -593,7 +825,7 @@ export function AttendanceSection({
           alignItems: { sm: 'center' },
         }}
       >
-        <Typography variant="h6" component="h2">
+        <Typography variant="h6" component="h2" id="attendance-heading">
           Labour attendance
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -607,18 +839,103 @@ export function AttendanceSection({
               Create bill from attendance
             </Button>
           )}
-          {canRecord && project.status !== 'closed' && (
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<AddIcon />}
-              onClick={() => setOpen(true)}
-            >
-              Record attendance
-            </Button>
-          )}
         </Stack>
       </Stack>
+
+      {canRecord && project.status !== 'closed' && (
+        <Box sx={{ px: { xs: 2, sm: 3 }, pb: 2.5 }}>
+          <Paper variant="outlined" sx={{ p: 2 }}>
+            <Stack spacing={2}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={1.5}
+                sx={{ justifyContent: 'space-between', alignItems: { md: 'center' } }}
+              >
+                <DatePicker
+                  label="Work date"
+                  value={workDate}
+                  onChange={(next) => setWorkDate(next)}
+                  format="DD/MM/YYYY"
+                  slotProps={{ textField: { size: 'small', required: true } }}
+                />
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  <Button
+                    type="button"
+                    size="small"
+                    variant="outlined"
+                    startIcon={<ContentCopyIcon />}
+                    disabled={savingBatch || records.length === 0}
+                    onClick={handleCopyYesterday}
+                  >
+                    Copy Yesterday
+                  </Button>
+                  <Button
+                    type="button"
+                    size="small"
+                    variant="outlined"
+                    startIcon={<AddIcon />}
+                    disabled={savingBatch}
+                    onClick={() => setQuickAddOpen(true)}
+                  >
+                    + Quick add contractor
+                  </Button>
+                  {unconfirmedCount > 0 && (
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="outlined"
+                      color="warning"
+                      startIcon={<CheckIcon />}
+                      disabled={savingBatch}
+                      onClick={confirmAllCopied}
+                    >
+                      Confirm all counts
+                    </Button>
+                  )}
+                </Stack>
+              </Stack>
+
+              {unconfirmedCount > 0 && (
+                <Alert severity="warning">
+                  {unconfirmedCount} copied {unconfirmedCount === 1 ? 'row needs' : 'rows need'}{' '}
+                  worker and hour review — edit a count or click Confirm before saving.
+                </Alert>
+              )}
+
+              <QuickEntryGrid
+                ariaLabel="Quick attendance entry"
+                columns={columns}
+                rows={rows}
+                errors={rowErrors}
+                reviewRows={reviewRows}
+                batchError={batchError}
+                disabled={savingBatch}
+                addLabel="Add attendance row"
+                pasteHint="Press Enter on the last row to add another, or paste from Excel / Sheets."
+                onPasteMatrix={handlePasteMatrix}
+                onAddRow={() => setRows((curr) => [...curr, makeAttendanceRow(defaultSiteId)])}
+                onRemoveRow={(idx) => {
+                  const target = rows[idx];
+                  setRows((curr) => curr.filter((_, i) => i !== idx));
+                  if (target) confirmOneRow(target.id);
+                  setRowErrors({});
+                }}
+              />
+
+              <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+                <Button
+                  type="button"
+                  variant="contained"
+                  disabled={savingBatch}
+                  onClick={() => void saveAttendanceBatch()}
+                >
+                  Save attendance
+                </Button>
+              </Stack>
+            </Stack>
+          </Paper>
+        </Box>
+      )}
 
       <Grid container spacing={3} sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}>
         <Grid size={{ xs: 12, md: 6 }}>
@@ -733,21 +1050,27 @@ export function AttendanceSection({
         </TableContainer>
       </Box>
 
-      <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="sm">
-        {open && (
-          <AttendanceForm
-            companyId={companyId}
-            project={project}
-            contractors={contractors}
-            onClose={() => setOpen(false)}
-            onSaved={() => {
-              setOpen(false);
-              setNotice('Attendance recorded.');
-              onRecorded();
-            }}
-          />
-        )}
-      </Dialog>
+      <QuickAddContactDialog
+        open={quickAddOpen}
+        companyId={companyId}
+        defaultType="labour_contractor"
+        onClose={() => setQuickAddOpen(false)}
+        onCreated={(party) => {
+          setQuickAddOpen(false);
+          setAddedContractors((prev) => [...prev, party]);
+          if (isLabourParty(party)) {
+            setRows((current) => {
+              const targetIdx = current.findIndex((r) => !r.contractorId);
+              if (targetIdx === -1) return current;
+              return current.map((r, i) =>
+                i === targetIdx ? { ...r, contractorId: party.id } : r,
+              );
+            });
+          }
+          setNotice(`Contractor ${party.name} added.`);
+        }}
+      />
+
       <Dialog open={billOpen} onClose={() => setBillOpen(false)} fullWidth maxWidth="md">
         {billOpen && (
           <LabourBillForm
@@ -758,6 +1081,7 @@ export function AttendanceSection({
           />
         )}
       </Dialog>
+
       <Snackbar
         open={notice !== null}
         autoHideDuration={4000}

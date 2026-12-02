@@ -9,32 +9,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, openWorkspaceTab, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount));
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
 
 /** Fill a MUI X DatePicker cleanly across segmented spinbutton or textbox modes. */
 async function fillDate(scope: Page | Locator, page: Page, label: RegExp, iso: string) {
@@ -143,8 +121,8 @@ test.describe('F5.01 — Project and site records', () => {
   test('creates a project with client, location, manager, contract value, dates, sites and budget by cost category', async ({
     appPage,
   }) => {
-    await signIn(appPage, owner);
-    await openSection(appPage, company, 'Projects');
+    await signInUi(appPage, owner);
+    await openCompanySection(appPage, company, 'Projects');
 
     await appPage.getByRole('button', { name: 'New project' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'New project' });
@@ -208,7 +186,7 @@ test.describe('F5.01 — Project and site records', () => {
       appPage.getByRole('heading', { level: 1, name: 'Pune Metro Line 3 Package 4' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Project status')).toHaveText('Active');
-    await expect(appPage.getByText('Project code MTR-P4')).toBeVisible();
+    await expect(appPage.getByText(`${company.legalName} · MTR-P4`)).toBeVisible();
 
     const detailsCard = appPage.getByLabel('Project details');
     await expect(detailsCard).toContainText(`${customer.code} · ${customer.name}`);
@@ -239,6 +217,7 @@ test.describe('F5.01 — Project and site records', () => {
       money(11_000_000),
     );
 
+    await openWorkspaceTab(appPage, 'Sub-sites, Team & History');
     const sitesTable = appPage.getByRole('table', { name: 'Project sites table' });
     await expect(sitesTable.getByRole('row', { name: /MTR-S1/ })).toContainText(
       'Baner Viaduct Span',
@@ -272,6 +251,7 @@ test.describe('F5.01 — Project and site records', () => {
     await expect(editDialog.getByLabel('Total project budget')).toContainText(money(11_250_000));
     await editDialog.getByRole('button', { name: 'Save changes' }).click();
 
+    await openWorkspaceTab(appPage, 'Overview & Costs');
     await expect(budgetTable.getByRole('row', { name: /Material/ })).toContainText(
       money(4_350_000),
     );
@@ -296,8 +276,8 @@ test.describe('F5.01 — Project and site records', () => {
     const pmContext = await appPage.context().browser()!.newContext({ ignoreHTTPSErrors: true });
     const pmPage = await pmContext.newPage();
     await pmPage.goto(DEPLOY_URL);
-    await signIn(pmPage, projectManager);
-    await openSection(pmPage, company, 'Projects');
+    await signInUi(pmPage, projectManager);
+    await openCompanySection(pmPage, company, 'Projects');
     await expect(
       pmPage.getByRole('grid', { name: 'Projects' }).getByRole('row', { name: /MTR-P4/ }),
     ).toBeVisible();
@@ -308,6 +288,7 @@ test.describe('F5.01 — Project and site records', () => {
     await expect(
       pmPage.getByRole('heading', { level: 1, name: 'Pune Metro Line 3 Package 4' }),
     ).toBeVisible();
+    await openWorkspaceTab(pmPage, 'Sub-sites, Team & History');
     await expect(
       pmPage.getByRole('table', { name: 'Project sites table' }).getByRole('row', {
         name: /MTR-S1/,
@@ -320,9 +301,9 @@ test.describe('F5.01 — Project and site records', () => {
     appPage,
   }) => {
     // 1. Accountant saves a draft supplier bill while the project is still active.
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
@@ -348,8 +329,8 @@ test.describe('F5.01 — Project and site records', () => {
     const ownerContext = await appPage.context().browser()!.newContext({ ignoreHTTPSErrors: true });
     const ownerPage = await ownerContext.newPage();
     await ownerPage.goto(DEPLOY_URL);
-    await signIn(ownerPage, owner);
-    await openSection(ownerPage, company, 'Projects');
+    await signInUi(ownerPage, owner);
+    await openCompanySection(ownerPage, company, 'Projects');
     await ownerPage
       .getByRole('grid', { name: 'Projects' })
       .getByRole('row', { name: /MTR-P4/ })
@@ -369,8 +350,8 @@ test.describe('F5.01 — Project and site records', () => {
     ).toBeVisible();
 
     // 3. Accountant attempts to create a new supplier bill tagged to the closed project.
-    await openSection(appPage, company, 'Supplier bills');
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await chooseFrom(appPage, appPage, 'Supplier', supplier.name);
     await appPage.getByLabel('Supplier invoice number').fill('BS/2026/0102');
     await fillDate(appPage, appPage, /^Invoice date/, '2026-10-12');
@@ -386,24 +367,30 @@ test.describe('F5.01 — Project and site records', () => {
     );
     await appPage.getByRole('button', { name: 'Save bill' }).click();
 
-    await expect(appPage.getByRole('alert')).toContainText(
-      'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
-    );
+    await expect(
+      appPage.getByRole('alert').filter({
+        hasText:
+          'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
+      }),
+    ).toBeVisible();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
 
     // 4. Tagging ONLY a site belonging to the closed project is also blocked.
-    await selectOption(appPage, appPage, 'Project for line 1', 'None');
     await selectOption(appPage, appPage, 'Site for line 1', 'MTR-S1 · Baner Viaduct Span');
+    await selectOption(appPage, appPage, 'Project for line 1', 'None');
     await appPage.getByRole('button', { name: 'Save bill' }).click();
 
-    await expect(appPage.getByRole('alert')).toContainText(
-      'Site MTR-S1 · Baner Viaduct Span belongs to closed project MTR-P4 · Pune Metro Line 3 Package 4 and cannot accept new costs.',
-    );
+    await expect(
+      appPage.getByRole('alert').filter({
+        hasText:
+          'Site MTR-S1 · Baner Viaduct Span belongs to closed project MTR-P4 · Pune Metro Line 3 Package 4 and cannot accept new costs.',
+      }),
+    ).toBeVisible();
 
     // 5. Recording a new office expense against the closed project is also blocked.
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage.getByRole('button', { name: 'New office expense' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New office expense' }),
@@ -420,9 +407,12 @@ test.describe('F5.01 — Project and site records', () => {
     );
     await appPage.getByRole('button', { name: 'Save expense' }).click();
 
-    await expect(appPage.getByRole('alert')).toContainText(
-      'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
-    );
+    await expect(
+      appPage.getByRole('alert').filter({
+        hasText:
+          'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
+      }),
+    ).toBeVisible();
 
     // 6. Submitting the pre-existing draft bill is also blocked while the project is closed.
     await appPage.goto(preCloseDraftUrl);
@@ -430,9 +420,12 @@ test.describe('F5.01 — Project and site records', () => {
       appPage.getByRole('heading', { level: 1, name: 'Bill BS/2026/0101' }),
     ).toBeVisible();
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByRole('alert')).toContainText(
-      'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
-    );
+    await expect(
+      appPage.getByRole('alert').filter({
+        hasText:
+          'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
+      }),
+    ).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');
 
     // 7. Reopening the project allows cost submission again.

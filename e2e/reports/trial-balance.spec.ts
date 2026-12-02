@@ -15,23 +15,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openTrialBalance(page: Page, company: Company) {
-  const sideNav = page.getByRole('navigation', { name: 'Side navigation' });
-  await sideNav.getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav.getByRole('link', { name: 'Trial balance' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+  await openCompanySection(page, company, 'Trial Balance');
 }
 
 async function choosePeriod(page: Page, label: string) {
@@ -163,7 +150,7 @@ test.describe('F1.09 Trial balance', () => {
 
   test('totals match after posting sample vouchers', async ({ appPage }) => {
     const [first, second] = year.periods;
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openTrialBalance(appPage, company);
     await expect(appPage.getByRole('combobox', { name: 'Financial year' })).toHaveText(year.label);
     await expect(appPage.getByRole('combobox', { name: 'Period' })).toHaveText('Whole year');
@@ -232,7 +219,7 @@ test.describe('F1.09 Trial balance', () => {
 
   test('drill-down opens ledger detail', async ({ appPage }) => {
     const second = year.periods[1]!;
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openTrialBalance(appPage, company);
     await choosePeriod(appPage, second.label);
     await appPage

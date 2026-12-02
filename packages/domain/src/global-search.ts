@@ -33,7 +33,7 @@ export const MAX_SEARCH_LIMIT = 100;
 export const SEARCH_ENTITY_LABELS: Record<SearchEntityType, string> = {
   invoice: 'Invoice',
   bill: 'Bill',
-  party: 'Party',
+  party: 'Contact',
   voucher: 'Voucher',
   employee: 'Employee',
   project: 'Project',
@@ -43,7 +43,7 @@ export const SEARCH_ENTITY_LABELS: Record<SearchEntityType, string> = {
 export const SEARCH_ENTITY_PLURAL_LABELS: Record<SearchEntityType, string> = {
   invoice: 'Invoices',
   bill: 'Bills',
-  party: 'Parties',
+  party: 'Contacts',
   voucher: 'Vouchers',
   employee: 'Employees',
   project: 'Projects',

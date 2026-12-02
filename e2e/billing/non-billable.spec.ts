@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import {
   gstinCheckCharacter,
   rupeesToPaise,
@@ -15,17 +15,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { DEPLOY_URL, createUser, type TestUser } from '../support/deployment';
-
-async function signInUi(page: Page, user: TestUser) {
-  await page.goto('/');
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { ensureLedgerViaApi, openWorkspaceTab, signInUi } from '../support/ui';
 
 async function signedInApi(
   playwright: Parameters<Parameters<typeof test>[1]>[0]['playwright'],
@@ -68,16 +58,7 @@ async function createLedger(
   groupName: string,
   name: string,
 ): Promise<Ledger> {
-  const groupsRes = await api.get(`/api/c/${companyId}/ledger-groups`);
-  expect(groupsRes.status(), await groupsRes.text()).toBe(200);
-  const groups = (await groupsRes.json()) as { id: string; name: string }[];
-  const group = groups.find((g) => g.name === groupName);
-  expect(group, `Chart group ${groupName} not found`).toBeTruthy();
-  const res = await api.post(`/api/c/${companyId}/ledgers`, {
-    data: { groupId: group!.id, name },
-  });
-  expect(res.status(), await res.text()).toBe(201);
-  return (await res.json()) as Ledger;
+  return ensureLedgerViaApi(api, companyId, name, { groupName });
 }
 
 async function approvePendingDoc(
@@ -581,71 +562,56 @@ test.describe('F5.14 — Non-billable work', () => {
       await appPage.goto(`/c/${company.id}/projects/${project.id}`);
       await expect(appPage.getByRole('heading', { level: 1 })).toContainText(project.name);
 
-      // 6a. Record Non-billable Labour Attendance via UI (leave "Billable to client" unchecked)
+      await openWorkspaceTab(appPage, 'Site Operations');
+
+      // 6a. Record Non-billable Labour Attendance via QuickEntryGrid (leave Billable unchecked)
       const attSection = appPage.getByRole('region', { name: 'Labour attendance' });
-      await attSection.getByRole('button', { name: 'Record attendance' }).click();
-      const attDialog = appPage.getByRole('dialog');
-      await attDialog.getByLabel('Site').click();
-      await appPage.getByRole('option', { name: /S1 · Pier P1/ }).click();
-      await attDialog.getByLabel('Contractor').click();
+      await attSection.getByRole('combobox', { name: 'Contractor row 1' }).click();
       await appPage.getByRole('option', { name: new RegExp(contractor.name) }).click();
-      await attDialog.getByLabel('Activity').fill('NB Site Housekeeping Gang');
-      await attDialog.getByLabel('Workers present').fill('5');
-      await attDialog.getByLabel('Total hours').fill('40');
-      await expect(attDialog.getByRole('checkbox', { name: 'Billable to client' })).not.toBeChecked();
-      await attDialog.getByRole('button', { name: 'Save attendance' }).click();
+      await attSection.getByLabel('Activity row 1').fill('NB Site Housekeeping Gang');
+      await attSection.getByLabel('Workers row 1').fill('5');
+      await attSection.getByLabel('Hours row 1').fill('40');
+      await expect(attSection.getByRole('checkbox', { name: 'Billable row 1' })).not.toBeChecked();
+      await attSection.getByRole('button', { name: 'Save attendance' }).click();
       await expect(attSection.getByText('NB Site Housekeeping Gang')).toBeVisible();
 
-      // 6b. Record BOTH a Billable and Non-billable Material Issue via UI
+      // 6b. Record BOTH a Billable and Non-billable Material Issue via QuickEntryGrid ("Issue to site" tab)
       const matSection = appPage.getByRole('region', { name: 'Materials' });
-      await matSection.getByRole('button', { name: 'Issue material' }).click();
-      let matDialog = appPage.getByRole('dialog');
-      await matDialog.getByLabel('Site').click();
-      await appPage.getByRole('option', { name: /S1 · Pier P1/ }).click();
-      await matDialog.getByLabel('Material').click();
+      await matSection.getByRole('tab', { name: 'Issue to site' }).click();
+      await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
       await appPage.getByRole('option', { name: /OPC 53 Cement/ }).click();
-      await matDialog.getByLabel('Quantity issued').fill('5');
-      await matDialog.getByLabel('Activity').fill('NB Plinth Rectification');
-      await expect(matDialog.getByRole('checkbox', { name: 'Billable to client' })).not.toBeChecked();
-      await matDialog.getByRole('button', { name: 'Save issue' }).click();
+      await matSection.getByLabel('Issue qty row 1').fill('5');
+      await matSection.getByLabel('Issue activity row 1').fill('NB Plinth Rectification');
+      await expect(
+        matSection.getByRole('checkbox', { name: 'Issue billable row 1' }),
+      ).not.toBeChecked();
+      await matSection.getByRole('button', { name: 'Save issues' }).click();
       await expect(matSection.getByText('NB Plinth Rectification')).toBeVisible();
 
-      await matSection.getByRole('button', { name: 'Issue material' }).click();
-      matDialog = appPage.getByRole('dialog');
-      await matDialog.getByLabel('Site').click();
-      await appPage.getByRole('option', { name: /S1 · Pier P1/ }).click();
-      await matDialog.getByLabel('Material').click();
+      await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
       await appPage.getByRole('option', { name: /OPC 53 Cement/ }).click();
-      await matDialog.getByLabel('Quantity issued').fill('10');
-      await matDialog.getByLabel('Activity').fill('Billable Ramp Concrete');
-      await matDialog.getByRole('checkbox', { name: 'Billable to client' }).check();
-      await matDialog.getByRole('button', { name: 'Save issue' }).click();
+      await matSection.getByLabel('Issue qty row 1').fill('10');
+      await matSection.getByLabel('Issue activity row 1').fill('Billable Ramp Concrete');
+      await matSection.getByRole('checkbox', { name: 'Issue billable row 1' }).check();
+      await matSection.getByRole('button', { name: 'Save issues' }).click();
       await expect(matSection.getByText('Billable Ramp Concrete')).toBeVisible();
 
-      // 6c. Record Non-billable + Billable + Reclassify Equipment Hires via UI
+      // 6c. Record Non-billable + Billable + Reclassify Equipment Hires via QuickEntryGrid
       const equipSection = appPage.getByRole('region', { name: 'Equipment hire' });
-      await equipSection.getByRole('button', { name: 'Record hire' }).click();
-      let equipDialog = appPage.getByRole('dialog');
-      await equipDialog.getByLabel('Equipment').fill('NB Sump Dewatering Pump');
-      await equipDialog.getByLabel('Site').click();
-      await appPage.getByRole('option', { name: /S1 · Pier P1/ }).click();
-      await equipDialog.getByLabel('Rate (₹)').fill('1000');
-      await equipDialog.getByLabel('Duration (days)').fill('2');
-      await equipDialog.getByLabel('Reference').fill('LOG-NB-EQ');
-      await expect(equipDialog.getByRole('checkbox', { name: 'Billable to client' })).not.toBeChecked();
-      await equipDialog.getByRole('button', { name: 'Save hire' }).click();
+      await equipSection.getByLabel('Equipment row 1').fill('NB Sump Dewatering Pump');
+      await equipSection.getByLabel('Hire rate row 1').fill('1000');
+      await equipSection.getByLabel('Hire duration row 1').fill('2');
+      await expect(
+        equipSection.getByRole('checkbox', { name: 'Hire billable row 1' }),
+      ).not.toBeChecked();
+      await equipSection.getByRole('button', { name: 'Save hires' }).click();
       await expect(equipSection.getByText('NB Sump Dewatering Pump')).toBeVisible();
 
-      await equipSection.getByRole('button', { name: 'Record hire' }).click();
-      equipDialog = appPage.getByRole('dialog');
-      await equipDialog.getByLabel('Equipment').fill('Billable Tower Crane');
-      await equipDialog.getByLabel('Site').click();
-      await appPage.getByRole('option', { name: /S1 · Pier P1/ }).click();
-      await equipDialog.getByLabel('Rate (₹)').fill('3000');
-      await equipDialog.getByLabel('Duration (days)').fill('2');
-      await equipDialog.getByLabel('Reference').fill('LOG-B-EQ');
-      await equipDialog.getByRole('checkbox', { name: 'Billable to client' }).check();
-      await equipDialog.getByRole('button', { name: 'Save hire' }).click();
+      await equipSection.getByLabel('Equipment row 1').fill('Billable Tower Crane');
+      await equipSection.getByLabel('Hire rate row 1').fill('3000');
+      await equipSection.getByLabel('Hire duration row 1').fill('2');
+      await equipSection.getByRole('checkbox', { name: 'Hire billable row 1' }).check();
+      await equipSection.getByRole('button', { name: 'Save hires' }).click();
       await expect(equipSection.getByText('Billable Tower Crane')).toBeVisible();
 
       // Fetch updated project details to get IDs of newly created material issue & equipment hire for API negative checks later
@@ -660,6 +626,7 @@ test.describe('F5.14 — Non-billable work', () => {
       )!;
 
       // 6d. Verify Agreed-rate billing selection screen excludes NB Site Rework Masonry
+      await openWorkspaceTab(appPage, 'Billing & Revenue');
       const agreedSection = appPage.getByRole('region', { name: 'Agreed-rate schedules & billing' });
       // Default tab ('All entries') shows NB entry as disabled checkbox
       await expect(
@@ -697,6 +664,7 @@ test.describe('F5.14 — Non-billable work', () => {
       await expect(nbAuditSection.getByRole('button')).toHaveCount(0);
 
       // 6f. Verify F5.09 Profitability & Cost tracking still count all posted non-billable direct costs!
+      await openWorkspaceTab(appPage, 'Overview & Costs');
       // Posted direct costs =
       // BillableExp(5000) + ReclassifyExp(2500) + NBExp(3000) + NBClaim(2000) + NBPetty(800) + NBBill(4000)
       // + MatIssues (5*400=2000 + 10*400=4000 = 6000) + EquipHires (1000*2=2000 + 3000*2=6000 = 8000)
@@ -712,9 +680,11 @@ test.describe('F5.14 — Non-billable work', () => {
         profitSection.getByRole('row', { name: /^Direct costs/ }),
       ).toContainText('₹31,300.00');
 
-      // 7. Navigate to Billable Costs page & verify EVERY non-billable cost NEVER appears in any billing selection screen
+      // 7. Navigate to Costs to Bill Client page & verify EVERY non-billable cost NEVER appears in any billing selection screen
       await appPage.goto(`/c/${company.id}/billable-costs`);
-      await expect(appPage.getByRole('heading', { level: 1, name: 'Billable costs' })).toBeVisible();
+      await expect(
+        appPage.getByRole('heading', { level: 1, name: 'Costs to Bill Client' }),
+      ).toBeVisible();
 
       const nonBillableDescriptions = [
         'NB Safety Helmet Stock',

@@ -18,35 +18,13 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const pageOf = (scope: Page | Locator): Page => ('page' in scope ? scope.page() : scope);
 
 function buildValidGstin(stateCode: string, panCore: string): string {
   const first14 = `${stateCode}${panCore}1Z`;
   return first14 + gstinCheckCharacter(first14);
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
 }
 
 async function selectOption(scope: Page | Locator, label: string | RegExp, option: string | RegExp) {
@@ -469,8 +447,8 @@ test.describe('F6.09 Tax reports', () => {
   test('displays accurate GST output/input, net GST, and TDS totals by period and drills down', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Tax reports');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Tax Reports');
 
     // Filter to Period 1 (Oct 2026)
     await selectOption(appPage, 'Accounting period', 'Oct 2026');
@@ -563,8 +541,7 @@ test.describe('F6.09 Tax reports', () => {
     // Drill down from TDS bill link to Bill detail page and return
     await tdsBillsGrid.getByRole('link', { name: 'KSE/101' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Bill KSE/101' })).toBeVisible();
-    await sideNav(appPage).getByRole('link', { name: 'Tax reports', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Tax reports' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Tax Reports');
 
     // Filter to Period 2 via custom dates -> only Period 2 invoice shows; Draft never appears
     await fillDate(appPage, /^From date/, '2026-11-01');
@@ -583,8 +560,8 @@ test.describe('F6.09 Tax reports', () => {
   test('exports accurate CSV and Excel workbooks, records audit entries, and enforces export permission', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Tax reports');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Tax Reports');
 
     await selectOption(appPage, 'Accounting period', 'Oct 2026');
     await expect(appPage.getByLabel('Tax report summary').getByLabel('Net GST payable')).toHaveText(
@@ -653,8 +630,9 @@ test.describe('F6.09 Tax reports', () => {
     // Cashier without accounting:export permission sees no export buttons and gets 403 on export endpoint
     await appPage.context().clearCookies();
     await appPage.goto(DEPLOY_URL);
-    await signIn(appPage, cashier);
-    await openSection(appPage, company, 'Tax reports');
+    await signInUi(appPage, cashier);
+    await appPage.goto(`/c/${company.id}/tax-reports`);
+    await expect(appPage.getByRole('heading', { level: 1, name: /Tax Reports/ })).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
 

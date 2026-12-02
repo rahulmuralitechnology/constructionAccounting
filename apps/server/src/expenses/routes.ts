@@ -237,7 +237,11 @@ const auditView = (expense: OfficeExpense) => ({
 });
 
 /** Seeds the 10 built-in expense categories idempotently for a company. */
-export async function seedExpenseCategories(tx: Transaction, companyId: string): Promise<void> {
+export async function seedExpenseCategories(
+  tx: Transaction,
+  companyId: string,
+  defaults?: { defaultLedgerId?: string | null; defaultTaxCodeId?: string | null },
+): Promise<void> {
   await tx
     .insert(expenseCategories)
     .values(
@@ -247,6 +251,8 @@ export async function seedExpenseCategories(tx: Transaction, companyId: string):
         name,
         isSystem: true,
         active: true,
+        defaultLedgerId: defaults?.defaultLedgerId ?? null,
+        defaultTaxCodeId: defaults?.defaultTaxCodeId ?? null,
       })),
     )
     .onConflictDoNothing();

@@ -17,6 +17,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
 import { createDraftBillInTx } from '../bills/routes';
 
@@ -120,8 +121,14 @@ export async function createAttendanceInTx(
     if (existing) return project;
   }
 
+  const resolvedSite = await resolveOptionalProjectSiteInTx(
+    tx,
+    company.id,
+    project,
+    String(payload.siteId ?? ''),
+  );
   const input = normalizeLabourAttendanceInput({
-    siteId: String(payload.siteId ?? ''),
+    siteId: resolvedSite.siteId,
     contractorId: String(payload.contractorId ?? ''),
     workDate: String(payload.workDate ?? ''),
     activity: String(payload.activity ?? ''),
@@ -142,7 +149,7 @@ export async function createAttendanceInTx(
         .from(parties)
         .where(eq(parties.id, input.contractorId))
     : [];
-  const fieldErrors = validateLabourAttendance(input, project.sites, partyRows);
+  const fieldErrors = validateLabourAttendance(input, resolvedSite.sites, partyRows);
   if (Object.keys(fieldErrors).length > 0) {
     throw new AttendanceError(400, {
       code: 'VALIDATION_FAILED',
@@ -150,7 +157,7 @@ export async function createAttendanceInTx(
       fieldErrors,
     });
   }
-  const site = project.sites.find((s) => s.id === input.siteId)!;
+  const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const party = partyRows[0]!;
   const id = entityId ?? uuidv7();
   await tx.insert(labourAttendance).values({

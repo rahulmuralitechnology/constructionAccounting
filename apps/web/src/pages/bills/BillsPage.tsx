@@ -21,6 +21,7 @@ import {
   type RecurringBillReminder,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import {
   generatedNotice,
@@ -74,13 +75,16 @@ const columns: GridColDef<BillSummary>[] = [
     headerName: 'Status',
     width: 120,
     renderCell: ({ value }) => (
-      <Chip size="small" label={BILL_STATUS_LABELS[value as BillStatus]} />
+      <DocumentStatusChip
+        status={value as BillStatus}
+        label={BILL_STATUS_LABELS[value as BillStatus]}
+      />
     ),
   },
   {
     field: 'inputTaxEligible',
-    headerName: 'ITC',
-    width: 135,
+    headerName: 'Claimable GST (ITC)',
+    width: 155,
     renderCell: ({ row }) =>
       row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
         <Typography variant="body2" color="text.secondary">
@@ -109,7 +113,8 @@ export function BillsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Supplier bills"
+          title="Purchase Bills"
+          subtitle="Supplier and subcontractor bills to review, approve, and pay"
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button
@@ -118,7 +123,7 @@ export function BillsPage() {
                 disabled={isOfflineReadOnly}
                 onClick={() => navigate(`/c/${company.id}/bills/new`)}
               >
-                New bill
+                New purchase bill
               </Button>
             )
           }

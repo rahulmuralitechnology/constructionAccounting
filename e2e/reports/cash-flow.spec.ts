@@ -20,18 +20,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, openSideNavItem, signInUi } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount === 0 ? 0 : amount));
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -438,7 +432,7 @@ test.describe('F7.05 Cash flow report', () => {
     appPage,
     openRoute,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // Non-owner does not see Consolidated cash flow in nav and receives 403 on consolidated & unpermitted company routes.
     await expect(
@@ -459,14 +453,7 @@ test.describe('F7.05 Cash flow report', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
 
     // Open Company A Cash flow via company selection and side nav.
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: companyA.legalName })
-      .click();
-    await sideNav(appPage).getByRole('link', { name: 'Cash flow', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Cash flow statement' }),
-    ).toBeVisible();
+    await openCompanySection(appPage, companyA, 'Cash Flow');
     await expect(appPage.getByLabel('Report period')).toHaveText(
       `${formatIsoDate(fyA.startDate)} to ${formatIsoDate(fyA.endDate)}, posted vouchers only`,
     );
@@ -543,11 +530,9 @@ test.describe('F7.05 Cash flow report', () => {
     appPage,
     openRoute,
   }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
 
-    const navLink = sideNav(appPage).getByRole('link', { name: 'Consolidated cash flow' });
-    await expect(navLink).toBeVisible();
-    await navLink.click();
+    await openSideNavItem(appPage, 'Group', 'Consolidated cash flow');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Consolidated cash flow statement' }),
     ).toBeVisible();

@@ -17,8 +17,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function loginApi(
   requestFactory: {
@@ -40,21 +39,8 @@ async function loginApi(
   return api;
 }
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+async function openSection(page: Page, company: Company, section: 'Bulk import') {
+  await openCompanySection(page, company, section);
 }
 
 async function readDownloadBytes(download: Download): Promise<Buffer> {
@@ -113,7 +99,7 @@ test.describe('F7.10 Bulk import', () => {
   test('downloads CSV and XLSX templates for parties, ledgers, opening balances, and projects', async ({
     appPage,
   }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openSection(appPage, company, 'Bulk import');
 
     const tabs = [
@@ -154,7 +140,7 @@ test.describe('F7.10 Bulk import', () => {
   test('parties: file with errors shows row-level messages, blocks import, and imports zero rows; clean xlsx imports all rows', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openSection(appPage, company, 'Bulk import');
 
     const validPan = `AAPFU${randomDigits(4)}F`;
@@ -302,8 +288,8 @@ test.describe('F7.10 Bulk import', () => {
     await expect(appPage.getByText('Imported 3 parties cleanly.')).toBeVisible();
 
     await appPage.getByRole('link', { name: 'View Parties' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
-    const partiesGrid = appPage.getByRole('grid', { name: 'Parties' });
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible();
+    const partiesGrid = appPage.getByRole('grid', { name: 'Contacts' });
     await expect(partiesGrid).toContainText('IMP-CUS-1');
     await expect(partiesGrid).toContainText('IMP-SUP-1');
     await expect(partiesGrid).toContainText('IMP-EMP-1');
@@ -323,7 +309,11 @@ test.describe('F7.10 Bulk import', () => {
   test('ledgers: rejects invalid group without partial insert, then imports clean CSV', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    const baselineLedgers = (await (
+      await accountantApi.get(`/api/c/${company.id}/ledgers`)
+    ).json()) as Ledger[];
+
+    await signInUi(appPage, accountant);
     await openSection(appPage, company, 'Bulk import');
     await appPage
       .getByRole('tablist', { name: 'Import type' })
@@ -354,7 +344,7 @@ test.describe('F7.10 Bulk import', () => {
     });
     expect(badCommit.status()).toBe(400);
     expect((await (await accountantApi.get(`/api/c/${company.id}/ledgers`)).json()) as Ledger[])
-      .toHaveLength(0);
+      .toHaveLength(baselineLedgers.length);
 
     const cleanLedgersCsv = [
       BULK_IMPORT_TEMPLATE_HEADERS.ledgers.join(','),
@@ -412,7 +402,7 @@ test.describe('F7.10 Bulk import', () => {
     });
     expect(audForbidden.status()).toBe(403);
 
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openSection(appPage, company, 'Bulk import');
     await appPage
       .getByRole('tablist', { name: 'Import type' })
@@ -546,7 +536,7 @@ test.describe('F7.10 Bulk import', () => {
   test('opening balances: blocks unbalanced file importing zero rows, then imports balanced CSV into Trial balance', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openSection(appPage, company, 'Bulk import');
     await appPage
       .getByRole('tablist', { name: 'Import type' })
@@ -602,7 +592,7 @@ test.describe('F7.10 Bulk import', () => {
     await expect(appPage.getByText('Imported 3 opening balances cleanly.')).toBeVisible();
 
     await appPage.getByRole('link', { name: 'View Trial balance' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
     const tbGrid = appPage.getByRole('grid', { name: 'Trial balance' });
     await expect(tbGrid).toContainText('Import Site Cash');
     await expect(tbGrid).toContainText(`${formatPaise(7_500_000)} Dr`);

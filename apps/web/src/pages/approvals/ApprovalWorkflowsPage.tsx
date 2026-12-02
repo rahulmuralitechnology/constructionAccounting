@@ -57,7 +57,7 @@ const fromDraft = (step: StepDraft): ApprovalStep => ({
   projectId: step.projectId || null,
 });
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function ApprovalWorkflowsPage() {
   const { company, workflows, projects } = useLoaderData() as ApprovalWorkflowsData;

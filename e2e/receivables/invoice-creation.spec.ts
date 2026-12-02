@@ -16,39 +16,16 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import {
+  expandAccordion,
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'Ledgers');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -57,7 +34,7 @@ async function openLedger(page: Page, company: Company, ledger: Ledger) {
 }
 
 async function openInvoice(page: Page, company: Company, invoiceNumber: string) {
-  await openSection(page, company, 'Client invoices');
+  await openCompanySection(page, company, 'Client Invoices');
   await page
     .getByRole('grid', { name: 'Invoices' })
     .getByRole('row', { name: new RegExp(invoiceNumber) })
@@ -154,11 +131,20 @@ test.describe('F2.14 Client invoice creation', () => {
     });
     expect(projectResponse.status()).toBe(201);
     project = (await projectResponse.json()) as Project;
-    const siteResponse = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-      data: { kind: 'site', code: 'BAN', name: 'Baner site' },
+    const siteResponse = await ownerApi.post(`/api/c/${company.id}/projects/${project.id}/sites`, {
+      data: { code: 'BAN', name: 'Baner site' },
     });
     expect(siteResponse.status()).toBe(201);
-    site = (await siteResponse.json()) as DimensionValue;
+    const withSite1 = (await siteResponse.json()) as { sites: DimensionValue[] };
+    site = withSite1.sites.find((s) => s.code === 'BAN')!;
+    expect(site).toBeTruthy();
+    const site2Response = await ownerApi.post(
+      `/api/c/${company.id}/projects/${project.id}/sites`,
+      {
+        data: { code: 'BAN-S', name: 'Baner South' },
+      },
+    );
+    expect(site2Response.status()).toBe(201);
 
     const party = async (
       code: string,
@@ -187,21 +173,22 @@ test.describe('F2.14 Client invoice creation', () => {
   test('an invoice totals quantity × rate with GST split into CGST and SGST, and posting it creates the receivable', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Client invoices');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Client Invoices');
     await expect(appPage.getByRole('grid', { name: 'Invoices' })).toContainText('No invoices yet.');
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
 
     // Suppliers are not offered as customers.
-    await appPage.getByRole('combobox', { name: /^Customer/ }).fill('ACC');
+    await appPage.getByRole('combobox', { name: /^Client/ }).fill('ACC');
     await expect(appPage.getByRole('option', { name: /ACC Cement/ })).toHaveCount(0);
     await appPage.keyboard.press('Escape');
 
     // The customer's state becomes the place of supply and its terms set the due date.
-    await chooseFrom(appPage, 'Customer', 'Shree Developers');
+    await chooseFrom(appPage, 'Client', 'Shree Developers');
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
     await expect(appPage.getByRole('combobox', { name: /^Place of supply/ })).toHaveText(
       'Maharashtra',
     );
@@ -261,7 +248,7 @@ test.describe('F2.14 Client invoice creation', () => {
     expect(invoiceNumber).toBe('INV-00001');
     await expect(appPage.getByText(`Invoice ${invoiceNumber} created.`)).toBeVisible();
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Draft');
-    await expect(appPage.getByLabel('Customer', { exact: true })).toHaveText(
+    await expect(appPage.getByLabel('Client', { exact: true })).toHaveText(
       'CUS-SHREE · Shree Developers',
     );
     await expect(appPage.getByLabel('Due date', { exact: true })).toHaveText(
@@ -318,9 +305,9 @@ test.describe('F2.14 Client invoice creation', () => {
 
     // Nothing is receivable while the invoice is a draft.
     const partyReceivable = async (expected: number) => {
-      await openSection(appPage, company, 'Parties');
+      await openCompanySection(appPage, company, 'Contacts');
       await appPage
-        .getByRole('grid', { name: 'Parties' })
+        .getByRole('grid', { name: 'Contacts' })
         .getByRole('row', { name: new RegExp(`^${customer.code}`) })
         .click();
       await expect(appPage.getByRole('heading', { level: 1, name: customer.name })).toBeVisible();
@@ -339,17 +326,17 @@ test.describe('F2.14 Client invoice creation', () => {
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
     await expect(appPage.getByRole('button', { name: 'Edit invoice' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Post invoice' })).toHaveCount(0);
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // The approver finds it in the approval inbox and approves it.
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     const row = appPage
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(invoiceNumber) });
     await expect(row).toContainText('Client invoices');
     await expect(row).toContainText(money(695_855));
-    await row.click();
+    await openApprovalDocumentFromInbox(appPage, new RegExp(invoiceNumber), invoiceNumber);
     await expect(
       appPage.getByRole('heading', { level: 1, name: `Invoice ${invoiceNumber}` }),
     ).toBeVisible();
@@ -359,10 +346,10 @@ test.describe('F2.14 Client invoice creation', () => {
     await decision.getByLabel('Comment').fill('Quantities match the measurement sheet.');
     await decision.getByRole('button', { name: 'Approve' }).click();
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // The accountant posts it to the receivable and output GST ledgers.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await partyReceivable(0);
     await openInvoice(appPage, company, invoiceNumber);
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
@@ -370,14 +357,14 @@ test.describe('F2.14 Client invoice creation', () => {
     await dialog.getByRole('button', { name: 'Post' }).click();
     await expect(dialog.getByText('Choose the customer receivable ledger.')).toBeVisible();
     await expect(dialog.getByText('Choose the output GST ledger.')).toBeVisible();
-    await dialog.getByRole('combobox', { name: /^Customer receivable ledger/ }).click();
+    await dialog.getByRole('combobox', { name: /^Client receivable account/ }).click();
     await appPage.getByRole('option', { name: debtors.name }).click();
     await dialog.getByRole('combobox', { name: /^Output GST ledger/ }).click();
     await appPage.getByRole('option', { name: outputGst.name }).click();
     await dialog.getByRole('button', { name: 'Post' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Receivable', { exact: true })).toHaveText(money(695_855));
     const voucherNumber = (await appPage
       .getByRole('link', { name: 'Voucher', exact: true })
@@ -414,7 +401,7 @@ test.describe('F2.14 Client invoice creation', () => {
     await expect(appPage.getByLabel('Closing balance')).toHaveText(`${money(103_605)} Cr`);
 
     // The invoice list shows what is receivable.
-    await openSection(appPage, company, 'Client invoices');
+    await openCompanySection(appPage, company, 'Client Invoices');
     const listed = appPage
       .getByRole('grid', { name: 'Invoices' })
       .getByRole('row', { name: new RegExp(invoiceNumber) });

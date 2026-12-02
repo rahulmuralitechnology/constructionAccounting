@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -17,31 +17,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 test.describe('F2.18 Explicit payable/receivable netting', () => {
   test.skip(
@@ -190,10 +171,10 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
   test('Ex 2: netting ₹25,000 requires approval; after posting, payable is ₹55,000 and receivable is ₹0 with links shown', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Parties');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^SUB-RCC/ })
       .click();
     await expect(appPage.getByRole('heading', { level: 1, name: contractor.name })).toBeVisible();
@@ -244,7 +225,7 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     await appPage.getByRole('button', { name: 'Save draft' }).click();
 
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Netting NET-00001' }),
+      appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Netting status')).toHaveText('Draft');
     await expect(appPage.getByRole('button', { name: 'Post netting' })).toHaveCount(0);
@@ -277,20 +258,20 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
       8_000_000, 2_500_000,
     ]);
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Approver reviews and approves NET-00001 from the Approvals inbox.
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: /NET-00001/ });
     await expect(inboxRow).toContainText('Payable/receivable nettings');
     await expect(inboxRow).toContainText(formatPaise(2_500_000));
-    await inboxRow.click();
+    await openApprovalDocumentFromInbox(appPage, /NET-00001/, 'NET-00001');
 
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Netting NET-00001' }),
+      appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
     ).toBeVisible();
     await appPage
       .getByRole('region', { name: 'Approval' })
@@ -301,21 +282,21 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     await dialog.getByRole('button', { name: 'Approve' }).click();
     await expect(appPage.getByLabel('Netting status')).toHaveText('Approved');
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Accountant posts the approved netting document.
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Party netting');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Adjust Mutual Balances');
     await appPage
       .getByRole('grid', { name: 'Netting documents' })
       .getByRole('row', { name: /NET-00001/ })
       .click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Netting NET-00001' }),
+      appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
     ).toBeVisible();
     await appPage.getByRole('button', { name: 'Post netting' }).click();
 
-    await expect(appPage.getByLabel('Netting status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Netting status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Voucher')).toHaveText(/^AJ\//);
     const settledDocs = appPage.getByRole('region', { name: 'Settled documents' });
     await expect(settledDocs.getByLabel('Remaining payable')).toHaveText(formatPaise(5_500_000));
@@ -336,21 +317,21 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
 
     // Follow the settled receivable link to the cement issue voucher.
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Netting NET-00001' }),
+      appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
     ).toBeVisible();
     await settledDocs.getByLabel('Settled receivable').click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: cementVoucher.number! }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Narration', { exact: true })).toHaveText(
       'Cement issued to contractor from site stores',
     );
 
     // Open the party page: payable is now ₹55,000, receivable is ₹0, and the netting links are shown.
-    await sideNav(appPage).getByRole('link', { name: 'Parties' }).click();
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^SUB-RCC/ })
       .click();
     await expect(appPage.getByRole('heading', { level: 1, name: contractor.name })).toBeVisible();
@@ -484,8 +465,8 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     const postedNetting = (await postNetRes.json()) as Netting;
 
     // Verify Invoice UI shows Netted ₹25,000, Remaining receivable ₹0, and link to NET-00002.
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Client invoices');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Client Invoices');
     await appPage
       .getByRole('grid', { name: 'Invoices' })
       .getByRole('row', { name: new RegExp(postedInvoice.invoiceNumber) })

@@ -112,7 +112,7 @@ export interface PettyCashFundData {
   sites: DimensionValue[];
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function formatSignedPaise(amountPaise: number): string {
   if (amountPaise === 0) return formatPaise(0);

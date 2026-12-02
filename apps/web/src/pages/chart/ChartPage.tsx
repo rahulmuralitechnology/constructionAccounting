@@ -110,7 +110,8 @@ export function ChartPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Chart of accounts"
+          title="Accounts"
+          subtitle="Chart of Accounts — organize income, expense, asset, and liability groups"
           actions={
             canCreate && (
               <Stack direction="row" spacing={1.5}>

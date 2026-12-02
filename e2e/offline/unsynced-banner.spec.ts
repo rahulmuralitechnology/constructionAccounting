@@ -7,7 +7,6 @@ import {
   formatBalance,
   formatPaise,
   todayInIndia,
-  type Company,
   type Ledger,
   type Party,
 } from '@ledgerworks/domain';
@@ -15,32 +14,15 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const unsyncedBanner = (page: Page) => page.getByRole('alert', { name: 'Unsynced report entries' });
 
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount));
 const balance = (paise: number) => formatBalance(paise, formatPaise);
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -61,16 +43,6 @@ async function userIdOf(api: APIRequestContext): Promise<string> {
   const res = await api.get('/api/auth/session');
   expect(res.ok(), await res.text()).toBe(true);
   return ((await res.json()) as { user: { id: string } }).user.id;
-}
-
-async function openCompanySection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
 }
 
 async function fillLine(
@@ -107,6 +79,7 @@ async function reconnectAndSyncDesktop(page: Page) {
   await page.getByLabel('Office network (LAN) address').fill(DEPLOY_URL);
   await page.getByRole('button', { name: 'Save and connect' }).click();
 
+  await openHome(page);
   await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
   const onlineCard = page.getByRole('region', { name: 'This device' });
   await expect(onlineCard).toContainText('Offline ready');
@@ -192,7 +165,8 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
       let desktop = await launchDesktop(playwright, { profileDir });
       try {
         const { page } = desktop;
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
+        await openHome(page);
         const deviceCard = page.getByRole('region', { name: 'This device' });
         await expect(deviceCard).toContainText('Waiting for approval');
         const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -207,7 +181,7 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await expect(deviceCard).toContainText('Offline ready');
         await expect(deviceCard).toContainText('Offline database synced (2 companies cached)');
 
-        await openCompanySection(page, companyA, 'Trial balance');
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expectTrialBalanceRow(page, cash, [rupees(100_000), 0, 0, rupees(100_000)]);
         await expect(unsyncedBanner(page)).toHaveCount(0);
       } finally {
@@ -228,7 +202,7 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
         await openCompanySection(page, companyA, 'Vouchers');
         await expect(page.getByRole('banner')).toContainText('Working offline');
 
@@ -243,8 +217,7 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
         await expect(page.getByRole('banner')).toContainText('1 pending change');
 
-        await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expect(
           page
             .getByRole('grid', { name: 'Trial balance' })
@@ -253,7 +226,7 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await expect(unsyncedBanner(page)).toHaveCount(0);
 
         // 3b. Post 1 balanced voucher offline (₹15,000) -> enqueues create + post for 1 distinct entry.
-        await sideNav(page).getByRole('link', { name: 'Vouchers' }).click();
+        await openCompanySection(page, companyA, 'Vouchers');
         await page.getByRole('button', { name: 'New voucher' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
         await page.getByLabel('Narration').fill('Crushed aggregate supply lot 1');
@@ -266,12 +239,11 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await page.getByRole('button', { name: 'Post voucher' }).click();
         const expectedJv1 = `${devicePrefix}-${jvPrefix}0001`;
         await expect(page.getByRole('heading', { level: 1, name: expectedJv1 })).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
         await expect(page.getByRole('banner')).toContainText('3 pending changes');
 
         // Trial balance includes the ₹15,000 offline entry AND shows "includes 1 unsynced entry" (not 3!).
-        await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expect(unsyncedBanner(page)).toBeVisible();
         await expect(unsyncedBanner(page)).toContainText(
           'This report includes 1 unsynced entry posted offline on this device.',
@@ -291,31 +263,24 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await expect(page.getByRole('heading', { level: 1, name: materials.name })).toBeVisible();
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
 
-        await sideNav(page).getByRole('link', { name: 'Profit and loss' }).click();
-        await expect(
-          page.getByRole('heading', { level: 1, name: 'Profit and loss' }),
-        ).toBeVisible();
+        await openCompanySection(page, companyA, 'Profit & Loss');
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
 
-        await sideNav(page).getByRole('link', { name: 'Balance sheet' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Balance sheet' })).toBeVisible();
+        await openCompanySection(page, companyA, 'Balance Sheet');
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
 
-        await sideNav(page).getByRole('link', { name: 'General ledger' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'General ledger' })).toBeVisible();
+        await openCompanySection(page, companyA, 'General Ledger');
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
 
-        await sideNav(page).getByRole('link', { name: 'Ageing reports' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Ageing reports' })).toBeVisible();
+        await openCompanySection(page, companyA, 'Overdue & Pending');
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
 
-        await sideNav(page).getByRole('link', { name: 'Payables' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Payables' })).toBeVisible();
+        await openCompanySection(page, companyA, 'Unpaid Bills');
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
 
-        await sideNav(page).getByRole('link', { name: 'Parties' }).click();
+        await openCompanySection(page, companyA, 'Contacts');
         await page
-          .getByRole('grid', { name: 'Parties' })
+          .getByRole('grid', { name: 'Contacts' })
           .getByRole('row', { name: new RegExp(supplier.name) })
           .click();
         await expect(page.getByRole('heading', { level: 1, name: supplier.name })).toBeVisible();
@@ -326,23 +291,23 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         ).toContainText('includes 1 unsynced entry');
 
         // Company B has 0 unsynced entries -> no banner on Company B's Trial balance.
-        await openCompanySection(page, companyB, 'Trial balance');
+        await openCompanySection(page, companyB, 'Trial Balance');
         await expect(unsyncedBanner(page)).toHaveCount(0);
 
         // Return to Company A's Trial balance, reconnect, and sync.
-        await openCompanySection(page, companyA, 'Trial balance');
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expect(unsyncedBanner(page)).toContainText('includes 1 unsynced entry');
         await reconnectAndSyncDesktop(page);
 
         // 3c. After sync completes, the banner clears on Trial balance while the ₹15,000 figures remain.
-        await openCompanySection(page, companyA, 'Trial balance');
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expect(unsyncedBanner(page)).toHaveCount(0);
         await expectTrialBalanceRow(page, materials, [0, rupees(15_000), 0, rupees(15_000)]);
         await expectTrialBalanceRow(page, payables, [0, 0, rupees(15_000), -rupees(15_000)]);
 
         // 4. Also verify plural count ("includes 2 unsynced entries") when 2 vouchers are posted offline,
         //    and that syncing clears the plural banner too.
-        await sideNav(page).getByRole('link', { name: 'Home' }).click();
+        await openHome(page);
         await page
           .getByRole('region', { name: 'This device' })
           .getByRole('link', { name: 'Server connection' })
@@ -350,6 +315,7 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
         await page.getByLabel('Office network (LAN) address').fill(UNREACHABLE_LAN);
         await page.getByRole('button', { name: 'Save and connect' }).click();
         await page.getByRole('button', { name: 'Work offline' }).click();
+        await openHome(page);
         await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
 
         // Post the earlier ₹7,500 draft AND one new ₹5,000 voucher offline.
@@ -360,25 +326,24 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
           .click();
         await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
         await page.getByRole('button', { name: 'Post voucher' }).click();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
 
-        await sideNav(page).getByRole('link', { name: 'Vouchers' }).click();
+        await openCompanySection(page, companyA, 'Vouchers');
         await page.getByRole('button', { name: 'New voucher' }).click();
         await page.getByLabel('Narration').fill('Crushed aggregate supply lot 2');
         await fillLine(page, 1, materials, 'Debit', '5000');
         await fillLine(page, 2, payables, 'Credit', '5000');
         await page.getByRole('button', { name: 'Post voucher' }).click();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
 
-        await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expect(unsyncedBanner(page)).toContainText(
           'This report includes 2 unsynced entries posted offline on this device.',
         );
         await expectTrialBalanceRow(page, materials, [0, rupees(27_500), 0, rupees(27_500)]);
 
         await reconnectAndSyncDesktop(page);
-        await openCompanySection(page, companyA, 'Trial balance');
+        await openCompanySection(page, companyA, 'Trial Balance');
         await expect(unsyncedBanner(page)).toHaveCount(0);
         await expectTrialBalanceRow(page, materials, [0, rupees(27_500), 0, rupees(27_500)]);
       } finally {

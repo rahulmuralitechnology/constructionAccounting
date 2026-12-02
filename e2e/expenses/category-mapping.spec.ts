@@ -10,33 +10,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -100,23 +77,34 @@ test.describe('F4.02 Expense category mapping', () => {
     courierLedger = await createLedger('Courier and dispatch', 'expense');
     bankLedger = await createLedger('HDFC office account', 'asset');
 
-    const createDimension = async (kind: 'department' | 'site', code: string, name: string) => {
+    const createDepartment = async (code: string, name: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-        data: { kind, code, name },
+        data: { kind: 'department', code, name },
       });
       expect(response.status()).toBe(201);
       return (await response.json()) as DimensionValue;
     };
 
-    headOfficeDept = await createDimension('department', 'ADM', 'Head Office');
-    siteOpsDept = await createDimension('department', 'OPS', 'Site Operations');
-    depotSite = await createDimension('site', 'SITE-01', 'Depot Yard');
+    headOfficeDept = await createDepartment('ADM', 'Head Office');
+    siteOpsDept = await createDepartment('OPS', 'Site Operations');
 
     const projRes = await ownerApi.post(`/api/c/${company.id}/projects`, {
       data: { code: 'PRJ-01', name: 'Metro Depot' },
     });
     expect(projRes.status()).toBe(201);
     metroProject = (await projRes.json()) as Project;
+
+    const addSubSite = async (code: string, name: string) => {
+      const res = await ownerApi.post(`/api/c/${company.id}/projects/${metroProject.id}/sites`, {
+        data: { code, name },
+      });
+      expect(res.status()).toBe(201);
+      const body = (await res.json()) as { sites: DimensionValue[] };
+      return body.sites.find((s) => s.code === code)!;
+    };
+
+    depotSite = await addSubSite('SITE-01', 'Depot Yard');
+    await addSubSite('SITE-02', 'North Batching Plant');
 
     const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/expense`, {
       data: {
@@ -167,10 +155,10 @@ test.describe('F4.02 Expense category mapping', () => {
     const metroProjectLabel = `${metroProject.code} · ${metroProject.name}`;
     const depotSiteLabel = `${depotSite.code} · ${depotSite.name}`;
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // 1. Map built-in Electricity category to Ledger A + Head Office + Metro Depot + Depot Yard.
-    await openSection(appPage, company, 'Expense categories');
+    await openCompanySection(appPage, company, 'Expense categories');
     const categoriesGrid = appPage.getByRole('grid', { name: 'Expense categories' });
     const electricityRow = categoriesGrid.getByRole('row', { name: /^Electricity\b/ });
     await electricityRow.getByRole('button', { name: 'Edit mapping' }).click();
@@ -200,7 +188,7 @@ test.describe('F4.02 Expense category mapping', () => {
 
     // 2. Record first expense under Electricity -> verify mapped ledger & defaults auto-fill, then approve & post.
     await appPage.getByRole('button', { name: 'Office expenses' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Office expenses' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Office Expenses' })).toBeVisible();
     await appPage.getByRole('button', { name: 'New office expense' }).click();
 
     await appPage.getByRole('combobox', { name: /^Category/ }).click();
@@ -219,6 +207,8 @@ test.describe('F4.02 Expense category mapping', () => {
 
     await appPage.getByLabel(/^Description/).fill(`HQ power bill ${randomDigits(4)}`);
     await appPage.getByLabel(/^Amount \(₹\)/).fill('6400');
+    await appPage.getByRole('combobox', { name: /^Tax code/ }).click();
+    await appPage.getByRole('option', { name: 'Manual', exact: true }).click();
     await appPage.getByLabel('Vendor or payee').fill('MSEDCL');
     await appPage.getByRole('button', { name: 'Save expense' }).click();
 
@@ -240,7 +230,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
     await approveSubmittedExpenseByNumber(firstExpenseNumber);
 
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(firstExpenseNumber) })
@@ -255,7 +245,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
     await postFirstDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postFirstDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
 
     // Also create a second Draft expense under Electricity BEFORE changing the category mapping.
     await appPage.getByRole('button', { name: 'All office expenses' }).click();
@@ -329,12 +319,12 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(appPage.getByRole('combobox', { name: /^Project\b/ })).not.toContainText(
       metroProject.code,
     );
-    await expect(appPage.getByRole('combobox', { name: /^Site\b/ })).not.toContainText(
-      depotSite.code,
-    );
+    await expect(appPage.getByRole('combobox', { name: /^Site\b/ })).toHaveCount(0);
 
     await appPage.getByLabel(/^Description/).fill(`Batching plant power ${randomDigits(4)}`);
     await appPage.getByLabel(/^Amount \(₹\)/).fill('4800');
+    await appPage.getByRole('combobox', { name: /^Tax code/ }).click();
+    await appPage.getByRole('option', { name: 'Manual', exact: true }).click();
     await appPage.getByLabel('Vendor or payee').fill('Tata Power');
     await appPage.getByRole('button', { name: 'Save expense' }).click();
 
@@ -352,7 +342,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
     await approveSubmittedExpenseByNumber(newExpenseNumber);
 
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(newExpenseNumber) })
@@ -366,7 +356,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
     await postNewDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postNewDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
 
     // 5. Verify changing the mapping affected new expenses ONLY:
     //    - Ledger A still reflects ONLY the first expense (₹6,400 Dr); Ledger B reflects the new expense (₹4,800 Dr).
@@ -377,7 +367,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(appPage.getByLabel('Closing balance')).toHaveText(`${formatPaise(480_000)} Dr`);
 
     //    - Posted EXP-00001 still shows Ledger A and its original Department, Project, and Site.
-    await openSection(appPage, company, 'Office expenses');
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(firstExpenseNumber) })
@@ -427,11 +417,12 @@ test.describe('F4.02 Expense category mapping', () => {
   }) => {
     const headOfficeLabel = `${headOfficeDept.code} · ${headOfficeDept.name}`;
     const siteOpsLabel = `${siteOpsDept.code} · ${siteOpsDept.name}`;
+    const metroProjectLabel = `${metroProject.code} · ${metroProject.name}`;
     const depotSiteLabel = `${depotSite.code} · ${depotSite.name}`;
     const customCategoryName = `Courier & Dispatch ${randomDigits(4)}`;
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Expense categories');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Expense categories');
 
     await appPage.getByRole('button', { name: 'Add custom category' }).click();
     const addDialog = appPage.getByRole('dialog', { name: 'Add custom category' });
@@ -454,7 +445,9 @@ test.describe('F4.02 Expense category mapping', () => {
     );
     await expect(appPage.getByRole('combobox', { name: /^Department\b/ })).toHaveText(siteOpsLabel);
 
-    // Manually override Site to Depot Yard.
+    // Manually override Project & Site to Depot Yard.
+    await appPage.getByRole('combobox', { name: /^Project\b/ }).click();
+    await appPage.getByRole('option', { name: metroProjectLabel }).click();
     await appPage.getByRole('combobox', { name: /^Site\b/ }).click();
     await appPage.getByRole('option', { name: depotSiteLabel }).click();
     await expect(appPage.getByRole('combobox', { name: /^Site\b/ })).toHaveText(depotSiteLabel);

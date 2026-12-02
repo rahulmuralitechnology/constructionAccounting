@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -19,29 +19,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { DEPLOY_URL, createUser, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, signInUi, signOutUi } from '../support/ui';
 
 const rupees = (amount: number) => Math.round(amount * 100);
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-}
 
 test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
   test.skip(({ target }) => target !== 'web', 'Cost-plus billing is verified in the web app.');
@@ -112,13 +92,8 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     const openPeriod = years[0]!.periods.find((p) => p.startDate <= today && today <= p.endDate);
     txDate = openPeriod ? today : years[0]!.periods[0]!.startDate;
 
-    const createLedger = async (name: string, nature: string) => {
-      const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name, nature },
-      });
-      expect(res.status(), await res.text()).toBe(201);
-      return (await res.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, name, { nature });
 
     costPlusIncome = await createLedger('Reimbursable & Cost-Plus Income', 'income');
     receivableLedger = await createLedger('Trade Receivables', 'asset');
@@ -191,7 +166,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     appPage,
   }) => {
     // 1. Configure project with 10% cost-plus markup via the UI.
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await appPage.goto(`/c/${company.id}/projects`);
     await expect(appPage.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 
@@ -218,7 +193,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     await expect(appPage.getByLabel('Billing markup')).toHaveText('Cost-plus 10% markup');
 
     const projectId = appPage.url().split('/projects/')[1]!;
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 2. Seed ₹1,00,000 of approved billable costs across all 4 sources:
     //    ₹45,000 expense + ₹12,000 claim + ₹8,000 petty cash + ₹35,000 bill line = ₹1,00,000
@@ -346,10 +321,12 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     const billLineDocNumber = `${bill.supplierInvoiceNumber} #1`;
 
     // 3. Sign in as accountant, open project -> Billable costs -> select all ₹1,00,000 costs.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await appPage.getByRole('button', { name: 'Billable costs' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Billable costs' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Costs to Bill Client' }),
+    ).toBeVisible();
     await expect(appPage.getByLabel('Ready to bill', { exact: true })).toHaveText(
       formatPaise(rupees(100_000)),
     );
@@ -445,7 +422,11 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     expect(doubleBillRes.status()).toBe(409);
 
     await appPage.getByRole('button', { name: 'Edit invoice' }).click();
-    await expect(appPage.getByLabel('Customer')).toBeDisabled();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Edit invoice ${invoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByText(/Client:.*derived from project/)).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Change client' })).toHaveCount(0);
     await expect(appPage.getByLabel('Project')).toBeDisabled();
     await appPage.getByLabel('Narration').fill('Ex 7 cost-plus billing (verified)');
     await appPage.getByRole('button', { name: 'Save changes' }).click();
@@ -464,13 +445,13 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
-    await postDialog.getByLabel('Customer receivable ledger').click();
+    await postDialog.getByLabel('Client receivable account').click();
     await appPage.getByRole('option', { name: receivableLedger.name }).click();
     await postDialog.getByLabel('Output GST ledger').click();
     await appPage.getByRole('option', { name: outputGstLedger.name }).click();
     await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(postDialog).toBeHidden();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
 
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     const profSection = appPage.getByRole('region', { name: 'Project profitability' });
@@ -486,7 +467,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     );
     await expect(appPage.getByRole('tab', { name: 'Billed (4)' })).toBeVisible();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
   });
 
   test('configures fixed-amount markup (₹15,000) per contract, calculates tax after markup, and releases costs on rejection', async ({
@@ -505,7 +486,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     expect(projRes.status(), await projRes.text()).toBe(201);
     const projectId = ((await projRes.json()) as { id: string }).id;
 
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(appPage.getByLabel('Billing markup')).toHaveText('None');
 
@@ -519,7 +500,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     await expect(appPage.getByLabel('Billing markup')).toHaveText(
       `Cost-plus ${formatPaise(rupees(15_000))} fixed markup`,
     );
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 2. Create & approve ₹50,000 billable office expense for the inter-state client (state 29 -> IGST).
     const expRes = await accountantApi.post(`/api/c/${company.id}/expenses`, {
@@ -543,7 +524,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     await approveDoc(((await expSub.json()) as OfficeExpense).approval!.id);
 
     // 3. Bill via UI: ₹50,000 cost + ₹15,000 fixed markup = ₹65,000 pre-tax; 18% IGST = ₹11,700 -> ₹76,700 total.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await appPage.goto(
       `/c/${company.id}/billable-costs?projectId=${encodeURIComponent(projectId)}&view=ready_to_bill`,
     );
@@ -609,6 +590,6 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
       appPage.getByRole('checkbox', { name: `Select ${exp.expenseNumber}` }),
     ).toBeEnabled();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
   });
 });

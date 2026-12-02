@@ -12,29 +12,11 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi as signIn } from '../support/ui';
 
 /** Opens a voucher from the company's voucher list. */
 async function openVoucher(page: Page, company: Company, rowName: string | RegExp) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Vouchers' })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible();
+  await openCompanySection(page, company, 'Vouchers');
   await page.getByRole('grid', { name: 'Vouchers' }).getByRole('row', { name: rowName }).click();
 }
 
@@ -144,7 +126,9 @@ test.describe('F1.05 Corrections and reversals', () => {
       .getByRole('dialog', { name: 'Delete draft voucher?' })
       .getByRole('button', { name: 'Delete draft' })
       .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Money In / Out & Journals' }),
+    ).toBeVisible();
     expect((await accountantApi.get(`/api/c/${company.id}/vouchers/${spare.id}`)).status()).toBe(
       404,
     );
@@ -200,7 +184,7 @@ test.describe('F1.05 Corrections and reversals', () => {
 
     // The reversal: posted, linked, with debits and credits swapped.
     await expect(appPage.getByRole('heading', { level: 1, name: `${jv}0002` })).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Narration', { exact: true })).toHaveText(
       `Reversal of ${jv}0001: Billed ₹10,000 instead of ₹8,000`,
     );

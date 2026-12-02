@@ -12,6 +12,11 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -68,36 +73,6 @@ function makeReceiptPng(): Buffer {
     pngChunk('IDAT', compressed),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
-}
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
 }
 
 async function fillDate(scope: Page | Locator, page: Page, label: RegExp, iso: string) {
@@ -212,8 +187,8 @@ test.describe('F4.12 Expense policy controls', () => {
     const day1 = `${yearMonth}-08`;
     const day2 = `${yearMonth}-09`;
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Expense policies');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Expense policies');
 
     // 1. Configure Grade G1 Accommodation rule: ₹3,000 limit, receipt required from ₹500.
     await appPage.getByRole('button', { name: 'New policy rule' }).click();
@@ -281,9 +256,13 @@ test.describe('F4.12 Expense policy controls', () => {
     //    - Line 1: Accommodation ₹4,500 (over ₹3,000 G1 cap AND missing mandatory receipt >= ₹500)
     //    - Line 2: Taxi ₹300 (under ₹1,000 cap AND below ₹500 receipt threshold -> no policy violation)
     await appPage.getByRole('button', { name: 'TA/DA claims' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'TA/DA claims' })).toBeVisible();
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Travel & Site Claims' }),
+    ).toBeVisible();
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
     await appPage
@@ -326,9 +305,14 @@ test.describe('F4.12 Expense policy controls', () => {
 
     await appPage.getByRole('button', { name: 'Save claim' }).click();
 
-    const claimHeading = appPage.getByRole('heading', { level: 1, name: /^TA\/DA claim CLM-\d+$/ });
+    const claimHeading = appPage.getByRole('heading', {
+      level: 1,
+      name: /^Travel & site claim CLM-\d+$/,
+    });
     await expect(claimHeading).toBeVisible();
-    const claimNumber = (await claimHeading.textContent())!.replace('TA/DA claim ', '').trim();
+    const claimNumber = (await claimHeading.textContent())!
+      .replace('Travel & site claim ', '')
+      .trim();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
 
     // Verify detail page shows both policy flags on Line 1 and none on Line 2.
@@ -375,24 +359,29 @@ test.describe('F4.12 Expense policy controls', () => {
     await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
 
     // Verify the Claims list also surfaces the Over policy limit chip.
-    await appPage.getByRole('button', { name: 'All TA/DA claims' }).click();
+    await appPage.getByRole('button', { name: 'All travel & site claims' }).click();
     const claimsGrid = appPage.getByRole('grid', { name: 'TA/DA claims' });
     const claimListRow = claimsGrid.getByRole('row', { name: new RegExp(claimNumber) });
     await expect(claimListRow).toContainText('Over policy limit');
 
     // 7. Sign in as Approver -> verify policy flag is shown both in Approvals inbox AND on Claim review panel.
-    await signOut(appPage);
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signOutUi(appPage);
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
 
     const inboxGrid = appPage.getByRole('grid', { name: 'Approval inbox' });
     const inboxRow = inboxGrid.getByRole('row', { name: new RegExp(claimNumber) });
     await expect(inboxRow).toContainText('Over policy limit');
-    await expect(inboxRow).toContainText(overLimitMsg);
+    await expect(inboxRow).toContainText('Drawer review required');
 
-    await inboxRow.click();
+    await inboxRow.getByText(claimNumber).first().click();
+    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText(overLimitMsg);
+    await drawer.getByRole('link', { name: 'Open full document page' }).click();
+    await expect(drawer).toHaveCount(0);
     await expect(
-      appPage.getByRole('heading', { level: 1, name: `TA/DA claim ${claimNumber}` }),
+      appPage.getByRole('heading', { level: 1, name: `Travel & site claim ${claimNumber}` }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Policy flags', { exact: true })).toContainText(overLimitMsg);
     await expect(appPage.getByLabel('Approval policy flags', { exact: true })).toContainText(
@@ -404,7 +393,7 @@ test.describe('F4.12 Expense policy controls', () => {
     await approveDialog.getByLabel('Comment').fill('Approved exception for emergency site stay');
     await approveDialog.getByRole('button', { name: 'Approve' }).click();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
   });
 
   test('office expense category policy blocks unreceipted submission and flags over-limit expense to approver', async ({
@@ -412,8 +401,8 @@ test.describe('F4.12 Expense policy controls', () => {
   }) => {
     const pngBuffer = makeReceiptPng();
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Office expenses');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Office Expenses');
 
     await appPage.getByRole('button', { name: 'New office expense' }).click();
     await expect(
@@ -471,17 +460,22 @@ test.describe('F4.12 Expense policy controls', () => {
     await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
 
     // Approver sees policy flag in Approvals inbox and on OfficeExpensePage.
-    await signOut(appPage);
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signOutUi(appPage);
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
 
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(expenseNumber) });
     await expect(inboxRow).toContainText('Over policy limit');
-    await expect(inboxRow).toContainText(overLimitMsg);
+    await expect(inboxRow).toContainText('Drawer review required');
 
-    await inboxRow.click();
+    await inboxRow.getByText(expenseNumber).first().click();
+    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText(overLimitMsg);
+    await drawer.getByRole('link', { name: 'Open full document page' }).click();
+    await expect(drawer).toHaveCount(0);
     await expect(appPage.getByLabel('Policy flags', { exact: true })).toContainText(overLimitMsg);
     await expect(appPage.getByLabel('Approval policy flags', { exact: true })).toContainText(
       overLimitMsg,
@@ -493,6 +487,6 @@ test.describe('F4.12 Expense policy controls', () => {
       .getByRole('button', { name: 'Approve' })
       .click();
     await expect(appPage.getByLabel('Expense status')).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
   });
 });

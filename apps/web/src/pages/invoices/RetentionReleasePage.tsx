@@ -78,7 +78,7 @@ export function RetentionReleasePage() {
                 {release.invoiceNumber}
               </Link>
             </Detail>
-            <Detail label="Customer">{release.partyName}</Detail>
+            <Detail label="Client">{release.partyName}</Detail>
             {release.projectName && <Detail label="Project">{release.projectName}</Detail>}
             <Detail label="Release date">{formatIsoDate(release.releaseDate)}</Detail>
             <Detail label="Amount released">{formatPaise(release.amountPaise)}</Detail>

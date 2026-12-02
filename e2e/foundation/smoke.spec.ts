@@ -2,8 +2,8 @@ import { expect, test } from '../fixtures';
 
 test.describe('F0.01 Monorepo, tooling and test harness', () => {
   test('app launches and shows the login page', async ({ appPage, target }) => {
-    await expect(appPage).toHaveTitle('LedgerWorks');
-    await expect(appPage.getByRole('heading', { name: 'Sign in to LedgerWorks' })).toBeVisible();
+    await expect(appPage).toHaveTitle('SAAMS Accountings');
+    await expect(appPage.getByRole('heading', { name: 'Sign in to SAAMS Accountings' })).toBeVisible();
     await expect(appPage.getByLabel('Email')).toBeVisible();
     await expect(appPage.getByLabel('Password')).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Sign in' })).toBeEnabled();

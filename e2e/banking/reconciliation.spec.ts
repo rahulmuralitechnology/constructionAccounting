@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   buildXlsx,
@@ -19,25 +19,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 function toDmy(iso: string): string {
   const [y, m, d] = iso.split('-');
@@ -251,8 +233,8 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
   test('Ex 17 — matches ₹24,000 statement line to payment voucher; keeps unmatched ₹590 line visible until adjusted', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Bank accounts');
 
     // Open HDFC Current Account and click "Reconcile statement"
     await appPage
@@ -385,8 +367,8 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
   test('imports .xlsx statement built with buildXlsx, unmatches, and performs manual match on deposit receipt', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Bank accounts');
 
     // Open reconciliation directly via the row "Reconcile statement" button on BankAccountsPage
     const accountsGrid = appPage.getByRole('grid', { name: 'Cash and bank accounts' });

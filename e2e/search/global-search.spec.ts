@@ -17,13 +17,14 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openHome, waitForSignedIn } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 const rupees = (amount: number) => amount * 100;
 
 async function signIn(page: Page, user: TestUser) {
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+    page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
   ).toBeVisible();
   const emailInput = page.getByLabel('Email');
   const passwordInput = page.getByLabel('Password');
@@ -33,7 +34,7 @@ async function signIn(page: Page, user: TestUser) {
     await emailInput.fill(user.email);
   }
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
+  await waitForSignedIn(page);
 }
 
 async function loginApi(
@@ -53,6 +54,7 @@ async function loginApi(
 }
 
 async function approveDesktopDevice(page: Page, ownerApi: APIRequestContext, prefix: string) {
+  await openHome(page);
   const deviceCard = page.getByRole('region', { name: 'This device' });
   await expect(deviceCard).toContainText('Waiting for approval');
   const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();

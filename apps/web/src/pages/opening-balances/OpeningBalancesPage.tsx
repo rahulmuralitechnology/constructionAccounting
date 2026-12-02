@@ -79,7 +79,7 @@ const HiddenFileInput = styled('input')({
   width: 1,
 });
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function OpeningBalancesPage() {
   const { company, balances, ledgers, projects, history } = useLoaderData() as OpeningBalancesData;
@@ -201,7 +201,8 @@ export function OpeningBalancesPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Opening balances"
+          title="Starting Balances"
+          subtitle="Account and contact balances at the beginning of system usage"
           actions={
             editable && (
               <Stack direction="row" spacing={1.5}>

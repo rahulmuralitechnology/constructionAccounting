@@ -88,7 +88,7 @@ function canImportKind(role: CompanySummary['role'], kind: BulkImportKind): bool
   );
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function BulkImportPage() {
   const { company } = useLoaderData() as BulkImportData;

@@ -83,7 +83,8 @@ export function LedgersPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Ledgers"
+          title="All Accounts"
+          subtitle="Complete list of accounts in your Chart of Accounts"
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreating(true)}>

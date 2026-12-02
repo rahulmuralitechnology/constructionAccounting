@@ -36,7 +36,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, raiseDebitNote } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 /** Debit notes raised against a posted bill, and the dialog to raise another. */
 export function DebitNotesSection({

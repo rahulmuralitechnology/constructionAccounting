@@ -43,6 +43,7 @@ import {
   type TdsSectionSummaryRow,
 } from '@ledgerworks/domain';
 import { ApiError, exportTaxReport, getTaxReport } from '../../api';
+import { ReportSummaryStrip } from '../../components/ReportSummaryStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
 import { TaxSignoffSection } from '../tax/TaxSignoffSection';
@@ -562,7 +563,8 @@ function TaxReportsView({
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Tax reports"
+          title="Tax Reports (GST & TDS)"
+          subtitle="GST collected on sales, claimable GST (ITC) on purchases, and TDS deducted for statutory filing"
           actions={
             canExport ? (
               <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
@@ -682,6 +684,29 @@ function TaxReportsView({
 
         {rangeInvalid && <Alert severity="error">To date cannot be earlier than from date.</Alert>}
         {error && <Alert severity="error">{error}</Alert>}
+
+        <ReportSummaryStrip
+          headline={`In plain English: You collected ${formatPaise(report.gstOutput.totals.taxPaise)} in Output GST on sales, have ${formatPaise(report.gstInput.eligible.taxPaise)} of Claimable GST (ITC) on purchases, and owe ${formatPaise(report.netGst.netTaxPayablePaise)} in net GST plus ${formatPaise(report.tds.totals.totalTdsPaise)} in TDS deducted.`}
+          cards={[
+            {
+              label: 'Output GST (Collected on sales)',
+              value: formatPaise(report.gstOutput.totals.taxPaise),
+            },
+            {
+              label: 'Claimable GST (Input ITC)',
+              value: formatPaise(report.gstInput.eligible.taxPaise),
+            },
+            {
+              label: 'Net GST payable',
+              value: formatPaise(report.netGst.netTaxPayablePaise),
+              tone: report.netGst.netTaxPayablePaise > 0 ? 'warning.main' : 'success.main',
+            },
+            {
+              label: 'TDS deducted on bills',
+              value: formatPaise(report.tds.totals.totalTdsPaise),
+            },
+          ]}
+        />
 
         <Grid container spacing={2} aria-label="Tax report summary">
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>

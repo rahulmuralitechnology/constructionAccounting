@@ -228,7 +228,8 @@ export function BankAccountsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Cash and bank accounts"
+          title="Cash & Bank Accounts"
+          subtitle="Company bank, cash, and petty cash accounts"
           actions={
             <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
               <Button
@@ -243,7 +244,7 @@ export function BankAccountsPage() {
                 startIcon={<ListAltIcon />}
                 onClick={() => navigate(`/c/${company.id}/banking/cheques`)}
               >
-                Cheque register
+                Cheques
               </Button>
               {canCreate && (
                 <>

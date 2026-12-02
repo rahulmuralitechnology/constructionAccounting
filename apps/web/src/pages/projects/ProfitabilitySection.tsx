@@ -36,7 +36,7 @@ import {
 import { allocateProjectOverhead, ApiError } from '../../api';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const num = { fontVariantNumeric: 'tabular-nums' } as const;
 const bold = { ...num, fontWeight: 600, color: 'text.primary' } as const;

@@ -894,10 +894,8 @@ export async function seedScaleDataset(
   const groupLines = await db.select().from(groupReportLines);
   const lineIdByCode = new Map(groupLines.map((l) => [l.code, l.id]));
 
-  const [{ ownerId, userIds, totalPerfUsers }, totalPerfDevices] = await Promise.all([
-    seedUsers(db),
-    seedDevices(db, deterministicUuidV7(`user:${PERF_OWNER_EMAIL}`)),
-  ]);
+  const { ownerId, userIds, totalPerfUsers } = await seedUsers(db);
+  const totalPerfDevices = await seedDevices(db, ownerId);
 
   const companyIdByCode = await seedCompanyAndMembers(db, plan, userIds);
   const companyIds = plan.map((s) => companyIdByCode.get(s.companyCode)!);

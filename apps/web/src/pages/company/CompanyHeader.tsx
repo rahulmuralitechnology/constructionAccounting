@@ -8,54 +8,87 @@ import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { resolveContextualHelpGuide, roleLabel, type CompanySummary } from '@ledgerworks/domain';
+import { findWorkspaceForPath } from '../../layout/navigation';
 import { HelpLink } from '../help/HelpLink';
 
-const SECTIONS = [
-  { label: 'Chart of accounts', path: 'chart' },
-  { label: 'Ledgers', path: 'ledgers' },
-  { label: 'Vouchers', path: 'vouchers' },
-  { label: 'Financial years', path: 'financial-years' },
-  { label: 'Projects', path: 'projects' },
-] as const;
-
-/** Title block for pages inside a company: company name, role, section tabs and page actions. */
+/** Title block for pages inside a company: company name, role, consolidated workspace tabs and page actions. */
 export function CompanyHeader({
   company,
   title,
+  subtitle,
   actions,
 }: {
   company: CompanySummary;
   title: string;
+  subtitle?: string;
   actions?: ReactNode;
 }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const section = SECTIONS.find(({ path }) => pathname.includes(`/${path}`))?.path ?? false;
+  const matchedWorkspace = findWorkspaceForPath(pathname, company);
   const contextualGuide = resolveContextualHelpGuide(pathname);
 
   return (
     <Box>
-      <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/home')} sx={{ mb: 1 }}>
+      <Button
+        size="small"
+        color="inherit"
+        startIcon={<ArrowBackIcon />}
+        onClick={() => navigate('/home')}
+        sx={{ mb: 1, color: 'text.secondary', px: 1, ml: -1 }}
+      >
         Back to home
       </Button>
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
-        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+        sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-end' } }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="overline" color="secondary">
+          <Typography variant="overline" color="secondary" component="p">
             {company.legalName}
           </Typography>
-          <Typography variant="h4" component="h1">
-            {title}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" aria-label="Your role">
-            {company.role ? roleLabel(company.role) : 'Owner'}
-          </Typography>
+          <Stack
+            direction="row"
+            spacing={1.25}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
+            <Typography variant="h4" component="h1">
+              {title}
+            </Typography>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              aria-label="Your role"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                px: 1.25,
+                py: 0.25,
+                borderRadius: 99,
+                bgcolor: 'rgba(15, 23, 42, 0.06)',
+                border: 1,
+                borderColor: 'divider',
+                fontWeight: 600,
+              }}
+            >
+              {company.role ? roleLabel(company.role) : 'Owner'}
+            </Typography>
+          </Stack>
+          {subtitle && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {subtitle}
+            </Typography>
+          )}
         </Box>
         {(contextualGuide || actions) && (
-          <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
             {contextualGuide && (
               <HelpLink
                 guideId={contextualGuide.id}
@@ -67,23 +100,25 @@ export function CompanyHeader({
           </Stack>
         )}
       </Stack>
-      <Tabs
-        value={section}
-        aria-label="Company sections"
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={{ mt: 2, maxWidth: '100%' }}
-      >
-        {SECTIONS.map(({ label, path }) => (
-          <Tab
-            key={path}
-            label={label}
-            value={path}
-            component={RouterLink}
-            to={`/c/${company.id}/${path}`}
-          />
-        ))}
-      </Tabs>
+      {matchedWorkspace && matchedWorkspace.visibleTabs.length > 1 && (
+        <Tabs
+          value={matchedWorkspace.activeTab}
+          aria-label={`${matchedWorkspace.workspace.label} tabs`}
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={{ mt: 2, maxWidth: '100%', borderBottom: 1, borderColor: 'divider' }}
+        >
+          {matchedWorkspace.visibleTabs.map((tab) => (
+            <Tab
+              key={tab.path}
+              label={tab.label}
+              value={tab.path}
+              component={RouterLink}
+              to={`/c/${company.id}/${tab.path}`}
+            />
+          ))}
+        </Tabs>
+      )}
     </Box>
   );
 }

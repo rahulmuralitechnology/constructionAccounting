@@ -1,6 +1,5 @@
 import { useLoaderData, useNavigate } from 'react-router';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -18,6 +17,7 @@ import {
   type VoucherType,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface VouchersData {
@@ -62,21 +62,8 @@ const columns: GridColDef<VoucherSummary>[] = [
     minWidth: 130,
     renderCell: ({ value }) => {
       const status = value as VoucherStatus;
-      const color =
-        status === 'posted' || status === 'approved'
-          ? 'success'
-          : status === 'submitted'
-            ? 'warning'
-            : status === 'rejected'
-              ? 'error'
-              : 'default';
       return (
-        <Chip
-          size="small"
-          label={VOUCHER_STATUS_LABELS[status]}
-          color={color}
-          variant={status === 'posted' ? 'filled' : 'outlined'}
-        />
+        <DocumentStatusChip status={status} label={VOUCHER_STATUS_LABELS[status]} />
       );
     },
   },
@@ -92,7 +79,8 @@ export function VouchersPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Vouchers"
+          title="Money In / Out & Journals"
+          subtitle="Receipts, payments, transfers, and accounting journal entries"
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button

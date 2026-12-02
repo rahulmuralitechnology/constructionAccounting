@@ -12,6 +12,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -69,38 +75,8 @@ function makeReceiptPng(): Buffer {
   ]);
 }
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
-
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -109,9 +85,9 @@ async function openLedger(page: Page, company: Company, ledger: Ledger) {
 }
 
 async function openParty(page: Page, company: Company, party: Party) {
-  await openSection(page, company, 'Parties');
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}\\s+${party.name}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -236,10 +212,12 @@ test.describe('F4.09 — Employee reimbursements', () => {
     const paymentDay = `${yearMonth}-08`;
 
     // 1. Create an out-of-pocket TA/DA claim (₹1,800 + ₹4,600 = ₹6,400.00) in Draft.
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
     await appPage.getByRole('option', { name: `${employee1.code} · ${employee1.name}` }).click();
@@ -281,13 +259,18 @@ test.describe('F4.09 — Employee reimbursements', () => {
     await expect(appPage.getByLabel('Claim total')).toHaveText(formatPaise(640_000));
     await appPage.getByRole('button', { name: 'Save claim' }).click();
 
-    const claimHeading = appPage.getByRole('heading', { level: 1, name: /^TA\/DA claim CLM-\d+$/ });
+    const claimHeading = appPage.getByRole('heading', {
+      level: 1,
+      name: /^Travel & site claim CLM-\d+$/,
+    });
     await expect(claimHeading).toBeVisible();
-    const claimNumber = (await claimHeading.textContent())!.replace('TA/DA claim ', '').trim();
+    const claimNumber = (await claimHeading.textContent())!
+      .replace('Travel & site claim ', '')
+      .trim();
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
 
     // While Draft, claim is NOT payable in Employee reimbursements.
-    await openSection(appPage, company, 'Employee reimbursements');
+    await openCompanySection(appPage, company, 'Reimbursements');
     await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(0));
     await expect(appPage.getByLabel('Paid reimbursements')).toHaveText(formatPaise(0));
     await expect(
@@ -297,7 +280,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
     ).toHaveCount(0);
 
     // Submit claim for approval; while Submitted (unapproved), still NOT payable.
-    await openSection(appPage, company, 'TA/DA claims');
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) })
@@ -305,17 +288,14 @@ test.describe('F4.09 — Employee reimbursements', () => {
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
 
-    await openSection(appPage, company, 'Employee reimbursements');
+    await openCompanySection(appPage, company, 'Reimbursements');
     await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(0));
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 2. Approver approves the claim.
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
-    await appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(claimNumber) })
-      .click();
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
+    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
     await appPage
       .getByRole('region', { name: 'Approval' })
       .getByRole('button', { name: 'Approve' })
@@ -325,11 +305,11 @@ test.describe('F4.09 — Employee reimbursements', () => {
     await approveDialog.getByRole('button', { name: 'Approve' }).click();
     await expect(approveDialog).toHaveCount(0);
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 3. Approved out-of-pocket claim immediately appears as payable in Employee reimbursements!
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Employee reimbursements');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Reimbursements');
     await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(640_000));
     const payableGrid = appPage.getByRole('grid', { name: 'Payable claims' });
     const approvedPayableRow = payableGrid.getByRole('row', { name: new RegExp(claimNumber) });
@@ -348,7 +328,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
     await appPage.getByRole('option', { name: `${payableLedger.name} (Liability)` }).click();
     await postDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Posted');
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Confirmed');
 
     // Employee Party page shows ₹6,400.00 in both Payable to party and Employee payable reimbursements.
     await openParty(appPage, company, employee1);
@@ -360,7 +340,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
     );
 
     // 4. Pay the reimbursement from Employee reimbursements register.
-    await openSection(appPage, company, 'Employee reimbursements');
+    await openCompanySection(appPage, company, 'Reimbursements');
     await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(640_000));
     const postedPayableRow = payableGrid.getByRole('row', { name: new RegExp(claimNumber) });
     await expect(postedPayableRow).toContainText('Posted');
@@ -449,7 +429,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
       formatBalance(-640_000, formatPaise),
     );
 
-    await signOut(appPage);
+    await signOutUi(appPage);
   });
 
   test('paying two approved out-of-pocket claims of an employee in a single reimbursement settles and links both claims', async ({
@@ -471,8 +451,8 @@ test.describe('F4.09 — Employee reimbursements', () => {
       amountRupees: string;
       ledgerName: string;
     }) => {
-      await openSection(appPage, company, 'TA/DA claims');
-      await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
+      await openCompanySection(appPage, company, 'Travel & Site Claims');
+      await appPage.getByRole('button', { name: 'New travel claim' }).click();
       await appPage.getByRole('combobox', { name: /^Employee/ }).click();
       await appPage.getByRole('option', { name: `${employee2.code} · ${employee2.name}` }).click();
       await fillDate(appPage, appPage, /^From date/, params.date);
@@ -496,15 +476,18 @@ test.describe('F4.09 — Employee reimbursements', () => {
       });
 
       await appPage.getByRole('button', { name: 'Save claim' }).click();
-      const heading = appPage.getByRole('heading', { level: 1, name: /^TA\/DA claim CLM-\d+$/ });
+      const heading = appPage.getByRole('heading', {
+        level: 1,
+        name: /^Travel & site claim CLM-\d+$/,
+      });
       await expect(heading).toBeVisible();
-      const claimNo = (await heading.textContent())!.replace('TA/DA claim ', '').trim();
+      const claimNo = (await heading.textContent())!.replace('Travel & site claim ', '').trim();
       await appPage.getByRole('button', { name: 'Submit for approval' }).click();
       await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
       return claimNo;
     };
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     const claimA = await createAndSubmitClaim({
       date: trip1Day,
       destination: 'Satara',
@@ -523,16 +506,13 @@ test.describe('F4.09 — Employee reimbursements', () => {
       amountRupees: '3500',
       ledgerName: lodgingLedger.name,
     });
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Approver approves both claims.
-    await signIn(appPage, approver);
+    await signInUi(appPage, approver);
     for (const claimNo of [claimA, claimB]) {
-      await openSection(appPage, company, 'Approvals');
-      await appPage
-        .getByRole('grid', { name: 'Approval inbox' })
-        .getByRole('row', { name: new RegExp(claimNo) })
-        .click();
+      await openCompanySection(appPage, company, 'Approvals');
+      await openApprovalDocumentFromInbox(appPage, new RegExp(claimNo), claimNo);
       await appPage
         .getByRole('region', { name: 'Approval' })
         .getByRole('button', { name: 'Approve' })
@@ -542,11 +522,11 @@ test.describe('F4.09 — Employee reimbursements', () => {
       await expect(dialog).toHaveCount(0);
       await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
     }
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Accountant pays both approved claims in a single reimbursement (₹2,100 + ₹3,500 = ₹5,600.00).
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Employee reimbursements');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Reimbursements');
     await appPage.getByRole('combobox', { name: 'Filter by employee' }).click();
     await appPage
       .getByRole('option', { name: `${employee2.code} · ${employee2.name}`, exact: true })

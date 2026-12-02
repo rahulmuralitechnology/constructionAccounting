@@ -5,7 +5,7 @@ import { AcceptInvitePage } from '@ledgerworks/ui';
 import { ApiError, acceptInvitation, getInvitation } from '../api';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export type AcceptInviteData = { invitee: InvitationInfo } | { invitee: null; message: string };
 

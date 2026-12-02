@@ -678,3 +678,63 @@ export function registerTaxCodeRoutes(app: FastifyInstance, options: TaxCodeRout
     }
   });
 }
+
+const DEFAULT_GST_SLABS: ReadonlyArray<{
+  code: string;
+  name: string;
+  rateBp: number;
+  description: string;
+}> = [
+  { code: 'GST0', name: 'GST 0% (Exempt / Nil)', rateBp: 0, description: 'Exempt or nil-rated GST supply' },
+  { code: 'GST5', name: 'GST 5%', rateBp: 500, description: 'Standard 5% GST slab' },
+  { code: 'GST12', name: 'GST 12%', rateBp: 1200, description: 'Standard 12% GST slab' },
+  { code: 'GST18', name: 'GST 18%', rateBp: 1800, description: 'Standard 18% GST slab' },
+  { code: 'GST28', name: 'GST 28%', rateBp: 2800, description: 'Standard 28% GST slab' },
+];
+
+/**
+ * Idempotently seeds the standard Indian GST slabs (`GST0`, `GST5`, `GST12`, `GST18`, `GST28`)
+ * for a company and returns a map of uppercase code → taxCodeId.
+ */
+export async function seedDefaultTaxCodesInTx(
+  tx: Transaction,
+  companyId: string,
+  actor: AuthUser,
+): Promise<Map<string, string>> {
+  const existing = await tx.select({ id: taxCodes.id, code: taxCodes.code }).from(taxCodes);
+  const byUpper = new Map<string, string>();
+  for (const row of existing) {
+    byUpper.set(row.code.trim().toUpperCase(), row.id);
+  }
+
+  for (const slab of DEFAULT_GST_SLABS) {
+    if (byUpper.has(slab.code)) continue;
+    const taxCodeId = uuidv7();
+    const rateId = uuidv7();
+    const now = new Date();
+    await tx.insert(taxCodes).values({
+      id: taxCodeId,
+      companyId,
+      code: slab.code,
+      name: slab.name,
+      taxType: 'gst',
+      description: slab.description,
+      active: true,
+      createdBy: actor.id,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await tx.insert(taxCodeRates).values({
+      id: rateId,
+      companyId,
+      taxCodeId,
+      effectiveFrom: '2017-07-01',
+      rateBp: slab.rateBp,
+      createdBy: actor.id,
+      createdAt: now,
+    });
+    byUpper.set(slab.code, taxCodeId);
+  }
+
+  return byUpper;
+}

@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -12,13 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 test.describe('F2.04 Party ledger with separate payables and receivables', () => {
   test.skip(({ target }) => target !== 'web', 'The party ledger is verified in the web app.');
@@ -120,17 +114,10 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
   test('Ex 2: the contractor shows ₹80,000 payable and ₹25,000 receivable, not ₹55,000', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await appPage
-      .getByRole('navigation', { name: 'Side navigation' })
-      .getByRole('link', { name: 'Parties' })
-      .click();
-    await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^SUB-RCC/ })
       .click();
     await expect(appPage.getByRole('heading', { level: 1, name: contractor.name })).toBeVisible();
@@ -153,7 +140,7 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
 
     // Opening an entry shows its voucher.
     await bill.click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Narration', { exact: true })).toHaveText(
       'RCC work bill for slab 3',
     );

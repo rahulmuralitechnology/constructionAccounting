@@ -27,6 +27,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -189,8 +190,14 @@ export async function recordEquipmentHireInTx(
     });
   }
   const body = (rawBody ?? {}) as Partial<EquipmentHireInput>;
+  const resolvedSite = await resolveOptionalProjectSiteInTx(
+    tx,
+    company.id,
+    project,
+    String(body.siteId ?? ''),
+  );
   const input: EquipmentHireInput = {
-    siteId: String(body.siteId ?? ''),
+    siteId: resolvedSite.siteId,
     equipment: String(body.equipment ?? '').trim(),
     supplierId: typeof body.supplierId === 'string' && body.supplierId ? body.supplierId : null,
     billId: typeof body.billId === 'string' && body.billId ? body.billId : null,
@@ -203,7 +210,7 @@ export async function recordEquipmentHireInTx(
     notes: typeof body.notes === 'string' ? body.notes.trim() : '',
     isBillable: Boolean(body.isBillable),
   };
-  const fieldErrors = validateEquipmentHire(input, project.sites);
+  const fieldErrors = validateEquipmentHire(input, resolvedSite.sites);
   if (input.isBillable && !project.clientId) {
     fieldErrors.isBillable = 'Link a client to this project before marking equipment hire billable.';
   }
@@ -248,7 +255,7 @@ export async function recordEquipmentHireInTx(
     });
   }
 
-  const site = project.sites.find((s) => s.id === input.siteId)!;
+  const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const amountPaise = equipmentHireAmountPaise(input.durationMilli, input.ratePaise);
   await tx.insert(equipmentHires).values({
     id: uuidv7(),

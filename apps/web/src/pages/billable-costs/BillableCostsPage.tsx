@@ -390,7 +390,11 @@ export function BillableCostsPage() {
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Billable costs" />
+        <CompanyHeader
+          company={company}
+          title="Costs to Bill Client"
+          subtitle="Project costs that can be charged back to the client"
+        />
 
         {syncStatus?.offline ? (
           <Alert severity="info">

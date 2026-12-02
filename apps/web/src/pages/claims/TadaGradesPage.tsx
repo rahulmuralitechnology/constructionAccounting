@@ -49,7 +49,7 @@ import {
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export interface TadaGradesData {
   company: CompanySummary;
@@ -170,7 +170,8 @@ export function TadaGradesPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="TA/DA grades"
+          title="Travel Grades"
+          subtitle="Daily allowance and travel limits by employee grade (TA/DA)"
           actions={
             <Stack direction="row" spacing={1.5}>
               <Button
@@ -178,7 +179,7 @@ export function TadaGradesPage() {
                 startIcon={<CardTravelIcon />}
                 onClick={() => navigate(`/c/${company.id}/claims`)}
               >
-                TA/DA claims
+                Travel & Site Claims
               </Button>
               {canCreate && (
                 <Button

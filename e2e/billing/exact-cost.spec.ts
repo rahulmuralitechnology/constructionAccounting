@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -10,7 +10,6 @@ import {
   type ExpenseClaim,
   type FinancialYear,
   type Invoice,
-  type Ledger,
   type OfficeExpense,
   type Party,
   type PettyCashEntry,
@@ -20,29 +19,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { DEPLOY_URL, createUser, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, signInUi, signOutUi } from '../support/ui';
 
 const rupees = (amount: number) => Math.round(amount * 100);
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-}
 
 test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
   test.skip(({ target }) => target !== 'web', 'Exact-cost billing is verified in the web app.');
@@ -100,13 +79,8 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     const openPeriod = years[0]!.periods.find((p) => p.startDate <= today && today <= p.endDate);
     const txDate = openPeriod ? today : years[0]!.periods[0]!.startDate;
 
-    const createLedger = async (name: string, nature: string) => {
-      const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name, nature },
-      });
-      expect(res.status(), await res.text()).toBe(201);
-      return (await res.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, name, { nature });
 
     const reimbursableIncome = await createLedger('Reimbursable Expenses', 'income');
     const receivableLedger = await createLedger('Trade Receivables', 'asset');
@@ -403,13 +377,15 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     await approveDoc(((await altSub.json()) as OfficeExpense).approval!.id);
 
     // Sign in via UI as accountant, open Project page -> click "Billable costs".
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${project.id}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Pune Metro Reach 3' }),
     ).toBeVisible();
     await appPage.getByRole('button', { name: 'Billable costs' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Billable costs' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Costs to Bill Client' }),
+    ).toBeVisible();
 
     // Check summary figures with all clients unfiltered first (navigate directly or clear client filter).
     // Note altExp belongs to otherClient on the same project:
@@ -539,9 +515,13 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     );
     expect(reclassifyLockedRes.status()).toBe(409);
 
-    // Edit draft UI check: Customer and Project are locked on exact-cost drafts.
+    // Edit draft UI check: Client and Project are locked on exact-cost drafts.
     await appPage.getByRole('button', { name: 'Edit invoice' }).click();
-    await expect(appPage.getByLabel('Customer')).toBeDisabled();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Edit invoice ${invoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByText(/Client:.*derived from project/)).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Change client' })).toHaveCount(0);
     await expect(appPage.getByLabel('Project')).toBeDisabled();
     await appPage.getByRole('button', { name: 'Cancel' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: invoiceNumber })).toBeVisible();
@@ -557,13 +537,13 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
-    await postDialog.getByLabel('Customer receivable ledger').click();
+    await postDialog.getByLabel('Client receivable account').click();
     await appPage.getByRole('option', { name: receivableLedger.name }).click();
     await postDialog.getByLabel('Output GST ledger').click();
     await appPage.getByRole('option', { name: outputGstLedger.name }).click();
     await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(postDialog).toBeHidden();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
 
     // Verify F5.09 Project Profitability picks up the ₹18,500 pre-tax billed revenue.
     await appPage.goto(`/c/${company.id}/projects/${project.id}`);
@@ -664,6 +644,6 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
       appPage.getByRole('checkbox', { name: `Select ${exp5.expenseNumber}` }),
     ).toBeEnabled();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
   });
 });

@@ -7,11 +7,11 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { AuthLayout, MfaChallengePage } from '@ledgerworks/ui';
 import { ApiError, login, registerDevice, verifyMfa } from '../../api';
-import { landingPath, type DeviceRegistrationData } from '../../session';
+import { resolveLandingPath, type DeviceRegistrationData } from '../../session';
 import { ServerConnectionNote } from '../server/ServerConnectionNote';
 
 const OFFLINE_WIPED_MESSAGE =
-  'Offline sign-in is unavailable because local data was wiped. Connect to your LedgerWorks server to sign in and register this device.';
+  'Offline sign-in is unavailable because local data was wiped. Connect to your SAAMS Accountings server to sign in and register this device.';
 
 export function DeviceRegistrationRoute() {
   const { connection, syncStatus } = useLoaderData() as DeviceRegistrationData;
@@ -39,7 +39,7 @@ export function DeviceRegistrationRoute() {
         setSubmitting(false);
       } else {
         await registerDevice().catch(() => null);
-        navigate(landingPath(result.session), { replace: true });
+        navigate(await resolveLandingPath(result.session), { replace: true });
       }
     } catch (error) {
       fail(error);
@@ -53,7 +53,7 @@ export function DeviceRegistrationRoute() {
     try {
       const session = await verifyMfa(challengeToken, code);
       await registerDevice().catch(() => null);
-      navigate(landingPath(session), { replace: true });
+      navigate(await resolveLandingPath(session), { replace: true });
     } catch (error) {
       if (error instanceof ApiError && error.code === 'MFA_CHALLENGE_EXPIRED') {
         setChallengeToken(null);
@@ -79,7 +79,7 @@ export function DeviceRegistrationRoute() {
   return (
     <AuthLayout
       title="Device registration"
-      description="Register this desktop computer with your LedgerWorks server to request offline access."
+      description="Register this desktop computer with your SAAMS Accountings server to request offline access."
     >
       <Stack component="form" spacing={2} onSubmit={handleSubmit}>
         <Alert severity="warning">

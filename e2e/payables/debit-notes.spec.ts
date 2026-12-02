@@ -12,30 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
@@ -155,8 +132,8 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
   test('a debit note against a bill reduces its outstanding amount and appears in the party ledger', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await appPage
       .getByRole('grid', { name: 'Bills' })
       .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) })
@@ -203,14 +180,14 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
     await expect(appPage.getByLabel('Payment status')).toHaveText('Unpaid');
 
     // The bills list and the payment form use the reduced amount.
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await expect(
       appPage
         .getByRole('grid', { name: 'Bills' })
         .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) }),
     ).toContainText(rupees(38_912));
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await chooseFrom(appPage, 'Supplier', 'ACC Cement');
     await expect(
       appPage
@@ -219,9 +196,9 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
     ).toContainText(rupees(38_912));
 
     // The party ledger shows the debit note and the lower payable.
-    await openSection(appPage, company, 'Parties');
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: /^SUP-ACC/ })
       .click();
     const partyLedger = appPage.getByRole('region', { name: 'Party ledger' });
@@ -235,7 +212,7 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
     await expect(entry).toContainText(rupees(9_728));
 
     // Purchase returns is credited the amount before GST.
-    await openCompany(appPage, company);
+    await openCompanySection(appPage, company, 'Ledgers');
     await appPage
       .getByRole('grid', { name: 'Ledgers' })
       .getByRole('row', { name: new RegExp(returns.name) })

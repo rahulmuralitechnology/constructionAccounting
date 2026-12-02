@@ -24,6 +24,7 @@ import {
   type CompanySummary,
 } from '@ledgerworks/domain';
 import { ReportExportButtons } from '../../components/ReportExportButtons';
+import { ReportSummaryStrip } from '../../components/ReportSummaryStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
@@ -124,7 +125,8 @@ function BalanceSheetView({ company, sheet }: BalanceSheetData) {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Balance sheet"
+          title="Balance Sheet"
+          subtitle="Snapshot of what the company owns, owes, and its net worth"
           actions={
             <ReportExportButtons
               company={company}
@@ -134,6 +136,25 @@ function BalanceSheetView({ company, sheet }: BalanceSheetData) {
           }
         />
         <UnsyncedReportBanner companyId={company.id} />
+        <ReportSummaryStrip
+          headline={`In plain English: As of ${formatIsoDate(sheet.asAt)}, the company owns ${signed(sheet.assets.totalPaise)} in assets against ${signed(sheet.liabilities.totalPaise)} owed, leaving ${signed(sheet.equity.totalPaise)} in net worth (equity).`}
+          cards={[
+            { label: 'What the company owns (Assets)', value: signed(sheet.assets.totalPaise) },
+            {
+              label: 'What the company owes (Liabilities)',
+              value: signed(sheet.liabilities.totalPaise),
+            },
+            { label: 'Net worth (Equity)', value: signed(sheet.equity.totalPaise) },
+            {
+              label: 'Balance check',
+              value: sheet.balanced ? 'Balanced' : 'Mismatch',
+              tone: sheet.balanced ? 'success.main' : 'error.main',
+              hint: sheet.balanced
+                ? 'Assets equal Liabilities + Equity'
+                : 'Assets differ from Liabilities + Equity',
+            },
+          ]}
+        />
         <Stack
           direction={{ xs: 'column', md: 'row' }}
           spacing={2}

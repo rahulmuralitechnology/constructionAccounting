@@ -11,30 +11,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import { expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
 async function selectOption(page: Page, label: string, option: string | RegExp) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).click();
@@ -47,9 +24,9 @@ async function chooseFrom(page: Page, label: string, text: string) {
 }
 
 async function payableToParty(page: Page, company: Company, party: Party) {
-  await openSection(page, company, 'Parties');
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -57,7 +34,7 @@ async function payableToParty(page: Page, company: Company, party: Party) {
 }
 
 async function openBill(page: Page, company: Company, invoiceNumber: string) {
-  await openSection(page, company, 'Supplier bills');
+  await openCompanySection(page, company, 'Purchase Bills');
   await page
     .getByRole('grid', { name: 'Bills' })
     .getByRole('row', { name: new RegExp(invoiceNumber) })
@@ -154,9 +131,9 @@ test.describe('F2.11 TDS withholding on bills', () => {
   test('a bill with TDS shows gross, deduction and net, and credits the TDS ledger when posted', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await chooseFrom(appPage, 'Supplier', 'Pune RCC');
     await appPage.getByLabel('Supplier invoice number').fill(invoiceNumber);
     await appPage.getByLabel('Description for line 1').fill('RCC slab work, 3rd floor');
@@ -165,6 +142,7 @@ test.describe('F2.11 TDS withholding on bills', () => {
     await appPage.getByLabel('Rate for line 1').fill('100000');
 
     // 194C at the usual 2%, withheld on the ₹1,00,000 before GST.
+    await expandAccordion(appPage, /TDS \(Tax Deducted at Source\)/);
     await selectOption(appPage, 'TDS section', /^194C/);
     await expect(appPage.getByLabel(/^TDS rate/)).toHaveValue('2');
     const totals = appPage.getByRole('region', { name: 'Bill totals' });
@@ -206,12 +184,12 @@ test.describe('F2.11 TDS withholding on bills', () => {
     await chooseFrom(appPage, 'TDS payable ledger', tdsPayable.name);
     await dialog.getByRole('button', { name: 'Post' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
     const payments = appPage.getByRole('region', { name: 'Payments' });
     await expect(payments.getByLabel('Remaining payable')).toHaveText(rupees(116_000));
 
     // TDS payable is credited ₹2,000; the contractor is owed the net ₹1,16,000.
-    await openCompany(appPage, company);
+    await openCompanySection(appPage, company, 'Ledgers');
     await appPage
       .getByRole('grid', { name: 'Ledgers' })
       .getByRole('row', { name: new RegExp(tdsPayable.name) })
@@ -222,9 +200,9 @@ test.describe('F2.11 TDS withholding on bills', () => {
   });
 
   test('payment is limited to the net payable', async ({ appPage }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await chooseFrom(appPage, 'Supplier', 'Pune RCC');
     const row = appPage
       .getByRole('table', { name: 'Bill allocation' })

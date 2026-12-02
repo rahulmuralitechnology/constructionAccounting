@@ -18,6 +18,7 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, openSideNavItem, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 
@@ -28,25 +29,6 @@ const MANUAL_CLOSE_CHECKS = [
   'Inter-company balances matched',
   'GST and TDS reviewed',
 ];
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -89,16 +71,6 @@ async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('option', { name: new RegExp(text) }).click();
 }
 
-async function openCompanySection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
-
 async function fillVoucherLine(
   page: Page,
   n: number,
@@ -113,13 +85,14 @@ async function fillVoucherLine(
 }
 
 async function reconnectAndSyncDesktop(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
+  await openHome(page);
   const offlineCard = page.getByRole('region', { name: 'This device' });
   await offlineCard.getByRole('link', { name: 'Server connection' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Server connection' })).toBeVisible();
   await page.getByLabel('Office network (LAN) address').fill(DEPLOY_URL);
   await page.getByRole('button', { name: 'Save and connect' }).click();
 
+  await openHome(page);
   await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
   const onlineCard = page.getByRole('region', { name: 'This device' });
   await expect(onlineCard).toContainText('Offline ready');
@@ -221,7 +194,8 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
     const profileDir = newProfileDir();
     let desktop = await launchDesktop(playwright, { profileDir });
     try {
-      await signIn(desktop.page, accountant);
+      await signInUi(desktop.page, accountant);
+      await openHome(desktop.page);
       const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
       await expect(deviceCard).toContainText('Waiting for approval');
       const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -255,7 +229,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
 
       // 3a. Create and post a voucher dated in Period 1 while offline.
       await openCompanySection(page, company, 'Vouchers');
@@ -271,12 +245,11 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await page.getByRole('button', { name: 'Post voucher' }).click();
 
       await expect(page.getByRole('heading', { level: 1, name: expectedJvNumber })).toBeVisible();
-      await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+      await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
       await expect(page.getByRole('banner')).toContainText('2 pending changes');
 
       // 3b. Edit the shared draft bill while offline.
-      await sideNav(page).getByRole('link', { name: 'Supplier bills' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
+      await openCompanySection(page, company, 'Purchase Bills');
       await page
         .getByRole('grid', { name: 'Bills' })
         .getByRole('row')
@@ -303,7 +276,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       //    (a) Soft-closes Period 1 (`closedTargetPeriod`).
       //    (b) Edits the same draft supplier bill on the server.
       await webPage.goto('/');
-      await signIn(webPage, owner);
+      await signInUi(webPage, owner);
       await openCompanySection(webPage, company, 'Period close');
 
       const monthCombo = webPage.getByRole('combobox', { name: 'Month' });
@@ -327,10 +300,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(webPage.getByLabel('Period status')).toHaveText('Soft closed');
 
       // Edit the shared draft bill on Web so its server `updatedAt` advances.
-      await sideNav(webPage).getByRole('link', { name: 'Supplier bills' }).click();
-      await expect(
-        webPage.getByRole('heading', { level: 1, name: 'Supplier bills' }),
-      ).toBeVisible();
+      await openCompanySection(webPage, company, 'Purchase Bills');
       await webPage
         .getByRole('grid', { name: 'Bills' })
         .getByRole('row')
@@ -369,8 +339,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       }
 
       // Verify Web has NO voucher posted in the closed period.
-      await sideNav(webPage).getByRole('link', { name: 'Vouchers' }).click();
-      await expect(webPage.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible();
+      await openCompanySection(webPage, company, 'Vouchers');
       await expect(
         webPage
           .getByRole('grid', { name: 'Vouchers' })
@@ -386,8 +355,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
           .getByRole('row')
           .filter({ hasText: closedVoucherNarration }),
       ).toHaveCount(0);
-      await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+      await openCompanySection(page, company, 'Trial Balance');
       await expect(
         page
           .getByRole('grid', { name: 'Trial balance' })
@@ -459,11 +427,13 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(desktopVoucherRow).toHaveCount(1);
       await expect(desktopVoucherRow).toContainText(expectedJvNumber);
       await expect(desktopVoucherRow).toContainText(formatIsoDate(openDate));
-      await expect(desktopVoucherRow).toContainText('Posted');
+      await expect(desktopVoucherRow).toContainText('Confirmed');
       await expect(desktopVoucherRow).toContainText(money(15_000));
 
       await webPage.reload();
-      await expect(webPage.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible();
+      await expect(
+        webPage.getByRole('heading', { level: 1, name: 'Money In / Out & Journals' }),
+      ).toBeVisible();
       const webVoucherRow = webPage
         .getByRole('grid', { name: 'Vouchers' })
         .getByRole('row')
@@ -471,11 +441,11 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(webVoucherRow).toHaveCount(1);
       await expect(webVoucherRow).toContainText(expectedJvNumber);
       await expect(webVoucherRow).toContainText(formatIsoDate(openDate));
-      await expect(webVoucherRow).toContainText('Posted');
+      await expect(webVoucherRow).toContainText('Confirmed');
       await expect(webVoucherRow).toContainText(money(15_000));
 
       // 8. Resolve Draft edit conflict via "Keep offline changes" (overwrite) and verify on Web.
-      await sideNav(page).getByRole('link', { name: 'Sync issues' }).click();
+      await openSideNavItem(page, 'Group', 'Sync issues');
       await expect(page.getByRole('heading', { level: 1, name: 'Sync issues' })).toBeVisible();
       await conflictIssueCard.getByRole('button', { name: 'Keep offline changes' }).click();
 
@@ -483,10 +453,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(page.getByRole('heading', { level: 2, name: 'No sync issues' })).toBeVisible();
       await expect(banner.getByRole('link', { name: /sync issue/ })).toHaveCount(0);
 
-      await sideNav(webPage).getByRole('link', { name: 'Supplier bills' }).click();
-      await expect(
-        webPage.getByRole('heading', { level: 1, name: 'Supplier bills' }),
-      ).toBeVisible();
+      await openCompanySection(webPage, company, 'Purchase Bills');
       await webPage
         .getByRole('grid', { name: 'Bills' })
         .getByRole('row')
@@ -520,9 +487,9 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
-      await openCompanySection(page, company, 'Supplier bills');
-      await page.getByRole('button', { name: 'New bill' }).click();
+      await signInUi(page, accountant);
+      await openCompanySection(page, company, 'Purchase Bills');
+      await page.getByRole('button', { name: 'New purchase bill' }).click();
       await expect(
         page.getByRole('heading', { level: 1, name: 'New supplier bill' }),
       ).toBeVisible();
@@ -544,8 +511,8 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       await expect(page.getByRole('banner')).toContainText('1 pending change');
 
       // On Web, Owner downgrades Accountant's company role to Auditor.
-      await sideNav(webPage).getByRole('link', { name: 'Home' }).click();
-      await sideNav(webPage).getByRole('link', { name: 'Users' }).click();
+      await openHome(webPage);
+      await webPage.getByRole('button', { name: 'Users', exact: true }).click();
       await expect(webPage.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
       await webPage.getByLabel('Search users').fill(accountant.email);
       await webPage
@@ -591,7 +558,7 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       );
 
       // Confirm the discarded bill was never created on Web.
-      await openCompanySection(webPage, company, 'Supplier bills');
+      await openCompanySection(webPage, company, 'Purchase Bills');
       await expect(
         webPage
           .getByRole('grid', { name: 'Bills' })

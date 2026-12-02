@@ -2,15 +2,9 @@ import type { Page } from '@playwright/test';
 import os from 'node:os';
 import { expect, test } from '../fixtures';
 import { randomDigits } from '../support/companies';
-import { createUser, type TestUser } from '../support/deployment';
+import { createUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { signInUi as signIn } from '../support/ui';
 
 const thisDevice = (page: Page) => page.getByRole('region', { name: 'This device' });
 

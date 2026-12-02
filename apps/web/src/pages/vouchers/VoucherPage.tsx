@@ -29,6 +29,7 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import ReplayIcon from '@mui/icons-material/Replay';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   can,
@@ -59,6 +60,14 @@ import {
   reverseVoucher,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
+import {
+  DocumentFlowStepper,
+  VOUCHER_LIFECYCLE_STEPS,
+  type LinkedDocLink,
+} from '../../components/DocumentFlowStepper';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { VoucherTotals } from './VoucherTotals';
@@ -74,7 +83,7 @@ export interface VoucherData {
   template?: DocumentTemplate | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : UNREACHABLE);
 
 export function VoucherPage() {
@@ -102,7 +111,7 @@ function VoucherView({
   const [notice, setNotice] = useState<string | null>(null);
   const [periodClosed, setPeriodClosed] = useState(initial?.postErrorCode === 'PERIOD_CLOSED');
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<'delete' | 'reverse' | 'late' | null>(null);
+  const [dialog, setDialog] = useState<'delete' | 'reverse' | 'cancelFix' | 'late' | null>(null);
   const isDraft = voucher.status === 'draft';
   const isPosted = voucher.status === 'posted';
   const isSubmitted = voucher.status === 'submitted';
@@ -116,12 +125,12 @@ function VoucherView({
   const offlineRoleBlocker =
     offline && isDraft
       ? checkOfflineVoucherRolePermission(
-          company.role,
-          voucher.type,
-          voucher.lines,
-          ledgersById,
-          ledgerGroups,
-        )
+        company.role,
+        voucher.type,
+        voucher.lines,
+        ledgersById,
+        ledgerGroups,
+      )
       : null;
   const canPostHere = offline
     ? isDraft && canRolePostOffline(company.role)
@@ -172,16 +181,49 @@ function VoucherView({
     }
   }
 
+  const voucherActiveStep = isDraft
+    ? 0
+    : isSubmitted || isRejected
+      ? 1
+      : isApproved
+        ? 2
+        : 3;
+  const voucherLinkedDocs: LinkedDocLink[] = [
+    ...(voucher.reversalOf
+      ? [
+          {
+            label: `Reverses ${voucher.reversalOf.number ?? 'voucher'}`,
+            to: `${vouchersPath}/${voucher.reversalOf.id}`,
+          },
+        ]
+      : []),
+    ...(voucher.reversedBy
+      ? [
+          {
+            label: `Reversed by ${voucher.reversedBy.number ?? 'voucher'}`,
+            to: `${vouchersPath}/${voucher.reversedBy.id}`,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Money In / Out & Journals', to: vouchersPath },
+              { label: headingText },
+            ]}
+          />
           <Button
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate(vouchersPath)}
             sx={{ mb: 1 }}
           >
-            Back to vouchers
+            Back to Money In / Out & Journals
           </Button>
           <Stack
             direction={{ xs: 'column', md: 'row' }}
@@ -196,11 +238,11 @@ function VoucherView({
                 <Typography variant="h4" component="h1">
                   {headingText}
                 </Typography>
-                <Chip
-                  aria-label="Status"
+                <DocumentStatusChip
+                  ariaLabel="Status"
+                  status={voucher.status}
                   label={VOUCHER_STATUS_LABELS[voucher.status]}
                   color={statusChipColor}
-                  variant={isPosted ? 'filled' : 'outlined'}
                 />
               </Stack>
             </Box>
@@ -237,7 +279,7 @@ function VoucherView({
                   line.ledgerName,
                   line.partyName ?? '—',
                   line.tags.map((tag) => `${dimensionLabel(tag.dimension)}: ${tag.code}`).join(', ') ||
-                    '—',
+                  '—',
                   line.debitPaise ? formatPaise(line.debitPaise) : '—',
                   line.creditPaise ? formatPaise(line.creditPaise) : '—',
                 ])}
@@ -310,9 +352,23 @@ function VoucherView({
                 </Button>
               )}
               {canReverse && (
-                <Button variant="outlined" color="warning" onClick={() => setDialog('reverse')}>
-                  Reverse voucher
-                </Button>
+                <>
+                  <Button
+                    variant="outlined"
+                    color="warning"
+                    onClick={() => setDialog('reverse')}
+                  >
+                    Reverse voucher
+                  </Button>
+                  <Button
+                    variant="contained"
+                    color="warning"
+                    startIcon={<ReplayIcon />}
+                    onClick={() => setDialog('cancelFix')}
+                  >
+                    Cancel &amp; Fix Entry
+                  </Button>
+                </>
               )}
             </Stack>
           </Stack>
@@ -320,6 +376,50 @@ function VoucherView({
 
         {error && <Alert severity="error">{error}</Alert>}
         {offlineRoleBlocker && <Alert severity="warning">{offlineRoleBlocker}</Alert>}
+        <DocumentFlowStepper
+          steps={VOUCHER_LIFECYCLE_STEPS}
+          activeStep={voucherActiveStep}
+          errorStep={isRejected ? 1 : null}
+          statusSummary={
+            voucher.reversedBy
+              ? `Reversed by ${voucher.reversedBy.number ?? 'another voucher'}.`
+              : voucher.reversalOf
+                ? `Confirmed reversal of ${voucher.reversalOf.number ?? 'original voucher'}.`
+                : isDraft
+                  ? 'Draft voucher — review the lines and confirm (post to accounts) when ready.'
+                  : isSubmitted
+                    ? 'Waiting for approval before it can be posted into accounts.'
+                    : isApproved
+                      ? 'Approved and ready to be posted into accounts.'
+                      : isRejected
+                        ? 'Rejected during approval.'
+                        : 'Confirmed (Posted to accounts) and included in ledger balances.'
+          }
+          nextAction={
+            canPostHere ? (
+              <Button
+                variant="contained"
+                size="small"
+                onClick={() => void post()}
+                disabled={
+                  busy || !balanced || Boolean(offlineRoleBlocker) || isOfflinePostingBlocked
+                }
+              >
+                Confirm (Post to accounts)
+              </Button>
+            ) : voucher.reversedBy && allowed('create') ? (
+              <Button
+                variant="outlined"
+                size="small"
+                disabled={isOfflineReadOnly}
+                onClick={() => navigate(`${vouchersPath}/new?copyOf=${voucher.id}`)}
+              >
+                Open corrected copy
+              </Button>
+            ) : undefined
+          }
+          linkedDocs={voucherLinkedDocs}
+        />
         {isSubmitted && (
           <Alert severity="info" role="note" aria-label="Queued for approval">
             Queued for approval — this voucher requires approval before it can be posted and does
@@ -459,6 +559,28 @@ function VoucherView({
           voucher={voucher}
           onClose={() => setDialog(null)}
           onReversed={(reversal) => navigate(`${vouchersPath}/${reversal.id}`)}
+        />
+      )}
+      {voucher.number && (
+        <CancelAndFixDialog
+          open={dialog === 'cancelFix'}
+          companyId={company.id}
+          documentLabel={`Voucher ${voucher.number}`}
+          voucherId={voucher.id}
+          voucherNumber={voucher.number}
+          onClose={() => setDialog(null)}
+          onCompleted={(reversal, openCopy) => {
+            setDialog(null);
+            if (openCopy) {
+              navigate(`${vouchersPath}/new?copyOf=${voucher.id}`, {
+                state: {
+                  notice: `Cancelled ${voucher.number} with reversal ${reversal.number}.`,
+                },
+              });
+            } else {
+              navigate(`${vouchersPath}/${reversal.id}`);
+            }
+          }}
         />
       )}
     </Container>

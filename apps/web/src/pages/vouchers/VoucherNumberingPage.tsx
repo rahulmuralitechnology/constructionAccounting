@@ -183,7 +183,7 @@ function EditRuleDialog({
         error instanceof ApiError
           ? { ...error.fieldErrors, form: error.message }
           : {
-              form: 'Could not reach the LedgerWorks server. Check your connection and try again.',
+              form: 'Could not reach the SAAMS Accountings server. Check your connection and try again.',
             },
       );
       setSaving(false);

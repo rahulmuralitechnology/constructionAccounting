@@ -4,25 +4,15 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import {
+  openCompanySection,
+  openHome,
+  openWorkspaceTab,
+  signInUi,
+  waitForSignedIn,
+} from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) await emailInput.fill(user.email);
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -43,22 +33,17 @@ async function userIdOf(api: APIRequestContext): Promise<string> {
 }
 
 async function openProject(page: Page, company: Company, project: ProjectDetail) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await openCompanySection(page, company, 'Projects');
   await page
     .getByRole('grid', { name: 'Projects' })
     .getByRole('row', { name: new RegExp(project.code) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
+  await openWorkspaceTab(page, 'Site Operations');
 }
 
 async function chooseOption(page: Page, scope: Locator, label: string, option: string) {
-  await scope.getByRole('combobox', { name: new RegExp(`^${label}`) }).click();
+  await scope.getByRole('combobox', { name: label }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
@@ -72,17 +57,13 @@ interface AttendanceEntry {
 
 async function recordAttendance(page: Page, entry: AttendanceEntry) {
   const section = page.getByRole('region', { name: 'Labour attendance' });
-  await section.getByRole('button', { name: 'Record attendance' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Record attendance' });
-  await expect(dialog).toBeVisible();
-  await chooseOption(page, dialog, 'Site', entry.site);
-  await chooseOption(page, dialog, 'Contractor', entry.contractor);
-  await dialog.getByLabel(/^Activity/).fill(entry.activity);
-  await dialog.getByLabel(/^Workers present/).fill(entry.workers);
-  await dialog.getByLabel(/^Total hours/).fill(entry.hours);
-  await dialog.getByRole('button', { name: 'Save attendance' }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByText('Attendance recorded.', { exact: true })).toBeVisible();
+  await chooseOption(page, section, 'Site row 1', entry.site);
+  await chooseOption(page, section, 'Contractor row 1', entry.contractor);
+  await section.getByLabel('Activity row 1').fill(entry.activity);
+  await section.getByLabel('Workers row 1').fill(entry.workers);
+  await section.getByLabel('Hours row 1').fill(entry.hours);
+  await section.getByRole('button', { name: 'Save attendance' }).click();
+  await expect(page.getByText('Recorded 1 attendance entry.', { exact: true })).toBeVisible();
 }
 
 /** Asserts a totals row: label, entries, worker-days, hours. */
@@ -187,7 +168,7 @@ test.describe('F5.03 — Labour attendance and work records', () => {
     try {
       const s = await seed(ownerApi, pm, pmApi);
 
-      await signIn(page, pm);
+      await signInUi(page, pm);
       await openProject(page, s.company, s.project);
       const section = page.getByRole('region', { name: 'Labour attendance' });
       await expect(
@@ -198,22 +179,19 @@ test.describe('F5.03 — Labour attendance and work records', () => {
       );
 
       // Validation: required fields are reported before saving.
-      await section.getByRole('button', { name: 'Record attendance' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Record attendance' });
-      await dialog.getByRole('button', { name: 'Save attendance' }).click();
-      await expect(dialog).toContainText('Choose the site.');
-      await expect(dialog).toContainText('Choose the contractor.');
-      await expect(dialog).toContainText('Enter the activity.');
-      await expect(dialog).toContainText('Enter a whole number of workers (at least 1).');
-      await expect(dialog).toContainText('Enter the hours worked.');
+      await section.getByRole('button', { name: 'Save attendance' }).click();
+      await expect(section).toContainText('Please fix the highlighted row — nothing was saved yet.');
+      await expect(section).toContainText('Choose site');
+      await expect(section).toContainText('Choose contractor');
+      await expect(section).toContainText('Enter activity');
+      await expect(section).toContainText('Workers >= 1');
+      await expect(section).toContainText('Hours > 0');
       // Only labour contractors and subcontractors are offered.
-      await dialog.getByRole('combobox', { name: /^Contractor/ }).click();
+      await section.getByRole('combobox', { name: 'Contractor row 1' }).click();
       await expect(page.getByRole('option', { name: partyLabel(s.gangA) })).toBeVisible();
       await expect(page.getByRole('option', { name: partyLabel(s.gangB) })).toBeVisible();
       await expect(page.getByRole('option', { name: /Deccan Cement/ })).toHaveCount(0);
       await page.keyboard.press('Escape');
-      await dialog.getByRole('button', { name: 'Cancel' }).click();
-      await expect(dialog).toBeHidden();
 
       await recordAttendance(page, {
         site: s.north,
@@ -263,6 +241,7 @@ test.describe('F5.03 — Labour attendance and work records', () => {
 
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: s.project.name })).toBeVisible();
+      await openWorkspaceTab(page, 'Site Operations');
       await expectTotalsRow(
         page.getByRole('table', { name: 'Attendance by contractor' }),
         'Total',
@@ -293,7 +272,8 @@ test.describe('F5.03 — Labour attendance and work records', () => {
       const profileDir = newProfileDir();
       let desktop = await launchDesktop(playwright, { profileDir });
       try {
-        await signIn(desktop.page, pm);
+        await signInUi(desktop.page, pm);
+        await openHome(desktop.page);
         const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
         await expect(deviceCard).toContainText('Waiting for approval');
         const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -318,7 +298,7 @@ test.describe('F5.03 — Labour attendance and work records', () => {
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signIn(page, pm);
+        await signInUi(page, pm);
         await expect(page.getByRole('banner')).toContainText('Working offline');
         await openProject(page, s.company, s.project);
 
@@ -359,7 +339,7 @@ test.describe('F5.03 — Labour attendance and work records', () => {
         expect(((await before.json()) as ProjectDetail).attendance).toHaveLength(0);
 
         // Back in office range: reconnect and sync.
-        await sideNav(page).getByRole('link', { name: 'Home' }).click();
+        await openHome(page);
         await page
           .getByRole('region', { name: 'This device' })
           .getByRole('link', { name: 'Server connection' })
@@ -369,6 +349,8 @@ test.describe('F5.03 — Labour attendance and work records', () => {
         ).toBeVisible();
         await page.getByLabel('Office network (LAN) address').fill(DEPLOY_URL);
         await page.getByRole('button', { name: 'Save and connect' }).click();
+        await waitForSignedIn(page);
+        await openHome(page);
         await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
         await expect(page.getByRole('region', { name: 'This device' })).not.toContainText(
           'queued to sync',

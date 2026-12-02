@@ -11,39 +11,15 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -121,11 +97,20 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     expect(projRes.status()).toBe(201);
     project = (await projRes.json()) as Project;
 
-    const siteRes = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-      data: { kind: 'site', code: `SITE-SAT-${randomDigits(3)}`, name: 'Satara Chainage 42' },
+    const siteCode = `SITE-SAT-${randomDigits(3)}`;
+    const siteRes = await ownerApi.post(`/api/c/${company.id}/projects/${project.id}/sites`, {
+      data: { code: siteCode, name: 'Satara Chainage 42' },
     });
     expect(siteRes.status()).toBe(201);
-    site = (await siteRes.json()) as DimensionValue;
+    const siteBody = (await siteRes.json()) as { sites: DimensionValue[] };
+    site = siteBody.sites.find((s) => s.code === siteCode)!;
+    const siblingSiteRes = await ownerApi.post(
+      `/api/c/${company.id}/projects/${project.id}/sites`,
+      {
+        data: { code: `SITE-KAR-${randomDigits(3)}`, name: 'Karad Bypass' },
+      },
+    );
+    expect(siblingSiteRes.status()).toBe(201);
 
     const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/claim`, {
       data: {
@@ -153,13 +138,13 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
   }) => {
     const travelDay = `${todayInIndia().slice(0, 7)}-10`;
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // 1. Configure grades via UI:
     //    - A1 · Office Staff: Actual bills only
     //    - S1 · Site Engineer: Fixed rate only (₹12.00/km, ₹800.00/day)
     //    - M1 · Project Manager: Both methods (₹18.00/km, ₹1,200.00/day)
-    await openSection(appPage, company, 'TA/DA grades');
+    await openCompanySection(appPage, company, 'Travel Grades');
 
     await appPage.getByRole('button', { name: 'Add grade' }).click();
     const addDialogA1 = appPage.getByRole('dialog', { name: 'Add TA/DA grade' });
@@ -205,15 +190,15 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
       'Actual bills & Fixed rate',
     );
 
-    // 2. Assign employees to those grades via Parties UI.
+    // 2. Assign employees to those grades via Contacts UI.
     const createEmployeeWithGrade = async (code: string, name: string, gradeOption: RegExp) => {
-      await openSection(appPage, company, 'Parties');
-      await appPage.getByRole('button', { name: 'New party' }).click();
-      await expect(appPage.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
-      await appPage.getByLabel(/^Party code/).fill(code);
-      await appPage.getByLabel(/^Party name/).fill(name);
-      await chooseSelectOption(appPage, /^Party type/, 'Employee');
-      await chooseSelectOption(appPage, /^TA\/DA grade/, gradeOption);
+      await openCompanySection(appPage, company, 'Contacts');
+      await appPage.getByRole('button', { name: 'New contact' }).click();
+      await expect(appPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
+      await appPage.getByLabel(/^Contact code/).fill(code);
+      await appPage.getByLabel(/^Contact name/).fill(name);
+      await chooseSelectOption(appPage, /^Contact type/, 'Employee');
+      await chooseSelectOption(appPage, /^Travel grade/, gradeOption);
       await appPage.getByRole('button', { name: 'Create party' }).click();
       await expect(appPage.getByRole('heading', { level: 1, name })).toBeVisible();
     };
@@ -222,10 +207,12 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await createEmployeeWithGrade('EMP-S1', 'Vikram Rao', /^S1 · Site Engineer/);
     await createEmployeeWithGrade('EMP-M1', 'Priya Kulkarni', /^M1 · Project Manager/);
 
-    // 3. Open New TA/DA claim and verify method availability by grade.
-    await openSection(appPage, company, 'TA/DA claims');
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    // 3. Open New travel claim and verify method availability by grade.
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     const actualRadio = appPage.getByRole('radio', { name: 'Actual bills' });
     const rateRadio = appPage.getByRole('radio', { name: 'Fixed daily / km rate' });
@@ -290,9 +277,12 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await appPage.getByRole('button', { name: 'Save claim' }).click();
 
     // 5. Verify saved ClaimPage breakdown, snapshotted rates, and absence of missing-receipt flag.
-    const heading = appPage.getByRole('heading', { level: 1, name: /^TA\/DA claim CLM-\d+$/ });
+    const heading = appPage.getByRole('heading', {
+      level: 1,
+      name: /^Travel & site claim CLM-\d+$/,
+    });
     await expect(heading).toBeVisible();
-    const claimNumber = (await heading.textContent())!.replace('TA/DA claim ', '').trim();
+    const claimNumber = (await heading.textContent())!.replace('Travel & site claim ', '').trim();
 
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expect(appPage.getByLabel('Receipt status')).toHaveText('Not required (fixed rate)');
@@ -367,7 +357,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     expect(badActualRes.status()).toBe(400);
 
     // 6. Verify TA/DA claims register displays method, receipt summary, and ₹2,240.00 total.
-    await appPage.getByRole('button', { name: 'All TA/DA claims' }).click();
+    await appPage.getByRole('button', { name: 'All travel & site claims' }).click();
     const listRow = appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) });
@@ -382,16 +372,16 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(claimNumber) });
     await expect(inboxRow).toContainText('Employee claims');
     await expect(inboxRow).toContainText(formatPaise(224_000));
-    await inboxRow.click();
+    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
 
     await expect(heading).toBeVisible();
     const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
@@ -400,10 +390,10 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await approveDialog.getByLabel('Comment').fill('Distance and grade allowance verified.');
     await approveDialog.getByRole('button', { name: 'Approve' }).click();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) })
@@ -418,10 +408,10 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
     await postDialog.getByRole('button', { name: 'Post' }).click();
     await expect(postDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
 
     // Updating grade S1 rates afterward leaves historical claims intact at ₹12.00/km (₹2,240.00).
-    await openSection(appPage, company, 'TA/DA grades');
+    await openCompanySection(appPage, company, 'Travel Grades');
     await appPage
       .getByRole('grid', { name: 'TA/DA grades' })
       .getByRole('row', { name: /S1/ })
@@ -432,7 +422,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await editS1Dialog.getByRole('button', { name: 'Save grade' }).click();
     await expect(editS1Dialog).toHaveCount(0);
 
-    await openSection(appPage, company, 'TA/DA claims');
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) })

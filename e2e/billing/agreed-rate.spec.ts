@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -14,29 +14,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { DEPLOY_URL, createUser, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, openWorkspaceTab, signInUi, signOutUi } from '../support/ui';
 
 const rupees = (amount: number) => Math.round(amount * 100);
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-}
 
 test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
   test.skip(({ target }) => target !== 'web', 'Agreed-rate billing is verified in the web app.');
@@ -100,13 +80,8 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     const openPeriod = years[0]!.periods.find((p) => p.startDate <= today && today <= p.endDate);
     txDate = openPeriod ? today : years[0]!.periods[0]!.startDate;
 
-    const createLedger = async (name: string, nature: string) => {
-      const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name, nature },
-      });
-      expect(res.status(), await res.text()).toBe(201);
-      return (await res.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, name, { nature });
 
     revenueLedger = await createLedger('Contract Progress Revenue', 'income');
     receivableLedger = await createLedger('Trade Receivables', 'asset');
@@ -167,11 +142,12 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     const projectId = createdProject.id;
 
     // 2. PM signs in, configures rate schedules (Units, Days, Hours), and records work entries.
-    await signIn(appPage, pm);
+    await signInUi(appPage, pm);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Sahyadri Retaining Wall Package' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const agreedRateSection = appPage.getByRole('region', {
       name: 'Agreed-rate schedules & billing',
@@ -234,14 +210,15 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     await expect(workGrid).toContainText('Non-billable');
     await expect(workGrid).toContainText('Draft');
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 3. Approver signs in and approves the 3 draft entries via UI.
-    await signIn(appPage, approver);
+    await signInUi(appPage, approver);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Sahyadri Retaining Wall Package' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     await appPage
       .getByRole('button', { name: 'Approve Retaining Wall Masonry (40 Units)' })
@@ -262,7 +239,7 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
       appPage.getByRole('button', { name: 'Approve Dewatering Pump Operation (10 Hours)' }),
     ).toBeHidden();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 4. Seed one Draft billable entry via API so we also verify Draft cannot be selected in UI.
     const latestProj = (await (
@@ -296,11 +273,12 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
 
     // 5. Accountant signs in, verifies Draft & Non-billable entries are NEVER selectable,
     //    and bills the 40-unit approved entry (40 × ₹2,500 = ₹1,00,000 pre-tax + 18% GST = ₹1,18,000).
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Sahyadri Retaining Wall Package' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const acctSection = appPage.getByRole('region', {
       name: 'Agreed-rate schedules & billing',
@@ -415,9 +393,13 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     );
     expect(doubleBillRes.status()).toBe(409);
 
-    // Edit invoice: customer, project, quantity, and rate are locked; narration edits cleanly.
+    // Edit invoice: client, project, quantity, and rate are locked; narration edits cleanly.
     await appPage.getByRole('button', { name: 'Edit invoice' }).click();
-    await expect(appPage.getByLabel('Customer')).toBeDisabled();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Edit invoice ${invoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByText(/Client:.*derived from project/)).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Change client' })).toHaveCount(0);
     await expect(appPage.getByLabel('Project')).toBeDisabled();
     await expect(appPage.getByLabel('Quantity for line 1')).toBeDisabled();
     await expect(appPage.getByLabel('Rate for line 1')).toBeDisabled();
@@ -442,18 +424,20 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
-    await postDialog.getByLabel('Customer receivable ledger').click();
+    await postDialog.getByLabel('Client receivable account').click();
     await appPage.getByRole('option', { name: receivableLedger.name }).click();
     await postDialog.getByLabel('Output GST ledger').click();
     await appPage.getByRole('option', { name: outputGstLedger.name }).click();
     await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(postDialog).toBeHidden();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
 
     // Return to Project -> verify profitability reflects ₹1,00,000.00 and 40-unit entry shows Billed (INV-...)
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     const profSection = appPage.getByRole('region', { name: 'Project profitability' });
     await expect(profSection).toContainText(formatPaise(rupees(100_000)));
+
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const gridAfterPost = appPage
       .getByRole('region', { name: 'Agreed-rate schedules & billing' })
@@ -494,13 +478,14 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     expect(rejectRes.status(), await rejectRes.text()).toBe(200);
 
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
     await expect(
       appPage
         .getByRole('region', { name: 'Agreed-rate schedules & billing' })
         .getByRole('checkbox', { name: 'Select Dewatering Pump Operation (10 Hours)' }),
     ).toBeEnabled();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 9. Closed project blocks new work entries.
     const closeRes = await ownerApi.post(`/api/c/${company.id}/projects/${projectId}/close`);

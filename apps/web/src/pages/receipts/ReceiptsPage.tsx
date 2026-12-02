@@ -34,7 +34,7 @@ const columns: GridColDef<ReceiptSummary>[] = [
     width: 150,
     valueGetter: (_, row) => row.voucher.number,
   },
-  { field: 'partyName', headerName: 'Customer', flex: 1, minWidth: 200 },
+  { field: 'partyName', headerName: 'Client', flex: 1, minWidth: 200 },
   {
     field: 'mode',
     headerName: 'Mode',
@@ -88,7 +88,8 @@ export function ReceiptsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Customer receipts"
+          title="Money Received"
+          subtitle="Client receipts allocated against invoices"
           actions={
             can(company.role, 'accounting', 'post') && (
               <Button
@@ -96,7 +97,7 @@ export function ReceiptsPage() {
                 startIcon={<AddIcon />}
                 onClick={() => navigate(`/c/${company.id}/receipts/new`)}
               >
-                New receipt
+                Record money received
               </Button>
             )
           }

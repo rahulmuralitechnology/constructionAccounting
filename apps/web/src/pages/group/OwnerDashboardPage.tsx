@@ -88,17 +88,24 @@ function KpiCard({
   tone?: string;
 }) {
   return (
-    <Card variant="outlined" sx={{ height: '100%' }}>
+    <Card variant="outlined" sx={{ height: '100%', overflow: 'hidden' }}>
+      <Box
+        aria-hidden="true"
+        sx={{
+          height: 3,
+          bgcolor: tone === 'text.primary' ? 'primary.main' : tone,
+        }}
+      />
       <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
         <Stack spacing={0.5}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="overline" color="text.secondary">
             {label}
           </Typography>
           <Typography
             variant="h5"
             component="p"
             aria-label={label}
-            sx={{ fontWeight: 700, color: tone, ...numSx }}
+            sx={{ fontWeight: 700, fontSize: '1.375rem', color: tone, ...numSx }}
           >
             {value}
           </Typography>
@@ -294,12 +301,21 @@ export function OwnerDashboardPage() {
           <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap', py: 0.75 }}>
             <Link
               component={RouterLink}
+              to={`/c/${row.companyId}/overview`}
+              onClick={(event) => event.stopPropagation()}
+              underline="hover"
+              variant="body2"
+            >
+              Overview
+            </Link>
+            <Link
+              component={RouterLink}
               to={`/c/${row.companyId}/ledgers`}
               onClick={(event) => event.stopPropagation()}
               underline="hover"
               variant="body2"
             >
-              Ledgers
+              Accounts
             </Link>
             <Link
               component={RouterLink}

@@ -13,30 +13,14 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
+import {
+  openCompanySection,
+  signInUi as signIn,
+  signOutUi as signOut,
+} from '../support/ui';
 
 async function openSection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+  await openCompanySection(page, company, section);
 }
 
 async function openVoucher(page: Page, company: Company, narration: string) {
@@ -65,6 +49,7 @@ const today = todayInIndia();
 
 test.describe('F1.08 Monthly soft close and lock dates', () => {
   test.skip(({ target }) => target !== 'web', 'Period close is verified in the web app.');
+  test.describe.configure({ mode: 'serial' });
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
@@ -241,7 +226,8 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     await signOut(appPage);
 
     await signIn(appPage, approver);
-    await openVoucher(appPage, company, 'Late running bill');
+    await appPage.goto(`/c/${company.id}/vouchers/${draft.id}`);
+    await expect(appPage.getByRole('button', { name: 'Approve late entry' })).toBeVisible();
     await appPage.getByRole('button', { name: 'Approve late entry' }).click();
     await expect(appPage.getByRole('note', { name: 'Late entry' })).toContainText(
       `Approved by ${approver.displayName}`,
@@ -252,7 +238,7 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     await signIn(appPage, accountant);
     await openVoucher(appPage, company, 'Late running bill');
     await appPage.getByRole('button', { name: 'Post voucher' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(historyEntry(appPage, /^Posted by/)).toBeVisible();
 
     // Whoever asks for a late entry cannot approve it.

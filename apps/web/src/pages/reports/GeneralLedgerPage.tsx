@@ -78,12 +78,12 @@ function GeneralLedgerView({
       ? []
       : dimension === 'project'
         ? projects.map((project) => ({
-            id: project.id,
-            label: `${project.code} — ${project.name}`,
-          }))
+          id: project.id,
+          label: `${project.code} — ${project.name}`,
+        }))
         : dimensionValues
-            .filter((value) => value.kind === dimension)
-            .map((value) => ({ id: value.id, label: `${value.code} — ${value.name}` }));
+          .filter((value) => value.kind === dimension)
+          .map((value) => ({ id: value.id, label: `${value.code} — ${value.name}` }));
 
   function show(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +106,8 @@ function GeneralLedgerView({
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="General ledger"
+          title="General Ledger"
+          subtitle="Full chronological transaction history for any account"
           actions={
             <ReportExportButtons
               company={company}
@@ -115,12 +116,12 @@ function GeneralLedgerView({
               params={
                 ledger && statement
                   ? {
-                      ledgerId: ledger.id,
-                      from: statement.from,
-                      to: statement.to,
-                      dimension: statement.filter?.dimension ?? null,
-                      value: statement.filter?.valueId ?? null,
-                    }
+                    ledgerId: ledger.id,
+                    from: statement.from,
+                    to: statement.to,
+                    dimension: statement.filter?.dimension ?? null,
+                    value: statement.filter?.valueId ?? null,
+                  }
                   : undefined
               }
             />

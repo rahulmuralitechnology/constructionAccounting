@@ -79,7 +79,7 @@ interface TemplateDraft {
   clearLogo: boolean;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function toDraft(template: DocumentTemplate): TemplateDraft {
   return {

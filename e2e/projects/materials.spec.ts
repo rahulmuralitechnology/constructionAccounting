@@ -12,26 +12,10 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, openWorkspaceTab, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 const rupees = (amount: number) => formatPaise(amount * 100);
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) await emailInput.fill(user.email);
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -52,13 +36,7 @@ async function userIdOf(api: APIRequestContext): Promise<string> {
 }
 
 async function openProject(page: Page, company: Company, project: ProjectDetail) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await openCompanySection(page, company, 'Projects');
   await page
     .getByRole('grid', { name: 'Projects' })
     .getByRole('row', { name: new RegExp(project.code) })
@@ -67,7 +45,7 @@ async function openProject(page: Page, company: Company, project: ProjectDetail)
 }
 
 async function chooseOption(page: Page, scope: Locator, label: string, option: string) {
-  await scope.getByRole('combobox', { name: new RegExp(`^${label}( \\*)?$`) }).click();
+  await scope.getByRole('combobox', { name: label }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
@@ -156,18 +134,20 @@ test.describe('F5.06 — Material tracking', () => {
     await page.goto('/');
     try {
       const s = await seed(ownerApi, pm, pmApi);
-      await signIn(page, pm);
+      await signInUi(page, pm);
       await openProject(page, s.company, s.project);
 
+      await expectMaterialCost(page, 0);
+
+      await openWorkspaceTab(page, 'Site Operations');
       const section = page.getByRole('region', { name: 'Materials' });
       await expect(section.getByRole('heading', { level: 2, name: 'Materials' })).toBeVisible();
       await expect(section.getByRole('grid', { name: 'Site stock' })).toContainText(
         'No material received',
       );
-      await expectMaterialCost(page, 0);
 
       // Material master.
-      await section.getByRole('button', { name: 'New material' }).click();
+      await section.getByRole('button', { name: '+ Quick add material' }).click();
       const materialDialog = page.getByRole('dialog', { name: 'New material' });
       await materialDialog.getByRole('button', { name: 'Save material' }).click();
       await expect(materialDialog).toContainText('Enter a material code.');
@@ -176,23 +156,19 @@ test.describe('F5.06 — Material tracking', () => {
       await materialDialog.getByLabel(/^Unit/).fill('bag');
       await materialDialog.getByRole('button', { name: 'Save material' }).click();
       await expect(materialDialog).toBeHidden();
-      await expect(page.getByText('Material added.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Material OPC 53 Cement added.', { exact: true })).toBeVisible();
       const material = 'CEM-OPC · OPC 53 Cement (bag)';
 
       // Two goods receipts at North Wing: 100 bags @ ₹380 and 50 bags @ ₹410.
       const receive = async (qty: string, rate: string, grn: string) => {
-        await section.getByRole('button', { name: 'Record receipt' }).click();
-        const dialog = page.getByRole('dialog', { name: 'Record goods receipt' });
-        await expect(dialog).toBeVisible();
-        await chooseOption(page, dialog, 'Site', s.north);
-        await chooseOption(page, dialog, 'Material', material);
-        await dialog.getByLabel(/^GRN \/ challan number/).fill(grn);
-        await dialog.getByLabel(/^Quantity received/).fill(qty);
-        await dialog.getByLabel(/^Rate per unit/).fill(rate);
-        await chooseOption(page, dialog, 'Supplier', `${s.supplier.code} · ${s.supplier.name}`);
-        await dialog.getByRole('button', { name: 'Save receipt' }).click();
-        await expect(dialog).toBeHidden();
-        await expect(page.getByText('Goods receipt recorded.', { exact: true })).toBeVisible();
+        await chooseOption(page, section, 'Receipt site row 1', s.north);
+        await chooseOption(page, section, 'Material row 1', material);
+        await section.getByLabel('Receipt qty row 1').fill(qty);
+        await section.getByLabel('Receipt rate row 1').fill(rate);
+        await section.getByLabel('GRN reference row 1').fill(grn);
+        await chooseOption(page, section, 'Supplier row 1', `${s.supplier.code} · ${s.supplier.name}`);
+        await section.getByRole('button', { name: 'Save receipts' }).click();
+        await expect(page.getByText('Recorded 1 material receipt.', { exact: true })).toBeVisible();
       };
       await receive('100', '380', 'GRN-101');
       await receive('50', '410', 'GRN-102');
@@ -206,22 +182,21 @@ test.describe('F5.06 — Material tracking', () => {
       ]);
       await expect(section.getByLabel('Site stock value')).toHaveText(rupees(58_500));
       // Receipts sit in site stock: no project cost yet.
+      await openWorkspaceTab(page, 'Overview & Costs');
       await expectMaterialCost(page, 0);
 
       // Over-issue is refused; then issue 60 bags for slab casting at weighted average ₹390.
-      await section.getByRole('button', { name: 'Issue material' }).click();
-      const issueDialog = page.getByRole('dialog', { name: 'Issue material to project' });
-      await chooseOption(page, issueDialog, 'Site', s.north);
-      await chooseOption(page, issueDialog, 'Material', material);
-      await expect(issueDialog).toContainText('In stock: 150 bag');
-      await issueDialog.getByLabel(/^Quantity issued/).fill('200');
-      await issueDialog.getByLabel(/^Activity/).fill('First floor slab casting');
-      await issueDialog.getByRole('button', { name: 'Save issue' }).click();
-      await expect(issueDialog).toContainText('Only 150 bag in stock at this site.');
-      await issueDialog.getByLabel(/^Quantity issued/).fill('60');
-      await issueDialog.getByRole('button', { name: 'Save issue' }).click();
-      await expect(issueDialog).toBeHidden();
-      await expect(page.getByText('Material issued to project.', { exact: true })).toBeVisible();
+      await openWorkspaceTab(page, 'Site Operations');
+      await section.getByRole('tab', { name: 'Issue to site' }).click();
+      await chooseOption(page, section, 'Issue site row 1', s.north);
+      await chooseOption(page, section, 'Issue material row 1', material);
+      await section.getByLabel('Issue qty row 1').fill('200');
+      await section.getByLabel('Issue activity row 1').fill('First floor slab casting');
+      await section.getByRole('button', { name: 'Save issues' }).click();
+      await expect(section).toContainText('Only 150 in stock');
+      await section.getByLabel('Issue qty row 1').fill('60');
+      await section.getByRole('button', { name: 'Save issues' }).click();
+      await expect(page.getByText('Issued 1 material entry to project.', { exact: true })).toBeVisible();
 
       await expectStockRow(stockGrid, 'CEM-OPC', ['150', '60', '90', rupees(35_100)]);
       await expect(section.getByLabel('Site stock value')).toHaveText(rupees(35_100));
@@ -231,6 +206,7 @@ test.describe('F5.06 — Material tracking', () => {
       await expect(movements).toContainText('First floor slab casting');
 
       // Project cost: the issue is Material cost against North Wing.
+      await openWorkspaceTab(page, 'Overview & Costs');
       await expectMaterialCost(page, 23_400);
       const costSection = page.getByRole('region', { name: 'Project cost tracking' });
       await expect(
@@ -254,6 +230,7 @@ test.describe('F5.06 — Material tracking', () => {
 
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: s.project.name })).toBeVisible();
+      await openWorkspaceTab(page, 'Site Operations');
       await expect(
         page.getByRole('region', { name: 'Materials' }).getByLabel('Site stock value'),
       ).toHaveText(rupees(35_100));
@@ -310,7 +287,8 @@ test.describe('F5.06 — Material tracking', () => {
       const profileDir = newProfileDir();
       let desktop = await launchDesktop(playwright, { profileDir });
       try {
-        await signIn(desktop.page, pm);
+        await signInUi(desktop.page, pm);
+        await openHome(desktop.page);
         const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
         await expect(deviceCard).toContainText('Waiting for approval');
         const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -335,10 +313,11 @@ test.describe('F5.06 — Material tracking', () => {
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signIn(page, pm);
+        await signInUi(page, pm);
         await expect(page.getByRole('banner')).toContainText('Working offline');
         await openProject(page, s.company, s.project);
 
+        await openWorkspaceTab(page, 'Site Operations');
         const section = page.getByRole('region', { name: 'Materials' });
         await expectStockRow(section.getByRole('grid', { name: 'Site stock' }), 'TMT-12', [
           'South Wing',
@@ -352,6 +331,7 @@ test.describe('F5.06 — Material tracking', () => {
         await expect(section.getByRole('grid', { name: 'Material movements' })).toContainText(
           'Column reinforcement',
         );
+        await openWorkspaceTab(page, 'Overview & Costs');
         await expectMaterialCost(page, 62_000);
       } finally {
         await desktop.close();

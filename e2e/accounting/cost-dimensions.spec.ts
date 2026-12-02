@@ -11,37 +11,14 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-}
+import {
+  openCompanySection,
+  signInUi as signIn,
+  signOutUi as signOut,
+} from '../support/ui';
 
 async function openSection(page: Page, company: Company, section: string) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: section })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+  await openCompanySection(page, company, section);
 }
 
 async function newVoucher(page: Page, company: Company, type: string) {
@@ -50,6 +27,10 @@ async function newVoucher(page: Page, company: Company, type: string) {
   await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Voucher type' }).click();
   await page.getByRole('option', { name: type, exact: true }).click();
+  const manualToggle = page.getByRole('button', { name: 'Switch to Debit / Credit view' });
+  if (await manualToggle.isVisible()) {
+    await manualToggle.click();
+  }
 }
 
 async function fillLine(
@@ -125,9 +106,10 @@ test.describe('F1.07 Cost allocation dimensions', () => {
   });
 
   test('a voucher line is tagged with a project and a cost code', async ({ appPage }) => {
-    // An administrator sets up the cost code list.
+    // An administrator sets up the cost code list and enables Cost code tags on forms.
     await signIn(appPage, admin);
-    await openSection(appPage, company, 'Cost dimensions');
+    await openSection(appPage, company, 'Extra Tracking Tags');
+    await appPage.getByLabel('Enable Cost code on forms').check();
     const costCodes = appPage.getByRole('region', { name: 'Cost codes' });
     await expect(costCodes).toContainText('No cost codes yet.');
     await costCodes.getByRole('button', { name: 'Add cost code' }).click();
@@ -150,7 +132,7 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     await choose(appPage, 'Cost code for line 1', new RegExp(`^${costCode}`));
     await fillLine(appPage, 2, cash, 'Credit', '12000');
     await appPage.getByRole('button', { name: 'Post voucher' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
 
     const wageLine = appPage
       .getByRole('table', { name: 'Voucher lines' })
@@ -243,7 +225,7 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     // With the project chosen, it posts.
     await choose(appPage, 'Project for line 1', new RegExp(`^${project.code}`));
     await appPage.getByRole('button', { name: 'Post voucher' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(
       appPage
         .getByRole('table', { name: 'Voucher lines' })

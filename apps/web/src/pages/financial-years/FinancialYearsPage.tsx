@@ -47,7 +47,7 @@ export interface FinancialYearsData {
   histories: Record<string, AuditEntry[]>;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : UNREACHABLE);
 
 const startYearOf = (year: FinancialYear) => Number(year.startDate.slice(0, 4));
@@ -304,7 +304,7 @@ function NewFinancialYearDialog({
       setError(
         failure instanceof ApiError
           ? failure.message
-          : 'Could not reach the LedgerWorks server. Check your connection and try again.',
+          : 'Could not reach the SAAMS Accountings server. Check your connection and try again.',
       );
       setSaving(false);
     }

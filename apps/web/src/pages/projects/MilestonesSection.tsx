@@ -90,7 +90,7 @@ import {
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const DEFAULT_TERMS_DAYS = 15;
 const money = { align: 'right', headerAlign: 'right' } as const;
@@ -204,8 +204,8 @@ function MilestoneDialog({
   const remainingBp = Math.max(0, MAX_MILESTONE_PERCENTAGE_BP - otherAllocatedBp);
   const previewAmountPaise =
     Number.isSafeInteger(parsedPctBp) &&
-    parsedPctBp > 0 &&
-    parsedPctBp <= MAX_MILESTONE_PERCENTAGE_BP
+      parsedPctBp > 0 &&
+      parsedPctBp <= MAX_MILESTONE_PERCENTAGE_BP
       ? calculateMilestoneAmountPaise(project.contractValuePaise, parsedPctBp)
       : 0;
 
@@ -582,11 +582,11 @@ function MilestoneBillingDialog({
       setErrors(validation.fieldErrors);
       setSubmitError(
         validation.conflictMessage ??
-          validation.fieldErrors.milestoneIds ??
-          validation.fieldErrors.contractValuePaise ??
-          validation.fieldErrors.partyId ??
-          validation.fieldErrors.incomeLedgerId ??
-          'Check the billing details and try again.',
+        validation.fieldErrors.milestoneIds ??
+        validation.fieldErrors.contractValuePaise ??
+        validation.fieldErrors.partyId ??
+        validation.fieldErrors.incomeLedgerId ??
+        'Check the billing details and try again.',
       );
       return;
     }
@@ -696,7 +696,7 @@ function MilestoneBillingDialog({
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        label="Customer"
+                        label="Client"
                         required
                         error={Boolean(errors.partyId)}
                         helperText={errors.partyId}
@@ -1029,65 +1029,65 @@ export function MilestonesSection({
     },
     ...(canApprove || (canEdit && isOpen)
       ? ([
-          {
-            field: 'actions',
-            headerName: 'Actions',
-            width: 245,
-            sortable: false,
-            filterable: false,
-            renderCell: ({ row }) => (
-              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-                {!row.billedInvoiceId &&
-                  row.status !== 'approved' &&
-                  row.status !== 'billed' &&
-                  canEdit &&
-                  isOpen && (
-                    <IconButton
-                      size="small"
-                      aria-label={`Edit milestone ${row.title}`}
-                      disabled={busyMilestoneId !== null}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setEditingMilestone(row);
-                        setMilestoneDialogOpen(true);
-                      }}
-                    >
-                      <EditOutlinedIcon fontSize="small" />
-                    </IconButton>
-                  )}
-                {row.status === 'pending' && canEdit && isOpen && (
-                  <Button
+        {
+          field: 'actions',
+          headerName: 'Actions',
+          width: 245,
+          sortable: false,
+          filterable: false,
+          renderCell: ({ row }) => (
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
+              {!row.billedInvoiceId &&
+                row.status !== 'approved' &&
+                row.status !== 'billed' &&
+                canEdit &&
+                isOpen && (
+                  <IconButton
                     size="small"
-                    variant="outlined"
+                    aria-label={`Edit milestone ${row.title}`}
                     disabled={busyMilestoneId !== null}
-                    aria-label={`Submit progress claim for ${row.title}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      setClaimDialogMilestone(row);
+                      setEditingMilestone(row);
+                      setMilestoneDialogOpen(true);
                     }}
                   >
-                    Submit progress claim
-                  </Button>
+                    <EditOutlinedIcon fontSize="small" />
+                  </IconButton>
                 )}
-                {(row.status === 'pending' || row.status === 'claim_submitted') && canApprove && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="success"
-                    disabled={busyMilestoneId !== null}
-                    aria-label={`Approve ${row.title}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleApprove(row);
-                    }}
-                  >
-                    Approve
-                  </Button>
-                )}
-              </Stack>
-            ),
-          },
-        ] satisfies GridColDef<ProjectMilestone>[])
+              {row.status === 'pending' && canEdit && isOpen && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  disabled={busyMilestoneId !== null}
+                  aria-label={`Submit progress claim for ${row.title}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setClaimDialogMilestone(row);
+                  }}
+                >
+                  Submit progress claim
+                </Button>
+              )}
+              {(row.status === 'pending' || row.status === 'claim_submitted') && canApprove && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="success"
+                  disabled={busyMilestoneId !== null}
+                  aria-label={`Approve ${row.title}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleApprove(row);
+                  }}
+                >
+                  Approve
+                </Button>
+              )}
+            </Stack>
+          ),
+        },
+      ] satisfies GridColDef<ProjectMilestone>[])
       : []),
   ];
 

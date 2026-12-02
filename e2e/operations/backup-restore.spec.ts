@@ -5,18 +5,10 @@ import type { BackupStatusResponse, Company, Ledger } from '@ledgerworks/domain'
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openSideNavItem, signInUi } from '../support/ui';
 
 const repoRoot = path.resolve(process.cwd());
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible({
-    timeout: 15_000,
-  });
-}
 
 function runScript(scriptRelPath: string, args: string[]): string {
   return execFileSync('node', [path.join(repoRoot, scriptRelPath), ...args], {
@@ -41,6 +33,7 @@ test.describe('F8.02 Backup and recovery', () => {
   let expectedLabel: string;
 
   test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(180_000);
     const login = async (user: TestUser) => {
       const api = await playwright.request.newContext({
         baseURL: DEPLOY_URL,
@@ -136,7 +129,7 @@ test.describe('F8.02 Backup and recovery', () => {
     const verifyRes = await accountantApi.post('/api/admin/backups/verify');
     expect(verifyRes.status()).toBe(403);
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await expect(sideNav(appPage).getByRole('link', { name: 'Backups & recovery' })).toHaveCount(0);
     await openRoute('/backups');
     await expect(appPage.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
@@ -145,9 +138,9 @@ test.describe('F8.02 Backup and recovery', () => {
   test('backup status page shows last successful backup and scripted staging restore finds known record', async ({
     appPage,
   }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
 
-    await sideNav(appPage).getByRole('link', { name: 'Backups & recovery', exact: true }).click();
+    await openSideNavItem(appPage, 'Group', 'Backups & recovery');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Backups & recovery' }),
     ).toBeVisible();

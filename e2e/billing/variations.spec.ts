@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -14,29 +14,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { DEPLOY_URL, createUser, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, openWorkspaceTab, signInUi, signOutUi } from '../support/ui';
 
 const rupees = (amount: number) => Math.round(amount * 100);
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-}
 
 test.describe('F5.15 — Variations and change orders', () => {
   test.skip(({ target }) => target !== 'web', 'Variations are verified in the web app.');
@@ -100,13 +80,8 @@ test.describe('F5.15 — Variations and change orders', () => {
     const openPeriod = years[0]!.periods.find((p) => p.startDate <= today && today <= p.endDate);
     txDate = openPeriod ? today : years[0]!.periods[0]!.startDate;
 
-    const createLedger = async (name: string, nature: string) => {
-      const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name, nature },
-      });
-      expect(res.status(), await res.text()).toBe(201);
-      return (await res.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, name, { nature });
 
     revenueLedger = await createLedger('Contract Variation Revenue', 'income');
     receivableLedger = await createLedger('Trade Receivables', 'asset');
@@ -167,12 +142,13 @@ test.describe('F5.15 — Variations and change orders', () => {
     const projectId = createdProject.id;
 
     // 2. PM signs in, requests VAR-00001 (₹1,50,000.00) and VAR-00002 (₹50,000.00) via UI.
-    await signIn(appPage, pm);
+    await signInUi(appPage, pm);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Civic Centre Expansion' }),
     ).toBeVisible();
 
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
     const varSection = appPage.getByRole('region', { name: 'Variations & change orders' });
     await expect(varSection).toBeVisible();
 
@@ -207,7 +183,12 @@ test.describe('F5.15 — Variations and change orders', () => {
     await expect(varGrid).toContainText(formatPaise(rupees(50_000)));
     await expect(varGrid).toContainText('Pending');
 
+    await expect(varSection.getByLabel('Effective contract value')).toHaveText(
+      formatPaise(rupees(1_000_000)),
+    );
+
     // Pending variations must NOT adjust Effective contract value (stays ₹10,00,000.00).
+    await openWorkspaceTab(appPage, 'Overview & Costs');
     const detailsCard = appPage.getByLabel('Project details');
     await expect(detailsCard.getByLabel('Contract value (base)')).toHaveText(
       formatPaise(rupees(1_000_000)),
@@ -216,10 +197,6 @@ test.describe('F5.15 — Variations and change orders', () => {
     await expect(detailsCard.getByLabel('Effective contract value')).toHaveText(
       formatPaise(rupees(1_000_000)),
     );
-    await expect(varSection.getByLabel('Effective contract value')).toHaveText(
-      formatPaise(rupees(1_000_000)),
-    );
-
     const profSection = appPage.getByRole('region', { name: 'Project profitability' });
     const profSummary = profSection.getByRole('table', { name: 'Project profitability summary' });
     const expectProfRow = async (label: string, expectedText: string) => {
@@ -232,7 +209,7 @@ test.describe('F5.15 — Variations and change orders', () => {
     await expectProfRow('Approved variations', formatPaise(0));
     await expectProfRow('Effective contract value', formatPaise(rupees(1_000_000)));
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Fetch variation IDs for API checks.
     const projAfterReq = (await (
@@ -259,11 +236,12 @@ test.describe('F5.15 — Variations and change orders', () => {
     expect(pendingBillRes.status()).toBe(409);
 
     // 3. Approver signs in: rejects VAR-00002 and approves VAR-00001 in UI.
-    await signIn(appPage, approver);
+    await signInUi(appPage, approver);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Civic Centre Expansion' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const approverVarSection = appPage.getByRole('region', {
       name: 'Variations & change orders',
@@ -279,13 +257,6 @@ test.describe('F5.15 — Variations and change orders', () => {
     );
 
     // Rejected variation stays excluded from contract value and returns 409 on billing.
-    await expect(
-      appPage.getByLabel('Project details').getByLabel('Approved variations'),
-    ).toHaveText(formatPaise(0));
-    await expect(
-      appPage.getByLabel('Project details').getByLabel('Effective contract value'),
-    ).toHaveText(formatPaise(rupees(1_000_000)));
-
     const rejectedBillRes = await accountantApi.post(
       `/api/c/${company.id}/projects/${projectId}/variation-invoices`,
       {
@@ -300,6 +271,15 @@ test.describe('F5.15 — Variations and change orders', () => {
     );
     expect(rejectedBillRes.status()).toBe(409);
 
+    await openWorkspaceTab(appPage, 'Overview & Costs');
+    await expect(
+      appPage.getByLabel('Project details').getByLabel('Approved variations'),
+    ).toHaveText(formatPaise(0));
+    await expect(
+      appPage.getByLabel('Project details').getByLabel('Effective contract value'),
+    ).toHaveText(formatPaise(rupees(1_000_000)));
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
+
     // Approve VAR-00001 (₹1,50,000.00) -> Adjusted/Effective contract value becomes ₹11,50,000.00!
     await approverVarSection.getByRole('button', { name: 'Approve VAR-00001' }).click();
     await expect(
@@ -309,6 +289,7 @@ test.describe('F5.15 — Variations and change orders', () => {
       'Approved',
     );
 
+    await openWorkspaceTab(appPage, 'Overview & Costs');
     await expect(
       appPage.getByLabel('Project details').getByLabel('Approved variations'),
     ).toHaveText(formatPaise(rupees(150_000)));
@@ -320,14 +301,15 @@ test.describe('F5.15 — Variations and change orders', () => {
     await expectProfRow('Effective contract value', formatPaise(rupees(1_150_000)));
     await expectProfRow('Unbilled contract', formatPaise(rupees(1_150_000)));
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 4. Accountant signs in, verifies rejected VAR-00002 checkbox is disabled, selects VAR-00001, and creates variation invoice.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Civic Centre Expansion' }),
     ).toBeVisible();
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const acctVarSection = appPage.getByRole('region', {
       name: 'Variations & change orders',
@@ -420,9 +402,13 @@ test.describe('F5.15 — Variations and change orders', () => {
     );
     expect(doubleBillRes.status()).toBe(409);
 
-    // Edit invoice: customer, project, quantity, and rate are locked; narration edits cleanly.
+    // Edit invoice: client, project, quantity, and rate are locked; narration edits cleanly.
     await appPage.getByRole('button', { name: 'Edit invoice' }).click();
-    await expect(appPage.getByLabel('Customer')).toBeDisabled();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Edit invoice ${invoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByText(/Client:.*derived from project/)).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Change client' })).toHaveCount(0);
     await expect(appPage.getByLabel('Project')).toBeDisabled();
     await expect(appPage.getByLabel('Quantity for line 1')).toBeDisabled();
     await expect(appPage.getByLabel('Rate for line 1')).toBeDisabled();
@@ -447,13 +433,13 @@ test.describe('F5.15 — Variations and change orders', () => {
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
-    await postDialog.getByLabel('Customer receivable ledger').click();
+    await postDialog.getByLabel('Client receivable account').click();
     await appPage.getByRole('option', { name: receivableLedger.name }).click();
     await postDialog.getByLabel('Output GST ledger').click();
     await appPage.getByRole('option', { name: outputGstLedger.name }).click();
     await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(postDialog).toBeHidden();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
 
     // Return to ProjectPage -> verify profitability & VAR-00001 status Billed (INV-...).
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
@@ -463,6 +449,7 @@ test.describe('F5.15 — Variations and change orders', () => {
     await expectProfRow('Billed revenue', formatPaise(rupees(150_000)));
     await expectProfRow('Unbilled contract', formatPaise(rupees(1_000_000)));
 
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
     const sectionAfterPost = appPage.getByRole('region', {
       name: 'Variations & change orders',
     });
@@ -496,12 +483,14 @@ test.describe('F5.15 — Variations and change orders', () => {
     expect(app3Res.status(), await app3Res.text()).toBe(200);
 
     await appPage.reload();
+    await openWorkspaceTab(appPage, 'Overview & Costs');
     await expect(
       appPage.getByLabel('Project details').getByLabel('Approved variations'),
     ).toHaveText(formatPaise(rupees(230_000)));
     await expect(
       appPage.getByLabel('Project details').getByLabel('Effective contract value'),
     ).toHaveText(formatPaise(rupees(1_230_000)));
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const gridBeforeV3Bill = appPage
       .getByRole('region', { name: 'Variations & change orders' })
@@ -538,13 +527,14 @@ test.describe('F5.15 — Variations and change orders', () => {
     expect(rejectInvRes.status(), await rejectInvRes.text()).toBe(200);
 
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
+    await openWorkspaceTab(appPage, 'Billing & Revenue');
     await expect(
       appPage.getByRole('region', { name: 'Variations & change orders' }).getByRole('checkbox', {
         name: 'Select VAR-00003 (Boundary wall height extension)',
       }),
     ).toBeEnabled();
 
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 8. Closed project blocks new variation requests.
     const closeRes = await ownerApi.post(`/api/c/${company.id}/projects/${projectId}/close`);

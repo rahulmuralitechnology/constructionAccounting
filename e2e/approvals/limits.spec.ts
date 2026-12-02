@@ -10,31 +10,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 const inboxRow = (page: Page, bill: Bill) =>
   page
@@ -42,8 +23,12 @@ const inboxRow = (page: Page, bill: Bill) =>
     .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) });
 
 async function approveFromInbox(page: Page, company: Company, bill: Bill) {
-  await openSection(page, company, 'Approvals');
-  await inboxRow(page, bill).click();
+  await openCompanySection(page, company, 'Approvals');
+  await openApprovalDocumentFromInbox(
+    page,
+    new RegExp(bill.supplierInvoiceNumber),
+    bill.supplierInvoiceNumber,
+  );
   await expect(
     page.getByRole('heading', { level: 1, name: `Bill ${bill.supplierInvoiceNumber}` }),
   ).toBeVisible();
@@ -154,8 +139,8 @@ test.describe('F2.06 Approval limits and routing', () => {
     appPage,
   }) => {
     // The owner adds a director step for bills of ₹1,00,000 and more.
-    await signIn(appPage, owner);
-    await openSection(appPage, company, 'Approval workflows');
+    await signInUi(appPage, owner);
+    await openCompanySection(appPage, company, 'Approval workflows');
     const bills = appPage.getByRole('region', { name: 'Supplier bills' });
     await bills.getByLabel('Step 1 name').fill('Site approval');
     await expect(bills.getByLabel('Step 1 applies from (₹)')).toHaveCount(0);
@@ -166,7 +151,7 @@ test.describe('F2.06 Approval limits and routing', () => {
     await expect(bills.getByRole('alert')).toHaveText('Supplier bills workflow saved.');
     await appPage.reload();
     await expect(bills.getByLabel('Step 2 applies from (₹)')).toHaveValue('100000');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // ₹59,000 stays below the limit; ₹2,36,000 is above it.
     const small = await submitBill(10);
@@ -174,8 +159,8 @@ test.describe('F2.06 Approval limits and routing', () => {
     expect(small.totalPaise).toBe(5_900_000);
     expect(large.totalPaise).toBe(23_600_000);
 
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, small)).toContainText('Step 1 of 1 · Site approval');
     await expect(inboxRow(appPage, large)).toContainText('Step 1 of 2 · Site approval');
 
@@ -192,10 +177,10 @@ test.describe('F2.06 Approval limits and routing', () => {
     await expect(appPage.getByRole('region', { name: 'Approval' })).toContainText(
       'The Director approval step is for the Company Administrator role.',
     );
-    await signOut(appPage);
+    await signOutUi(appPage);
 
-    await signIn(appPage, admin);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, admin);
+    await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, small)).toHaveCount(0);
     await expect(inboxRow(appPage, large)).toContainText('Step 2 of 2 · Director approval');
     await approveFromInbox(appPage, company, large);

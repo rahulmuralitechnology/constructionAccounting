@@ -28,7 +28,7 @@ import {
 } from '@ledgerworks/domain';
 import { allocateReceipt, ApiError, listOpenInvoices } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
 const rupees = (paise: number) => (paise / 100).toFixed(2);
 

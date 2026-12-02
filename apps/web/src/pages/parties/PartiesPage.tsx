@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { useLoaderData, useNavigate } from 'react-router';
+import { useLoaderData, useNavigate, useSearchParams } from 'react-router';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import AddIcon from '@mui/icons-material/Add';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
@@ -28,6 +30,26 @@ export interface PartiesData {
 }
 
 type StatusFilter = 'active' | 'inactive' | 'all';
+type ContactTab = 'all' | 'clients' | 'suppliers' | 'employees';
+
+const CONTACT_TABS: Array<{ value: ContactTab; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'clients', label: 'Clients' },
+  { value: 'suppliers', label: 'Suppliers & Contractors' },
+  { value: 'employees', label: 'Employees' },
+];
+
+const SUPPLIER_TYPES = new Set<PartyType>([
+  'supplier',
+  'subcontractor',
+  'labour_contractor',
+  'other',
+]);
+
+function parseContactTab(raw: string | null): ContactTab {
+  if (raw === 'clients' || raw === 'suppliers' || raw === 'employees') return raw;
+  return 'all';
+}
 
 const columns: GridColDef<Party>[] = [
   { field: 'code', headerName: 'Code', width: 130 },
@@ -71,21 +93,37 @@ export function PartiesPage() {
   const { company, parties } = useLoaderData() as PartiesData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = parseContactTab(searchParams.get('tab'));
   const [type, setType] = useState<PartyType | ''>('');
   const [status, setStatus] = useState<StatusFilter>('active');
 
-  const shown = parties.filter(
-    (party) =>
-      (!type || party.type === type) &&
-      (status === 'all' || party.active === (status === 'active')),
-  );
+  function handleTabChange(nextTab: ContactTab) {
+    setType('');
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === 'all') {
+      next.delete('tab');
+    } else {
+      next.set('tab', nextTab);
+    }
+    setSearchParams(next, { replace: true });
+  }
+
+  const shown = parties.filter((party) => {
+    if (activeTab === 'clients' && party.type !== 'customer') return false;
+    if (activeTab === 'suppliers' && !SUPPLIER_TYPES.has(party.type)) return false;
+    if (activeTab === 'employees' && party.type !== 'employee') return false;
+    if (type && party.type !== type) return false;
+    return status === 'all' || party.active === (status === 'active');
+  });
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Parties"
+          title="Contacts"
+          subtitle="Manage clients, suppliers, contractors, and employees"
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button
@@ -94,16 +132,29 @@ export function PartiesPage() {
                 disabled={isOfflineReadOnly}
                 onClick={() => navigate(`/c/${company.id}/parties/new`)}
               >
-                New party
+                New contact
               </Button>
             )
           }
         />
 
+        <Tabs
+          value={activeTab}
+          onChange={(_event, value: ContactTab) => handleTabChange(value)}
+          aria-label="Contact categories"
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={{ borderBottom: 1, borderColor: 'divider' }}
+        >
+          {CONTACT_TABS.map((tab) => (
+            <Tab key={tab.value} label={tab.label} value={tab.value} />
+          ))}
+        </Tabs>
+
         <Stack direction="row" spacing={2}>
           <TextField
             select
-            label="Party type"
+            label="Contact type"
             value={type}
             onChange={(event) => setType(event.target.value as PartyType | '')}
             sx={{ minWidth: 220 }}
@@ -130,14 +181,14 @@ export function PartiesPage() {
 
         <Paper variant="outlined">
           <DataGrid
-            aria-label="Parties"
+            aria-label="Contacts"
             rows={shown}
             columns={columns}
             autoHeight
             disableRowSelectionOnClick
             hideFooter={shown.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/parties/${row.id}`)}
-            localeText={{ noRowsLabel: 'No parties match these filters.' }}
+            localeText={{ noRowsLabel: 'No contacts match these filters.' }}
             sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
           />
         </Paper>

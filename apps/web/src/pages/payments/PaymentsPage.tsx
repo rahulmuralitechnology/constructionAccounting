@@ -81,7 +81,8 @@ export function PaymentsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Supplier payments"
+          title="Payments Made"
+          subtitle="Payments recorded to suppliers and contractors"
           actions={
             can(company.role, 'accounting', 'post') && (
               <Button
@@ -89,7 +90,7 @@ export function PaymentsPage() {
                 startIcon={<AddIcon />}
                 onClick={() => navigate(`/c/${company.id}/payments/new`)}
               >
-                New payment
+                Record payment
               </Button>
             )
           }

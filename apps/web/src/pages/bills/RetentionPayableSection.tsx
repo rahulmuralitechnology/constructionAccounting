@@ -32,7 +32,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, releaseBillRetention } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 /** Retention held on a posted contractor bill: held, released, balance, and the release action. */
 export function RetentionPayableSection({

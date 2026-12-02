@@ -155,6 +155,41 @@ export interface ApprovalRequest {
   submittedAt: string;
   events: ApprovalEvent[];
   policyFlags?: PolicyFlag[];
+  attachmentCount?: number;
+  missingReceiptCount?: number;
+}
+
+export const BULK_APPROVE_MAX_AMOUNT_PAISE = 25_000_00;
+
+/**
+ * Guarded bulk approval check: returns a plain-English reason why an item must be
+ * reviewed individually in the drawer, or null when clean and safe to bulk approve.
+ */
+export function bulkApproveBlocker(
+  request: Pick<
+    ApprovalRequest,
+    'documentType' | 'amountPaise' | 'policyFlags' | 'attachmentCount' | 'missingReceiptCount'
+  >,
+  maxAmountPaise = BULK_APPROVE_MAX_AMOUNT_PAISE,
+): string | null {
+  if ((request.policyFlags?.length ?? 0) > 0) {
+    return 'Policy-flagged — inspect in review drawer.';
+  }
+  if ((request.missingReceiptCount ?? 0) > 0) {
+    return 'Missing receipt(s) — inspect in review drawer.';
+  }
+  if (
+    (request.documentType === 'bill' ||
+      request.documentType === 'expense' ||
+      request.documentType === 'claim') &&
+    (request.attachmentCount ?? 0) === 0
+  ) {
+    return 'No supporting attachment uploaded — inspect in review drawer.';
+  }
+  if (request.amountPaise > maxAmountPaise) {
+    return `Above ${formatPaise(maxAmountPaise)} bulk-approve limit — inspect in review drawer.`;
+  }
+  return null;
 }
 
 export const currentApprovalStep = (request: Pick<ApprovalRequest, 'steps' | 'currentStep'>) =>

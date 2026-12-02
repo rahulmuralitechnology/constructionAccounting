@@ -1,12 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
-import type { APIRequestContext, Download, Page } from '@playwright/test';
+import type { APIRequestContext, Download } from '@playwright/test';
 import { parseCsv, parseXlsx, type Company, type TrialBalance } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
+import { openCompanySection, signInUi, signOutUi } from '../support/ui';
 
 async function loginApi(
   requestFactory: {
@@ -26,23 +25,6 @@ async function loginApi(
   });
   expect(response.ok()).toBe(true);
   return api;
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompanySection(page: Page, company: Company, linkLabel: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: linkLabel, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: linkLabel })).toBeVisible();
 }
 
 async function readDownloadBytes(download: Download): Promise<Buffer> {
@@ -82,7 +64,7 @@ test.describe('F8.03 Data migration', () => {
   test('imports sample Excel migration workbook and reconciles Trial Balance to source totals', async ({
     appPage,
   }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openCompanySection(appPage, excelCompany, 'Data migration');
 
     await appPage.getByRole('tab', { name: /Excel \/ CSV workbook/i }).click();
@@ -121,14 +103,13 @@ test.describe('F8.03 Data migration', () => {
 
     // Navigate directly to Trial Balance and verify live Trial Balance matches source totals
     await appPage.getByRole('link', { name: 'Open Trial Balance' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
     await expect(appPage.getByText('Legacy Axis Bank').first()).toBeVisible();
     await expect(appPage.getByText('Site Earthworks Cost').first()).toBeVisible();
 
     // Auditor should be able to view persisted reconciliation read-only
-    await sideNav(appPage).getByRole('link', { name: 'Home' }).click();
-    await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await signIn(appPage, auditor);
+    await signOutUi(appPage);
+    await signInUi(appPage, auditor);
     await openCompanySection(appPage, excelCompany, 'Data migration');
     await expect(
       appPage.getByText(/Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./),
@@ -139,7 +120,7 @@ test.describe('F8.03 Data migration', () => {
   test('validates broken XML and imports sample Tally XML with zero Trial Balance variance', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openCompanySection(appPage, tallyCompany, 'Data migration');
 
     const badTallyXml = `<ENVELOPE><BODY><IMPORTDATA><REQUESTDATA><TALLYMESSAGE>

@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
+import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItemButton from '@mui/material/ListItemButton';
+import ListItemText from '@mui/material/ListItemText';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import CloseIcon from '@mui/icons-material/Close';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import type { SessionInfo } from '@ledgerworks/core';
 import {
   MIN_SEARCH_QUERY_LENGTH,
   type CompanySummary,
@@ -17,16 +23,25 @@ import {
   type SearchEntityType,
 } from '@ledgerworks/domain';
 import { ApiError, globalSearch } from '../api';
+import { getQuickJumpPages, type QuickJumpPage } from '../layout/navigation';
 import { SearchControls, SearchResultList } from './SearchResultList';
 
 export interface GlobalSearchDialogProps {
   open: boolean;
   companies: CompanySummary[];
+  currentCompany?: CompanySummary;
+  session?: SessionInfo;
   onClose: () => void;
 }
 
 /** Header-triggered command/search dialog available across all signed-in pages (Cmd+K / Ctrl+K). */
-export function GlobalSearchDialog({ open, companies, onClose }: GlobalSearchDialogProps) {
+export function GlobalSearchDialog({
+  open,
+  companies,
+  currentCompany,
+  session,
+  onClose,
+}: GlobalSearchDialogProps) {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const requestSeqRef = useRef(0);
@@ -41,6 +56,44 @@ export function GlobalSearchDialog({ open, companies, onClose }: GlobalSearchDia
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeJumpIndex, setActiveJumpIndex] = useState(-1);
+
+  const allJumpPages = useMemo(
+    () => getQuickJumpPages(session, companies, currentCompany),
+    [session, companies, currentCompany],
+  );
+
+  const matchingPages = useMemo<QuickJumpPage[]>(() => {
+    if (typeFilter !== null) return [];
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) {
+      return allJumpPages.slice(0, 6);
+    }
+    return allJumpPages
+      .map((page) => {
+        const labelLower = page.label.toLowerCase();
+        const sectionLower = page.section.toLowerCase();
+        let score = 0;
+        if (labelLower === trimmed) score = 4;
+        else if (labelLower.startsWith(trimmed)) score = 3;
+        else if (labelLower.includes(trimmed)) score = 2;
+        else if (
+          sectionLower.includes(trimmed) ||
+          page.keywords.some((kw) => kw.toLowerCase().includes(trimmed))
+        ) {
+          score = 1;
+        }
+        return { page, score };
+      })
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 8)
+      .map((entry) => entry.page);
+  }, [allJumpPages, query, typeFilter]);
+
+  useEffect(() => {
+    setActiveJumpIndex(query.trim() && matchingPages.length > 0 ? 0 : -1);
+  }, [query, matchingPages.length]);
 
   const runSearch = useCallback(
     async (nextQuery: string, nextCompanyId: string, nextType: SearchEntityType | null) => {
@@ -164,6 +217,25 @@ export function GlobalSearchDialog({ open, companies, onClose }: GlobalSearchDia
     navigate(qs ? `/search?${qs}` : '/search');
   }
 
+  function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (matchingPages.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveJumpIndex((prev) => (prev + 1) % matchingPages.length);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveJumpIndex((prev) => (prev <= 0 ? matchingPages.length - 1 : prev - 1));
+      return;
+    }
+    if (event.key === 'Enter' && activeJumpIndex >= 0 && matchingPages[activeJumpIndex]) {
+      event.preventDefault();
+      onClose();
+      navigate(matchingPages[activeJumpIndex]!.to);
+    }
+  }
+
   return (
     <Dialog
       open={open}
@@ -188,6 +260,7 @@ export function GlobalSearchDialog({ open, companies, onClose }: GlobalSearchDia
             query={query}
             onQueryChange={setQuery}
             onSubmitImmediate={() => void runSearch(query, companyId, typeFilter)}
+            onInputKeyDown={handleInputKeyDown}
             companyId={companyId}
             onCompanyIdChange={setCompanyId}
             typeFilter={typeFilter}
@@ -196,13 +269,40 @@ export function GlobalSearchDialog({ open, companies, onClose }: GlobalSearchDia
             inputRef={inputRef}
             autoFocus
           />
+          {matchingPages.length > 0 && (
+            <Box>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                Jump to page
+              </Typography>
+              <List disablePadding aria-label="Jump to page">
+                {matchingPages.map((page, index) => (
+                  <ListItemButton
+                    key={page.id}
+                    dense
+                    divider
+                    selected={index === activeJumpIndex}
+                    onClick={() => {
+                      onClose();
+                      navigate(page.to);
+                    }}
+                  >
+                    <ListItemText
+                      primary={page.label}
+                      secondary={page.section}
+                    />
+                    <Chip size="small" variant="outlined" label={page.section} />
+                  </ListItemButton>
+                ))}
+              </List>
+            </Box>
+          )}
           <SearchResultList
             query={query}
             results={results}
             totalCount={totalCount}
             loading={loading}
             error={error}
-            maxHeight={400}
+            maxHeight={340}
             onSelect={(result) => {
               onClose();
               navigate(result.route);
@@ -223,7 +323,7 @@ export function GlobalSearchDialog({ open, companies, onClose }: GlobalSearchDia
           color="text.secondary"
           sx={{ display: { xs: 'none', sm: 'block' } }}
         >
-          Shortcut: Ctrl+K / Cmd+K
+          Shortcut: Ctrl+K / Cmd+K · Use ↑↓ + Enter to jump
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', ml: 'auto' }}>
           <Button size="small" endIcon={<OpenInNewIcon />} onClick={openFullSearchPage}>

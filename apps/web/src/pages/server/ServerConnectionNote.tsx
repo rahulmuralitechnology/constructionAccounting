@@ -40,7 +40,7 @@ export function ServerConnectionNote({
         <>
           <Typography variant="body2">Server unreachable — offline sign-in unavailable</Typography>
           <Typography variant="body2" color="text.secondary">
-            Connect to your LedgerWorks server to sign in and register this device.
+            Connect to your SAAMS Accountings server to sign in and register this device.
           </Typography>
         </>
       )}

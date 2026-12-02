@@ -19,6 +19,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import type { DesktopAboutInfo, DesktopUpdateStatus } from '@ledgerworks/core';
+import { BrandLogo } from '@ledgerworks/ui';
 
 export interface AboutPageData {
   desktopAbout: DesktopAboutInfo | null;
@@ -86,17 +87,25 @@ export function AboutPage() {
   return (
     <Container maxWidth="md" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
-        <Box>
-          <Stack direction="row" spacing={1} alignItems="center">
-            <InfoOutlinedIcon color="primary" />
-            <Typography variant="h4" component="h1">
-              About
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={2}
+          justifyContent="space-between"
+          alignItems={{ sm: 'center' }}
+        >
+          <Box>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <InfoOutlinedIcon color="primary" />
+              <Typography variant="h4" component="h1">
+                About
+              </Typography>
+            </Stack>
+            <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+              Application version, Windows NSIS installer channel, and on-premise auto-update status.
             </Typography>
-          </Stack>
-          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-            Application version, Windows NSIS installer channel, and on-premise auto-update status.
-          </Typography>
-        </Box>
+          </Box>
+          <BrandLogo variant="compact" />
+        </Stack>
 
         <Grid container spacing={2}>
           <Grid size={{ xs: 12, sm: 6 }}>
@@ -157,7 +166,7 @@ export function AboutPage() {
                     Desktop software updates
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Check your on-premise LedgerWorks server for newer signed Windows releases.
+                    Check your on-premise SAAMS Accountings server for newer signed Windows releases.
                   </Typography>
                 </Box>
 
@@ -215,7 +224,7 @@ export function AboutPage() {
 
               {update?.state === 'up-to-date' && (
                 <Alert severity="success">
-                  LedgerWorks Desktop v{update.currentVersion} is up to date.
+                  SAAMS Accountings Desktop v{update.currentVersion} is up to date.
                 </Alert>
               )}
 
@@ -226,7 +235,7 @@ export function AboutPage() {
           </Paper>
         ) : (
           <Alert severity="info">
-            You are using the LedgerWorks web application. Automatic NSIS installer updates run inside the
+            You are using the SAAMS Accountings web application. Automatic NSIS installer updates run inside the
             Windows Desktop client connected to this server’s <code>/updates</code> feed.
           </Alert>
         )}

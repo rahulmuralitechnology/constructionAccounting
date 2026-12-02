@@ -36,7 +36,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, raiseCreditNote } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 /** Credit notes raised against a posted client invoice, and the dialog to raise another. */
 export function CreditNotesSection({

@@ -8,9 +8,11 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -27,6 +29,12 @@ import {
   type DimensionValue,
 } from '@ledgerworks/domain';
 import { ApiError, createDimensionValue } from '../../api';
+import {
+  isTrackingTagEnabled,
+  OPTIONAL_TRACKING_TAGS,
+  setTrackingTagEnabled,
+  type OptionalTrackingTag,
+} from '../../components/trackingTags';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface CostDimensionsData {
@@ -46,17 +54,56 @@ export function CostDimensionsPage() {
   const revalidator = useRevalidator();
   const [adding, setAdding] = useState<(typeof DIMENSION_KINDS)[number] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [tagFlags, setTagFlags] = useState<Record<OptionalTrackingTag, boolean>>(() => ({
+    department: isTrackingTagEnabled(company.id, 'department', values),
+    cost_code: isTrackingTagEnabled(company.id, 'cost_code', values),
+    cost_centre: isTrackingTagEnabled(company.id, 'cost_centre', values),
+  }));
   const canManage = can(company.role, 'accounting', 'admin');
+
+  function toggleTag(kind: OptionalTrackingTag, enabled: boolean) {
+    setTrackingTagEnabled(company.id, kind, enabled);
+    setTagFlags((current) => ({ ...current, [kind]: enabled }));
+    const label = OPTIONAL_TRACKING_TAGS.find((tag) => tag.kind === kind)?.label ?? kind;
+    setNotice(`${label} ${enabled ? 'enabled' : 'hidden'} on transaction forms.`);
+  }
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Cost dimensions" />
+        <CompanyHeader
+          company={company}
+          title="Extra Tracking Tags"
+          subtitle="Optional Department, Cost code, and Cost centre tags"
+        />
         <Typography color="text.secondary">
-          Tag voucher lines with a project, site, department, cost code or cost centre. Projects
-          come from the project register; the other lists are kept here. A ledger can require
-          dimensions on every line before a voucher posts.
+          Optional tracking tags stay hidden on ordinary transaction forms unless you enable them
+          below. Projects always appear cleanly without extra setup.
         </Typography>
+        <Paper variant="outlined" sx={{ p: 2.5 }} component="section" aria-label="Optional tracking tags on forms">
+          <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+            Optional tracking tags on forms
+          </Typography>
+          <Grid container spacing={2}>
+            {OPTIONAL_TRACKING_TAGS.map((tag) => (
+              <Grid key={tag.kind} size={{ xs: 12, md: 4 }}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={tagFlags[tag.kind]}
+                      disabled={!canManage}
+                      onChange={(event) => toggleTag(tag.kind, event.target.checked)}
+                    />
+                  }
+                  label={`Enable ${tag.label} on forms`}
+                />
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                  {tag.description}
+                </Typography>
+              </Grid>
+            ))}
+          </Grid>
+        </Paper>
         {notice && (
           <Alert severity="success" onClose={() => setNotice(null)}>
             {notice}
@@ -126,6 +173,12 @@ export function CostDimensionsPage() {
           onClose={() => setAdding(null)}
           onAdded={async (value) => {
             setAdding(null);
+            if (
+              kindValueIsOptional(adding.value)
+            ) {
+              setTrackingTagEnabled(company.id, adding.value, true);
+              setTagFlags((current) => ({ ...current, [adding.value]: true }));
+            }
             setNotice(`${adding.label} ${value.code} added.`);
             await revalidator.revalidate();
           }}
@@ -133,6 +186,10 @@ export function CostDimensionsPage() {
       )}
     </Container>
   );
+}
+
+function kindValueIsOptional(kind: DimensionKind): kind is OptionalTrackingTag {
+  return kind === 'department' || kind === 'cost_code' || kind === 'cost_centre';
 }
 
 function AddValueDialog({
@@ -163,7 +220,7 @@ function AddValueDialog({
         error instanceof ApiError
           ? { ...error.fieldErrors, form: error.message }
           : {
-              form: 'Could not reach the LedgerWorks server. Check your connection and try again.',
+              form: 'Could not reach the SAAMS Accountings server. Check your connection and try again.',
             },
       );
       setSaving(false);

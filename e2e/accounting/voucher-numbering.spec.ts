@@ -11,6 +11,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi as signIn } from '../support/ui';
 
 interface PostedVoucher {
   id: string;
@@ -18,23 +19,8 @@ interface PostedVoucher {
   number: string | null;
 }
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
 async function openNumbering(page: Page, company: Company) {
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Voucher numbering' })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Voucher numbering' })).toBeVisible();
+  await openCompanySection(page, company, 'Voucher numbering');
 }
 
 const ruleRow = (page: Page, type: string) =>

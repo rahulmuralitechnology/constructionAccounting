@@ -27,6 +27,11 @@ import {
   type EmployeeReimbursement,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
+import {
+  DocumentFlowStepper,
+  type LinkedDocLink,
+} from '../../components/DocumentFlowStepper';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 
 export interface ReimbursementData {
   company: CompanySummary;
@@ -68,10 +73,29 @@ export function ReimbursementPage() {
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
 
+  const reimbursementLinkedDocs: LinkedDocLink[] = [
+    {
+      label: `Voucher ${reimbursement.voucher.number}`,
+      to: `/c/${company.id}/vouchers/${reimbursement.voucher.id}`,
+    },
+    ...reimbursement.claims.map((item) => ({
+      label: `Claim ${item.claimNumber}`,
+      to: `/c/${company.id}/claims/${item.claimId}`,
+    })),
+  ];
+
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Expenses', to: `/c/${company.id}/expenses` },
+              { label: 'Reimbursements', to: `/c/${company.id}/reimbursements` },
+              { label: `Reimbursement ${reimbursement.reimbursementNumber}` },
+            ]}
+          />
           <Button
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate(`/c/${company.id}/reimbursements`)}
@@ -89,6 +113,16 @@ export function ReimbursementPage() {
             <Chip aria-label="Reimbursement status" color="success" label="Paid" />
           </Stack>
         </Box>
+
+        <DocumentFlowStepper
+          steps={[
+            { key: 'confirmed', label: 'Confirmed', tooltip: 'Posted to accounts' },
+            { key: 'paid', label: 'Paid / Settled' },
+          ]}
+          activeStep={2}
+          statusSummary="Confirmed (Posted to accounts) and paid to the employee."
+          linkedDocs={reimbursementLinkedDocs}
+        />
 
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>

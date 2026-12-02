@@ -68,7 +68,7 @@ export interface TdsPageData {
   taxSignoff?: TaxSignoffState | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const toIso = (value: Dayjs | null) =>
   value && value.isValid() ? value.format('YYYY-MM-DD') : '';
 const rupeesText = (paise: number) => (paise === 0 ? '0' : (paise / 100).toFixed(2).replace(/\.00$/, ''));
@@ -243,42 +243,42 @@ export function TdsPage() {
       },
       ...(canEdit
         ? [
-            {
-              field: 'actions',
-              headerName: 'Actions',
-              width: 210,
-              sortable: false,
-              filterable: false,
-              renderCell: ({ row }: { row: TdsSectionConfig }) => (
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setSelectedId(row.id);
-                      setEditing(row);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color={row.active ? 'warning' : 'success'}
-                    disabled={togglingId === row.id}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleToggleActive(row);
-                    }}
-                  >
-                    {row.active ? 'Deactivate' : 'Reactivate'}
-                  </Button>
-                </Stack>
-              ),
-            } satisfies GridColDef<TdsSectionConfig>,
-          ]
+          {
+            field: 'actions',
+            headerName: 'Actions',
+            width: 210,
+            sortable: false,
+            filterable: false,
+            renderCell: ({ row }: { row: TdsSectionConfig }) => (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSelectedId(row.id);
+                    setEditing(row);
+                  }}
+                >
+                  Edit
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color={row.active ? 'warning' : 'success'}
+                  disabled={togglingId === row.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleToggleActive(row);
+                  }}
+                >
+                  {row.active ? 'Deactivate' : 'Reactivate'}
+                </Button>
+              </Stack>
+            ),
+          } satisfies GridColDef<TdsSectionConfig>,
+        ]
         : []),
     ],
     [canEdit, handleToggleActive, togglingId],
@@ -426,7 +426,8 @@ export function TdsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="TDS configuration and summary"
+          title="TDS & Summaries"
+          subtitle="Tax deducted at source rates, thresholds, and contact-wise totals"
           actions={
             tab === 'sections' && canCreate ? (
               <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>

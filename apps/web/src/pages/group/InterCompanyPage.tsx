@@ -59,7 +59,7 @@ export interface InterCompanyPageData {
   filterStatus: string;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : UNREACHABLE);
 
 function statusChipColor(status: IntercompanyStatus) {

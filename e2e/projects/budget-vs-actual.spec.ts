@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -11,8 +11,8 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount));
 
@@ -80,16 +80,13 @@ test.describe('F5.08 — Budget versus actual', () => {
     ).json()) as FinancialYear[];
     const ym = years[0]!.periods[0]!.startDate.slice(0, 7);
 
-    const createLedger = async (name: string, nature: string) => {
-      const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name: `${name} ${randomDigits(4)}`, nature },
-      });
-      expect(response.status(), await response.text()).toBe(201);
-      return (await response.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, `${name} ${randomDigits(4)}`, { nature });
     const materialLedger = await createLedger('Cement and Steel Purchases', 'expense');
     const labourLedger = await createLedger('Masonry Labour Wages', 'expense');
-    const payableLedger = await createLedger('Trade Payables', 'liability');
+    const payableLedger = await ensureLedgerViaApi(ownerApi, company.id, 'Trade Payables', {
+      nature: 'liability',
+    });
 
     const createParty = async (code: string, name: string, type: string) => {
       const response = await accountantApi.post(`/api/c/${company.id}/parties`, {
@@ -161,15 +158,8 @@ test.describe('F5.08 — Budget versus actual', () => {
     await postBill(crew, 'DLG/77', '15', 'Blockwork labour', labourLedger, 150_000);
 
     // Sign in through the UI and open the project.
-    await appPage.getByLabel('Email').fill(accountant.email);
-    await appPage.getByLabel('Password').fill(accountant.password);
-    await appPage.getByRole('button', { name: 'Sign in' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await sideNav(appPage).getByRole('link', { name: 'Projects', exact: true }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Projects');
     await appPage
       .getByRole('grid', { name: 'Projects' })
       .getByRole('row', { name: /TWR-13/ })

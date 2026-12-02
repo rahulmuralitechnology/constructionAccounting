@@ -20,23 +20,11 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi, signOutUi } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount));
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-}
 
 async function selectOption(
   scope: Page | Locator,
@@ -863,16 +851,8 @@ test.describe('F5.16 — Project reports', () => {
   test('verifies all 5 report pack sections, filters, ProjectPage link, and PM scoping in UI', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await sideNav(appPage).getByRole('link', { name: 'Home' }).click();
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-
-    // Navigate from ProjectPage -> "Open in Project reports" link
-    await sideNav(appPage).getByRole('link', { name: 'Projects', exact: true }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Projects');
     await appPage
       .getByRole('grid', { name: 'Projects' })
       .getByRole('row', { name: /PRJ-ALPHA/ })
@@ -884,9 +864,9 @@ test.describe('F5.16 — Project reports', () => {
 
     await expect(appPage).toHaveURL(new RegExp(`project-reports\\?projectId=${projectAlpha.id}`));
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Project reports' }),
+      appPage.getByRole('heading', { level: 1, name: 'Project Reports' }),
     ).toBeVisible();
-    await expect(sideNav(appPage).getByRole('link', { name: 'Project reports' })).toBeVisible();
+    await expect(sideNav(appPage).getByRole('link', { name: 'Project Reports' })).toBeVisible();
 
     // Verify top KPI summary cards for PRJ-ALPHA
     await expect(
@@ -1085,17 +1065,9 @@ test.describe('F5.16 — Project reports', () => {
     );
     expect(scopedAlphaRes.status()).toBe(403);
 
-    await signOut(appPage);
-    await signIn(appPage, pm);
-    await sideNav(appPage).getByRole('link', { name: 'Home' }).click();
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await sideNav(appPage).getByRole('link', { name: 'Project reports', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Project reports' }),
-    ).toBeVisible();
+    await signOutUi(appPage);
+    await signInUi(appPage, pm);
+    await openCompanySection(appPage, company, 'Project Reports');
     await expect(appPage.getByRole('combobox', { name: /^Project/ })).toContainText(
       'PRJ-BETA · Kalyan Station Footbridge',
     );

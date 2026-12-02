@@ -54,7 +54,7 @@ export function McpCatalogSection({ catalog, onCopy }: McpCatalogSectionProps) {
             </Typography>
             <Typography variant="body2" color="text.secondary">
               Once connected, your AI agent can answer live questions about accounts, project costs,
-              bills, invoices, taxes, and LedgerWorks rules. Copy any sample question below.
+              bills, invoices, taxes, and SAAMS Accountings rules. Copy any sample question below.
             </Typography>
           </Box>
 

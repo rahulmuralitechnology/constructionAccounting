@@ -315,7 +315,11 @@ function ChequeRegisterView({ company, accounts, initialRegister }: ChequeRegist
           >
             All cash and bank accounts
           </Button>
-          <CompanyHeader company={company} title="Cheque register" />
+          <CompanyHeader
+            company={company}
+            title="Cheques"
+            subtitle="Issued and received cheques with duplicate-number checks"
+          />
         </Box>
 
         <UnsyncedReportBanner companyId={company.id} />

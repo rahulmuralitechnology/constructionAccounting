@@ -18,25 +18,10 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, MAILPIT_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openHome, openSideNavItem, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -55,6 +40,7 @@ async function loginApi(
 }
 
 async function approveDesktopDevice(page: Page, ownerApi: APIRequestContext, prefix: string) {
+  await openHome(page);
   const deviceCard = page.getByRole('region', { name: 'This device' });
   await expect(deviceCard).toContainText('Waiting for approval');
   const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -423,7 +409,7 @@ test.describe('F7.08 Alerts and reminders', () => {
     const forbiddenRes = await accountantApi.get(`/api/notifications?companyId=${companyB.id}`);
     expect(forbiddenRes.status()).toBe(403);
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // AppBar Bell shows 4 active alerts for accountant (low petty cash, budget overrun, overdue receivable, overdue payable)
     const bellButton = appPage.getByRole('button', { name: 'Notifications' });
@@ -469,7 +455,7 @@ test.describe('F7.08 Alerts and reminders', () => {
     ).toBeVisible();
 
     // Navigate back to Notification centre via sidebar link and drill down from Budget overrun -> project page
-    await sideNav(appPage).getByRole('link', { name: 'Notifications', exact: true }).click();
+    await openSideNavItem(appPage, 'Group', 'Notifications');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Notifications & alerts' }),
     ).toBeVisible();
@@ -483,7 +469,7 @@ test.describe('F7.08 Alerts and reminders', () => {
       appPage.getByRole('heading', { level: 1, name: 'Flyover Pier Package' }),
     ).toBeVisible();
 
-    await sideNav(appPage).getByRole('link', { name: 'Notifications', exact: true }).click();
+    await openSideNavItem(appPage, 'Group', 'Notifications');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Notifications & alerts' }),
     ).toBeVisible();
@@ -580,8 +566,9 @@ test.describe('F7.08 Alerts and reminders', () => {
     let desktop = await launchDesktop(playwright, { profileDir });
     try {
       const { page } = desktop;
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
       await approveDesktopDevice(page, ownerApi, `ALR${randomDigits(3)}`);
+      await openHome(page);
       await expect(page.getByRole('region', { name: 'This device' })).toContainText(
         'Offline database synced',
       );
@@ -590,7 +577,7 @@ test.describe('F7.08 Alerts and reminders', () => {
       const bellButton = page.getByRole('button', { name: 'Notifications' });
       await expect(bellButton).toContainText('4');
 
-      await sideNav(page).getByRole('link', { name: 'Notifications', exact: true }).click();
+      await openSideNavItem(page, 'Group', 'Notifications');
       await expect(
         page.getByRole('heading', { level: 1, name: 'Notifications & alerts' }),
       ).toBeVisible();
@@ -622,13 +609,13 @@ test.describe('F7.08 Alerts and reminders', () => {
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
       await expect(page.getByRole('banner')).toContainText('Working offline');
 
       const bellButton = page.getByRole('button', { name: 'Notifications' });
       await expect(bellButton).toContainText('3');
 
-      await sideNav(page).getByRole('link', { name: 'Notifications', exact: true }).click();
+      await openSideNavItem(page, 'Group', 'Notifications');
       await expect(
         page.getByRole('heading', { level: 1, name: 'Notifications & alerts' }),
       ).toBeVisible();
@@ -659,11 +646,11 @@ test.describe('F7.08 Alerts and reminders', () => {
     });
     try {
       const { page } = desktop;
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
       const bellButton = page.getByRole('button', { name: 'Notifications' });
       await expect(bellButton).toContainText('2');
 
-      await sideNav(page).getByRole('link', { name: 'Notifications', exact: true }).click();
+      await openSideNavItem(page, 'Group', 'Notifications');
       await expect(
         page.getByRole('heading', { level: 1, name: 'Notifications & alerts' }),
       ).toBeVisible();

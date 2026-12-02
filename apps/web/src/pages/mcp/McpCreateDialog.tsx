@@ -84,7 +84,7 @@ export function McpCreateDialog({
         setError(caught.message);
         setFieldErrors(caught.fieldErrors ?? {});
       } else {
-        setError('Could not reach the LedgerWorks server. Check your connection and try again.');
+        setError('Could not reach the SAAMS Accountings server. Check your connection and try again.');
       }
     } finally {
       setBusy(false);
@@ -104,7 +104,7 @@ export function McpCreateDialog({
         <DialogContent>
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <Typography variant="body2" color="text.secondary">
-              Creates a read-only bearer token tied to your LedgerWorks account and role
+              Creates a read-only bearer token tied to your SAAMS Accountings account and role
               permissions. Your AI agent will never be able to modify or post accounting data.
             </Typography>
 

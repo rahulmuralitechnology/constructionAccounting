@@ -1,10 +1,15 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import type { Company } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
+import {
+  openCompanyCard,
+  openSideNavItem,
+  openWorkspaceTab,
+  signInUi as signIn,
+  signOutUi as signOut,
+} from '../support/ui';
 
 async function loginApi(
   requestFactory: {
@@ -24,19 +29,6 @@ async function loginApi(
   });
   expect(response.ok()).toBe(true);
   return api;
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' })).toBeVisible();
 }
 
 test.describe('F8.04 In-app help and role-based guidance', () => {
@@ -136,7 +128,7 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
 
     for (const c of cases) {
       await signIn(appPage, c.user);
-      await sideNav(appPage).getByRole('link', { name: 'Help centre', exact: true }).click();
+      await openSideNavItem(appPage, 'Group', 'Help centre');
       await expect(appPage.getByRole('heading', { level: 1, name: 'Help centre' })).toBeVisible();
       await expect(appPage.getByText(c.roleLabel)).toBeVisible();
 
@@ -154,13 +146,13 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
 
   test('help link on claim screen opens the claims guide', async ({ appPage }) => {
     await signIn(appPage, cashier);
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
+    await openCompanyCard(appPage, company);
 
-    await sideNav(appPage).getByRole('link', { name: 'TA/DA claims', exact: true }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'TA/DA claims' })).toBeVisible();
+    await openSideNavItem(appPage, 'Daily Operations', 'Expenses');
+    await openWorkspaceTab(appPage, 'Travel & Site Claims');
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Travel & Site Claims' }),
+    ).toBeVisible();
 
     await appPage.getByRole('link', { name: 'Claims guide' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Help centre' })).toBeVisible();
@@ -172,10 +164,14 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
 
     // Navigating back to the Claims form screen via Open link also shows contextual Claims guide link
     await appPage.getByRole('link', { name: 'Open Claims' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'TA/DA claims' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Travel & Site Claims' }),
+    ).toBeVisible();
 
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
     await appPage.getByRole('link', { name: 'Claims guide' }).click();
     await expect(appPage.getByText('Opened contextual guide: TA/DA & Expense Claims Guide')).toBeVisible();
   });

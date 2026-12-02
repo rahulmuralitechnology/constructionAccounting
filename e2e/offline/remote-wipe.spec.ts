@@ -15,18 +15,9 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi, waitForSignedIn } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -160,7 +151,8 @@ async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright
     let deviceId2 = '';
 
     try {
-      await signIn(desktop.page, accountant);
+      await signInUi(desktop.page, accountant);
+      await openHome(desktop.page);
       const thisDeviceCard = () => desktop.page.getByRole('region', { name: 'This device' });
       await expect(thisDeviceCard()).toContainText('Waiting for approval');
       deviceId1 = (await thisDeviceCard().getByLabel('Device ID').textContent())!.trim();
@@ -168,7 +160,8 @@ async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright
 
       // Company Admin signs in on Web and opens Devices.
       await webPage.goto('/');
-      await signIn(webPage, companyAdmin);
+      await signInUi(webPage, companyAdmin);
+      await openHome(webPage);
       await webPage.getByRole('button', { name: 'Devices', exact: true }).click();
       await expect(webPage.getByRole('heading', { level: 1, name: 'Devices' })).toBeVisible();
       await approveDeviceOnWeb(webPage, deviceId1, prefix1);
@@ -187,22 +180,16 @@ async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright
       await desktop.page.getByLabel('Office network (LAN) address').fill(UNREACHABLE_LAN);
       await desktop.page.getByRole('button', { name: 'Save and connect' }).click();
       await desktop.page.getByRole('button', { name: 'Work offline' }).click();
+      await waitForSignedIn(desktop.page);
+      await openHome(desktop.page);
 
       await expect(desktop.page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
       await expect(desktop.page.getByRole('banner')).toContainText('Working offline');
 
-      await desktop.page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: new RegExp(company.legalName) })
-        .click();
-      const sideNav = desktop.page.getByRole('navigation', { name: 'Side navigation' });
-      await sideNav.getByRole('link', { name: 'Supplier bills' }).click();
-      await expect(
-        desktop.page.getByRole('heading', { level: 1, name: 'Supplier bills' }),
-      ).toBeVisible();
+      await openCompanySection(desktop.page, company, 'Purchase Bills');
       await expect(desktop.page.getByText(seededBillNo)).toBeVisible();
 
-      await desktop.page.getByRole('button', { name: 'New bill' }).click();
+      await desktop.page.getByRole('button', { name: 'New purchase bill' }).click();
       await expect(
         desktop.page.getByRole('heading', { level: 1, name: 'New supplier bill' }),
       ).toBeVisible();
@@ -225,7 +212,7 @@ async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright
       await deregisterDeviceOnWeb(webPage, deviceId1);
 
       // 5. Reconnect Desktop while running -> wipes local DB, drops session & outbox, shows Device registration screen!
-      await sideNav.getByRole('link', { name: 'Home' }).click();
+      await openHome(desktop.page);
       await thisDeviceCard().getByRole('link', { name: 'Server connection' }).click();
       await desktop.page.getByLabel('Office network (LAN) address').fill(DEPLOY_URL);
       await desktop.page.getByRole('button', { name: 'Save and connect' }).click();
@@ -289,6 +276,8 @@ async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright
       await desktop.page.getByLabel('Email').fill(accountant.email);
       await desktop.page.getByLabel('Password').fill(accountant.password);
       await desktop.page.getByRole('button', { name: 'Sign in to register device' }).click();
+      await waitForSignedIn(desktop.page);
+      await openHome(desktop.page);
       await expect(desktop.page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
       await expect(thisDeviceCard()).toContainText('Waiting for approval');
       await expect(thisDeviceCard().getByLabel('Device ID')).toHaveText(deviceId2);

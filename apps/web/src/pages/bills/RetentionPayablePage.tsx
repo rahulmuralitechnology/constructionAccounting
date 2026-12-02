@@ -96,7 +96,11 @@ export function RetentionPayablePage() {
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Retention payable" />
+        <CompanyHeader
+          company={company}
+          title="Held-back (Retention)"
+          subtitle="Amounts temporarily withheld until defects liability ends"
+        />
         <Paper variant="outlined" sx={{ p: 2 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             {[

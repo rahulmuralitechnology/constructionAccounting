@@ -21,26 +21,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openExpenseReports(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Expense reports', exact: true }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Expense and advance reports' }),
-  ).toBeVisible();
+  await openCompanySection(page, company, 'Expense Reports');
 }
 
 async function choose(page: Page, field: string, option: string) {
@@ -758,7 +742,7 @@ test.describe('F4.13 Expense and advance reports', () => {
   test('report totals and stream registers match sample data across employee, category, project, site, period, status and company filters', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openExpenseReports(appPage, companyA);
 
     // 1. Unfiltered Company A baseline across all 7 summary cards and all 5 stream tabs.

@@ -7,6 +7,7 @@ import type { CompanySummary } from '@ledgerworks/domain';
 
 /** Company sections a user can stay on when switching company; detail pages go to their list. */
 const SECTIONS = [
+  'overview',
   'chart',
   'ledgers',
   'banking/cheques',
@@ -15,6 +16,7 @@ const SECTIONS = [
   'vouchers',
   'opening-balances',
   'import',
+  'migration',
   'trial-balance',
   'general-ledger',
   'profit-and-loss',
@@ -29,8 +31,13 @@ const SECTIONS = [
   'tds',
   'parties',
   'bills',
+  'recurring-bills',
+  'retention-payable',
   'payments',
   'payables',
+  'invoices',
+  'receipts',
+  'netting',
   'expense-policies',
   'expense-categories',
   'expenses',
@@ -74,7 +81,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         sx={{
           fontWeight: 600,
           minWidth: 0,
-          maxWidth: { xs: 132, sm: 240, md: 380 },
+          maxWidth: { xs: 96, sm: 240, md: 380 },
           fontSize: { xs: '0.875rem', sm: '1rem' },
         }}
         noWrap
@@ -84,7 +91,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
     );
   }
 
-  const section = SECTIONS.find((path) => pathname.includes(`/${path}`)) ?? 'ledgers';
+  const section = SECTIONS.find((path) => pathname.includes(`/${path}`)) ?? 'overview';
   const visibleChoices = !menuOpen && choices.length > 25 ? [current] : choices;
   return (
     <TextField
@@ -100,8 +107,8 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         },
       }}
       sx={{
-        minWidth: { xs: 112, sm: 220, md: 260 },
-        maxWidth: { xs: 132, sm: 260, md: 420 },
+        minWidth: { xs: 72, sm: 220, md: 260 },
+        maxWidth: { xs: 96, sm: 260, md: 420 },
         '& .MuiSelect-select': {
           overflow: 'hidden',
           textOverflow: 'ellipsis',

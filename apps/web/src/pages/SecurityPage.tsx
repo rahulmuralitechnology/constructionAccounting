@@ -20,7 +20,7 @@ import type { MfaSetup, RemoteAccessConfigStatus, SessionInfo } from '@ledgerwor
 import { ApiError, disableMfa, enableMfa, getRemoteAccessConfig, setupMfa } from '../api';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function messageOf(error: unknown) {
   return error instanceof ApiError ? error.message : UNREACHABLE_MESSAGE;
@@ -118,7 +118,7 @@ export function SecurityPage() {
               />
             </Stack>
             <Typography variant="body2" color="text.secondary">
-              After your password, LedgerWorks asks for a code from an authenticator app such as
+              After your password, SAAMS Accountings asks for a code from an authenticator app such as
               Google Authenticator or Microsoft Authenticator.
             </Typography>
 
@@ -232,7 +232,7 @@ export function SecurityPage() {
             </Stack>
             <Typography variant="body2" color="text.secondary">
               Create scoped read-only MCP access tokens to connect Cursor, Claude, Antigravity, or
-              other AI agents and ask live LedgerWorks accounting, project, and policy questions.
+              other AI agents and ask live SAAMS Accountings accounting, project, and policy questions.
             </Typography>
             <Box>
               <Button variant="outlined" onClick={() => navigate('/mcp')}>

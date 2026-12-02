@@ -17,29 +17,13 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openSideNavItem, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount));
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -460,7 +444,7 @@ test.describe('F7.04 Owner dashboard', () => {
   }) => {
     test.skip(target !== 'web', 'Web authorization test runs in the web project.');
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await expect(sideNav(appPage).getByRole('link', { name: 'Owner dashboard' })).toHaveCount(0);
 
     const apiRes = await accountantApi.get(
@@ -483,11 +467,9 @@ test.describe('F7.04 Owner dashboard', () => {
   }) => {
     test.skip(target !== 'web', 'Web dashboard flow runs in the web project.');
 
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
 
-    const dashLink = sideNav(appPage).getByRole('link', { name: 'Owner dashboard' });
-    await expect(dashLink).toBeVisible();
-    await dashLink.click();
+    await openSideNavItem(appPage, 'Group', 'Owner dashboard');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Owner dashboard' }),
     ).toBeVisible({ timeout: 15_000 });
@@ -548,10 +530,10 @@ test.describe('F7.04 Owner dashboard', () => {
       pendingActions: 3,
     });
 
-    // Drill down into Company A's Ledgers -> verifies URL, Company A ledgers & exact balance.
-    await rowA.getByRole('link', { name: 'Ledgers', exact: true }).click();
+    // Drill down into Company A's Accounts -> verifies URL, Company A ledgers & exact balance.
+    await rowA.getByRole('link', { name: 'Accounts', exact: true }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${companyA.id}/ledgers`));
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
     await expect(appPage.getByRole('main').getByText(companyA.legalName)).toBeVisible();
 
     const ledgersGrid = appPage.getByRole('grid', { name: 'Ledgers' });
@@ -582,7 +564,7 @@ test.describe('F7.04 Owner dashboard', () => {
     let desktop = await launchDesktop(playwright, { profileDir });
     try {
       const { page } = desktop;
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
       await approveDesktopDevice(page, ownerApi, `ODA${randomDigits(3)}`);
       await expect(page.getByRole('region', { name: 'This device' })).toContainText(
         'Offline database synced',
@@ -610,7 +592,7 @@ test.describe('F7.04 Owner dashboard', () => {
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
       await expect(sideNav(page).getByRole('link', { name: 'Owner dashboard' })).toHaveCount(0);
       await page.evaluate(() => {
         window.location.hash = '/owner-dashboard';
@@ -634,16 +616,14 @@ test.describe('F7.04 Owner dashboard', () => {
     let desktop = await launchDesktop(playwright, { profileDir });
     try {
       const { page } = desktop;
-      await signIn(page, owner);
+      await signInUi(page, owner);
       await approveDesktopDevice(page, ownerApi, `ODO${randomDigits(3)}`);
       await expect(page.getByRole('region', { name: 'This device' })).toContainText(
         'Offline database synced',
       );
 
       // 1. Online inside Electron Desktop: open Owner dashboard, select A + B, verify combined KPIs.
-      const dashLink = sideNav(page).getByRole('link', { name: 'Owner dashboard' });
-      await expect(dashLink).toBeVisible();
-      await dashLink.click();
+      await openSideNavItem(page, 'Group', 'Owner dashboard');
       await expect(page.getByRole('heading', { level: 1, name: 'Owner dashboard' })).toBeVisible({
         timeout: 15_000,
       });
@@ -660,12 +640,12 @@ test.describe('F7.04 Owner dashboard', () => {
         pendingActions: 3,
       });
 
-      // Drill down into Company A's Ledgers inside Desktop.
+      // Drill down into Company A's Accounts inside Desktop.
       const byCompanyGrid = page.getByRole('grid', { name: 'Owner dashboard by company' });
       const rowA = byCompanyGrid.getByRole('row', { name: new RegExp(companyA.code) });
-      await rowA.getByRole('link', { name: 'Ledgers', exact: true }).click();
+      await rowA.getByRole('link', { name: 'Accounts', exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/c/${companyA.id}/ledgers`));
-      await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
       await expect(page.getByRole('main').getByText(companyA.legalName)).toBeVisible();
 
       const ledgersGrid = page.getByRole('grid', { name: 'Ledgers' });
@@ -691,10 +671,10 @@ test.describe('F7.04 Owner dashboard', () => {
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, owner);
+      await signInUi(page, owner);
       await expect(page.getByRole('banner')).toContainText('Working offline');
 
-      await sideNav(page).getByRole('link', { name: 'Owner dashboard' }).click();
+      await openSideNavItem(page, 'Group', 'Owner dashboard');
       await expect(page.getByRole('heading', { level: 1, name: 'Owner dashboard' })).toBeVisible({
         timeout: 15_000,
       });
@@ -713,9 +693,9 @@ test.describe('F7.04 Owner dashboard', () => {
 
       const byCompanyGrid = page.getByRole('grid', { name: 'Owner dashboard by company' });
       const rowA = byCompanyGrid.getByRole('row', { name: new RegExp(companyA.code) });
-      await rowA.getByRole('link', { name: 'Ledgers', exact: true }).click();
+      await rowA.getByRole('link', { name: 'Accounts', exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/c/${companyA.id}/ledgers`));
-      await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
     } finally {
       await desktop.close();
     }

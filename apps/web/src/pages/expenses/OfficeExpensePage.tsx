@@ -32,6 +32,7 @@ import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
 import PostAddIcon from '@mui/icons-material/PostAdd';
+import ReplayIcon from '@mui/icons-material/Replay';
 import SendIcon from '@mui/icons-material/Send';
 import {
   can,
@@ -56,6 +57,14 @@ import {
   uploadOfficeExpenseAttachment,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
+import {
+  DocumentFlowStepper,
+  VOUCHER_LIFECYCLE_STEPS,
+  type LinkedDocLink,
+} from '../../components/DocumentFlowStepper';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
@@ -70,12 +79,13 @@ export interface OfficeExpenseData {
   userId: string;
   /** Ledgers available when posting; empty unless the user may post. */
   ledgers: Ledger[];
+  reversedBy?: { id: string; number: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function OfficeExpensePage() {
-  const { company, expense, history, attachments, userId, ledgers } =
+  const { company, expense, history, attachments, userId, ledgers, reversedBy = null } =
     useLoaderData() as OfficeExpenseData;
   const { syncStatus, isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
@@ -83,6 +93,7 @@ export function OfficeExpensePage() {
   const location = useLocation();
 
   const [posting, setPosting] = useState(false);
+  const [cancellingFix, setCancellingFix] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
@@ -110,11 +121,60 @@ export function OfficeExpensePage() {
   }
 
   const payee = expensePayeeLabel(expense);
+  const expenseActiveStep =
+    expense.status === 'draft'
+      ? 0
+      : expense.status === 'submitted' || expense.status === 'rejected'
+        ? 1
+        : expense.status === 'approved'
+          ? 2
+          : 3;
+  const canCancelAndFix =
+    !syncStatus?.offline &&
+    !isOfflinePostingBlocked &&
+    expense.status === 'posted' &&
+    Boolean(expense.voucher) &&
+    !reversedBy &&
+    can(company.role, 'accounting', 'post');
+  const expenseLinkedDocs: LinkedDocLink[] = [
+    ...(expense.voucher
+      ? [
+          {
+            label: `Voucher ${expense.voucher.number}`,
+            to: `/c/${company.id}/vouchers/${expense.voucher.id}`,
+          },
+        ]
+      : []),
+    ...(reversedBy
+      ? [
+          {
+            label: `Reversal ${reversedBy.number ?? 'voucher'}`,
+            to: `/c/${company.id}/vouchers/${reversedBy.id}`,
+          },
+        ]
+      : []),
+    ...(expense.billedInvoiceId && expense.billedInvoiceNumber
+      ? [
+          {
+            label: `Billed on ${expense.billedInvoiceNumber}`,
+            to: `/c/${company.id}/invoices/${expense.billedInvoiceId}`,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Expenses', to: expensesPath },
+              { label: 'Office Expenses', to: `${expensesPath}?tab=office` },
+              { label: `Expense ${expense.expenseNumber}` },
+            ]}
+          />
           <Button
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate(expensesPath)}
@@ -135,8 +195,9 @@ export function OfficeExpensePage() {
                 <Typography variant="h4" component="h1">
                   Office expense {expense.expenseNumber}
                 </Typography>
-                <Chip
-                  aria-label="Expense status"
+                <DocumentStatusChip
+                  ariaLabel="Expense status"
+                  status={expense.status}
                   label={OFFICE_EXPENSE_STATUS_LABELS[expense.status]}
                 />
                 <Chip
@@ -176,34 +237,95 @@ export function OfficeExpensePage() {
               </Button>
             )}
 
-            {expense.status === 'draft' && (
-              <Stack direction="row" spacing={1.5}>
-                {can(company.role, 'accounting', 'edit') && (
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    disabled={isOfflineReadOnly}
-                    onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
-                  >
-                    Edit expense
-                  </Button>
-                )}
-                {can(company.role, 'accounting', 'create') && (
-                  <Button
-                    variant="contained"
-                    startIcon={<SendIcon />}
-                    disabled={submitting || isOfflineReadOnly}
-                    onClick={() => void submit()}
-                  >
-                    Submit for approval
-                  </Button>
-                )}
-              </Stack>
+            {canCancelAndFix && (
+              <Button
+                variant="outlined"
+                color="warning"
+                startIcon={<ReplayIcon />}
+                onClick={() => setCancellingFix(true)}
+              >
+                Cancel &amp; Fix Entry
+              </Button>
+            )}
+
+            {expense.status === 'draft' && can(company.role, 'accounting', 'edit') && (
+              <Button
+                variant="outlined"
+                startIcon={<EditIcon />}
+                disabled={isOfflineReadOnly}
+                onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
+              >
+                Edit expense
+              </Button>
             )}
           </Stack>
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {reversedBy && (
+          <Alert
+            severity="warning"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to={`/c/${company.id}/vouchers/${reversedBy.id}`}
+              >
+                View reversal
+              </Button>
+            }
+          >
+            This office expense was cancelled via reversal voucher{' '}
+            {reversedBy.number ?? reversedBy.id}. Create a corrected copy if needed.
+          </Alert>
+        )}
+
+        <DocumentFlowStepper
+          steps={VOUCHER_LIFECYCLE_STEPS}
+          activeStep={expenseActiveStep}
+          errorStep={expense.status === 'rejected' ? 1 : null}
+          statusSummary={
+            reversedBy
+              ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
+              : expense.status === 'draft'
+                ? returned
+                  ? 'Returned for correction. Fix the details and submit again.'
+                  : 'Draft saved. Submit this office expense for approval when ready.'
+                : expense.status === 'submitted'
+                  ? 'Waiting for approval before it can be confirmed into accounts.'
+                  : expense.status === 'rejected'
+                    ? 'Rejected during approval.'
+                    : expense.status === 'approved'
+                      ? 'Approved. Confirm (Post to accounts) to record it in the ledgers.'
+                      : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
+          }
+          nextAction={
+            reversedBy ? undefined : expense.status === 'draft' &&
+              can(company.role, 'accounting', 'create') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<SendIcon />}
+                disabled={submitting || isOfflineReadOnly}
+                onClick={() => void submit()}
+              >
+                Submit for approval
+              </Button>
+            ) : expense.status === 'approved' && can(company.role, 'accounting', 'post') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<PostAddIcon />}
+                disabled={Boolean(syncStatus?.offline) || isOfflinePostingBlocked}
+                onClick={() => setPosting(true)}
+              >
+                Confirm (Post to accounts)
+              </Button>
+            ) : undefined
+          }
+          linkedDocs={expenseLinkedDocs}
+        />
 
         {returned && (
           <Alert severity="warning" aria-label="Returned for correction">
@@ -375,6 +497,30 @@ export function OfficeExpensePage() {
             setPosting(false);
             await revalidator.revalidate();
             setNotice(`Posted as voucher ${posted.voucher?.number}.`);
+          }}
+        />
+      )}
+
+      {expense.voucher && (
+        <CancelAndFixDialog
+          open={cancellingFix}
+          companyId={company.id}
+          documentLabel={`Office expense ${expense.expenseNumber}`}
+          voucherId={expense.voucher.id}
+          voucherNumber={expense.voucher.number}
+          onClose={() => setCancellingFix(false)}
+          onCompleted={(reversal, openCopy) => {
+            setCancellingFix(false);
+            if (openCopy) {
+              navigate(`/c/${company.id}/expenses/new?copyOf=${expense.id}`, {
+                state: {
+                  notice: `Cancelled voucher ${expense.voucher?.number} with reversal ${reversal.number}.`,
+                },
+              });
+            } else {
+              void revalidator.revalidate();
+              setNotice(`Recorded reversal ${reversal.number}.`);
+            }
           }}
         />
       )}

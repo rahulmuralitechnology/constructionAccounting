@@ -10,37 +10,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, openSideNavItem, signInUi, signOutUi } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompanySection(
-  page: Page,
-  company: Company,
-  section: 'Ledgers' | 'Balance sheet' | 'Vouchers',
-) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-  await expect(page.getByLabel('Current company')).toContainText(company.legalName);
-}
 
 async function selectMuiOption(page: Page, label: string, optionText: string) {
   await page.getByRole('combobox', { name: label }).click();
@@ -135,7 +107,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     appPage,
   }) => {
     // Single-company user cannot see Inter-company link and cannot create an inter-company doc.
-    await signIn(appPage, singleUser);
+    await signInUi(appPage, singleUser);
     await expect(sideNav(appPage).getByRole('link', { name: 'Inter-company' })).toHaveCount(0);
     const forbiddenCreate = await singleCompanyApi.post('/api/inter-company', {
       data: {
@@ -153,11 +125,11 @@ test.describe('F7.01 Inter-company transactions', () => {
       },
     });
     expect(forbiddenCreate.status()).toBe(403);
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Dual-company Accountant creates Ex 16 shared expense draft and submits for approval.
-    await signIn(appPage, accountant);
-    await sideNav(appPage).getByRole('link', { name: 'Inter-company', exact: true }).click();
+    await signInUi(appPage, accountant);
+    await openSideNavItem(appPage, 'Group', 'Inter-company');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Inter-company transactions' }),
     ).toBeVisible();
@@ -248,11 +220,11 @@ test.describe('F7.01 Inter-company transactions', () => {
     expect(vouchersBBefore).toHaveLength(0);
 
     await detailDialog.getByRole('button', { name: 'Close' }).click();
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Dual-company Approver signs in, opens the submitted document, and approves & posts.
-    await signIn(appPage, approver);
-    await sideNav(appPage).getByRole('link', { name: 'Inter-company', exact: true }).click();
+    await signInUi(appPage, approver);
+    await openSideNavItem(appPage, 'Group', 'Inter-company');
     const grid = appPage.getByRole('grid', { name: 'Inter-company transactions' });
     await expect(grid.getByRole('row', { name: new RegExp(docNumber) })).toContainText('Submitted');
     await grid.getByRole('gridcell', { name: docNumber }).click();
@@ -281,7 +253,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: sourceVoucherNumber }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     const linesA = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(linesA.getByRole('row', { name: new RegExp(electricityA.name) })).toContainText(
       formatPaise(800_000),
@@ -293,8 +265,11 @@ test.describe('F7.01 Inter-company transactions', () => {
       formatPaise(1_200_000),
     );
 
-    // Verify Company A Ledgers & Balance Sheet show Due from B receivable ₹4,000.00 Dr.
-    await sideNav(appPage).getByRole('link', { name: 'Ledgers', exact: true }).click();
+    // Verify Company A Accounts & Balance Sheet show Due from B receivable ₹4,000.00 Dr.
+    // Approver is an operational role (`Settings & Setup` / `Accounts` is hidden), so verify as Accountant.
+    await signOutUi(appPage);
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, companyA, 'Ledgers');
     const ledgersGridA = appPage.getByRole('grid', { name: 'Ledgers' });
     await expect(ledgersGridA.getByRole('row', { name: new RegExp(dueFromB.name) })).toContainText(
       `${formatPaise(400_000)} Dr`,
@@ -306,19 +281,19 @@ test.describe('F7.01 Inter-company transactions', () => {
       `${formatPaise(1_200_000)} Cr`,
     );
 
-    await sideNav(appPage).getByRole('link', { name: 'Balance sheet', exact: true }).click();
+    await openCompanySection(appPage, companyA, 'Balance Sheet');
     await expect(appPage.getByRole('grid', { name: 'Assets' })).toContainText(dueFromB.name);
     await expect(appPage.getByRole('grid', { name: 'Assets' })).toContainText(formatPaise(400_000));
 
-    // Switch to Company B and verify Balance Sheet, Ledgers, and linked voucher.
+    // Switch to Company B and verify Balance Sheet, Accounts, and linked voucher.
     await selectMuiOption(appPage, 'Current company', companyB.legalName);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Balance sheet' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible();
     await expect(appPage.getByRole('grid', { name: 'Liabilities' })).toContainText(dueToA.name);
     await expect(appPage.getByRole('grid', { name: 'Liabilities' })).toContainText(
       formatPaise(400_000),
     );
 
-    await sideNav(appPage).getByRole('link', { name: 'Ledgers', exact: true }).click();
+    await openCompanySection(appPage, companyB, 'Ledgers');
     const ledgersGridB = appPage.getByRole('grid', { name: 'Ledgers' });
     await expect(ledgersGridB.getByRole('row', { name: new RegExp(dueToA.name) })).toContainText(
       `${formatPaise(400_000)} Cr`,
@@ -328,7 +303,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     ).toContainText(`${formatPaise(400_000)} Dr`);
 
     // Open Company B's linked voucher via Inter-company register link.
-    await sideNav(appPage).getByRole('link', { name: 'Inter-company', exact: true }).click();
+    await openSideNavItem(appPage, 'Group', 'Inter-company');
     const row = appPage
       .getByRole('grid', { name: 'Inter-company transactions' })
       .getByRole('row', { name: new RegExp(docNumber) });
@@ -339,7 +314,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: targetVoucherNumber }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     const linesB = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(linesB.getByRole('row', { name: new RegExp(electricityB.name) })).toContainText(
       formatPaise(400_000),
@@ -374,8 +349,8 @@ test.describe('F7.01 Inter-company transactions', () => {
     const rejectSubmit = await accountantApi.post(`/api/inter-company/${toReject.id}/submit`);
     expect(rejectSubmit.status()).toBe(200);
 
-    await signIn(appPage, approver);
-    await sideNav(appPage).getByRole('link', { name: 'Inter-company', exact: true }).click();
+    await signInUi(appPage, approver);
+    await openSideNavItem(appPage, 'Group', 'Inter-company');
     const grid = appPage.getByRole('grid', { name: 'Inter-company transactions' });
     await grid.getByRole('gridcell', { name: toReject.documentNumber }).click();
 
@@ -393,11 +368,11 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(rejectDialog.getByLabel('Company A entries')).toContainText('Not posted yet');
     await expect(rejectDialog.getByLabel('Company B entries')).toContainText('Not posted yet');
     await rejectDialog.getByRole('button', { name: 'Close' }).click();
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // 2. Owner creates, submits, and approves an inter-company Loan of ₹25,000.00 through the UI.
-    await signIn(appPage, owner);
-    await sideNav(appPage).getByRole('link', { name: 'Inter-company', exact: true }).click();
+    await signInUi(appPage, owner);
+    await openSideNavItem(appPage, 'Group', 'Inter-company');
     await appPage.getByRole('button', { name: 'New inter-company transaction' }).click();
 
     const formDialog = appPage.getByRole('dialog', { name: 'New inter-company transaction' });

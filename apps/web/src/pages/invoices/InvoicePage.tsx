@@ -32,7 +32,9 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
+import PaymentsIcon from '@mui/icons-material/Payments';
 import PostAddIcon from '@mui/icons-material/PostAdd';
+import ReplayIcon from '@mui/icons-material/Replay';
 import SendIcon from '@mui/icons-material/Send';
 import {
   BILLABLE_COST_SOURCE_LABELS,
@@ -66,6 +68,14 @@ import {
   uploadInvoiceAttachment,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
+import {
+  DocumentFlowStepper,
+  STANDARD_LIFECYCLE_STEPS,
+  type LinkedDocLink,
+} from '../../components/DocumentFlowStepper';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
@@ -87,9 +97,10 @@ export interface InvoiceData {
   unallocatedReceipts: ReceiptSummary[];
   template?: DocumentTemplate | null;
   bankDetails?: string[];
+  reversedBy?: { id: string; number: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function InvoicePage() {
   const {
@@ -102,6 +113,7 @@ export function InvoicePage() {
     unallocatedReceipts,
     template = null,
     bankDetails = [],
+    reversedBy = null,
   } = useLoaderData() as InvoiceData;
   const { isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
@@ -113,6 +125,7 @@ export function InvoicePage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [cancellingFix, setCancellingFix] = useState(false);
   const invoicesPath = `/c/${company.id}/invoices`;
   const returned =
     invoice.status === 'draft' && invoice.approval?.status === 'returned'
@@ -133,16 +146,80 @@ export function InvoicePage() {
     }
   }
 
+  const remainingReceivable = invoiceOutstanding(invoice);
+  const invoiceSettled = invoice.status === 'posted' && remainingReceivable <= 0;
+  const invoiceActiveStep =
+    invoice.status === 'draft'
+      ? 0
+      : invoice.status === 'submitted' || invoice.status === 'rejected'
+        ? 1
+        : invoice.status === 'approved'
+          ? 2
+          : invoiceSettled
+            ? 4
+            : 3;
+  const canCancelAndFix =
+    !isOfflinePostingBlocked &&
+    invoice.status === 'posted' &&
+    Boolean(invoice.voucher) &&
+    !reversedBy &&
+    invoice.receivedPaise + invoice.nettedPaise === 0 &&
+    invoice.creditNotes.length === 0 &&
+    can(company.role, 'accounting', 'post');
+
+  const linkedDocs: LinkedDocLink[] = [
+    ...(invoice.voucher
+      ? [
+          {
+            label: `Voucher ${invoice.voucher.number}`,
+            to: `/c/${company.id}/vouchers/${invoice.voucher.id}`,
+          },
+        ]
+      : []),
+    ...(reversedBy
+      ? [
+          {
+            label: `Reversal ${reversedBy.number ?? 'voucher'}`,
+            to: `/c/${company.id}/vouchers/${reversedBy.id}`,
+          },
+        ]
+      : []),
+    ...invoice.receipts.map((receipt) => ({
+      label: `Receipt ${receipt.voucherNumber}`,
+      to: `/c/${company.id}/receipts/${receipt.receiptId}`,
+    })),
+    ...invoice.creditNotes.map((cn) => ({
+      label: `Credit note ${cn.voucher.number}`,
+      to: `/c/${company.id}/vouchers/${cn.voucher.id}`,
+    })),
+    ...(invoice.projectId
+      ? [
+          {
+            label: invoice.projectName ? `Project: ${invoice.projectName}` : 'Open project',
+            to: `/c/${company.id}/projects/${invoice.projectId}`,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Sales', to: invoicesPath },
+              { label: 'Client Invoices', to: invoicesPath },
+              { label: `Invoice ${invoice.invoiceNumber}` },
+            ]}
+          />
           <Button
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate(invoicesPath)}
             sx={{ mb: 1 }}
           >
-            All invoices
+            All client invoices
           </Button>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -157,7 +234,11 @@ export function InvoicePage() {
                 <Typography variant="h4" component="h1">
                   Invoice {invoice.invoiceNumber}
                 </Typography>
-                <Chip aria-label="Invoice status" label={INVOICE_STATUS_LABELS[invoice.status]} />
+                <DocumentStatusChip
+                  ariaLabel="Invoice status"
+                  status={invoice.status}
+                  label={INVOICE_STATUS_LABELS[invoice.status]}
+                />
                 <Chip
                   aria-label="Supply type"
                   size="small"
@@ -298,35 +379,114 @@ export function InvoicePage() {
                   Post invoice
                 </Button>
               )}
-              {invoice.status === 'draft' && (
-                <>
-                  {can(company.role, 'accounting', 'edit') && (
-                    <Button
-                      variant="outlined"
-                      startIcon={<EditIcon />}
-                      disabled={isOfflineReadOnly}
-                      onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
-                    >
-                      Edit invoice
-                    </Button>
-                  )}
-                  {can(company.role, 'accounting', 'create') && (
-                    <Button
-                      variant="contained"
-                      startIcon={<SendIcon />}
-                      disabled={submitting || isOfflineReadOnly}
-                      onClick={() => void submit()}
-                    >
-                      Submit for approval
-                    </Button>
-                  )}
-                </>
+              {canCancelAndFix && (
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  startIcon={<ReplayIcon />}
+                  onClick={() => setCancellingFix(true)}
+                >
+                  Cancel &amp; Fix Entry
+                </Button>
+              )}
+              {invoice.status === 'draft' && can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={isOfflineReadOnly}
+                  onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
+                >
+                  Edit invoice
+                </Button>
               )}
             </Stack>
           </Stack>
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {reversedBy && (
+          <Alert
+            severity="warning"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to={`/c/${company.id}/vouchers/${reversedBy.id}`}
+              >
+                View reversal
+              </Button>
+            }
+          >
+            This client invoice was cancelled via reversal voucher{' '}
+            {reversedBy.number ?? reversedBy.id}. Create a corrected copy if needed.
+          </Alert>
+        )}
+
+        <DocumentFlowStepper
+          steps={STANDARD_LIFECYCLE_STEPS}
+          activeStep={invoiceActiveStep}
+          errorStep={invoice.status === 'rejected' ? 1 : null}
+          statusSummary={
+            reversedBy
+              ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
+              : invoice.status === 'draft'
+                ? returned
+                  ? 'Returned for correction. Fix the details and submit again.'
+                  : 'Draft saved. Submit this client invoice for approval when ready.'
+                : invoice.status === 'submitted'
+                  ? 'Waiting for approval before it can be confirmed into accounts.'
+                  : invoice.status === 'rejected'
+                    ? 'Rejected during approval.'
+                    : invoice.status === 'approved'
+                      ? 'Approved. Confirm (Post to accounts) to record it in the ledgers.'
+                      : invoiceSettled
+                        ? 'Confirmed (Posted to accounts) and settled in full.'
+                        : `Confirmed (Posted to accounts). ${formatPaise(remainingReceivable)} remaining to collect.`
+          }
+          nextAction={
+            reversedBy ? undefined : invoice.status === 'draft' &&
+              can(company.role, 'accounting', 'create') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<SendIcon />}
+                disabled={submitting || isOfflineReadOnly}
+                onClick={() => void submit()}
+              >
+                Submit for approval
+              </Button>
+            ) : invoice.status === 'approved' && can(company.role, 'accounting', 'post') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<PostAddIcon />}
+                disabled={isOfflinePostingBlocked}
+                onClick={() => setPosting(true)}
+              >
+                Confirm (Post to accounts)
+              </Button>
+            ) : invoice.status === 'posted' &&
+              !invoiceSettled &&
+              can(company.role, 'accounting', 'post') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<PaymentsIcon />}
+                disabled={isOfflinePostingBlocked}
+                onClick={() =>
+                  navigate(
+                    `/c/${company.id}/receipts/new?partyId=${invoice.partyId}&invoiceId=${invoice.id}`,
+                  )
+                }
+              >
+                Record Money Received
+              </Button>
+            ) : undefined
+          }
+          linkedDocs={linkedDocs}
+        />
+
         {returned && (
           <Alert severity="warning" aria-label="Returned for correction">
             Returned by {returned.actorName} at {returned.stepName}: “{returned.comment}”. Correct
@@ -393,9 +553,9 @@ export function InvoicePage() {
 
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
-            <Detail label="Customer" value={invoice.partyName} />
+            <Detail label="Client" value={invoice.partyName} />
             <Detail
-              label="Customer GSTIN"
+              label="Client GSTIN"
               value={invoice.customerGstin || 'Unregistered / Not recorded'}
             />
             {invoice.companyGstin && <Detail label="Company GSTIN" value={invoice.companyGstin} />}
@@ -881,6 +1041,29 @@ export function InvoicePage() {
           }}
         />
       )}
+      {invoice.voucher && (
+        <CancelAndFixDialog
+          open={cancellingFix}
+          companyId={company.id}
+          documentLabel={`Invoice ${invoice.invoiceNumber}`}
+          voucherId={invoice.voucher.id}
+          voucherNumber={invoice.voucher.number}
+          onClose={() => setCancellingFix(false)}
+          onCompleted={(reversal, openCopy) => {
+            setCancellingFix(false);
+            if (openCopy) {
+              navigate(`/c/${company.id}/invoices/new?copyOf=${invoice.id}`, {
+                state: {
+                  notice: `Cancelled voucher ${invoice.voucher?.number} with reversal ${reversal.number}.`,
+                },
+              });
+            } else {
+              void revalidator.revalidate();
+              setNotice(`Recorded reversal ${reversal.number}.`);
+            }
+          }}
+        />
+      )}
       <Snackbar
         open={Boolean(notice)}
         autoHideDuration={4000}
@@ -956,7 +1139,7 @@ function PostInvoiceDialog({
             renderInput={(params) => (
               <TextField
                 {...params}
-                label="Customer receivable ledger"
+                label="Client receivable account"
                 required
                 error={Boolean(errors.receivableLedgerId)}
                 helperText={errors.receivableLedgerId}

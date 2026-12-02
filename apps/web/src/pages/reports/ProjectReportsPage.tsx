@@ -51,6 +51,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, getProjectReport } from '../../api';
 import { ReportExportButtons } from '../../components/ReportExportButtons';
+import { ReportSummaryStrip } from '../../components/ReportSummaryStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { projectCostEntryPath } from '../projects/ProjectPage';
 import { UnsyncedReportBanner } from './UnsyncedReportBanner';
@@ -435,7 +436,7 @@ export function ProjectReportsPage() {
         width: 150,
         valueFormatter: (value: string | null) => value ?? 'Project-wide',
       },
-      { field: 'partyName', headerName: 'Customer', flex: 1, minWidth: 155 },
+      { field: 'partyName', headerName: 'Client', flex: 1, minWidth: 155 },
       paiseColumn<ProjectReportInvoiceRow>('subtotalPaise', 'Subtotal'),
       paiseColumn<ProjectReportInvoiceRow>('taxPaise', 'GST', 115),
       paiseColumn<ProjectReportInvoiceRow>('totalPaise', 'Total'),
@@ -546,7 +547,8 @@ export function ProjectReportsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Project reports"
+          title="Project Reports"
+          subtitle="Cost, billing, and margin breakdown across projects"
           actions={
             <ReportExportButtons
               company={company}
@@ -738,6 +740,30 @@ export function ProjectReportsPage() {
                 </Button>
               </Stack>
             </Paper>
+
+            {/* Plain-English summary strip */}
+            <ReportSummaryStrip
+              headline={`In plain English: Against a ${formatPaise(summary.effectiveContractValuePaise)} contract for ${projectInfo.name}, ${formatPaise(summary.totalCostsPaise)} in costs and ${formatPaise(summary.billedRevenuePaise)} in client billing yield a ${formatPaise(summary.netMarginPaise)} net margin.`}
+              cards={[
+                {
+                  label: 'Project contract value',
+                  value: formatPaise(summary.effectiveContractValuePaise),
+                },
+                {
+                  label: 'Costs recorded',
+                  value: formatPaise(summary.totalCostsPaise),
+                },
+                {
+                  label: 'Billed to client',
+                  value: formatPaise(summary.billedRevenuePaise),
+                },
+                {
+                  label: 'Current project margin',
+                  value: formatPaise(summary.netMarginPaise),
+                  tone: summary.netMarginPaise < 0 ? 'error.main' : 'success.main',
+                },
+              ]}
+            />
 
             {/* Top summary KPI cards */}
             <Grid container spacing={2}>
@@ -1283,7 +1309,7 @@ export function ProjectReportsPage() {
                           label="Total deductions & TDS"
                           value={formatPaise(
                             contractorCosts.totals.totalDeductionsPaise +
-                              contractorCosts.totals.tdsPaise,
+                            contractorCosts.totals.tdsPaise,
                           )}
                           hint={`Adv. ${formatPaise(contractorCosts.totals.advanceRecoveryPaise)} · Ret. ${formatPaise(contractorCosts.totals.retentionHeldPaise)} · TDS ${formatPaise(contractorCosts.totals.tdsPaise)}`}
                         />

@@ -23,6 +23,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -74,9 +75,14 @@ import {
   ApiError,
   createExpenseClaim,
   getExpenseClaimAttachmentContent,
+  submitExpenseClaim,
   updateExpenseClaim,
   uploadClaimLineReceipt,
 } from '../../api';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { StickyActionBar } from '../../components/StickyActionBar';
+import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
+import { isTrackingTagEnabled } from '../../components/trackingTags';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CameraCaptureDialog } from '../attachments/CameraCaptureDialog';
 import { DocumentPreviewDialog, type PreviewDocument } from '../attachments/DocumentPreviewDialog';
@@ -96,6 +102,7 @@ export interface ClaimFormData {
   projects: Project[];
   sites: DimensionValue[];
   draft: ExpenseClaim | null;
+  lastClaim?: ExpenseClaim | null;
 }
 
 interface EditableClaimLine {
@@ -111,7 +118,7 @@ interface EditableClaimLine {
   pendingFile: File | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
@@ -128,6 +135,7 @@ export function ClaimFormPage() {
     projects,
     sites,
     draft,
+    lastClaim = null,
   } = useLoaderData() as ClaimFormData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
@@ -467,8 +475,7 @@ export function ClaimFormPage() {
     };
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save(andSubmit = false) {
     const input = toInput();
     const fieldErrors = validateExpenseClaim(input, {
       grade: selectedGrade,
@@ -514,10 +521,19 @@ export function ClaimFormPage() {
           });
         }
       }
+      if (andSubmit) {
+        await submitExpenseClaim(company.id, saved.id);
+      }
 
       navigate(`/c/${company.id}/claims/${saved.id}`, {
         replace: true,
-        state: { notice: draft ? 'TA/DA claim saved.' : 'TA/DA claim created.' },
+        state: {
+          notice: andSubmit
+            ? 'Travel & Site Claim saved and submitted.'
+            : draft
+              ? 'Travel & Site Claim saved.'
+              : 'Travel & Site Claim created.',
+        },
       });
     } catch (error) {
       setErrors(
@@ -528,6 +544,62 @@ export function ClaimFormPage() {
       setSaving(false);
     }
   }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void save(false);
+  }
+
+  function copyLastTrip() {
+    if (!lastClaim) return;
+    const emp = employees.find((e) => e.id === lastClaim.employeeId) ?? null;
+    if (emp) setEmployee(emp);
+    setMethod(lastClaim.method);
+    const today = dayjs(todayInIndia());
+    setFromDate(today);
+    setToDate(today);
+    setOrigin(lastClaim.origin);
+    setDestination(lastClaim.destination);
+    setPurpose(lastClaim.purpose);
+    setProjectId(lastClaim.projectId ?? '');
+    setSiteId(lastClaim.siteId ?? '');
+    setDepartmentId(lastClaim.departmentId ?? '');
+    setBillableStatus(normalizeBillableStatus(lastClaim.billableStatus));
+    setClient(clients.find((c) => c.id === lastClaim.clientId) ?? null);
+    setNarration('');
+    if (lastClaim.method === 'actual' && lastClaim.lines.length > 0) {
+      let keySeq = nextLineKey;
+      const actuals = lastClaim.lines
+        .filter((l): l is ClaimLine & { lineType: ActualExpenseLineType } =>
+          isActualExpenseLineType(l.lineType),
+        )
+        .map((line) => ({
+          key: keySeq++,
+          expenseDate: today,
+          lineType: line.lineType,
+          description: line.description,
+          amount: '',
+          ledger: expenseLedgers.find((l) => l.id === line.ledgerId) ?? null,
+          receiptAttachmentId: null,
+          receiptFileName: null,
+          receiptContentType: null,
+          pendingFile: null,
+        }));
+      if (actuals.length > 0) {
+        setNextLineKey(keySeq);
+        setLines(actuals);
+      }
+    }
+  }
+
+  const showDepartmentField = isTrackingTagEnabled(
+    company.id,
+    'department',
+    departments,
+    departmentId,
+  );
+  const showSiteField = shouldShowSiteSelector(projectId, sites, siteId);
+  const availableSites = projectId ? sitesForProject(projectId, sites) : [];
 
   const methodAvailabilityNotice = (() => {
     if (!employee) {
@@ -556,6 +628,15 @@ export function ClaimFormPage() {
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <Stack spacing={3}>
           <Box>
+            <PageBreadcrumbs
+              items={[
+                { label: 'Overview', to: `/c/${company.id}` },
+                { label: 'Expenses', to: `/c/${company.id}/expenses?tab=claims` },
+                {
+                  label: draft ? `Edit ${draft.claimNumber}` : 'New Travel & Site Claim',
+                },
+              ]}
+            />
             <Typography variant="overline" color="secondary" component="p">
               {company.legalName}
             </Typography>
@@ -566,8 +647,20 @@ export function ClaimFormPage() {
               sx={{ alignItems: 'center', flexWrap: 'wrap' }}
             >
               <Typography variant="h4" component="h1">
-                {draft ? `Edit TA/DA claim ${draft.claimNumber}` : 'New TA/DA claim'}
+                {draft ? `Edit Travel & Site Claim ${draft.claimNumber}` : 'New Travel & Site Claim'}
               </Typography>
+              {!draft && lastClaim && (
+                <Button
+                  type="button"
+                  size="small"
+                  variant="outlined"
+                  startIcon={<ContentCopyIcon />}
+                  disabled={saving || isOfflineReadOnly}
+                  onClick={copyLastTrip}
+                >
+                  Copy last trip
+                </Button>
+              )}
               {draft && (
                 <Chip
                   aria-label="Claim status"
@@ -730,6 +823,12 @@ export function ClaimFormPage() {
                   onChange={(event) => {
                     const nextProjectId = event.target.value;
                     setProjectId(nextProjectId);
+                    const nextProject = projects.find((p) => p.id === nextProjectId);
+                    if (billableStatus !== 'non_billable' && nextProject?.clientId) {
+                      const matchedClient =
+                        clients.find((c) => c.id === nextProject.clientId) ?? null;
+                      if (matchedClient) setClient(matchedClient);
+                    }
                     const currentSite = sites.find((candidate) => candidate.id === siteId);
                     if (
                       nextProjectId &&
@@ -752,51 +851,47 @@ export function ClaimFormPage() {
                 </TextField>
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Site"
-                  value={siteId}
-                  onChange={(event) => setSiteId(event.target.value)}
-                  error={Boolean(errors.siteId)}
-                  helperText={errors.siteId}
-                >
-                  <MenuItem value="">None</MenuItem>
-                  {sites
-                    .filter(
-                      (site) =>
-                        !projectId ||
-                        !site.projectId ||
-                        site.projectId === projectId ||
-                        site.id === siteId,
-                    )
-                    .map((site) => (
+              {showSiteField && (
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField
+                    select
+                    fullWidth
+                    label="Site"
+                    value={siteId}
+                    onChange={(event) => setSiteId(event.target.value)}
+                    error={Boolean(errors.siteId)}
+                    helperText={errors.siteId}
+                  >
+                    <MenuItem value="">None</MenuItem>
+                    {availableSites.map((site) => (
                       <MenuItem key={site.id} value={site.id}>
                         {site.code} · {site.name}
                       </MenuItem>
                     ))}
-                </TextField>
-              </Grid>
+                  </TextField>
+                </Grid>
+              )}
 
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Department"
-                  value={departmentId}
-                  onChange={(event) => setDepartmentId(event.target.value)}
-                  error={Boolean(errors.departmentId)}
-                  helperText={errors.departmentId}
-                >
-                  <MenuItem value="">None</MenuItem>
-                  {departments.map((dept) => (
-                    <MenuItem key={dept.id} value={dept.id}>
-                      {dept.code} · {dept.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+              {showDepartmentField && (
+                <Grid size={{ xs: 12, sm: 4 }}>
+                  <TextField
+                    select
+                    fullWidth
+                    label="Department"
+                    value={departmentId}
+                    onChange={(event) => setDepartmentId(event.target.value)}
+                    error={Boolean(errors.departmentId)}
+                    helperText={errors.departmentId}
+                  >
+                    <MenuItem value="">None</MenuItem>
+                    {departments.map((dept) => (
+                      <MenuItem key={dept.id} value={dept.id}>
+                        {dept.code} · {dept.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+              )}
 
               <Grid size={{ xs: 12, sm: 6 }}>
                 <TextField
@@ -1342,20 +1437,37 @@ export function ClaimFormPage() {
             </Stack>
           </Paper>
 
-          <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-            <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
-              {draft ? 'Save changes' : 'Save claim'}
-            </Button>
-            <Button
-              type="button"
-              onClick={() =>
-                navigate(draft ? `/c/${company.id}/claims/${draft.id}` : `/c/${company.id}/claims`)
-              }
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-          </Stack>
+          <StickyActionBar
+            summary={
+              <Typography variant="subtitle2" color="text.secondary">
+                Claim total: <strong>{formatPaise(effectiveTotalPaise)}</strong>
+              </Typography>
+            }
+            actions={
+              <>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    navigate(draft ? `/c/${company.id}/claims/${draft.id}` : `/c/${company.id}/claims`)
+                  }
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                  {draft ? 'Save changes' : 'Save claim'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="contained"
+                  disabled={saving || isOfflineReadOnly}
+                  onClick={() => void save(true)}
+                >
+                  Save &amp; submit
+                </Button>
+              </>
+            }
+          />
         </Stack>
       </Box>
 

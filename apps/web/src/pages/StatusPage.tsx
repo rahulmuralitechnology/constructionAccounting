@@ -65,7 +65,7 @@ export function StatusPage() {
         )}
 
         {state.kind === 'unreachable' && (
-          <Alert severity="error">The LedgerWorks server could not be reached.</Alert>
+          <Alert severity="error">The SAAMS Accountings server could not be reached.</Alert>
         )}
 
         {state.kind === 'loaded' && (

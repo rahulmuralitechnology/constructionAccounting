@@ -17,24 +17,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openAgeing(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Ageing reports', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ageing reports' })).toBeVisible();
+  await openCompanySection(page, company, 'Overdue & Pending');
 }
 
 async function choose(page: Page, field: string, option: string) {
@@ -537,27 +523,27 @@ test.describe('F2.17 AP and AR ageing reports', () => {
   test('sample bills and invoices land in the right ageing buckets by party', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openAgeing(appPage, company);
 
     const summary = appPage.getByRole('region', { name: 'Ageing summary' });
 
     // --- Payables ageing (AP) ---
-    await expect(summary.getByLabel('Total payable')).toHaveText(rupees(225_000));
+    await expect(summary.getByLabel('Total unpaid')).toHaveText(rupees(225_000));
     await expect(summary.getByLabel('Current')).toHaveText(rupees(15_000));
     await expect(summary.getByLabel('Overdue')).toHaveText(rupees(210_000));
     await expectBucketTotals(appPage, [15_000, 30_000, 40_000, 60_000, 80_000, 225_000]);
 
     await expectPartyRow(
       appPage,
-      'Payables ageing by party',
+      'Unpaid bills by contact',
       'Bharat Steel Suppliers',
       3,
       [15_000, 30_000, 0, 0, 80_000, 125_000],
     );
     await expectPartyRow(
       appPage,
-      'Payables ageing by party',
+      'Unpaid bills by contact',
       'Patil Plumbing Works',
       2,
       [0, 0, 40_000, 60_000, 0, 100_000],
@@ -592,21 +578,21 @@ test.describe('F2.17 AP and AR ageing reports', () => {
 
     // --- Receivables ageing (AR) ---
     await appPage.getByRole('tab', { name: 'Receivables ageing (AR)' }).click();
-    await expect(summary.getByLabel('Total receivable')).toHaveText(rupees(585_000));
+    await expect(summary.getByLabel('Total to collect')).toHaveText(rupees(585_000));
     await expect(summary.getByLabel('Current')).toHaveText(rupees(90_000));
     await expect(summary.getByLabel('Overdue')).toHaveText(rupees(495_000));
     await expectBucketTotals(appPage, [90_000, 100_000, 75_000, 120_000, 200_000, 585_000]);
 
     await expectPartyRow(
       appPage,
-      'Receivables ageing by party',
+      'Client overdue by contact',
       'Shree Developers',
       3,
       [90_000, 100_000, 0, 0, 200_000, 390_000],
     );
     await expectPartyRow(
       appPage,
-      'Receivables ageing by party',
+      'Client overdue by contact',
       'Metro Rail Corp',
       2,
       [0, 0, 75_000, 120_000, 0, 195_000],
@@ -632,10 +618,10 @@ test.describe('F2.17 AP and AR ageing reports', () => {
 
     // Clicking a party row filters to that customer; clicking an open invoice drills into it.
     await appPage
-      .getByRole('grid', { name: 'Receivables ageing by party' })
+      .getByRole('grid', { name: 'Client overdue by contact' })
       .getByRole('row', { name: /Metro Rail Corp/ })
       .click();
-    await expect(summary.getByLabel('Total receivable')).toHaveText(rupees(195_000));
+    await expect(summary.getByLabel('Total to collect')).toHaveText(rupees(195_000));
     await expect(openInvoices.getByRole('row')).toHaveCount(3);
     await openInvoices.getByRole('row', { name: new RegExp(inv31To60.invoiceNumber) }).click();
     await expect(
@@ -644,7 +630,7 @@ test.describe('F2.17 AP and AR ageing reports', () => {
   });
 
   test('filtering by project scopes payables and receivables ageing', async ({ appPage }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openAgeing(appPage, company);
 
     const towerLabel = `${towerA.code} — ${towerA.name}`;
@@ -656,14 +642,14 @@ test.describe('F2.17 AP and AR ageing reports', () => {
     await expectBucketTotals(appPage, [15_000, 30_000, 25_000, 0, 0, 70_000]);
     await expectPartyRow(
       appPage,
-      'Payables ageing by party',
+      'Unpaid bills by contact',
       'Bharat Steel Suppliers',
       2,
       [15_000, 30_000, 0, 0, 0, 45_000],
     );
     await expectPartyRow(
       appPage,
-      'Payables ageing by party',
+      'Unpaid bills by contact',
       'Patil Plumbing Works',
       1,
       [0, 0, 25_000, 0, 0, 25_000],
@@ -673,14 +659,14 @@ test.describe('F2.17 AP and AR ageing reports', () => {
     await expectBucketTotals(appPage, [90_000, 100_000, 0, 0, 0, 190_000]);
     await expectPartyRow(
       appPage,
-      'Receivables ageing by party',
+      'Client overdue by contact',
       'Shree Developers',
       2,
       [90_000, 100_000, 0, 0, 0, 190_000],
     );
     await expect(
       appPage
-        .getByRole('grid', { name: 'Receivables ageing by party' })
+        .getByRole('grid', { name: 'Client overdue by contact' })
         .getByRole('row', { name: /Metro Rail Corp/ }),
     ).toHaveCount(0);
 
@@ -702,9 +688,11 @@ test.describe('F2.17 AP and AR ageing reports', () => {
     // Switching to another company stays on Ageing reports and isolates company data.
     await appPage.getByRole('combobox', { name: 'Current company' }).click();
     await appPage.getByRole('option', { name: otherCompany.legalName }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Ageing reports' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Overdue & Pending' }),
+    ).toBeVisible();
     await expectBucketTotals(appPage, [0, 0, 0, 0, 0, 0]);
-    await expect(appPage.getByRole('grid', { name: 'Payables ageing by party' })).toContainText(
+    await expect(appPage.getByRole('grid', { name: 'Unpaid bills by contact' })).toContainText(
       'No open bills match these filters.',
     );
   });

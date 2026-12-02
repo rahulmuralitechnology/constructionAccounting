@@ -1,18 +1,38 @@
-import { useMemo, useState } from 'react';
-import { useLoaderData, useNavigate } from 'react-router';
+import { useMemo, useState, type FormEvent } from 'react';
+import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
+import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogTitle from '@mui/material/DialogTitle';
+import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableFooter from '@mui/material/TableFooter';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { DataGrid, type GridColDef } from '@mui/x-data-grid';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import {
+  DataGrid,
+  useGridApiRef,
+  type GridColDef,
+  type GridRowSelectionModel,
+} from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
+  can,
   describeDue,
   filterPayables,
   formatIsoDate,
@@ -23,19 +43,28 @@ import {
   payablesBySupplier,
   payablesTotals,
   payableStatus,
+  PAYMENT_MODES,
+  paymentReferenceLabel,
   todayInIndia,
+  type BankAccount,
   type CompanySummary,
+  type Ledger,
   type PartyType,
   type PayableBill,
   type PayableStatus,
+  type PaymentMode,
   type SupplierPayables,
 } from '@ledgerworks/domain';
+import { ApiError, createPayment } from '../../api';
+import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 
 export interface PayablesData {
   company: CompanySummary;
   bills: PayableBill[];
+  assetLedgers?: Ledger[];
+  bankAccounts?: BankAccount[];
 }
 
 const PAYABLE_PARTY_TYPES = PARTY_TYPES.filter(
@@ -70,13 +99,43 @@ function Figure({ label, value }: { label: string; value: number }) {
 }
 
 export function PayablesPage() {
-  const { company, bills } = useLoaderData() as PayablesData;
+  const {
+    company,
+    bills,
+    assetLedgers = [],
+    bankAccounts = [],
+  } = useLoaderData() as PayablesData;
+  const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
+  const apiRef = useGridApiRef();
+
   const [asOfDate, setAsOfDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [status, setStatus] = useState<PayableStatus | 'all'>('all');
   const [partyId, setPartyId] = useState<string | null>(null);
   const [partyType, setPartyType] = useState<PartyType | 'all'>('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [payDialogOpen, setPayDialogOpen] = useState(false);
+
+  const defaultBankLedger =
+    (bankAccounts[0]?.ledgerId
+      ? assetLedgers.find((l) => l.id === bankAccounts[0]!.ledgerId)
+      : undefined) ??
+    assetLedgers[0] ??
+    null;
+  const [paidFromLedger, setPaidFromLedger] = useState<Ledger | null>(defaultBankLedger);
+  const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [mode, setMode] = useState<PaymentMode>('bank_transfer');
+  const [reference, setReference] = useState('');
+  const [narration, setNarration] = useState('');
+  const [payError, setPayError] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [recordedPayments, setRecordedPayments] = useState<
+    Array<{ id: string; partyName: string; amountPaise: number }>
+  >([]);
+
   const asOf = asOfDate?.isValid() ? asOfDate.format('YYYY-MM-DD') : todayInIndia();
+  const canPay = can(company.role, 'accounting', 'create') && !isOfflineReadOnly;
 
   const parties = useMemo(
     () =>
@@ -89,6 +148,86 @@ export function PayablesPage() {
   const shown = filterPayables(bills, asOf, { status, partyId, partyType });
   const totals = payablesTotals(scoped, asOf);
   const suppliers = payablesBySupplier(scoped, asOf).map((row) => ({ ...row, id: row.partyId }));
+
+  const selectedBills = useMemo(() => {
+    const idSet = new Set(selectedIds);
+    return shown.filter((bill) => idSet.has(bill.billId));
+  }, [shown, selectedIds]);
+  const selectedTotalPaise = selectedBills.reduce((sum, bill) => sum + bill.outstandingPaise, 0);
+
+  function handleSelectionChange(model: GridRowSelectionModel) {
+    const validIds = new Set(shown.map((b) => b.billId));
+    if (model.type === 'include') {
+      setSelectedIds([...model.ids].map(String).filter((id) => validIds.has(id)));
+      return;
+    }
+    setSelectedIds(shown.map((b) => b.billId).filter((id) => !model.ids.has(id)));
+  }
+
+  async function confirmPaySelected(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (selectedBills.length === 0) return;
+    if (!paidFromLedger) {
+      setPayError('Choose the bank or cash account you are paying from.');
+      return;
+    }
+    const isoDate = paymentDate?.isValid() ? paymentDate.format('YYYY-MM-DD') : '';
+    if (!isoDate) {
+      setPayError('Choose a valid payment date.');
+      return;
+    }
+    if (mode === 'cheque' && !reference.trim()) {
+      setPayError('Enter a cheque number before recording payment.');
+      return;
+    }
+
+    setPaying(true);
+    setPayError(null);
+    const byParty = new Map<string, PayableBill[]>();
+    for (const bill of selectedBills) {
+      const list = byParty.get(bill.partyId) ?? [];
+      list.push(bill);
+      byParty.set(bill.partyId, list);
+    }
+
+    const created: Array<{ id: string; partyName: string; amountPaise: number }> = [];
+    try {
+      for (const [partyKey, partyBills] of byParty.entries()) {
+        const res = await createPayment(company.id, {
+          partyId: partyKey,
+          paymentDate: isoDate,
+          mode,
+          reference: reference.trim(),
+          bankReference: '',
+          chequeDate: null,
+          paidFromLedgerId: paidFromLedger.id,
+          narration: narration.trim() || `Payment for ${partyBills.length} bill(s)`,
+          allocations: partyBills.map((b) => ({
+            billId: b.billId,
+            amountPaise: b.outstandingPaise,
+          })),
+        });
+        created.push({
+          id: res.id,
+          partyName: partyBills[0]!.partyName,
+          amountPaise: partyBills.reduce((s, b) => s + b.outstandingPaise, 0),
+        });
+      }
+      setPayDialogOpen(false);
+      setSelectedIds([]);
+      apiRef.current?.setRowSelectionModel({ type: 'include', ids: new Set() });
+      setRecordedPayments(created);
+      await revalidator.revalidate();
+    } catch (caught) {
+      setPayError(
+        caught instanceof ApiError
+          ? caught.message
+          : 'Could not reach the SAAMS Accountings server. Check your connection and try again.',
+      );
+    } finally {
+      setPaying(false);
+    }
+  }
 
   const supplierColumns: GridColDef<SupplierPayables & { id: string }>[] = [
     { field: 'partyName', headerName: 'Supplier', flex: 1, minWidth: 220 },
@@ -148,8 +287,28 @@ export function PayablesPage() {
   return (
     <Container component="main" maxWidth="xl" sx={{ py: 4 }}>
       <Stack spacing={3}>
-        <CompanyHeader company={company} title="Payables" />
+        <CompanyHeader
+          company={company}
+          title="Unpaid Bills"
+          subtitle="Amounts owed to suppliers and contractors (Payables)"
+        />
         <UnsyncedReportBanner companyId={company.id} />
+
+        {recordedPayments.length > 0 && (
+          <Alert severity="success" onClose={() => setRecordedPayments([])}>
+            Recorded {recordedPayments.length} payment
+            {recordedPayments.length === 1 ? '' : 's'}:{' '}
+            {recordedPayments.map((p, index) => (
+              <span key={p.id}>
+                {index > 0 && ', '}
+                <Link component={RouterLink} to={`/c/${company.id}/payments/${p.id}`}>
+                  {p.partyName} ({formatPaise(p.amountPaise)})
+                </Link>
+              </span>
+            ))}
+            .
+          </Alert>
+        )}
 
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Stack
@@ -228,15 +387,43 @@ export function PayablesPage() {
         </Paper>
 
         <Paper variant="outlined">
-          <Typography variant="h6" component="h2" sx={{ px: 3, pt: 2.5, pb: 1 }}>
-            Outstanding bills
-          </Typography>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            sx={{ px: 3, pt: 2.5, pb: 1, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+          >
+            <Typography variant="h6" component="h2">
+              Outstanding bills
+            </Typography>
+            {selectedBills.length > 0 && canPay && (
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2" color="text.secondary">
+                  {selectedBills.length} bill{selectedBills.length === 1 ? '' : 's'} selected · Total{' '}
+                  <strong>{formatPaise(selectedTotalPaise)}</strong>
+                </Typography>
+                <Button
+                  variant="contained"
+                  startIcon={<PaymentsIcon />}
+                  onClick={() => {
+                    setPayError(null);
+                    setPayDialogOpen(true);
+                  }}
+                >
+                  Pay Selected
+                </Button>
+              </Stack>
+            )}
+          </Stack>
           <DataGrid
+            apiRef={apiRef}
             aria-label="Outstanding bills"
             rows={shown.map((bill) => ({ ...bill, id: bill.billId }))}
             columns={billColumns}
             autoHeight
+            disableVirtualization
+            checkboxSelection={canPay}
             disableRowSelectionOnClick
+            onRowSelectionModelChange={handleSelectionChange}
             hideFooter={shown.length <= 50}
             onRowClick={({ row }) => navigate(`/c/${company.id}/bills/${row.billId}`)}
             localeText={{ noRowsLabel: 'No bills match these filters.' }}
@@ -244,6 +431,113 @@ export function PayablesPage() {
           />
         </Paper>
       </Stack>
+
+      <Dialog
+        open={payDialogOpen}
+        onClose={() => !paying && setPayDialogOpen(false)}
+        fullWidth
+        maxWidth="md"
+        aria-labelledby="pay-selected-title"
+      >
+        <Box component="form" onSubmit={(event) => void confirmPaySelected(event)} noValidate>
+          <DialogTitle id="pay-selected-title">Confirm Payment Summary</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2.5} sx={{ pt: 1 }}>
+              {payError && <Alert severity="error">{payError}</Alert>}
+              <Typography variant="body2" color="text.secondary">
+                Review the selected bills and exact payment details before recording payment.
+              </Typography>
+
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <Autocomplete
+                  options={assetLedgers}
+                  value={paidFromLedger}
+                  onChange={(_, next) => setPaidFromLedger(next)}
+                  getOptionLabel={(ledger) => ledger.name}
+                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                  sx={{ flexGrow: 1, minWidth: 220 }}
+                  renderInput={(params) => (
+                    <TextField {...params} required label="Paid from account" />
+                  )}
+                />
+                <DatePicker
+                  label="Payment date"
+                  value={paymentDate}
+                  onChange={setPaymentDate}
+                  format="DD/MM/YYYY"
+                />
+              </Stack>
+
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  select
+                  label="Payment mode"
+                  value={mode}
+                  onChange={(event) => setMode(event.target.value as PaymentMode)}
+                  sx={{ minWidth: 190 }}
+                >
+                  {PAYMENT_MODES.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  label={paymentReferenceLabel(mode)}
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  required={mode === 'cheque'}
+                  sx={{ flexGrow: 1 }}
+                />
+                <TextField
+                  label="Narration"
+                  value={narration}
+                  onChange={(event) => setNarration(event.target.value)}
+                  sx={{ flexGrow: 1 }}
+                />
+              </Stack>
+
+              <Table size="small" aria-label="Selected bills summary">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Supplier</TableCell>
+                    <TableCell>Invoice no.</TableCell>
+                    <TableCell align="right">Amount to pay</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {selectedBills.map((bill) => (
+                    <TableRow key={bill.billId}>
+                      <TableCell>{bill.partyName}</TableCell>
+                      <TableCell>{bill.supplierInvoiceNumber}</TableCell>
+                      <TableCell align="right">{formatPaise(bill.outstandingPaise)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell colSpan={2} sx={{ fontWeight: 600 }}>
+                      Total payment ({selectedBills.length} bill
+                      {selectedBills.length === 1 ? '' : 's'})
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 600 }}>
+                      {formatPaise(selectedTotalPaise)}
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button type="button" onClick={() => setPayDialogOpen(false)} disabled={paying}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={paying}>
+              Confirm &amp; Record Payment
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
     </Container>
   );
 }

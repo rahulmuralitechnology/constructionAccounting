@@ -1,4 +1,4 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   formatPaise,
@@ -12,22 +12,12 @@ import {
   type ProjectDetail,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
+import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { ensureLedgerViaApi, openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => Math.round(amount * 100);
 const money = (amount: number) => formatPaise(rupees(amount));
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 test.describe('F5.09 — Project profitability', () => {
   test.skip(({ target }) => target !== 'web', 'Project profitability is verified in the web app.');
@@ -92,13 +82,8 @@ test.describe('F5.09 — Project profitability', () => {
     const openPeriod = years[0]!.periods.find((p) => p.startDate <= today && today <= p.endDate);
     const txDate = openPeriod ? today : years[0]!.periods[0]!.startDate;
 
-    const createLedger = async (name: string, nature: string) => {
-      const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name: `${name} ${randomDigits(4)}`, nature },
-      });
-      expect(response.status(), await response.text()).toBe(201);
-      return (await response.json()) as Ledger;
-    };
+    const createLedger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(ownerApi, company.id, name, { nature });
 
     const revenueLedger = await createLedger('Contract Revenue', 'income');
     const salesReturnsLedger = await createLedger('Sales Returns & Allowances', 'income');
@@ -309,12 +294,8 @@ test.describe('F5.09 — Project profitability', () => {
     expect(cnRes.status(), await cnRes.text()).toBe(201);
 
     // Sign in as assigned project manager and open the project page.
-    await signIn(appPage, pm);
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await sideNav(appPage).getByRole('link', { name: 'Projects', exact: true }).click();
+    await signInUi(appPage, pm);
+    await openCompanySection(appPage, company, 'Projects');
     await appPage
       .getByRole('grid', { name: 'Projects' })
       .getByRole('row', { name: /PRJ-509/ })

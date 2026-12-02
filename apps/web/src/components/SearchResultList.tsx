@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type RefObject } from 'react';
+import { memo, useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Chip, { type ChipProps } from '@mui/material/Chip';
@@ -49,6 +49,7 @@ export interface SearchControlsProps {
   query: string;
   onQueryChange: (value: string) => void;
   onSubmitImmediate?: () => void;
+  onInputKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   companyId: string;
   onCompanyIdChange: (value: string) => void;
   typeFilter: SearchEntityType | null;
@@ -63,6 +64,7 @@ export const SearchControls = memo(function SearchControls({
   query,
   onQueryChange,
   onSubmitImmediate,
+  onInputKeyDown,
   companyId,
   onCompanyIdChange,
   typeFilter,
@@ -95,10 +97,12 @@ export const SearchControls = memo(function SearchControls({
           fullWidth
           size="small"
           label="Search records"
-          placeholder="Search by invoice no., bill no., party, voucher, employee, project or site..."
+          placeholder="Search pages or records (invoice, bill, contact, project)..."
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
           onKeyDown={(event) => {
+            onInputKeyDown?.(event as KeyboardEvent<HTMLInputElement>);
+            if (event.defaultPrevented) return;
             if (event.key === 'Enter' && onSubmitImmediate) {
               event.preventDefault();
               onSubmitImmediate();

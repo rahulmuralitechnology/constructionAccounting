@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
-import type { APIRequestContext, Download, Page } from '@playwright/test';
+import type { APIRequestContext, Download } from '@playwright/test';
 import {
   financialYearDates,
   financialYearStartFor,
@@ -20,6 +20,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { signInUi, signOutUi } from '../support/ui';
 
 async function loginApi(
   requestFactory: {
@@ -39,15 +40,6 @@ async function loginApi(
   });
   expect(response.ok()).toBe(true);
   return api;
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: `Welcome, ${user.displayName}` }),
-  ).toBeVisible();
 }
 
 async function readDownloadBytes(download: Download): Promise<Buffer> {
@@ -302,9 +294,9 @@ test.describe('F7.06 Export and print', () => {
     const totals = trialBalanceTotals(trialBalance.rows);
 
     // 1. Accountant signs in and downloads Excel, CSV, and PDF of Trial Balance.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openRoute(`/c/${company.id}/trial-balance`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
     await expect(appPage.getByText(expenseLedger.name)).toBeVisible();
 
     const excelBtn = appPage.getByRole('button', { name: 'Export Excel' });
@@ -383,7 +375,7 @@ test.describe('F7.06 Export and print', () => {
 
     // 2. Also export Profit & Loss and Balance Sheet PDFs.
     await openRoute(`/c/${company.id}/profit-and-loss`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Profit and loss' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Profit & Loss' })).toBeVisible();
     const pnlDownloading = appPage.waitForEvent('download');
     await appPage.getByRole('button', { name: 'Export PDF' }).click();
     const pnlPdfDownload = await pnlDownloading;
@@ -394,7 +386,7 @@ test.describe('F7.06 Export and print', () => {
     expect(pnlPdfText).toContain(revenueLedger.name);
 
     await openRoute(`/c/${company.id}/balance-sheet`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Balance sheet' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Balance Sheet' })).toBeVisible();
     const bsDownloading = appPage.waitForEvent('download');
     await appPage.getByRole('button', { name: 'Export PDF' }).click();
     const bsPdfDownload = await bsDownloading;
@@ -559,24 +551,18 @@ test.describe('F7.06 Export and print', () => {
     }
 
     // 6. Sign out Accountant and sign in as Cashier: export and Print/PDF buttons must not appear.
-    await openRoute('/');
-    await expect(appPage.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
-    await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-    ).toBeVisible();
-
-    await signIn(appPage, cashier);
+    await signOutUi(appPage);
+    await signInUi(appPage, cashier);
 
     await openRoute(`/c/${company.id}/trial-balance`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
     await expect(appPage.getByText(expenseLedger.name)).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
 
     await openRoute(`/c/${company.id}/profit-and-loss`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Profit and loss' })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Profit & Loss' })).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
 

@@ -3,24 +3,21 @@ import type { Company, ManagedUser, Project } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openCompanyCard,
+  openSideNavItem,
+  openWorkspaceTab,
+  signInUi as signIn,
+} from '../support/ui';
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+async function openCompanyLedgers(page: Page, company: Company) {
+  await openCompanyCard(page, company);
+  await page.goto(`/c/${company.id}/ledgers`);
+  await expect(page.getByRole('heading', { level: 1, name: 'All Accounts' })).toBeVisible();
 }
 
 async function openProjects(page: Page) {
-  await page.getByRole('tab', { name: 'Projects' }).click();
+  await openSideNavItem(page, 'Workspace', 'Projects');
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
@@ -78,7 +75,7 @@ test.describe('F0.09 Role-based permissions per company and project', () => {
     const auditor = createUser('perm-auditor');
     grantCompany(auditor.email, company.code, 'auditor');
     await signIn(appPage, auditor);
-    await openCompany(appPage, company);
+    await openCompanyLedgers(appPage, company);
 
     await expect(appPage.getByLabel('Your role')).toHaveText('Read-only Auditor');
     await expect(rows(appPage, 'Ledgers').filter({ hasText: ledgerName })).toHaveCount(1);
@@ -91,6 +88,7 @@ test.describe('F0.09 Role-based permissions per company and project', () => {
 
     await rows(appPage, 'Projects').filter({ hasText: towerA.name }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: towerA.name })).toBeVisible();
+    await openWorkspaceTab(appPage, 'Sub-sites, Team & History');
     await expect(appPage.getByRole('button', { name: 'Add to project' })).toHaveCount(0);
     await expect(appPage.getByLabel(/^Person/)).toHaveCount(0);
 
@@ -110,9 +108,10 @@ test.describe('F0.09 Role-based permissions per company and project', () => {
 
     // The owner puts the manager on Tower A's team.
     await signIn(appPage, owner);
-    await openCompany(appPage, company);
+    await openCompanyCard(appPage, company);
     await openProjects(appPage);
     await rows(appPage, 'Projects').filter({ hasText: towerA.name }).click();
+    await openWorkspaceTab(appPage, 'Sub-sites, Team & History');
     await appPage.getByRole('combobox', { name: /^Person/ }).click();
     await appPage.getByRole('option', { name: new RegExp(`^${manager.displayName}`) }).click();
     await appPage.getByRole('button', { name: 'Add to project' }).click();
@@ -122,7 +121,7 @@ test.describe('F0.09 Role-based permissions per company and project', () => {
 
     const managerPage = await otherBrowser(appPage.context().browser()!);
     await signIn(managerPage, manager);
-    await openCompany(managerPage, company);
+    await openCompanyCard(managerPage, company);
     await openProjects(managerPage);
     await expect(
       managerPage.getByText('You see only the projects you are assigned to.'),
@@ -163,7 +162,7 @@ test.describe('F0.09 Role-based permissions per company and project', () => {
     const accountant = createUser('perm-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     await signIn(appPage, accountant);
-    await openCompany(appPage, company);
+    await openCompanyLedgers(appPage, company);
     await expect(appPage.getByLabel('Your role')).toHaveText('Accountant');
 
     await appPage.getByRole('button', { name: 'New ledger' }).click();

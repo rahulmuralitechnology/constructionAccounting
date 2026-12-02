@@ -37,6 +37,7 @@ import {
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
+import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -362,8 +363,14 @@ export async function recordMaterialReceiptInTx(
 ): Promise<ProjectDetail> {
   assertOpen(project);
   const body = (rawBody ?? {}) as Partial<MaterialReceiptInput>;
+  const resolvedSite = await resolveOptionalProjectSiteInTx(
+    tx,
+    company.id,
+    project,
+    String(body.siteId ?? ''),
+  );
   const input: MaterialReceiptInput = {
-    siteId: String(body.siteId ?? ''),
+    siteId: resolvedSite.siteId,
     materialId: String(body.materialId ?? ''),
     movementDate: String(body.movementDate ?? ''),
     quantityMilli: Number(body.quantityMilli),
@@ -376,7 +383,7 @@ export async function recordMaterialReceiptInTx(
   const materialRows = UUID_RE.test(input.materialId)
     ? await tx.select().from(materials).where(eq(materials.id, input.materialId))
     : [];
-  const fieldErrors = validateMaterialReceipt(input, project.sites, materialRows);
+  const fieldErrors = validateMaterialReceipt(input, resolvedSite.sites, materialRows);
 
   let supplier: { id: string; code: string; name: string } | null = null;
   let bill: { id: string; partyId: string; supplierInvoiceNumber: string } | null = null;
@@ -413,7 +420,7 @@ export async function recordMaterialReceiptInTx(
   if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
 
   const material = materialRows[0]!;
-  const site = project.sites.find((s) => s.id === input.siteId)!;
+  const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const valuePaise = receiptValuePaise(input.quantityMilli, input.ratePaise);
   await tx.insert(materialMovements).values({
     id: uuidv7(),
@@ -454,8 +461,14 @@ export async function recordMaterialIssueInTx(
 ): Promise<ProjectDetail> {
   assertOpen(project);
   const body = (rawBody ?? {}) as Partial<MaterialIssueInput>;
+  const resolvedSite = await resolveOptionalProjectSiteInTx(
+    tx,
+    company.id,
+    project,
+    String(body.siteId ?? ''),
+  );
   const input: MaterialIssueInput = {
-    siteId: String(body.siteId ?? ''),
+    siteId: resolvedSite.siteId,
     materialId: String(body.materialId ?? ''),
     movementDate: String(body.movementDate ?? ''),
     quantityMilli: Number(body.quantityMilli),
@@ -468,7 +481,7 @@ export async function recordMaterialIssueInTx(
     : [];
   if (!material) input.materialId = '';
   // Stock is recomputed after locking the material so concurrent issues cannot overdraw it.
-  const siteInProject = project.sites.some((s) => s.id === input.siteId);
+  const siteInProject = resolvedSite.sites.some((s) => s.id === input.siteId);
   const movementRows =
     material && siteInProject
       ? await tx
@@ -506,13 +519,13 @@ export async function recordMaterialIssueInTx(
       createdAt: row.createdAt.toISOString(),
     })),
   );
-  const fieldErrors = validateMaterialIssue(input, project.sites, stock);
+  const fieldErrors = validateMaterialIssue(input, resolvedSite.sites, stock);
   if (input.isBillable && !project.clientId) {
     fieldErrors.isBillable = 'Link a client to this project before marking material issues billable.';
   }
   if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
 
-  const site = project.sites.find((s) => s.id === input.siteId)!;
+  const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const position = stock[0]!;
   const valuePaise = issueValuePaise(position, input.quantityMilli);
   await tx.insert(materialMovements).values({

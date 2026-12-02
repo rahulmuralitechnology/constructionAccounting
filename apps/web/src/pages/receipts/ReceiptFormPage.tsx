@@ -52,7 +52,7 @@ export interface ReceiptFormData {
   preset: { customer: Party; openInvoices: OpenInvoice[]; invoiceId: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
@@ -235,7 +235,7 @@ export function ReceiptFormPage() {
                   renderInput={(params) => (
                     <TextField
                       {...params}
-                      label="Customer"
+                      label="Client"
                       required
                       error={Boolean(errors.partyId)}
                       helperText={errors.partyId}

@@ -10,7 +10,6 @@ import {
   formatPaise,
   todayInIndia,
   type Bill,
-  type Company,
   type Ledger,
   type OfflineTimeLimits,
   type Party,
@@ -21,29 +20,12 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 const DAY_MS = 86_400_000;
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const offlineLimitAlert = (page: Page) => page.getByRole('alert', { name: 'Offline time limit' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -64,16 +46,6 @@ async function userIdOf(api: APIRequestContext): Promise<string> {
   const res = await api.get('/api/auth/session');
   expect(res.ok(), await res.text()).toBe(true);
   return ((await res.json()) as { user: { id: string } }).user.id;
-}
-
-async function openCompanySection(page: Page, company: Company, section: string) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
 }
 
 async function fillLine(
@@ -223,15 +195,17 @@ test.describe('F3.07 Offline time limits', () => {
 
       let desktop = await launchDesktop(playwright, { profileDir });
       try {
-        await signIn(desktop.page, accountant);
+        await signInUi(desktop.page, accountant);
+        await openHome(desktop.page);
         const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
         await expect(deviceCard).toContainText('Waiting for approval');
         const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
 
         // Owner opens Devices page in web UI and configures offline time limits.
         await adminPage.goto('/');
-        await signIn(adminPage, owner);
-        await sideNav(adminPage).getByRole('link', { name: 'Devices' }).click();
+        await signInUi(adminPage, owner);
+        await openHome(adminPage);
+        await adminPage.getByRole('button', { name: 'Devices', exact: true }).click();
         await expect(adminPage.getByRole('heading', { level: 1, name: 'Devices' })).toBeVisible();
 
         const reminderInput = adminPage.getByLabel('Reminder banner (days)');
@@ -332,7 +306,7 @@ test.describe('F3.07 Offline time limits', () => {
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
 
         await expect(page.getByRole('banner')).toContainText('Working offline');
         await expect(offlineLimitAlert(page)).toBeVisible();
@@ -356,7 +330,7 @@ test.describe('F3.07 Offline time limits', () => {
         await expect(
           page.getByRole('heading', { level: 1, name: expectedDay3VoucherNumber }),
         ).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
       } finally {
         await desktop.close();
       }
@@ -370,7 +344,7 @@ test.describe('F3.07 Offline time limits', () => {
       });
       try {
         const { page } = desktop;
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
 
         await expect(offlineLimitAlert(page)).toBeVisible();
         await expect(offlineLimitAlert(page)).toContainText(
@@ -424,7 +398,7 @@ test.describe('F3.07 Offline time limits', () => {
       });
       try {
         const { page } = desktop;
-        await signIn(page, accountant);
+        await signInUi(page, accountant);
 
         await expect(offlineLimitAlert(page)).toBeVisible();
         await expect(offlineLimitAlert(page)).toContainText(
@@ -444,10 +418,9 @@ test.describe('F3.07 Offline time limits', () => {
         await expect(page.getByRole('button', { name: 'Delete draft' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
 
-        // Supplier bills & attachments: readable, but New bill / Edit bill / Submit / Upload are disabled.
-        await sideNav(page).getByRole('link', { name: 'Supplier bills' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'New bill' })).toBeDisabled();
+        // Purchase Bills & attachments: readable, but New purchase bill / Edit bill / Submit / Upload are disabled.
+        await openCompanySection(page, company, 'Purchase Bills');
+        await expect(page.getByRole('button', { name: 'New purchase bill' })).toBeDisabled();
         await page
           .getByRole('grid', { name: 'Bills' })
           .getByRole('row', { name: new RegExp(billInvoiceNo) })
@@ -459,30 +432,25 @@ test.describe('F3.07 Offline time limits', () => {
         await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Upload document' })).toBeDisabled();
 
-        // Client invoices: New invoice is disabled.
-        await sideNav(page).getByRole('link', { name: 'Client invoices' }).click();
-        await expect(
-          page.getByRole('heading', { level: 1, name: 'Client invoices' }),
-        ).toBeVisible();
-        await expect(page.getByRole('button', { name: 'New invoice' })).toBeDisabled();
+        // Client invoices: New client invoice is disabled.
+        await openCompanySection(page, company, 'Client Invoices');
+        await expect(page.getByRole('button', { name: 'New client invoice' })).toBeDisabled();
 
-        // Parties: existing party is readable, New party / Save changes / Deactivate / Upload are disabled.
-        await sideNav(page).getByRole('link', { name: 'Parties' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'New party' })).toBeDisabled();
+        // Contacts: existing contact is readable, New contact / Save changes / Deactivate / Upload are disabled.
+        await openCompanySection(page, company, 'Contacts');
+        await expect(page.getByRole('button', { name: 'New contact' })).toBeDisabled();
         await page
-          .getByRole('grid', { name: 'Parties' })
+          .getByRole('grid', { name: 'Contacts' })
           .getByRole('row', { name: new RegExp(supplier.name) })
           .click();
         await expect(page.getByRole('heading', { level: 1, name: supplier.name })).toBeVisible();
-        await expect(page.getByLabel(/^Party name/)).toBeDisabled();
+        await expect(page.getByLabel(/^Contact name/)).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Deactivate party' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Upload document' })).toBeDisabled();
 
         // Trial balance: offline reporting remains available at Day 14.
-        await sideNav(page).getByRole('link', { name: 'Trial balance' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+        await openCompanySection(page, company, 'Trial Balance');
         await expect(
           page
             .getByRole('grid', { name: 'Trial balance' })
@@ -533,6 +501,7 @@ test.describe('F3.07 Offline time limits', () => {
         await page.getByLabel('Office network (LAN) address').fill(DEPLOY_URL);
         await page.getByRole('button', { name: 'Save and connect' }).click();
 
+        await openHome(page);
         await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
         const onlineCard = page.getByRole('region', { name: 'This device' });
         await expect(onlineCard).toContainText('Offline ready');
@@ -550,7 +519,7 @@ test.describe('F3.07 Offline time limits', () => {
         await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Post voucher' })).toBeEnabled();
         await page.getByRole('button', { name: 'Post voucher' }).click();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Posted');
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
       } finally {
         await desktop.close();
       }

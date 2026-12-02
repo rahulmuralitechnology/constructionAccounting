@@ -18,23 +18,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openGeneralLedger(page: Page, company: Company) {
-  const sideNav = page.getByRole('navigation', { name: 'Side navigation' });
-  await sideNav.getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav.getByRole('link', { name: 'General ledger' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'General ledger' })).toBeVisible();
+  await openCompanySection(page, company, 'General Ledger');
 }
 
 async function chooseLedger(page: Page, ledger: Ledger) {
@@ -198,7 +185,7 @@ test.describe('F1.10 General ledger report', () => {
   });
 
   test('ledger lists posted entries with the right running balance', async ({ appPage }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openGeneralLedger(appPage, company);
     await expect(
       appPage.getByText('Choose a ledger to see its posted entries and running balance.'),
@@ -243,7 +230,7 @@ test.describe('F1.10 General ledger report', () => {
 
   test('entries can be filtered by date and dimension', async ({ appPage }) => {
     const second = year.periods[1]!;
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
     await openGeneralLedger(appPage, company);
     await chooseLedger(appPage, bank);
 

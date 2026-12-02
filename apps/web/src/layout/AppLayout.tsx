@@ -3,83 +3,85 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react';
-import { Link as RouterLink, Outlet, useLoaderData, useLocation, useParams } from 'react-router';
+import {
+  Link as RouterLink,
+  Outlet,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router';
 import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import Collapse from '@mui/material/Collapse';
+import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import ListSubheader from '@mui/material/ListSubheader';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
+import TextField from '@mui/material/TextField';
 import Toolbar from '@mui/material/Toolbar';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
-import SavingsIcon from '@mui/icons-material/Savings';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
-import ArticleIcon from '@mui/icons-material/Article';
+import AddIcon from '@mui/icons-material/Add';
 import AssessmentIcon from '@mui/icons-material/Assessment';
 import BackupIcon from '@mui/icons-material/Backup';
-import ListAltIcon from '@mui/icons-material/ListAlt';
+import BalanceIcon from '@mui/icons-material/Balance';
 import BusinessIcon from '@mui/icons-material/Business';
+import CategoryIcon from '@mui/icons-material/Category';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import ClearIcon from '@mui/icons-material/Clear';
 import CompareArrowsIcon from '@mui/icons-material/CompareArrows';
 import ComputerIcon from '@mui/icons-material/Computer';
-import DashboardIcon from '@mui/icons-material/Dashboard';
-import CallReceivedIcon from '@mui/icons-material/CallReceived';
-import DescriptionIcon from '@mui/icons-material/Description';
-import RequestQuoteIcon from '@mui/icons-material/RequestQuote';
-import PaymentsIcon from '@mui/icons-material/Payments';
-import PendingActionsIcon from '@mui/icons-material/PendingActions';
-import FactCheckIcon from '@mui/icons-material/FactCheck';
-import RuleFolderIcon from '@mui/icons-material/RuleFolder';
 import ContactsIcon from '@mui/icons-material/Contacts';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import DescriptionIcon from '@mui/icons-material/Description';
 import EngineeringIcon from '@mui/icons-material/Engineering';
 import EventIcon from '@mui/icons-material/Event';
-import EventRepeatIcon from '@mui/icons-material/EventRepeat';
-import HomeIcon from '@mui/icons-material/Home';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import FactCheckIcon from '@mui/icons-material/FactCheck';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import HomeIcon from '@mui/icons-material/Home';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import LockClockIcon from '@mui/icons-material/LockClock';
-import MenuIcon from '@mui/icons-material/Menu';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
+import MenuIcon from '@mui/icons-material/Menu';
 import NotificationsOutlinedIcon from '@mui/icons-material/NotificationsOutlined';
-import NumbersIcon from '@mui/icons-material/Numbers';
 import PeopleIcon from '@mui/icons-material/People';
-import BalanceIcon from '@mui/icons-material/Balance';
-import InputIcon from '@mui/icons-material/Input';
-import SellIcon from '@mui/icons-material/Sell';
-import PostAddIcon from '@mui/icons-material/PostAdd';
-import BadgeIcon from '@mui/icons-material/Badge';
-import CardTravelIcon from '@mui/icons-material/CardTravel';
-import CategoryIcon from '@mui/icons-material/Category';
-import PolicyIcon from '@mui/icons-material/Policy';
-import PointOfSaleIcon from '@mui/icons-material/PointOfSale';
-import PriceCheckIcon from '@mui/icons-material/PriceCheck';
-import ReceiptIcon from '@mui/icons-material/Receipt';
 import PercentIcon from '@mui/icons-material/Percent';
+import PostAddIcon from '@mui/icons-material/PostAdd';
+import ReceiptIcon from '@mui/icons-material/Receipt';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import RequestQuoteIcon from '@mui/icons-material/RequestQuote';
+import RuleFolderIcon from '@mui/icons-material/RuleFolder';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import SearchIcon from '@mui/icons-material/Search';
 import SecurityIcon from '@mui/icons-material/Security';
+import SellIcon from '@mui/icons-material/Sell';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
 import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
-import SyncAltIcon from '@mui/icons-material/SyncAlt';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import WaterfallChartIcon from '@mui/icons-material/WaterfallChart';
 import type { ServerConnection, SessionInfo } from '@ledgerworks/core';
+import { BrandLogo } from '@ledgerworks/ui';
 import {
   can,
   type CompanySummary,
@@ -94,6 +96,13 @@ import {
   NOTIFICATIONS_UPDATED_EVENT,
 } from '../pages/notifications/NotificationBell';
 import { CompanySwitcher } from './CompanySwitcher';
+import {
+  companyNavItemMatches,
+  getCompanyNavGroups,
+  getQuickCreateActions,
+  type CompanyNavItem,
+  type NavGroupId,
+} from './navigation';
 
 export interface LayoutData {
   session: SessionInfo;
@@ -127,9 +136,90 @@ interface NavItem {
   to: string;
   icon: ReactNode;
   badgeCount?: number;
+  keywords?: readonly string[];
 }
 
-const DRAWER_WIDTH = 248;
+const DRAWER_WIDTH = 268;
+const NAV_STORAGE_KEY = 'ledgerworks.nav.expandedGroups';
+
+function readStoredGroups(): Partial<Record<NavGroupId, boolean>> {
+  try {
+    const raw = window.localStorage.getItem(NAV_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === 'object') {
+      return parsed as Partial<Record<NavGroupId, boolean>>;
+    }
+  } catch {
+    // Ignore storage read errors in restricted contexts.
+  }
+  return {};
+}
+
+function writeStoredGroups(next: Partial<Record<NavGroupId, boolean>>) {
+  try {
+    window.localStorage.setItem(NAV_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage write errors.
+  }
+}
+
+function companyNavIcon(key: CompanyNavItem['iconKey']): ReactNode {
+  switch (key) {
+    case 'overview':
+      return <DashboardIcon />;
+    case 'projects':
+      return <EngineeringIcon />;
+    case 'approvals':
+      return <FactCheckIcon />;
+    case 'contacts':
+      return <ContactsIcon />;
+    case 'purchases':
+      return <RequestQuoteIcon />;
+    case 'sales':
+      return <DescriptionIcon />;
+    case 'expenses':
+      return <ReceiptIcon />;
+    case 'banking':
+      return <AccountBalanceIcon />;
+    case 'vouchers':
+      return <PostAddIcon />;
+    case 'ageing':
+      return <ScheduleIcon />;
+    case 'profit_loss':
+      return <TrendingUpIcon />;
+    case 'balance_sheet':
+      return <AccountBalanceIcon />;
+    case 'cash_flow':
+      return <WaterfallChartIcon />;
+    case 'project_reports':
+      return <AssessmentIcon />;
+    case 'expense_reports':
+      return <AssessmentIcon />;
+    case 'tax_reports':
+      return <AssessmentIcon />;
+    case 'tds':
+      return <ReceiptLongIcon />;
+    case 'trial_balance':
+      return <BalanceIcon />;
+    case 'general_ledger':
+      return <MenuBookIcon />;
+    case 'accounts':
+      return <AccountTreeIcon />;
+    case 'tax_codes':
+      return <PercentIcon />;
+    case 'categories':
+      return <CategoryIcon />;
+    case 'dimensions':
+      return <SellIcon />;
+    case 'workflows':
+      return <RuleFolderIcon />;
+    case 'financial_years':
+      return <EventIcon />;
+    case 'import':
+      return <UploadFileIcon />;
+  }
+}
 
 function groupItems(
   session: SessionInfo,
@@ -150,51 +240,60 @@ function groupItems(
     ).length >= 2;
   const showSyncIssues = Boolean(window.ledgerworks) || (syncStatus?.issuesCount ?? 0) > 0;
   return [
-    { label: 'Home', to: '/home', icon: <HomeIcon /> },
-    { label: 'Search', to: '/search', icon: <SearchIcon /> },
+    { label: 'Home', to: '/home', icon: <HomeIcon />, keywords: ['start', 'companies'] },
+    { label: 'Search', to: '/search', icon: <SearchIcon />, keywords: ['find', 'global'] },
     {
       label: 'Notifications',
       to: current ? `/c/${current.id}/notifications` : '/notifications',
       icon: <NotificationsOutlinedIcon />,
       badgeCount: notificationsCount,
+      keywords: ['alerts', 'inbox'],
     },
     ...(showSyncIssues
-      ? [{ label: 'Sync issues', to: '/sync-issues', icon: <SyncProblemIcon /> }]
+      ? [
+        {
+          label: 'Sync issues',
+          to: '/sync-issues',
+          icon: <SyncProblemIcon />,
+          keywords: ['offline'],
+        },
+      ]
       : []),
     ...(isOwner
       ? [
-          {
-            label: 'Owner dashboard',
-            to: '/owner-dashboard',
-            icon: <DashboardIcon />,
-          },
-          { label: 'Companies', to: '/companies', icon: <BusinessIcon /> },
-          {
-            label: 'Group cash position',
-            to: '/cash-position',
-            icon: <AccountBalanceWalletIcon />,
-          },
-          {
-            label: 'Group account mapping',
-            to: '/group/account-mapping',
-            icon: <AccountTreeIcon />,
-          },
-          {
-            label: 'Consolidated reports',
-            to: '/group/consolidation',
-            icon: <AssessmentIcon />,
-          },
-          {
-            label: 'Consolidated cash flow',
-            to: '/group/cash-flow',
-            icon: <ShowChartIcon />,
-          },
-          {
-            label: 'Backups & recovery',
-            to: '/backups',
-            icon: <BackupIcon />,
-          },
-        ]
+        {
+          label: 'Owner dashboard',
+          to: '/owner-dashboard',
+          icon: <DashboardIcon />,
+          keywords: ['kpi', 'group'],
+        },
+        { label: 'Companies', to: '/companies', icon: <BusinessIcon /> },
+        {
+          label: 'Group cash position',
+          to: '/cash-position',
+          icon: <AccountBalanceWalletIcon />,
+        },
+        {
+          label: 'Group account mapping',
+          to: '/group/account-mapping',
+          icon: <AccountTreeIcon />,
+        },
+        {
+          label: 'Consolidated reports',
+          to: '/group/consolidation',
+          icon: <AssessmentIcon />,
+        },
+        {
+          label: 'Consolidated cash flow',
+          to: '/group/cash-flow',
+          icon: <ShowChartIcon />,
+        },
+        {
+          label: 'Backups & recovery',
+          to: '/backups',
+          icon: <BackupIcon />,
+        },
+      ]
       : []),
     ...(canViewIntercompany
       ? [{ label: 'Inter-company', to: '/inter-company', icon: <CompareArrowsIcon /> }]
@@ -212,178 +311,124 @@ function groupItems(
   ];
 }
 
-function companyItems(company: CompanySummary): NavItem[] {
-  const base = `/c/${company.id}`;
-  return [
-    ...(can(company.role, 'accounting', 'view')
-      ? [
-          { label: 'Chart of accounts', to: `${base}/chart`, icon: <AccountTreeIcon /> },
-          { label: 'Ledgers', to: `${base}/ledgers`, icon: <ReceiptLongIcon /> },
-          { label: 'Cash & bank', to: `${base}/banking`, icon: <AccountBalanceIcon /> },
-          {
-            label: 'Cash position',
-            to: `${base}/cash-position`,
-            icon: <AccountBalanceWalletIcon />,
-          },
-          { label: 'Cheque register', to: `${base}/banking/cheques`, icon: <ListAltIcon /> },
-          { label: 'Vouchers', to: `${base}/vouchers`, icon: <PostAddIcon /> },
-          { label: 'Parties', to: `${base}/parties`, icon: <ContactsIcon /> },
-          { label: 'Supplier bills', to: `${base}/bills`, icon: <RequestQuoteIcon /> },
-          {
-            label: 'Recurring bills',
-            to: `${base}/recurring-bills`,
-            icon: <EventRepeatIcon />,
-          },
-          { label: 'Supplier payments', to: `${base}/payments`, icon: <PaymentsIcon /> },
-          { label: 'Payables', to: `${base}/payables`, icon: <PendingActionsIcon /> },
-          {
-            label: 'Retention payable',
-            to: `${base}/retention-payable`,
-            icon: <SavingsIcon />,
-          },
-          { label: 'Client invoices', to: `${base}/invoices`, icon: <DescriptionIcon /> },
-          { label: 'Customer receipts', to: `${base}/receipts`, icon: <CallReceivedIcon /> },
-          { label: 'Party netting', to: `${base}/netting`, icon: <CompareArrowsIcon /> },
-          { label: 'Office expenses', to: `${base}/expenses`, icon: <ReceiptIcon /> },
-          { label: 'Expense categories', to: `${base}/expense-categories`, icon: <CategoryIcon /> },
-          { label: 'TA/DA claims', to: `${base}/claims`, icon: <CardTravelIcon /> },
-          { label: 'TA/DA grades', to: `${base}/tada-grades`, icon: <BadgeIcon /> },
-          { label: 'Expense policies', to: `${base}/expense-policies`, icon: <PolicyIcon /> },
-          {
-            label: 'Employee advances',
-            to: `${base}/employee-advances`,
-            icon: <AccountBalanceWalletIcon />,
-          },
-          {
-            label: 'Employee reimbursements',
-            to: `${base}/reimbursements`,
-            icon: <PriceCheckIcon />,
-          },
-          {
-            label: 'Petty cash',
-            to: `${base}/petty-cash`,
-            icon: <PointOfSaleIcon />,
-          },
-          {
-            label: 'Billable costs',
-            to: `${base}/billable-costs`,
-            icon: <RequestQuoteIcon />,
-          },
-          ...(can(company.role, 'accounting', 'approve')
-            ? [{ label: 'Approvals', to: `${base}/approvals`, icon: <FactCheckIcon /> }]
-            : []),
-          { label: 'Opening balances', to: `${base}/opening-balances`, icon: <InputIcon /> },
-          { label: 'Trial balance', to: `${base}/trial-balance`, icon: <BalanceIcon /> },
-          { label: 'General ledger', to: `${base}/general-ledger`, icon: <MenuBookIcon /> },
-          { label: 'Profit and loss', to: `${base}/profit-and-loss`, icon: <TrendingUpIcon /> },
-          { label: 'Balance sheet', to: `${base}/balance-sheet`, icon: <AccountBalanceIcon /> },
-          { label: 'Cash flow', to: `${base}/cash-flow`, icon: <WaterfallChartIcon /> },
-          { label: 'Ageing reports', to: `${base}/ageing`, icon: <ScheduleIcon /> },
-          { label: 'Expense reports', to: `${base}/expense-reports`, icon: <AssessmentIcon /> },
-          ...(can(company.role, 'projects', 'view')
-            ? [
-                {
-                  label: 'Project reports',
-                  to: `${base}/project-reports`,
-                  icon: <AssessmentIcon />,
-                },
-              ]
-            : []),
-          { label: 'Cost dimensions', to: `${base}/dimensions`, icon: <SellIcon /> },
-          { label: 'Tax codes', to: `${base}/tax-codes`, icon: <PercentIcon /> },
-          { label: 'TDS & summaries', to: `${base}/tds`, icon: <ReceiptLongIcon /> },
-          { label: 'Tax reports', to: `${base}/tax-reports`, icon: <AssessmentIcon /> },
-          { label: 'Period close', to: `${base}/period-close`, icon: <LockClockIcon /> },
-          { label: 'Financial years', to: `${base}/financial-years`, icon: <EventIcon /> },
-          { label: 'Voucher numbering', to: `${base}/voucher-numbering`, icon: <NumbersIcon /> },
-          {
-            label: 'Approval workflows',
-            to: `${base}/approval-workflows`,
-            icon: <RuleFolderIcon />,
-          },
-          {
-            label: 'Document templates',
-            to: `${base}/document-templates`,
-            icon: <ArticleIcon />,
-          },
-        ]
-      : []),
-    ...(can(company.role, 'projects', 'view')
-      ? [{ label: 'Projects', to: `${base}/projects`, icon: <EngineeringIcon /> }]
-      : []),
-    ...(can(company.role, 'accounting', 'create') || can(company.role, 'projects', 'create')
-      ? [{ label: 'Bulk import', to: `${base}/import`, icon: <UploadFileIcon /> }]
-      : []),
-    ...(can(company.role, 'accounting', 'view')
-      ? [{ label: 'Data migration', to: `${base}/migration`, icon: <SyncAltIcon /> }]
-      : []),
-  ];
-}
-
-function NavSection({
+function CollapsibleNavGroup({
+  id,
   title,
+  expanded,
+  onToggle,
   items,
   onNavigate,
 }: {
+  id: NavGroupId;
   title: string;
-  items: NavItem[];
+  expanded: boolean;
+  onToggle: () => void;
+  items: Array<NavItem & { selected: boolean }>;
   onNavigate: () => void;
 }) {
-  const { pathname } = useLocation();
+  const listId = `nav-group-${id}`;
   return (
-    <List
-      aria-label={title}
-      subheader={
-        <ListSubheader disableSticky sx={{ lineHeight: 2.5, pt: 1 }}>
-          <Typography variant="overline" color="text.secondary" noWrap component="span">
-            {title}
-          </Typography>
-        </ListSubheader>
-      }
-    >
-      {items.map((item) => (
-        <ListItemButton
-          key={item.to}
-          component={RouterLink}
-          to={item.to}
-          aria-label={(item.badgeCount ?? 0) > 0 ? item.label : undefined}
-          selected={(() => {
-            const itemPath = item.to.split('?')[0] ?? item.to;
-            return (
-              pathname === itemPath ||
-              (pathname.startsWith(`${itemPath}/`) &&
-                !(itemPath.endsWith('/banking') && pathname.includes('/banking/cheques')))
-            );
-          })()}
-          onClick={onNavigate}
-          sx={{ mx: 1, borderRadius: 1 }}
-        >
-          <ListItemIcon sx={{ minWidth: 36 }}>{item.icon}</ListItemIcon>
-          <ListItemText primary={item.label} />
-          {(item.badgeCount ?? 0) > 0 && (
-            <Chip
-              aria-hidden="true"
-              size="small"
-              color="warning"
-              label={item.badgeCount}
-              sx={{ ml: 1, height: 20, fontSize: '0.75rem' }}
-            />
-          )}
-        </ListItemButton>
-      ))}
-    </List>
+    <Box sx={{ px: 1, pt: 0.5 }}>
+      <ListItemButton
+        onClick={onToggle}
+        aria-expanded={expanded}
+        aria-controls={listId}
+        sx={{ borderRadius: 1, py: 0.5, px: 1.5 }}
+      >
+        <ListItemText
+          primary={
+            <Typography variant="overline" color="text.secondary" noWrap>
+              {title}
+            </Typography>
+          }
+        />
+        {expanded ? (
+          <ExpandMoreIcon fontSize="small" color="action" />
+        ) : (
+          <ChevronRightIcon fontSize="small" color="action" />
+        )}
+      </ListItemButton>
+      <Collapse in={expanded} unmountOnExit={false}>
+        <List id={listId} aria-label={title} dense disablePadding>
+          {items.map((item) => (
+            <ListItemButton
+              key={item.to}
+              component={RouterLink}
+              to={item.to}
+              aria-label={(item.badgeCount ?? 0) > 0 ? item.label : undefined}
+              selected={item.selected}
+              onClick={onNavigate}
+              sx={{
+                position: 'relative',
+                borderRadius: 2,
+                mb: 0.35,
+                py: 0.7,
+                transition: 'background-color 140ms ease, color 140ms ease',
+                '&.Mui-selected': {
+                  bgcolor: 'rgba(15, 23, 42, 0.07)',
+                  color: 'primary.main',
+                  '&:hover': { bgcolor: 'rgba(15, 23, 42, 0.1)' },
+                  '&::before': {
+                    content: '""',
+                    position: 'absolute',
+                    left: 4,
+                    top: 6,
+                    bottom: 6,
+                    width: 3,
+                    borderRadius: 99,
+                    bgcolor: 'secondary.light',
+                  },
+                },
+              }}
+            >
+              <ListItemIcon
+                sx={{
+                  minWidth: 34,
+                  color: item.selected ? 'primary.main' : 'text.secondary',
+                }}
+              >
+                {item.icon}
+              </ListItemIcon>
+              <ListItemText
+                primary={item.label}
+                slotProps={{
+                  primary: {
+                    fontSize: '0.875rem',
+                    fontWeight: item.selected ? 600 : 500,
+                  },
+                }}
+              />
+              {(item.badgeCount ?? 0) > 0 && (
+                <Chip
+                  aria-hidden="true"
+                  size="small"
+                  color="warning"
+                  label={item.badgeCount}
+                  sx={{ ml: 1, height: 20, fontSize: '0.75rem' }}
+                />
+              )}
+            </ListItemButton>
+          ))}
+        </List>
+      </Collapse>
+    </Box>
   );
 }
 
-/** Frame for signed-in pages: app bar with the current company, and navigation by permission. */
+/** Frame for signed-in pages: app bar with the current company, and consolidated role-based navigation. */
 export function AppLayout() {
   const { session, companies, syncStatus } = useLoaderData() as LayoutData;
   const { companyId } = useParams();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const theme = useTheme();
   const wide = useMediaQuery(theme.breakpoints.up('md'));
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [quickCreateAnchor, setQuickCreateAnchor] = useState<HTMLElement | null>(null);
+  const [menuFilter, setMenuFilter] = useState('');
+  const [expandedGroups, setExpandedGroups] =
+    useState<Partial<Record<NavGroupId, boolean>>>(readStoredGroups);
   const [notifications, setNotifications] = useState<NotificationsResponse | null>(null);
   const [desktopConnection, setDesktopConnection] = useState<ServerConnection | null>(null);
   const current = companyId ? companies.find((company) => company.id === companyId) : undefined;
@@ -394,6 +439,24 @@ export function AppLayout() {
     : isOwnerLargeFleet
       ? 'group'
       : pathname;
+
+  const companyGroups = useMemo(
+    () => (current ? getCompanyNavGroups(current) : []),
+    [current],
+  );
+  const quickCreateActions = useMemo(
+    () => (current ? getQuickCreateActions(current) : []),
+    [current],
+  );
+  const rawGroupItems = useMemo(
+    () => groupItems(session, companies, syncStatus, current, notifications?.activeCount ?? 0),
+    [session, companies, syncStatus, current, notifications?.activeCount],
+  );
+
+  const stage: OfflineLimitStage = syncStatus?.offline
+    ? (syncStatus.offlineLimitState?.stage ?? 'normal')
+    : 'normal';
+  const isOfflineReadOnly = stage === 'read_only';
 
   const refreshNotifications = useCallback(async () => {
     if (session.user.mfaSetupRequired) {
@@ -413,6 +476,30 @@ export function AppLayout() {
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
+  // Auto-expand whichever section matches the active route and persist it.
+  useEffect(() => {
+    if (!current) {
+      setExpandedGroups((prev) => {
+        if (prev.group === true) return prev;
+        const next = { ...prev, group: true };
+        writeStoredGroups(next);
+        return next;
+      });
+      return;
+    }
+    const activeGroup = companyGroups.find((group) =>
+      group.items.some((item) => companyNavItemMatches(item, pathname, current.id)),
+    );
+    if (activeGroup) {
+      setExpandedGroups((prev) => {
+        if (prev[activeGroup.id] === true) return prev;
+        const next = { ...prev, [activeGroup.id]: true };
+        writeStoredGroups(next);
+        return next;
+      });
+    }
+  }, [current, companyGroups, pathname]);
 
   useEffect(() => {
     if (isOwnerLargeFleet) {
@@ -469,7 +556,7 @@ export function AppLayout() {
       .then((next) => {
         if (active) setDesktopConnection(next);
       })
-      .catch(() => {});
+      .catch(() => { });
     const unsubscribe = server.onConnectionChange?.((next) => {
       if (active) setDesktopConnection(next);
     });
@@ -494,28 +581,152 @@ export function AppLayout() {
     };
   }, [currentCompanyId, refreshNotifications]);
 
+  function toggleGroup(id: NavGroupId, currentExpanded: boolean) {
+    setExpandedGroups((prev) => {
+      const next = { ...prev, [id]: !currentExpanded };
+      writeStoredGroups(next);
+      return next;
+    });
+  }
+
+  const normalizedFilter = menuFilter.trim().toLowerCase();
+  const matchesFilter = (label: string, keywords?: readonly string[]) => {
+    if (!normalizedFilter) return true;
+    if (label.toLowerCase().includes(normalizedFilter)) return true;
+    return (keywords ?? []).some((kw) => kw.toLowerCase().includes(normalizedFilter));
+  };
+
+  const filteredCompanyGroups = companyGroups
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => matchesFilter(item.label, item.keywords))
+        .map((item) => ({
+          label: item.label,
+          to: `/c/${current!.id}/${item.path}`,
+          icon: companyNavIcon(item.iconKey),
+          selected: companyNavItemMatches(item, pathname, current!.id),
+        })),
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const filteredGroupSectionItems = rawGroupItems
+    .filter((item) => matchesFilter(item.label, item.keywords))
+    .map((item) => {
+      const itemPath = item.to.split('?')[0] ?? item.to;
+      return {
+        ...item,
+        selected: pathname === itemPath || pathname.startsWith(`${itemPath}/`),
+      };
+    });
+
   const navigation = (
-    <Box component="nav" aria-label="Side navigation" sx={{ overflowY: 'auto' }}>
+    <Box component="nav" aria-label="Side navigation" sx={{ overflowY: 'auto', pb: 2 }}>
+      <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
+        <TextField
+          size="small"
+          fullWidth
+          label="Filter menu"
+          placeholder="Filter menu..."
+          value={menuFilter}
+          onChange={(event) => setMenuFilter(event.target.value)}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="action" />
+                </InputAdornment>
+              ),
+              endAdornment: menuFilter ? (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    aria-label="Clear menu filter"
+                    onClick={() => setMenuFilter('')}
+                  >
+                    <ClearIcon fontSize="small" />
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            },
+          }}
+        />
+      </Box>
+
       {current && (
-        <NavSection
-          title={current.legalName}
-          items={companyItems(current)}
+        <Box sx={{ px: 2, pb: 1 }}>
+          <Box
+            sx={{
+              px: 1.5,
+              py: 0.85,
+              borderRadius: 2,
+              bgcolor: 'background.default',
+              border: 1,
+              borderColor: 'divider',
+            }}
+          >
+            <Typography
+              variant="caption"
+              color="text.primary"
+              noWrap
+              component="p"
+              sx={{ fontWeight: 600 }}
+            >
+              {current.legalName}
+            </Typography>
+          </Box>
+        </Box>
+      )}
+
+      {filteredCompanyGroups.map((group) => {
+        const isExpanded = normalizedFilter
+          ? true
+          : (expandedGroups[group.id] ?? group.defaultOpen);
+        return (
+          <CollapsibleNavGroup
+            key={group.id}
+            id={group.id}
+            title={group.title}
+            expanded={isExpanded}
+            onToggle={() => toggleGroup(group.id, isExpanded)}
+            items={group.items}
+            onNavigate={() => setOpen(false)}
+          />
+        );
+      })}
+
+      {current && filteredCompanyGroups.length > 0 && filteredGroupSectionItems.length > 0 && (
+        <Divider sx={{ my: 1 }} />
+      )}
+
+      {filteredGroupSectionItems.length > 0 && (
+        <CollapsibleNavGroup
+          id="group"
+          title="Group"
+          expanded={
+            normalizedFilter ? true : (expandedGroups.group ?? !current)
+          }
+          onToggle={() => toggleGroup('group', expandedGroups.group ?? !current)}
+          items={filteredGroupSectionItems}
           onNavigate={() => setOpen(false)}
         />
       )}
-      <NavSection
-        title="Group"
-        items={groupItems(session, companies, syncStatus, current, notifications?.activeCount ?? 0)}
-        onNavigate={() => setOpen(false)}
-      />
+
+      {normalizedFilter &&
+        filteredCompanyGroups.length === 0 &&
+        filteredGroupSectionItems.length === 0 && (
+          <Typography variant="body2" color="text.secondary" sx={{ px: 2.5, py: 2 }}>
+            No matching pages
+          </Typography>
+        )}
     </Box>
   );
 
   const offlineBanner =
     syncStatus?.offline &&
-    syncStatus.offlineLimitState &&
-    syncStatus.offlineLimitState.stage !== 'normal' &&
-    syncStatus.offlineLimitState.message
+      syncStatus.offlineLimitState &&
+      syncStatus.offlineLimitState.stage !== 'normal' &&
+      syncStatus.offlineLimitState.message
       ? syncStatus.offlineLimitState
       : null;
 
@@ -526,7 +737,13 @@ export function AppLayout() {
           position="fixed"
           color="inherit"
           elevation={0}
-          sx={{ zIndex: theme.zIndex.drawer + 1, borderBottom: 1, borderColor: 'divider' }}
+          sx={{
+            zIndex: theme.zIndex.drawer + 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+            bgcolor: 'rgba(255, 255, 255, 0.88)',
+            backdropFilter: 'blur(12px)',
+          }}
         >
           <Toolbar sx={{ gap: { xs: 0.5, sm: 1.5, md: 2 }, px: { xs: 1.5, sm: 2, md: 3 } }}>
             {!wide && (
@@ -534,20 +751,16 @@ export function AppLayout() {
                 <MenuIcon />
               </IconButton>
             )}
-            <Typography
-              variant="h6"
-              component="div"
-              color="primary"
-              noWrap
+            <Box
               sx={{
-                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
                 mr: 'auto',
                 flexShrink: 0,
-                fontSize: { xs: '1rem', sm: '1.25rem' },
               }}
             >
-              LedgerWorks
-            </Typography>
+              <BrandLogo variant="compact" compactLabelOnMobile />
+            </Box>
             {session.tunnelReadOnly && (
               <Chip
                 size="small"
@@ -587,9 +800,8 @@ export function AppLayout() {
                 clickable
                 size="small"
                 color="warning"
-                label={`${syncStatus!.issuesCount} sync ${
-                  syncStatus!.issuesCount === 1 ? 'issue' : 'issues'
-                }`}
+                label={`${syncStatus!.issuesCount} sync ${syncStatus!.issuesCount === 1 ? 'issue' : 'issues'
+                  }`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
             )}
@@ -598,9 +810,8 @@ export function AppLayout() {
                 size="small"
                 color="info"
                 variant="outlined"
-                label={`${syncStatus!.pendingCount} pending ${
-                  syncStatus!.pendingCount === 1 ? 'change' : 'changes'
-                }`}
+                label={`${syncStatus!.pendingCount} pending ${syncStatus!.pendingCount === 1 ? 'change' : 'changes'
+                  }`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
             )}
@@ -609,14 +820,55 @@ export function AppLayout() {
                 size="small"
                 color={syncStatus?.lastAttachmentError ? 'warning' : 'info'}
                 variant="outlined"
-                label={`${syncStatus!.pendingAttachmentsCount} pending ${
-                  syncStatus!.pendingAttachmentsCount === 1 ? 'attachment' : 'attachments'
-                }`}
+                label={`${syncStatus!.pendingAttachmentsCount} pending ${syncStatus!.pendingAttachmentsCount === 1 ? 'attachment' : 'attachments'
+                  }`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
             )}
+            {!session.user.mfaSetupRequired && current && quickCreateActions.length > 0 && (
+              <>
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={<AddIcon />}
+                  aria-label="Quick create"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(quickCreateAnchor)}
+                  disabled={isOfflineReadOnly}
+                  onClick={(event) => setQuickCreateAnchor(event.currentTarget)}
+                  sx={{
+                    whiteSpace: 'nowrap',
+                    minWidth: { xs: 34, sm: 'auto' },
+                    px: { xs: 0.75, sm: 1.5 },
+                    flexShrink: 0,
+                    '& .MuiButton-startIcon': { mr: { xs: 0, sm: 0.75 } },
+                  }}
+                >
+                  <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+                    New
+                  </Box>
+                </Button>
+                <Menu
+                  anchorEl={quickCreateAnchor}
+                  open={Boolean(quickCreateAnchor)}
+                  onClose={() => setQuickCreateAnchor(null)}
+                >
+                  {quickCreateActions.map((action) => (
+                    <MenuItem
+                      key={action.id}
+                      onClick={() => {
+                        setQuickCreateAnchor(null);
+                        navigate(action.to);
+                      }}
+                    >
+                      {action.label}
+                    </MenuItem>
+                  ))}
+                </Menu>
+              </>
+            )}
             {!session.user.mfaSetupRequired && (
-              <Tooltip title="Global search (Ctrl+K)">
+              <Tooltip title="Global search & quick jump (Ctrl+K)">
                 <Button
                   color="inherit"
                   variant="outlined"
@@ -625,11 +877,17 @@ export function AppLayout() {
                   aria-label="Global search"
                   onClick={() => setSearchOpen(true)}
                   sx={{
+                    bgcolor: 'background.default',
+                    color: 'text.secondary',
                     borderColor: 'divider',
                     whiteSpace: 'nowrap',
                     minWidth: { xs: 36, sm: 'auto' },
                     px: { xs: 0.75, sm: 1.5 },
                     flexShrink: 0,
+                    '&:hover': {
+                      bgcolor: '#eef2f7',
+                      color: 'text.primary',
+                    },
                     '& .MuiButton-startIcon': { mr: { xs: 0, sm: 1 } },
                   }}
                 >
@@ -703,6 +961,8 @@ export function AppLayout() {
           <GlobalSearchDialog
             open={searchOpen}
             companies={companies}
+            currentCompany={current}
+            session={session}
             onClose={() => setSearchOpen(false)}
           />
         )}

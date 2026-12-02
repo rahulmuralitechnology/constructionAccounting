@@ -10,34 +10,17 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
-
 async function openBill(page: Page, company: Company, bill: Bill) {
-  await openSection(page, company, 'Supplier bills');
+  await openCompanySection(page, company, 'Purchase Bills');
   await page
     .getByRole('grid', { name: 'Bills' })
     .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) })
@@ -138,7 +121,7 @@ test.describe('F2.05 Approval workflow engine', () => {
     const bill = await createBill(accountantApi, 'RMC');
 
     // The accountant submits the draft.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openBill(appPage, company, bill);
     await expect(appPage.getByRole('region', { name: 'Approval' })).toHaveCount(0);
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
@@ -148,16 +131,20 @@ test.describe('F2.05 Approval workflow engine', () => {
     await expect(approval.getByLabel('Approval status')).toHaveText('Awaiting approval');
     await expect(appPage.getByRole('button', { name: 'Edit bill' })).toHaveCount(0);
     await expect(sideNav(appPage).getByRole('link', { name: 'Approvals' })).toHaveCount(0);
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // It waits in the approver's inbox at the default single step.
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     const row = inboxRow(appPage, bill);
     await expect(row).toContainText('Supplier bills');
     await expect(row).toContainText('Step 1 of 1 · Approval');
     await expect(row).toContainText(accountant.displayName);
-    await row.click();
+    await openApprovalDocumentFromInbox(
+      appPage,
+      new RegExp(bill.supplierInvoiceNumber),
+      bill.supplierInvoiceNumber,
+    );
     await expect(
       appPage.getByRole('heading', { level: 1, name: `Bill ${bill.supplierInvoiceNumber}` }),
     ).toBeVisible();
@@ -183,7 +170,7 @@ test.describe('F2.05 Approval workflow engine', () => {
     await expect(approval.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 
     // The inbox no longer lists it.
-    await openSection(appPage, company, 'Approvals');
+    await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, bill)).toHaveCount(0);
   });
 
@@ -191,8 +178,8 @@ test.describe('F2.05 Approval workflow engine', () => {
     appPage,
   }) => {
     // The owner sets up site approval followed by finance approval for bills.
-    await signIn(appPage, owner);
-    await openSection(appPage, company, 'Approval workflows');
+    await signInUi(appPage, owner);
+    await openCompanySection(appPage, company, 'Approval workflows');
     const bills = appPage.getByRole('region', { name: 'Supplier bills' });
     await expect(bills).toContainText('Using the default: one approval step by an Approver.');
     await bills.getByLabel('Step 1 name').fill('Site approval');
@@ -203,7 +190,7 @@ test.describe('F2.05 Approval workflow engine', () => {
     );
     await bills.getByRole('button', { name: 'Save workflow' }).click();
     await expect(bills.getByRole('alert')).toHaveText('Supplier bills workflow saved.');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     const bill = await createBill(accountantApi, 'RMC');
     expect(
@@ -211,10 +198,17 @@ test.describe('F2.05 Approval workflow engine', () => {
     ).toBe(200);
 
     // The approver decides the first step.
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, bill)).toContainText('Step 1 of 2 · Site approval');
-    await inboxRow(appPage, bill).click();
+    await openApprovalDocumentFromInbox(
+      appPage,
+      new RegExp(bill.supplierInvoiceNumber),
+      bill.supplierInvoiceNumber,
+    );
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Bill ${bill.supplierInvoiceNumber}` }),
+    ).toBeVisible();
     const approval = appPage.getByRole('region', { name: 'Approval' });
     await approval.getByRole('button', { name: 'Approve' }).click();
     await appPage
@@ -226,15 +220,19 @@ test.describe('F2.05 Approval workflow engine', () => {
     await expect(approval).toContainText(
       'The Finance approval step is for the Company Administrator role.',
     );
-    await openSection(appPage, company, 'Approvals');
+    await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, bill)).toHaveCount(0);
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // The company administrator returns it at the finance step; a comment is required.
-    await signIn(appPage, admin);
-    await openSection(appPage, company, 'Approvals');
+    await signInUi(appPage, admin);
+    await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, bill)).toContainText('Step 2 of 2 · Finance approval');
-    await inboxRow(appPage, bill).click();
+    await openApprovalDocumentFromInbox(
+      appPage,
+      new RegExp(bill.supplierInvoiceNumber),
+      bill.supplierInvoiceNumber,
+    );
     await approval.getByRole('button', { name: 'Return for correction' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'Return bill for correction' });
     await dialog.getByRole('button', { name: 'Return' }).click();
@@ -247,10 +245,10 @@ test.describe('F2.05 Approval workflow engine', () => {
     ).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');
     await expect(approval.getByLabel('Approval status')).toHaveText('Returned for correction');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // The accountant sees why, and can correct and submit the bill again.
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openBill(appPage, company, bill);
     await expect(appPage.getByRole('alert', { name: 'Returned for correction' })).toHaveText(
       `Returned by ${admin.displayName} at Finance approval: “${comment}”. Correct the bill and submit it again.`,

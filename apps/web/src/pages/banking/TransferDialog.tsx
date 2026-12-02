@@ -28,7 +28,7 @@ import {
 import { ApiError, createAccountTransfer } from '../../api';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from './DuplicateChequeAlert';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 

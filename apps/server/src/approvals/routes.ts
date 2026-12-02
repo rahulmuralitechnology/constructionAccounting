@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { approvalWorkflows, projects, uuidv7 } from '@ledgerworks/db';
+import { approvalWorkflows, attachments, projects, uuidv7 } from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
   APPROVAL_DOCUMENT_TYPES,
@@ -238,22 +238,44 @@ async function enrichApprovalRequests(
   requests: readonly ApprovalRequest[],
 ): Promise<ApprovalRequest[]> {
   if (requests.length === 0) return [];
-  const hasPolicyDocs = requests.some(
-    (item) => item.documentType === 'claim' || item.documentType === 'expense',
-  );
-  if (!hasPolicyDocs) return [...requests];
+  const docIds = [...new Set(requests.map((item) => item.documentId))];
+  const attachmentRows = await tx
+    .select({ entityId: attachments.entityId })
+    .from(attachments)
+    .where(inArray(attachments.entityId, docIds));
+  const counts = new Map<string, number>();
+  for (const row of attachmentRows) {
+    counts.set(row.entityId, (counts.get(row.entityId) ?? 0) + 1);
+  }
 
   return Promise.all(
     requests.map(async (item): Promise<ApprovalRequest> => {
+      const baseAttachmentCount = counts.get(item.documentId) ?? 0;
       if (item.documentType === 'claim') {
         const claim = await loadExpenseClaim(tx, item.documentId);
-        return claim ? { ...item, policyFlags: claim.policyFlags ?? [] } : item;
+        return claim
+          ? {
+              ...item,
+              policyFlags: claim.policyFlags ?? [],
+              missingReceiptCount: claim.missingReceiptCount,
+              attachmentCount: Math.max(
+                baseAttachmentCount,
+                claim.lines.filter((line) => Boolean(line.receiptAttachmentId)).length,
+              ),
+            }
+          : { ...item, attachmentCount: baseAttachmentCount };
       }
       if (item.documentType === 'expense') {
         const expense = await loadOfficeExpense(tx, item.documentId);
-        return expense ? { ...item, policyFlags: expense.policyFlags ?? [] } : item;
+        return expense
+          ? {
+              ...item,
+              policyFlags: expense.policyFlags ?? [],
+              attachmentCount: baseAttachmentCount,
+            }
+          : { ...item, attachmentCount: baseAttachmentCount };
       }
-      return item;
+      return { ...item, attachmentCount: baseAttachmentCount };
     }),
   );
 }

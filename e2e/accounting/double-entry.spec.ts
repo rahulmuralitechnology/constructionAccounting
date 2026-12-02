@@ -11,33 +11,27 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi as signIn } from '../support/ui';
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: 'Vouchers' | 'Ledgers') {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: section })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+async function openSection(
+  page: Page,
+  company: Company,
+  section: 'Vouchers' | 'Ledgers',
+) {
+  await openCompanySection(page, company, section);
   await expect(page.getByLabel('Current company')).toContainText(company.legalName);
 }
 
 async function startVoucher(page: Page, company: Company, type: string) {
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
   await openSection(page, company, 'Vouchers');
   await page.getByRole('button', { name: 'New voucher' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Voucher type' }).click();
   await page.getByRole('option', { name: type, exact: true }).click();
+  const manualToggle = page.getByRole('button', { name: 'Switch to Debit / Credit view' });
+  if (await manualToggle.isVisible()) {
+    await manualToggle.click();
+  }
 }
 
 async function fillLine(
@@ -155,7 +149,7 @@ test.describe('F1.04 Double-entry vouchers', () => {
 
     await appPage.getByRole('button', { name: 'Post voucher' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: `${jv}0001` })).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(appPage.getByRole('button', { name: 'Post voucher' })).toHaveCount(0);
     const lines = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(lines.getByRole('row', { name: new RegExp(cash.name) })).toContainText(
@@ -167,7 +161,6 @@ test.describe('F1.04 Double-entry vouchers', () => {
     await expect(ledgerRow(appPage, revenue)).toContainText(`${formatPaise(2_500_050)} Cr`);
 
     // A payment split over two wage lines reduces the cash balance.
-    await appPage.getByRole('link', { name: 'Home' }).first().click();
     await startVoucher(appPage, company, 'Payment');
     await appPage.getByRole('button', { name: 'Add line' }).click();
     await fillLine(appPage, 1, wages, 'Debit', '3000');
@@ -181,7 +174,9 @@ test.describe('F1.04 Double-entry vouchers', () => {
 
     await openSection(appPage, company, 'Vouchers');
     const grid = appPage.getByRole('grid', { name: 'Vouchers' });
-    await expect(grid.getByRole('row', { name: new RegExp(`${pv}0001`) })).toContainText('Posted');
+    await expect(grid.getByRole('row', { name: new RegExp(`${pv}0001`) })).toContainText(
+      'Confirmed',
+    );
     await expect(grid.getByRole('row', { name: new RegExp(`${jv}0001`) })).toContainText(
       formatPaise(2_500_050),
     );

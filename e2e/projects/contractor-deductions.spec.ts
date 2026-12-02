@@ -10,30 +10,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import {
+  ensureLedgerViaApi,
+  expandAccordion,
+  openCompanySection,
+  signInUi,
+} from '../support/ui';
 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
@@ -41,9 +23,9 @@ async function chooseFrom(page: Page, label: string, text: string) {
 }
 
 async function payableToParty(page: Page, company: Company, party: Party) {
-  await openSection(page, company, 'Parties');
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -104,13 +86,10 @@ test.describe('F5.05 Subcontractor deductions', () => {
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 
-    const ledger = async (name: string, nature: string) => {
-      const response = await accountantApi.post(`/api/c/${company.id}/ledgers`, {
-        data: { name: `${name} ${randomDigits(4)}`, nature },
+    const ledger = async (name: string, nature: string) =>
+      ensureLedgerViaApi(accountantApi, company.id, `${name} ${randomDigits(4)}`, {
+        nature,
       });
-      expect(response.status()).toBe(201);
-      return (await response.json()) as Ledger;
-    };
     subcontractWork = await ledger('Brickwork subcontract', 'expense');
     creditors = await ledger('Sundry creditors', 'liability');
     advances = await ledger('Contractor advances', 'asset');
@@ -134,9 +113,9 @@ test.describe('F5.05 Subcontractor deductions', () => {
   test('a contractor bill shows gross, each deduction and net payable, and posts them', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await chooseFrom(appPage, 'Supplier', 'Nashik Brickworks');
     await appPage.getByLabel('Supplier invoice number').fill(invoiceNumber);
     await appPage.getByLabel('Description for line 1').fill('Brickwork RA bill 3');
@@ -147,24 +126,24 @@ test.describe('F5.05 Subcontractor deductions', () => {
     await appPage.getByRole('combobox', { name: /^GST for line 1/ }).click();
     await appPage.getByRole('option', { name: '0%', exact: true }).click();
 
-    const deductions = appPage.getByRole('region', { name: 'Deductions' });
-    await deductions.getByRole('textbox', { name: 'Advance recovered (₹)' }).fill('20000');
-    await deductions.getByRole('textbox', { name: 'Retention (₹)' }).fill('10000');
-    await deductions.getByRole('textbox', { name: 'Recoveries (₹)' }).fill('5000');
-    await deductions.getByRole('textbox', { name: 'Other deductions (₹)' }).fill('2500');
+    await expandAccordion(appPage, /Deductions & Held-back \(Retention\)/);
+    await appPage.getByRole('textbox', { name: 'Advance recovered (₹)' }).fill('20000');
+    await appPage.getByRole('textbox', { name: 'Retention (₹)' }).fill('10000');
+    await appPage.getByRole('textbox', { name: 'Recoveries (₹)' }).fill('5000');
+    await appPage.getByRole('textbox', { name: 'Other deductions (₹)' }).fill('2500');
     await appPage.getByRole('button', { name: 'Save bill' }).click();
-    await expect(deductions.getByText('Describe the other deduction.')).toBeVisible();
-    await deductions
+    await expect(appPage.getByText('Describe the other deduction.')).toBeVisible();
+    await appPage
       .getByRole('textbox', { name: 'Other deduction details' })
       .fill('Penalty for delayed handover');
 
     // Deductions cannot exceed the gross.
-    await deductions.getByRole('textbox', { name: 'Retention (₹)' }).fill('190000');
+    await appPage.getByRole('textbox', { name: 'Retention (₹)' }).fill('190000');
     await appPage.getByRole('button', { name: 'Save bill' }).click();
     await expect(
-      deductions.getByText('Deductions and TDS cannot exceed the gross bill amount.'),
+      appPage.getByText('Deductions and TDS cannot exceed the gross bill amount.'),
     ).toBeVisible();
-    await deductions.getByRole('textbox', { name: 'Retention (₹)' }).fill('10000');
+    await appPage.getByRole('textbox', { name: 'Retention (₹)' }).fill('10000');
 
     const totals = appPage.getByRole('region', { name: 'Bill totals' });
     const expectTotals = async () => {
@@ -203,7 +182,7 @@ test.describe('F5.05 Subcontractor deductions', () => {
     await chooseFrom(appPage, 'Other deductions ledger', otherIncome.name);
     await dialog.getByRole('button', { name: 'Post' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
     await expect(
       appPage.getByRole('region', { name: 'Payments' }).getByLabel('Remaining payable'),
     ).toHaveText(rupees(162_500));
@@ -238,8 +217,8 @@ test.describe('F5.05 Subcontractor deductions', () => {
   });
 
   test('retention is tracked as held and then released', async ({ appPage }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Retention payable');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Held-back (Retention)');
     await expect(appPage.getByLabel('Total held')).toHaveText(rupees(10_000));
     await expect(appPage.getByLabel('Balance held')).toHaveText(rupees(10_000));
     const row = appPage
@@ -282,7 +261,7 @@ test.describe('F5.05 Subcontractor deductions', () => {
     ).json()) as { billId: string; outstandingPaise: number }[];
     expect(open).toEqual([expect.objectContaining({ billId, outstandingPaise: 16_850_000 })]);
 
-    await openSection(appPage, company, 'Retention payable');
+    await openCompanySection(appPage, company, 'Held-back (Retention)');
     await expect(appPage.getByLabel('Total released')).toHaveText(rupees(6_000));
     await expect(appPage.getByLabel('Balance held')).toHaveText(rupees(4_000));
     const contractorRow = appPage

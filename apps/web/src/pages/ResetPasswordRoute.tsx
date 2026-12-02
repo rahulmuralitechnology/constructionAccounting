@@ -4,7 +4,7 @@ import { ResetPasswordPage } from '@ledgerworks/ui';
 import { ApiError, confirmPasswordReset } from '../api';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const INVALID_LINK_MESSAGE = 'This reset link is invalid or has expired. Request a new one.';
 
 export function ResetPasswordRoute() {

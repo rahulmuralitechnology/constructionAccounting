@@ -36,7 +36,7 @@ export function ErrorPage() {
           Something went wrong
         </Typography>
         <Alert severity="error">
-          LedgerWorks could not load this page. The server may be unreachable.
+          SAAMS Accountings could not load this page. The server may be unreachable.
         </Alert>
         <Stack direction="row">
           <Button variant="outlined" onClick={() => window.location.reload()}>

@@ -16,9 +16,11 @@ import {
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { listAudit, recordAudit } from '../audit/audit';
-import { seedChartOfAccounts } from '../chart/chart';
+import { seedChartOfAccounts, seedStarterLedgers } from '../chart/chart';
 import { seedExpenseCategories } from '../expenses/routes';
 import { createCurrentFinancialYear } from '../financial-years/years';
+import { seedDefaultTaxCodesInTx } from '../tax/tax-codes';
+import { seedDefaultTdsSectionsInTx } from '../tax/tds';
 import { accessibleCompanies, withCompany } from './context';
 
 export interface CompanyRouteOptions {
@@ -201,7 +203,13 @@ export function registerCompanyRoutes(app: FastifyInstance, options: CompanyRout
           .values({ id, ...toColumns(input) })
           .returning();
         await seedChartOfAccounts(tx, id);
-        await seedExpenseCategories(tx, id);
+        const taxCodeIds = await seedDefaultTaxCodesInTx(tx, id, request.auth!.user);
+        const starterLedgerIds = await seedStarterLedgers(tx, id, taxCodeIds);
+        await seedDefaultTdsSectionsInTx(tx, id, request.auth!.user);
+        await seedExpenseCategories(tx, id, {
+          defaultLedgerId: starterLedgerIds.get('Office & Admin Expenses') ?? null,
+          defaultTaxCodeId: taxCodeIds.get('GST18') ?? null,
+        });
         await createCurrentFinancialYear(tx, id, input.fyStartMonth);
         await recordAudit(tx, {
           companyId: id,

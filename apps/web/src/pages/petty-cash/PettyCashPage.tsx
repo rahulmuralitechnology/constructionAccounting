@@ -49,7 +49,7 @@ export interface PettyCashData {
   sites: DimensionValue[];
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function SummaryStat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (

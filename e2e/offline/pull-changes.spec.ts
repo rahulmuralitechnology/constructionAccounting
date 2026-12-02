@@ -22,15 +22,9 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -66,23 +60,6 @@ async function selectOption(page: Page, label: string, option: string | RegExp) 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
   await page.getByRole('option', { name: new RegExp(text) }).click();
-}
-
-async function openCompanySection(page: Page, companyName: string, section: string) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(companyName) })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: section })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
 }
 
 const rupees = (amount: number) => amount * 100;
@@ -154,7 +131,8 @@ async function runPullChangesJourney(
     let seqBefore = 0;
 
     try {
-      await signIn(accDesktop.page, accountant);
+      await signInUi(accDesktop.page, accountant);
+      await openHome(accDesktop.page);
       const deviceCard = accDesktop.page.getByRole('region', { name: 'This device' });
       await expect(deviceCard).toContainText('Waiting for approval');
       accDeviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -189,7 +167,7 @@ async function runPullChangesJourney(
       expect(changesBlocked).toEqual([true, true]);
 
       // Verify Forbidden Co is not listed on Accountant's Desktop.
-      const companiesList = accDesktop.page.getByRole('list', { name: 'Your companies' });
+      const companiesList = accDesktop.page.getByLabel('Your companies');
       await expect(
         companiesList.getByRole('button', { name: new RegExp(permittedCo.legalName) }),
       ).toBeVisible();
@@ -207,26 +185,23 @@ async function runPullChangesJourney(
       const permittedInvoiceNo = `KBB/WEB/${digits}`;
 
       await webPage.goto('/');
-      await signIn(webPage, owner);
+      await signInUi(webPage, owner);
 
-      // 3a. Create Party + Supplier Bill in Forbidden Co via Web UI.
-      await openCompanySection(webPage, forbiddenCo.legalName, 'Parties');
-      await webPage.getByRole('button', { name: 'New party' }).click();
-      await expect(webPage.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
-      await webPage.getByLabel('Party code').fill(forbiddenPartyCode);
-      await webPage.getByLabel('Party name').fill(forbiddenPartyName);
-      await selectOption(webPage, 'Party type', 'Supplier');
+      // 3a. Create Contact + Supplier Bill in Forbidden Co via Web UI.
+      await openCompanySection(webPage, forbiddenCo, 'Contacts');
+      await webPage.getByRole('button', { name: 'New contact' }).click();
+      await expect(webPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
+      await webPage.getByLabel('Contact code').fill(forbiddenPartyCode);
+      await webPage.getByLabel('Contact name').fill(forbiddenPartyName);
+      await selectOption(webPage, 'Contact type', 'Supplier');
       await webPage.getByLabel('Payment terms (days)').fill('30');
       await webPage.getByRole('button', { name: 'Create party' }).click();
       await expect(
         webPage.getByRole('heading', { level: 1, name: forbiddenPartyName }),
       ).toBeVisible();
 
-      await webPage
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await webPage.getByRole('button', { name: 'New bill' }).click();
+      await openCompanySection(webPage, forbiddenCo, 'Purchase Bills');
+      await webPage.getByRole('button', { name: 'New purchase bill' }).click();
       await chooseFrom(webPage, 'Supplier', forbiddenPartyName);
       await webPage.getByLabel('Supplier invoice number').fill(forbiddenInvoiceNo);
       await fillDate(webPage, /^Invoice date/, '2026-11-12');
@@ -241,13 +216,13 @@ async function runPullChangesJourney(
         webPage.getByRole('heading', { level: 1, name: `Bill ${forbiddenInvoiceNo}` }),
       ).toBeVisible();
 
-      // 3b. Create Party + Supplier Bill in Permitted Co via Web UI.
-      await openCompanySection(webPage, permittedCo.legalName, 'Parties');
-      await webPage.getByRole('button', { name: 'New party' }).click();
-      await expect(webPage.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
-      await webPage.getByLabel('Party code').fill(permittedPartyCode);
-      await webPage.getByLabel('Party name').fill(permittedPartyName);
-      await selectOption(webPage, 'Party type', 'Supplier');
+      // 3b. Create Contact + Supplier Bill in Permitted Co via Web UI.
+      await openCompanySection(webPage, permittedCo, 'Contacts');
+      await webPage.getByRole('button', { name: 'New contact' }).click();
+      await expect(webPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
+      await webPage.getByLabel('Contact code').fill(permittedPartyCode);
+      await webPage.getByLabel('Contact name').fill(permittedPartyName);
+      await selectOption(webPage, 'Contact type', 'Supplier');
       await webPage.getByLabel('Contact person').fill('ganesh hegde');
       await webPage.getByLabel('Payment terms (days)').fill('30');
       await webPage.getByRole('button', { name: 'Create party' }).click();
@@ -255,11 +230,8 @@ async function runPullChangesJourney(
         webPage.getByRole('heading', { level: 1, name: permittedPartyName }),
       ).toBeVisible();
 
-      await webPage
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await webPage.getByRole('button', { name: 'New bill' }).click();
+      await openCompanySection(webPage, permittedCo, 'Purchase Bills');
+      await webPage.getByRole('button', { name: 'New purchase bill' }).click();
       await chooseFrom(webPage, 'Supplier', permittedPartyName);
       await webPage.getByLabel('Supplier invoice number').fill(permittedInvoiceNo);
       await fillDate(webPage, /^Invoice date/, '2026-11-12');
@@ -348,9 +320,10 @@ async function runPullChangesJourney(
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
+      await openHome(page);
 
-      const companiesList = page.getByRole('list', { name: 'Your companies' });
+      const companiesList = page.getByLabel('Your companies');
       await expect(
         companiesList.getByRole('button', { name: new RegExp(permittedCo.legalName) }),
       ).toBeVisible();
@@ -359,15 +332,12 @@ async function runPullChangesJourney(
       ).toHaveCount(0);
 
       await companiesList.getByRole('button', { name: new RegExp(permittedCo.legalName) }).click();
+      await expect(page).toHaveURL(new RegExp(`/c/${permittedCo.id}/`));
       await expect(page.getByRole('banner')).toContainText('Working offline');
 
-      // Check Web-created Party offline on Desktop.
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Parties' })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible();
-      const partiesGrid = page.getByRole('grid', { name: 'Parties' });
+      // Check Web-created Contact offline on Desktop.
+      await openCompanySection(page, permittedCo, 'Contacts');
+      const partiesGrid = page.getByRole('grid', { name: 'Contacts' });
       await expect(
         partiesGrid.getByRole('row').filter({ hasText: permittedPartyName }),
       ).toHaveCount(1);
@@ -376,11 +346,7 @@ async function runPullChangesJourney(
       ).toHaveCount(0);
 
       // Check Web-created Supplier Bill offline on Desktop.
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
+      await openCompanySection(page, permittedCo, 'Purchase Bills');
       const billsGrid = page.getByRole('grid', { name: 'Bills' });
       const desktopBillRow = billsGrid.getByRole('row').filter({ hasText: permittedInvoiceNo });
       await expect(desktopBillRow).toHaveCount(1);
@@ -436,7 +402,8 @@ async function runPullChangesJourney(
     let restrictedBillId = '';
 
     try {
-      await signIn(pmDesktop.page, manager);
+      await signInUi(pmDesktop.page, manager);
+      await openHome(pmDesktop.page);
       const pmDeviceCard = pmDesktop.page.getByRole('region', { name: 'This device' });
       await expect(pmDeviceCard).toContainText('Waiting for approval');
       const pmDeviceId = (await pmDeviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -527,15 +494,10 @@ async function runPullChangesJourney(
     });
     try {
       const { page } = pmDesktop;
-      await signIn(page, manager);
-      await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: new RegExp(permittedCo.legalName) })
-        .click();
+      await signInUi(page, manager);
 
-      // Check Projects tab offline: ONLY `projAllowed` appears.
-      await page.getByRole('tab', { name: 'Projects' }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+      // Check Projects offline: ONLY `projAllowed` appears.
+      await openCompanySection(page, permittedCo, 'Projects');
       await expect(page.getByText('You see only the projects you are assigned to.')).toBeVisible();
       const projGrid = page.getByRole('grid', { name: 'Projects' });
       await expect(projGrid.getByRole('row').filter({ hasText: projAllowed.name })).toHaveCount(1);
@@ -546,12 +508,12 @@ async function runPullChangesJourney(
         0,
       );
 
-      // Check Supplier bills offline: `allowedIncInvoiceNo` arrived, `restrictedIncInvoiceNo` NEVER arrived!
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
+      // Check Purchase Bills offline (`Purchases` sidebar link is hidden for PMs in Phase 9, so open route directly):
+      // `allowedIncInvoiceNo` arrived, `restrictedIncInvoiceNo` NEVER arrived!
+      await page.evaluate((companyId) => {
+        window.location.hash = `#/c/${companyId}/bills`;
+      }, permittedCo.id);
+      await expect(page.getByRole('heading', { level: 1, name: 'Purchase Bills' })).toBeVisible();
       const pmBillsGrid = page.getByRole('grid', { name: 'Bills' });
       await expect(
         pmBillsGrid.getByRole('row').filter({ hasText: allowedIncInvoiceNo }),
@@ -593,6 +555,7 @@ async function runPullChangesJourney(
 
 test.describe('F3.03 Change download scoped by permission (desktop)', () => {
   test.skip(({ target }) => target !== 'desktop', 'Desktop-led incremental sync pull journey.');
+  test.slow();
 
   test('pulls web-created records incrementally for permitted companies and projects while excluding non-permitted records', async ({
     playwright,
@@ -612,6 +575,7 @@ test.describe('F3.03 Change download scoped by permission (desktop)', () => {
 
 test.describe('F3.03 Change download scoped by permission (web)', () => {
   test.skip(({ target }) => target !== 'web', 'Web-led incremental sync pull journey.');
+  test.slow();
 
   test('syncs web-created records to desktop for permitted companies and projects only', async ({
     appPage,

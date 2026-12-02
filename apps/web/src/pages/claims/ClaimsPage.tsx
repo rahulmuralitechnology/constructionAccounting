@@ -28,6 +28,7 @@ import {
   type Party,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { PolicyFlagsSummaryChip } from '../expenses/PolicyFlagsAlert';
@@ -114,8 +115,8 @@ const columns: GridColDef<ExpenseClaimSummary>[] = [
     headerName: 'Status',
     width: 195,
     renderCell: ({ value }) => (
-      <Chip
-        size="small"
+      <DocumentStatusChip
+        status={value as ClaimStatus}
         {...claimStatusChipProps(value as ClaimStatus)}
         label={CLAIM_STATUS_LABELS[value as ClaimStatus]}
       />
@@ -147,7 +148,8 @@ export function ClaimsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="TA/DA claims"
+          title="Travel & Site Claims"
+          subtitle="Employee travel, allowance, and site reimbursement claims"
           actions={
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Button
@@ -162,7 +164,7 @@ export function ClaimsPage() {
                 startIcon={<BadgeIcon />}
                 onClick={() => navigate(`/c/${company.id}/tada-grades`)}
               >
-                TA/DA grades
+                Travel grades
               </Button>
               {canCreate && (
                 <Button
@@ -171,7 +173,7 @@ export function ClaimsPage() {
                   disabled={isOfflineReadOnly}
                   onClick={() => navigate(`/c/${company.id}/claims/new`)}
                 >
-                  New TA/DA claim
+                  New travel claim
                 </Button>
               )}
             </Stack>

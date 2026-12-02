@@ -10,25 +10,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, openWorkspaceTab, signInUi } from '../support/ui';
 
 const rupees = (amount: number) => formatPaise(amount * 100);
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) await emailInput.fill(user.email);
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -49,13 +33,7 @@ async function userIdOf(api: APIRequestContext): Promise<string> {
 }
 
 async function openProject(page: Page, company: Company, project: ProjectDetail) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await openCompanySection(page, company, 'Projects');
   await page
     .getByRole('grid', { name: 'Projects' })
     .getByRole('row', { name: new RegExp(project.code) })
@@ -64,7 +42,7 @@ async function openProject(page: Page, company: Company, project: ProjectDetail)
 }
 
 async function chooseOption(page: Page, scope: Locator, label: string, option: string) {
-  await scope.getByRole('combobox', { name: new RegExp(`^${label}( \\*)?$`) }).click();
+  await scope.getByRole('combobox', { name: label }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
@@ -132,7 +110,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       const before = (await (await ownerApi.get(costUrl)).json()) as ProjectCostReport;
       expect(before.byCategory.equipment).toBe(0);
 
-      await signIn(page, pm);
+      await signInUi(page, pm);
       await openProject(page, company, project);
 
       const costSection = page.getByRole('region', { name: 'Project cost tracking' });
@@ -142,6 +120,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       await expect(equipmentRow).toContainText(rupees(0));
       await expect(costSection.getByLabel('Total actual cost')).toHaveText(rupees(0));
 
+      await openWorkspaceTab(page, 'Site Operations');
       const section = page.getByRole('region', { name: 'Equipment hire' });
       await expect(
         section.getByRole('heading', { level: 2, name: 'Equipment hire' }),
@@ -150,23 +129,19 @@ test.describe('F5.07 — Equipment and hire costs', () => {
         'No equipment hired',
       );
 
-      // Record a JCB hire for 10 days × ₹4,500/day at North Wing.
-      await section.getByRole('button', { name: 'Record hire' }).click();
-      const dialog = page.getByRole('dialog', { name: 'Record equipment hire' });
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole('button', { name: 'Save hire' }).click();
-      await expect(dialog).toContainText('Enter the equipment hired.');
-      await dialog.getByLabel(/^Equipment/).fill('JCB 3DX excavator');
-      await chooseOption(page, dialog, 'Site', north);
-      await chooseOption(page, dialog, 'Supplier', `${supplier.code} · ${supplier.name}`);
-      await expect(dialog.getByRole('combobox', { name: /^Rate basis/ })).toHaveText('Per day');
-      await dialog.getByLabel(/^Rate \(₹\)/).fill('4500');
-      await dialog.getByLabel(/^Duration \(days\)/).fill('10');
-      await dialog.getByLabel(/^Reference/).fill('HIRE-501');
-      await expect(dialog.getByLabel('Hire amount')).toHaveText(`Amount: ${rupees(45_000)}`);
-      await dialog.getByRole('button', { name: 'Save hire' }).click();
-      await expect(dialog).toBeHidden();
-      await expect(page.getByText('Equipment hire recorded.', { exact: true })).toBeVisible();
+      // Validation then record a JCB hire for 10 days × ₹4,500/day at North Wing.
+      await section.getByRole('button', { name: 'Save hires' }).click();
+      await expect(section).toContainText('Fix the highlighted equipment rows — nothing was saved yet.');
+      await expect(section).toContainText('Enter equipment');
+
+      await section.getByLabel('Equipment row 1').fill('JCB 3DX excavator');
+      await chooseOption(page, section, 'Hire site row 1', north);
+      await chooseOption(page, section, 'Hire supplier row 1', `${supplier.code} · ${supplier.name}`);
+      await chooseOption(page, section, 'Basis row 1', 'Per day');
+      await section.getByLabel('Hire rate row 1').fill('4500');
+      await section.getByLabel('Hire duration row 1').fill('10');
+      await section.getByRole('button', { name: 'Save hires' }).click();
+      await expect(page.getByText('Recorded 1 equipment hire entry.', { exact: true })).toBeVisible();
 
       const grid = section.getByRole('grid', { name: 'Equipment hires' });
       const row = grid.getByRole('row', { name: /JCB 3DX excavator/ });
@@ -183,6 +158,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       await expect(section.getByLabel('Equipment hire cost')).toHaveText(rupees(45_000));
 
       // Posted to project: Equipment category and total rise by exactly ₹45,000, against North Wing.
+      await openWorkspaceTab(page, 'Overview & Costs');
       await expect(equipmentRow).toContainText(rupees(45_000));
       await expect(costSection.getByLabel('Total actual cost')).toHaveText(rupees(45_000));
       await expect(
@@ -200,6 +176,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
 
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
+      await openWorkspaceTab(page, 'Site Operations');
       await expect(
         page.getByRole('region', { name: 'Equipment hire' }).getByLabel('Equipment hire cost'),
       ).toHaveText(rupees(45_000));
@@ -224,10 +201,11 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       expect(((await refused.json()) as { message: string }).message).toContain('is closed');
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
+      await openWorkspaceTab(page, 'Site Operations');
       await expect(
         page
           .getByRole('region', { name: 'Equipment hire' })
-          .getByRole('button', { name: 'Record hire' }),
+          .getByRole('button', { name: 'Save hires' }),
       ).toHaveCount(0);
       const final = (await (await ownerApi.get(costUrl)).json()) as ProjectCostReport;
       expect(final.byCategory.equipment).toBe(4_500_000);

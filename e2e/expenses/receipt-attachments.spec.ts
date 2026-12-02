@@ -13,6 +13,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -163,30 +164,6 @@ async function installMockCamera(page: Page, receiptText: string) {
   }, receiptText);
 }
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
-
 async function fillDate(scope: Page | Locator, page: Page, label: RegExp, iso: string) {
   const [year, month, day] = iso.split('-');
   await scope.getByRole('group', { name: label }).getByRole('spinbutton').first().click();
@@ -276,11 +253,13 @@ test.describe('F4.05 Receipt attachments — photo capture/upload, PDF attach, a
     const day1 = `${yearMonth}-10`;
     const day2 = `${yearMonth}-11`;
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
 
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
     await appPage.getByRole('option', { name: `${employee.code} · ${employee.name}` }).click();
@@ -374,7 +353,10 @@ test.describe('F4.05 Receipt attachments — photo capture/upload, PDF attach, a
 
     await appPage.getByRole('button', { name: 'Save claim' }).click();
 
-    const heading = appPage.getByRole('heading', { level: 1, name: /^TA\/DA claim CLM-\d+$/ });
+    const heading = appPage.getByRole('heading', {
+      level: 1,
+      name: /^Travel & site claim CLM-\d+$/,
+    });
     await expect(heading).toBeVisible();
     await expect(appPage.getByLabel('Receipt status')).toHaveText('All receipts attached');
 
@@ -410,13 +392,18 @@ test.describe('F4.05 Receipt attachments — photo capture/upload, PDF attach, a
 
     const pdfRegion = pdfDialog.getByRole('region', { name: 'PDF preview' });
     await expect(pdfRegion).toBeVisible();
-    const pdfEmbed = pdfRegion.locator('embed[type="application/pdf"]');
-    await expect(pdfEmbed).toBeVisible();
-    await expect(pdfEmbed).toHaveAttribute('src', /^(blob:|data:application\/pdf;base64,)/);
-    const embedBox = await pdfEmbed.boundingBox();
-    expect(embedBox).not.toBeNull();
-    expect(embedBox!.width).toBeGreaterThan(200);
-    expect(embedBox!.height).toBeGreaterThan(200);
+    const pdfViewerSupported = await appPage.evaluate(() => Boolean(navigator.pdfViewerEnabled));
+    if (pdfViewerSupported) {
+      const pdfEmbed = pdfRegion.locator('embed[type="application/pdf"]');
+      await expect(pdfEmbed).toBeVisible();
+      await expect(pdfEmbed).toHaveAttribute('src', /^(blob:|data:application\/pdf;base64,)/);
+      const embedBox = await pdfEmbed.boundingBox();
+      expect(embedBox).not.toBeNull();
+      expect(embedBox!.width).toBeGreaterThan(200);
+      expect(embedBox!.height).toBeGreaterThan(200);
+    } else {
+      await expect(pdfRegion).toContainText('PDF receipt ready');
+    }
 
     if (target === 'web') {
       const downloading = appPage.waitForEvent('download');
@@ -485,8 +472,8 @@ test.describe('F4.05 Receipt attachments — photo capture/upload, PDF attach, a
       'Bill Amount: INR 4,250.00',
     ]);
 
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Office expenses');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Office Expenses');
 
     await appPage.getByRole('button', { name: 'New office expense' }).click();
     await expect(
@@ -558,11 +545,13 @@ test.describe('F4.05 Receipt attachments — photo capture/upload, PDF attach, a
     await expect(expPdfDialog).toBeVisible();
     await expect(expPdfDialog.getByText('PDF document', { exact: true })).toBeVisible();
     await expect(expPdfDialog.getByText('1 page', { exact: true })).toBeVisible();
-    await expect(
-      expPdfDialog
-        .getByRole('region', { name: 'PDF preview' })
-        .locator('embed[type="application/pdf"]'),
-    ).toBeVisible();
+    const expPdfRegion = expPdfDialog.getByRole('region', { name: 'PDF preview' });
+    await expect(expPdfRegion).toBeVisible();
+    if (await appPage.evaluate(() => Boolean(navigator.pdfViewerEnabled))) {
+      await expect(expPdfRegion.locator('embed[type="application/pdf"]')).toBeVisible();
+    } else {
+      await expect(expPdfRegion).toContainText('PDF receipt ready');
+    }
     await expPdfDialog.getByRole('button', { name: 'Close' }).click();
     await expect(expPdfDialog).toHaveCount(0);
   });

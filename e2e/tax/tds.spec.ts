@@ -10,31 +10,9 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const pageOf = (scope: Page | Locator): Page => ('page' in scope ? scope.page() : scope);
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkLabel: string, headingName = linkLabel) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkLabel, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: headingName })).toBeVisible();
-}
 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
@@ -165,19 +143,10 @@ test.describe('F6.08 TDS configuration and summaries', () => {
   test('configures TDS sections with rates & thresholds and assigns party default section', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TDS & summaries', 'TDS configuration and summary');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'TDS & Summaries');
 
-    // Configure 194C: 2% rate, ₹30,000 single bill, ₹1,00,000 annual FY threshold.
-    await appPage.getByRole('button', { name: 'Add TDS section' }).click();
-    const dialog = appPage.getByRole('dialog');
-    await dialog.getByLabel(/^Section code/).fill('194C');
-    await dialog.getByLabel(/^Description/).fill('Contractors and subcontractors');
-    await dialog.getByLabel(/^Rate \(%\)/).fill('2');
-    await dialog.getByLabel(/^Single bill threshold/).fill('30000');
-    await dialog.getByLabel(/^Annual FY threshold/).fill('100000');
-    await dialog.getByRole('button', { name: 'Create section' }).click();
-
+    // Starter companies already seed statutory 194C and 194J sections; verify 194C, edit 194J, and add 194O.
     const sectionsGrid = appPage.getByRole('grid', { name: 'TDS sections' });
     const row194C = sectionsGrid.getByRole('row', { name: /194C/ });
     await expect(row194C).toContainText('2%');
@@ -185,28 +154,28 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     await expect(row194C).toContainText(rupees(100_000));
     await expect(row194C).toContainText('Active');
 
-    // Configure 194J as well (10%, annual ₹30,000) and verify Edit updates description cleanly.
-    await appPage.getByRole('button', { name: 'Add TDS section' }).click();
-    const dialogJ = appPage.getByRole('dialog');
-    await dialogJ.getByLabel(/^Section code/).fill('194J');
-    await dialogJ.getByLabel(/^Description/).fill('Technical services');
-    await dialogJ.getByLabel(/^Rate \(%\)/).fill('10');
-    await dialogJ.getByLabel(/^Single bill threshold/).fill('0');
-    await dialogJ.getByLabel(/^Annual FY threshold/).fill('30000');
-    await dialogJ.getByRole('button', { name: 'Create section' }).click();
-
     const row194J = sectionsGrid.getByRole('row', { name: /194J/ });
     await expect(row194J).toContainText('10%');
     await row194J.getByRole('button', { name: 'Edit' }).click();
     const editDialog = appPage.getByRole('dialog');
-    await editDialog.getByLabel(/^Description/).fill('Professional or technical fees');
+    await editDialog.getByLabel(/^Description/).fill('Professional or technical fees updated');
     await editDialog.getByRole('button', { name: 'Save changes' }).click();
-    await expect(row194J).toContainText('Professional or technical fees');
+    await expect(row194J).toContainText('Professional or technical fees updated');
+
+    await appPage.getByRole('button', { name: 'Add TDS section' }).click();
+    const dialogO = appPage.getByRole('dialog');
+    await dialogO.getByLabel(/^Section code/).fill('194O');
+    await dialogO.getByLabel(/^Description/).fill('E-commerce operators');
+    await dialogO.getByLabel(/^Rate \(%\)/).fill('1');
+    await dialogO.getByLabel(/^Single bill threshold/).fill('0');
+    await dialogO.getByLabel(/^Annual FY threshold/).fill('500000');
+    await dialogO.getByRole('button', { name: 'Create section' }).click();
+    await expect(sectionsGrid.getByRole('row', { name: /194O/ })).toContainText('1%');
 
     // Assign 194C as default TDS section on Alpha Civil Works via UI.
-    await openSection(appPage, company, 'Parties');
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage
-      .getByRole('grid', { name: 'Parties' })
+      .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: new RegExp(`^${alphaContractor.code}`) })
       .click();
     await expect(appPage.getByRole('heading', { level: 1, name: alphaContractor.name })).toBeVisible();
@@ -233,12 +202,13 @@ test.describe('F6.08 TDS configuration and summaries', () => {
   test('below-threshold bill stays at ₹0 TDS while annual aggregate and single-bill crossings trigger TDS', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
 
     // 1. Bill 1 for Alpha Civil Works: ₹25,000 (below ₹30k single & ₹1L annual) -> no TDS auto-applied.
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await chooseFrom(appPage, 'Supplier', alphaContractor.name);
+    await expandAccordion(appPage, /TDS \(Tax Deducted at Source\)/);
     await expect(appPage.getByRole('combobox', { name: /^TDS section/ })).toContainText('194C');
     await appPage.getByLabel('Supplier invoice number').fill('AC/001');
     await fillDate(appPage, /^Invoice date/, '2026-06-10');
@@ -295,9 +265,10 @@ test.describe('F6.08 TDS configuration and summaries', () => {
 
     // 3. Bill 4 for Alpha via UI: ₹20,000 stays below (cumulative ₹95,000), then ₹28,000 crosses
     //    the ₹1,00,000 annual aggregate limit (₹1,03,000 > ₹1,00,000) even under ₹30,000 single limit!
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await chooseFrom(appPage, 'Supplier', alphaContractor.name);
+    await expandAccordion(appPage, /TDS \(Tax Deducted at Source\)/);
     await appPage.getByLabel('Supplier invoice number').fill('AC/004');
     await fillDate(appPage, /^Invoice date/, '2026-10-15');
     await appPage.getByLabel('Description for line 1').fill('Slab finishing work');
@@ -327,9 +298,10 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     await submitApproveAndPost(bill4Id, true, true);
 
     // 4. Bill for Beta Earthmovers via UI: ₹40,000 crosses single-bill threshold ₹30,000 -> 2% = ₹800.
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await chooseFrom(appPage, 'Supplier', betaContractor.name);
+    await expandAccordion(appPage, /TDS \(Tax Deducted at Source\)/);
     await appPage.getByLabel('Supplier invoice number').fill('BE/001');
     await fillDate(appPage, /^Invoice date/, '2026-10-20');
     await appPage.getByLabel('Description for line 1').fill('Excavator hire');
@@ -378,8 +350,8 @@ test.describe('F6.08 TDS configuration and summaries', () => {
   test('party-wise TDS summary totals match posted bills and support filtering & bill links', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TDS & summaries', 'TDS configuration and summary');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'TDS & Summaries');
 
     await appPage.getByRole('tab', { name: 'Party-wise TDS summary' }).click();
 

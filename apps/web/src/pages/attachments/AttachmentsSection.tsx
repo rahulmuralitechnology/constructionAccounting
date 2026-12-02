@@ -40,7 +40,7 @@ import { CameraCaptureDialog } from './CameraCaptureDialog';
 import { DocumentPreviewDialog, type PreviewDocument } from './DocumentPreviewDialog';
 import { readBase64, saveFile } from './file-utils';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const uploadedAt = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 

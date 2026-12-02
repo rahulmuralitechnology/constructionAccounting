@@ -13,8 +13,8 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const pageOf = (scope: Page | Locator): Page => ('page' in scope ? scope.page() : scope);
 
 function buildValidGstin(stateCode: string, panCore: string): string {
@@ -26,28 +26,6 @@ function corruptGstinChecksum(validGstin: string): string {
   const last = validGstin.slice(-1);
   const replacement = last === 'Z' ? 'A' : 'Z';
   return `${validGstin.slice(0, 14)}${replacement}`;
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
 }
 
 async function chooseFrom(page: Page, label: string, text: string) {
@@ -200,24 +178,28 @@ test.describe('F6.07 GST details', () => {
   test('intra-state invoice splits CGST/SGST and inter-state invoice charges IGST with GSTIN & place of supply', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Client invoices');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Client Invoices');
 
     // 1. Intra-state invoice (Maharashtra 27 -> Maharashtra 27): 18% GST on ₹1,00,000 -> ₹9,000 CGST + ₹9,000 SGST.
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
 
-    await chooseFrom(appPage, 'Customer', mhCustomer.code);
-    await expect(appPage.getByLabel('Customer GSTIN')).toHaveValue(mhCustomerGstin);
+    await chooseFrom(appPage, 'Client', mhCustomer.code);
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
+    await expect(appPage.getByLabel('Client GSTIN')).toHaveValue(mhCustomerGstin);
     await expect(appPage.getByRole('combobox', { name: /^Place of supply/ })).toContainText(
       'Maharashtra',
     );
     await expect(appPage.getByLabel('Supply type')).toHaveText('Intra-state (CGST + SGST)');
 
     // Invalid GSTIN check character is rejected before save.
-    await appPage.getByLabel('Customer GSTIN').fill(corruptGstinChecksum(mhCustomerGstin));
+    const badGstin = corruptGstinChecksum(mhCustomerGstin);
+    const gstinInput = appPage.getByLabel('Client GSTIN');
+    await gstinInput.fill(badGstin);
+    await expect(gstinInput).toHaveValue(badGstin);
     await fillDate(appPage, /^Invoice date/, docDate);
     await appPage.getByLabel('Description for line 1').fill('RCC retaining wall package');
     await chooseFrom(appPage, 'Income ledger for line 1', incomeLedger.name);
@@ -229,7 +211,7 @@ test.describe('F6.07 GST details', () => {
     await expect(appPage.getByText(/GSTIN check digit is invalid/i)).toBeVisible();
 
     // Restore valid GSTIN and verify live CGST/SGST split in InvoiceTotals.
-    await appPage.getByLabel('Customer GSTIN').fill(mhCustomerGstin);
+    await appPage.getByLabel('Client GSTIN').fill(mhCustomerGstin);
     const liveInvoiceTotals = appPage.getByRole('region', { name: 'Invoice totals' });
     await expect(liveInvoiceTotals.getByLabel('Amount before GST')).toHaveText(
       formatPaise(10_000_000),
@@ -249,7 +231,7 @@ test.describe('F6.07 GST details', () => {
 
     await expect(appPage.getByLabel('Supply type').first()).toHaveText('Intra-state (CGST + SGST)');
     await expect(appPage.getByLabel('Company GSTIN')).toHaveText(company.gstin);
-    await expect(appPage.getByLabel('Customer GSTIN')).toHaveText(mhCustomerGstin);
+    await expect(appPage.getByLabel('Client GSTIN')).toHaveText(mhCustomerGstin);
     await expect(appPage.getByLabel('Place of supply')).toHaveText('Maharashtra');
     await expect(appPage.getByLabel('Taxable value')).toHaveText(formatPaise(10_000_000));
 
@@ -272,11 +254,12 @@ test.describe('F6.07 GST details', () => {
     expect(intraJson.igstPaise).toBe(0);
 
     // 2. Inter-state invoice (Maharashtra 27 -> Karnataka 29): 18% GST on ₹1,00,000 -> ₹18,000 IGST.
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
 
-    await chooseFrom(appPage, 'Customer', kaCustomer.code);
-    await expect(appPage.getByLabel('Customer GSTIN')).toHaveValue(kaCustomerGstin);
+    await chooseFrom(appPage, 'Client', kaCustomer.code);
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
+    await expect(appPage.getByLabel('Client GSTIN')).toHaveValue(kaCustomerGstin);
     await expect(appPage.getByRole('combobox', { name: /^Place of supply/ })).toContainText(
       'Karnataka',
     );
@@ -307,7 +290,7 @@ test.describe('F6.07 GST details', () => {
     ).toBeVisible();
 
     await expect(appPage.getByLabel('Supply type').first()).toHaveText('Inter-state (IGST)');
-    await expect(appPage.getByLabel('Customer GSTIN')).toHaveText(kaCustomerGstin);
+    await expect(appPage.getByLabel('Client GSTIN')).toHaveText(kaCustomerGstin);
     await expect(appPage.getByLabel('Place of supply')).toHaveText('Karnataka');
     await expect(appPage.getByLabel('Taxable value')).toHaveText(formatPaise(10_000_000));
 
@@ -329,7 +312,7 @@ test.describe('F6.07 GST details', () => {
     expect(interJson.igstPaise).toBe(1_800_000);
 
     // Register displays GST type per invoice row.
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
     const invoiceGrid = appPage.getByRole('grid', { name: 'Invoices' });
     await scrollGridRight(invoiceGrid);
     await expect(invoiceGrid.locator(`[data-id="${intraId}"]`)).toContainText('CGST/SGST');
@@ -339,16 +322,17 @@ test.describe('F6.07 GST details', () => {
   test('flags ineligible input tax on supplier bills and office expenses alongside GST splits', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
 
     // 1. Inter-state supplier bill (Karnataka 29) marked Ineligible ITC.
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
 
     await chooseFrom(appPage, 'Supplier', kaSupplier.code);
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
     await expect(appPage.getByLabel('Supplier GSTIN')).toHaveValue(kaSupplierGstin);
     await expect(appPage.getByRole('combobox', { name: /^Place of supply/ })).toContainText(
       'Karnataka',
@@ -370,8 +354,8 @@ test.describe('F6.07 GST details', () => {
     await expect(appPage.getByText(/GSTIN check digit is invalid/i)).toBeVisible();
     await appPage.getByLabel('Supplier GSTIN').fill(kaSupplierGstin);
 
-    // Uncheck Input tax (ITC) eligible -> reveals warning alert, reason field, and Ineligible ITC chip.
-    await appPage.getByRole('checkbox', { name: 'Input tax (ITC) eligible' }).uncheck();
+    // Uncheck Claimable GST (ITC) eligible -> reveals warning alert, reason field, and Ineligible ITC chip.
+    await appPage.getByRole('checkbox', { name: 'Claimable GST (ITC) eligible' }).uncheck();
     await expect(appPage.getByLabel('Ineligible input tax notice')).toBeVisible();
     await appPage
       .getByLabel('Ineligible ITC reason')
@@ -416,10 +400,11 @@ test.describe('F6.07 GST details', () => {
 
     // 2. Intra-state supplier bill left eligible -> confirm Eligible ITC badge and CGST/SGST split,
     //    plus draft edit toggle to Ineligible ITC and back.
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
 
     await chooseFrom(appPage, 'Supplier', mhVendor.code);
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
     await expect(appPage.getByLabel('Supplier GSTIN')).toHaveValue(mhVendorGstin);
     await expect(appPage.getByLabel('Supply type')).toHaveText('Intra-state (CGST + SGST)');
     const eligibleBillNo = `BILL-ELG-${randomDigits(4)}`;
@@ -446,7 +431,8 @@ test.describe('F6.07 GST details', () => {
 
     // Edit draft bill and verify toggling ITC eligibility updates state and reverts cleanly.
     await appPage.getByRole('button', { name: 'Edit bill' }).click();
-    await appPage.getByRole('checkbox', { name: 'Input tax (ITC) eligible' }).uncheck();
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
+    await appPage.getByRole('checkbox', { name: 'Claimable GST (ITC) eligible' }).uncheck();
     await appPage.getByLabel('Ineligible ITC reason').fill('Missing tax invoice copy');
     await appPage.getByRole('button', { name: 'Save changes' }).click();
     await expect(
@@ -455,7 +441,8 @@ test.describe('F6.07 GST details', () => {
     await expect(appPage.getByLabel('Input tax eligibility')).toHaveText('Ineligible ITC');
 
     await appPage.getByRole('button', { name: 'Edit bill' }).click();
-    await appPage.getByRole('checkbox', { name: 'Input tax (ITC) eligible' }).check();
+    await expandAccordion(appPage, /GST & Place of Supply Details/);
+    await appPage.getByRole('checkbox', { name: 'Claimable GST (ITC) eligible' }).check();
     await appPage.getByRole('button', { name: 'Save changes' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: new RegExp(`^Bill ${eligibleBillNo}$`) }),
@@ -463,14 +450,14 @@ test.describe('F6.07 GST details', () => {
     await expect(appPage.getByLabel('Input tax eligibility')).toHaveText('Eligible ITC');
 
     // Supplier bills register distinguishes Ineligible ITC vs Eligible ITC rows.
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
     const billGrid = appPage.getByRole('grid', { name: 'Bills' });
     await scrollGridRight(billGrid);
     await expect(billGrid.locator(`[data-id="${blockedBillId}"]`)).toContainText('Ineligible ITC');
     await expect(billGrid.locator(`[data-id="${eligibleBillId}"]`)).toContainText('Eligible ITC');
 
     // 3. Office expense (Intra-state MH 27) marked Ineligible ITC + eligible control expense.
-    await sideNav(appPage).getByRole('link', { name: 'Office expenses', exact: true }).click();
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage.getByRole('button', { name: 'New office expense' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New office expense' }),
@@ -482,6 +469,7 @@ test.describe('F6.07 GST details', () => {
     await appPage.getByRole('option', { name: expenseLedger.name }).click();
     await chooseFrom(appPage, 'Supplier or party', mhVendor.code);
 
+    await expandAccordion(appPage, /GST details/);
     await expect(appPage.getByLabel('Vendor GSTIN')).toHaveValue(mhVendorGstin);
     await expect(appPage.getByRole('combobox', { name: /^Place of supply/ })).toContainText(
       'Maharashtra',
@@ -490,7 +478,8 @@ test.describe('F6.07 GST details', () => {
     await fillDate(appPage, /^Expense date/, docDate);
     await appPage.getByLabel(/^Description/).fill('Team lunch catering');
     await appPage.getByLabel(/^Amount \(₹\)/).fill('10000');
-    await selectOption(appPage, 'GST rate', '18%');
+    await selectOption(appPage, 'Tax code', /^GST18\b/);
+    await expect(appPage.getByLabel('GST rate')).toHaveValue('18%');
 
     // Live totals display CGST ₹900 + SGST ₹900 (no IGST).
     await expect(appPage.getByLabel('Base amount')).toHaveText(formatPaise(1_000_000));
@@ -499,8 +488,8 @@ test.describe('F6.07 GST details', () => {
     await expect(appPage.getByLabel('IGST')).toHaveCount(0);
     await expect(appPage.getByLabel('Expense total')).toHaveText(formatPaise(1_180_000));
 
-    // Uncheck Input tax (ITC) eligible and enter reason.
-    await appPage.getByRole('checkbox', { name: 'Input tax (ITC) eligible' }).uncheck();
+    // Uncheck Claimable GST (ITC) eligible and enter reason.
+    await appPage.getByRole('checkbox', { name: 'Claimable GST (ITC) eligible' }).uncheck();
     await expect(appPage.getByLabel('Input tax status')).toHaveText('Ineligible ITC');
     await appPage.getByLabel('Ineligible ITC reason').fill('Section 17(5) food and beverages');
 
@@ -538,7 +527,7 @@ test.describe('F6.07 GST details', () => {
     expect(blockedExpJson.inputTaxIneligibleReason).toBe('Section 17(5) food and beverages');
 
     // Control eligible office expense (Inter-state KA 29).
-    await sideNav(appPage).getByRole('link', { name: 'Office expenses', exact: true }).click();
+    await openCompanySection(appPage, company, 'Office Expenses');
     await appPage.getByRole('button', { name: 'New office expense' }).click();
     await appPage.getByRole('combobox', { name: /^Category/ }).click();
     await appPage.getByRole('option', { name: 'Electricity', exact: true }).click();
@@ -548,7 +537,7 @@ test.describe('F6.07 GST details', () => {
     await fillDate(appPage, /^Expense date/, docDate);
     await appPage.getByLabel(/^Description/).fill('Site office broadband link');
     await appPage.getByLabel(/^Amount \(₹\)/).fill('5000');
-    await selectOption(appPage, 'GST rate', '18%');
+    await selectOption(appPage, 'Tax code', /^GST18\b/);
     await expect(appPage.getByLabel('IGST')).toHaveText(formatPaise(90_000));
     await appPage.getByRole('button', { name: 'Save expense' }).click();
     await expect(
@@ -558,7 +547,7 @@ test.describe('F6.07 GST details', () => {
     await expect(appPage.getByLabel('Input tax eligibility')).toHaveText('Eligible ITC');
 
     // Register displays Ineligible ITC vs Eligible ITC per expense row.
-    await sideNav(appPage).getByRole('link', { name: 'Office expenses', exact: true }).click();
+    await openCompanySection(appPage, company, 'Office Expenses');
     const expGrid = appPage.getByRole('grid', { name: 'Office expenses' });
     await scrollGridRight(expGrid);
     await expect(expGrid.locator(`[data-id="${blockedExpId}"]`)).toContainText('Ineligible ITC');

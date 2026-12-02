@@ -12,28 +12,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openBill(page: Page, company: Company, bill: Bill) {
-  await openSection(page, company, 'Supplier bills');
+  await openCompanySection(page, company, 'Purchase Bills');
   await page
     .getByRole('grid', { name: 'Bills' })
     .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) })
@@ -44,9 +26,9 @@ async function openBill(page: Page, company: Company, bill: Bill) {
 }
 
 async function payableToParty(page: Page, company: Company, party: Party) {
-  await openSection(page, company, 'Parties');
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -162,9 +144,9 @@ test.describe('F2.09 Supplier payments', () => {
   });
 
   test('Ex 15: ₹40,000 paid on a ₹90,000 bill leaves ₹50,000 payable', async ({ appPage }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier payment' }),
     ).toBeVisible();
@@ -212,7 +194,7 @@ test.describe('F2.09 Supplier payments', () => {
     );
 
     await expect(await payableToParty(appPage, company, supplier)).toHaveText(rupees(50_000));
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await expect(
       appPage
         .getByRole('grid', { name: 'Bills' })
@@ -222,7 +204,7 @@ test.describe('F2.09 Supplier payments', () => {
 
   test('one payment settles two bills', async ({ appPage }) => {
     second = await postedBill(supplier, `SCT/${randomDigits(5)}`, 30_000);
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // Starting from the part-paid bill fills in what is still owed on it.
     await openBill(appPage, company, first);
@@ -285,7 +267,7 @@ test.describe('F2.09 Supplier payments', () => {
     await expect(await firstPayments()).toHaveCount(3);
 
     await expect(await payableToParty(appPage, company, supplier)).toHaveText(rupees(0));
-    await openSection(appPage, company, 'Supplier payments');
+    await openCompanySection(appPage, company, 'Payments Made');
     await expect(appPage.getByRole('grid', { name: 'Payments' }).getByRole('row')).toHaveCount(3);
   });
 

@@ -18,35 +18,13 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
 const money = (amount: number) => formatPaise(rupees(amount));
 
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, linkName: string, heading = linkName) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: linkName, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
-
 async function openProjectDetail(page: Page, company: Company, code: string, name: string) {
-  await openSection(page, company, 'Projects');
+  await openCompanySection(page, company, 'Projects');
   await page.getByRole('grid', { name: 'Projects' }).getByRole('row', { name: new RegExp(code) }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 }
@@ -81,7 +59,9 @@ async function selectOption(
 }
 
 async function chooseFrom(scope: Page | Locator, page: Page, label: string, text: string) {
-  await scope.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
+  const combo = scope.getByRole('combobox', { name: new RegExp(`^${label}`) });
+  await combo.click();
+  await combo.fill(text);
   await page.getByRole('option', { name: new RegExp(text) }).click();
 }
 
@@ -438,7 +418,7 @@ test.describe('F5.02 — Project cost tracking', () => {
     });
     expect(draftClaimRes.status(), await draftClaimRes.text()).toBe(201);
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openProjectDetail(appPage, company, 'BRG-01', 'Riverfront Cable Bridge');
 
     const costSection = appPage.getByRole('region', { name: 'Project cost tracking' });
@@ -569,9 +549,9 @@ test.describe('F5.02 — Project cost tracking', () => {
     });
 
     // 4. Equipment bill entered & posted via UI with explicit line Cost category = Equipment on PIER-S: ₹40,000 Equipment.
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Supplier bills');
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
@@ -618,7 +598,7 @@ test.describe('F5.02 — Project cost tracking', () => {
     await chooseFrom(postDialog, appPage, 'Supplier payable ledger', payableLedger.name);
     await chooseFrom(postDialog, appPage, 'Input GST ledger', inputGstLedger.name);
     await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
 
     // 5. Posted TA/DA claim on BRG-01 / PIER-N in Period 2: ₹6,800 Travel.
     const claimRes = await accountantApi.post(`/api/c/${company.id}/claims`, {
@@ -670,7 +650,7 @@ test.describe('F5.02 — Project cost tracking', () => {
     postedClaim = (await claimPostRes.json()) as ExpenseClaim;
 
     // 6. Petty cash voucher recorded via UI on Bridge Petty Cash (defaults to BRG-01 / PIER-S) in Period 2: ₹3,500 Other.
-    await openSection(appPage, company, 'Petty cash');
+    await openCompanySection(appPage, company, 'Petty cash');
     await appPage.getByRole('row', { name: /Bridge Petty Cash/ }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Bridge Petty Cash' }),
@@ -771,7 +751,7 @@ test.describe('F5.02 — Project cost tracking', () => {
   test('filters project costs by site, category, and date range and drills down into source documents', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
     await openProjectDetail(appPage, company, 'BRG-01', 'Riverfront Cable Bridge');
 
     const costSection = appPage.getByRole('region', { name: 'Project cost tracking' });
@@ -811,7 +791,7 @@ test.describe('F5.02 — Project cost tracking', () => {
       .getByRole('row', { name: new RegExp(postedClaim.claimNumber) })
       .click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: `TA/DA claim ${postedClaim.claimNumber}` }),
+      appPage.getByRole('heading', { level: 1, name: `Travel & site claim ${postedClaim.claimNumber}` }),
     ).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useLoaderData, useNavigate } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useLoaderData, useNavigate, useSearchParams } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
@@ -85,10 +85,28 @@ const columns: GridColDef<Project>[] = [
 export function ProjectsPage() {
   const { company, projects, customers, people } = useLoaderData() as ProjectsData;
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [creating, setCreating] = useState(
+    () => searchParams.get('new') === '1' && can(company.role, 'projects', 'create'),
+  );
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all');
   const scoped = isProjectScoped(company.role);
+
+  useEffect(() => {
+    if (searchParams.get('new') === '1' && can(company.role, 'projects', 'create')) {
+      setCreating(true);
+    }
+  }, [company.role, searchParams]);
+
+  function closeCreateDialog() {
+    setCreating(false);
+    if (searchParams.has('new')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('new');
+      setSearchParams(next, { replace: true });
+    }
+  }
 
   const filteredProjects = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -175,7 +193,7 @@ export function ProjectsPage() {
         open={creating}
         customers={customers}
         people={people}
-        onClose={() => setCreating(false)}
+        onClose={closeCreateDialog}
         onSaved={(created) => {
           setCreating(false);
           navigate(`/c/${company.id}/projects/${created.id}`);

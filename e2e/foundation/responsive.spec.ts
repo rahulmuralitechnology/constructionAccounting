@@ -12,6 +12,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openCompanyCard,
+  openHome,
+  openWorkspaceTab,
+  waitForSignedIn,
+} from '../support/ui';
 
 const MOBILE_VIEWPORT = { width: 390, height: 844 } as const;
 const TABLET_VIEWPORT = { width: 820, height: 1180 } as const;
@@ -94,14 +100,15 @@ async function expectAppBarFitsViewport(
 
 async function signIn(page: Page, user: TestUser, viewportWidth: number) {
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+    page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Password').fill(user.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-  await expectAppBarFitsViewport(page, viewportWidth);
+  await waitForSignedIn(page);
+  const insideCompany = page.url().includes('/c/');
+  await expectAppBarFitsViewport(page, viewportWidth, { insideCompany });
 }
 
 async function openCompany(
@@ -110,11 +117,10 @@ async function openCompany(
   viewportWidth: number,
   hasSwitcher = false,
 ) {
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+  await openCompanyCard(page, company);
+  await expect(
+    page.getByRole('heading', { level: 1, name: /Overview|Accounts/ }),
+  ).toBeVisible();
   await expectAppBarFitsViewport(page, viewportWidth, { insideCompany: true, hasSwitcher });
 }
 
@@ -133,6 +139,10 @@ async function navigateViaDrawer(
   const nav = sideNav(page);
   await expect(nav).toBeVisible();
   await expectNoHorizontalOverflow(page);
+  const toggle = nav.getByRole('button', { name: options.sectionTitle, exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click();
+  }
   await nav
     .getByRole('list', { name: options.sectionTitle })
     .getByRole('link', { name: options.linkName, exact: true })
@@ -146,12 +156,8 @@ async function navigateViaDrawer(
 }
 
 async function signOutViaDrawer(page: Page, viewportWidth: number) {
-  await navigateViaDrawer(page, {
-    sectionTitle: 'Group',
-    linkName: 'Home',
-    heading: /^Welcome/,
-    viewportWidth,
-  });
+  await openHome(page);
+  await expectAppBarFitsViewport(page, viewportWidth);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByLabel('Email')).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -333,16 +339,22 @@ test.describe('F7.11 Responsive interface', () => {
     await openCompany(appPage, companyA, vw, true);
 
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
-      linkName: 'TA/DA claims',
-      heading: 'TA/DA claims',
+      sectionTitle: 'Daily Operations',
+      linkName: 'Expenses',
+      heading: 'Office Expenses',
       viewportWidth: vw,
       insideCompany: true,
       hasSwitcher: true,
     });
+    await openWorkspaceTab(appPage, 'Travel & Site Claims');
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Travel & Site Claims' }),
+    ).toBeVisible();
 
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
@@ -381,11 +393,11 @@ test.describe('F7.11 Responsive interface', () => {
     await appPage.getByRole('button', { name: 'Save claim' }).click();
     const claimHeading = appPage.getByRole('heading', {
       level: 1,
-      name: /^TA\/DA claim CLM-\d+$/,
+      name: /^Travel & site claim CLM-\d+$/,
     });
     await expect(claimHeading).toBeVisible();
     const mobileClaimNumber = (await claimHeading.textContent())!
-      .replace('TA/DA claim ', '')
+      .replace('Travel & site claim ', '')
       .trim();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
@@ -397,13 +409,15 @@ test.describe('F7.11 Responsive interface', () => {
 
     // Petty cash voucher on mobile.
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
-      linkName: 'Petty cash',
-      heading: 'Petty cash',
+      sectionTitle: 'Daily Operations',
+      linkName: 'Expenses',
+      heading: 'Office Expenses',
       viewportWidth: vw,
       insideCompany: true,
       hasSwitcher: true,
     });
+    await openWorkspaceTab(appPage, 'Petty Cash');
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Petty cash' })).toBeVisible();
     await appPage
       .getByRole('grid', { name: 'Petty cash funds' })
       .getByRole('row', { name: new RegExp(fundName) })
@@ -434,7 +448,7 @@ test.describe('F7.11 Responsive interface', () => {
     await signIn(appPage, approver, vw);
     await openCompany(appPage, companyA, vw, false);
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
+      sectionTitle: 'Workspace',
       linkName: 'Approvals',
       heading: 'Approvals',
       viewportWidth: vw,
@@ -445,7 +459,11 @@ test.describe('F7.11 Responsive interface', () => {
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(mobileClaimNumber) });
     await expect(inboxRow).toContainText(formatPaise(100_000));
-    await inboxRow.getByRole('gridcell').first().click();
+    await inboxRow.getByText(mobileClaimNumber).click();
+
+    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('link', { name: 'Open full document page' }).click();
 
     await expect(claimHeading).toBeVisible();
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: false });
@@ -467,7 +485,7 @@ test.describe('F7.11 Responsive interface', () => {
     await signIn(appPage, pm, vw);
     await openCompany(appPage, companyA, vw, false);
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
+      sectionTitle: 'Workspace',
       linkName: 'Projects',
       heading: 'Projects',
       viewportWidth: vw,
@@ -482,20 +500,17 @@ test.describe('F7.11 Responsive interface', () => {
       .click();
     await expect(appPage.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: false });
+    await openWorkspaceTab(appPage, 'Site Operations');
 
     const attendanceSection = appPage.getByRole('region', { name: 'Labour attendance' });
-    await attendanceSection.getByRole('button', { name: 'Record attendance' }).click();
-    const attendanceDialog = appPage.getByRole('dialog', { name: 'Record attendance' });
-    await expect(attendanceDialog).toBeVisible();
     await expectNoHorizontalOverflow(appPage);
-    await attendanceDialog.getByRole('combobox', { name: /^Contractor/ }).click();
+    await attendanceSection.getByRole('combobox', { name: 'Contractor row 1' }).click();
     await appPage.getByRole('option', { name: `${contractor.code} · ${contractor.name}` }).click();
-    await attendanceDialog.getByLabel(/^Activity/).fill('Shuttering');
-    await attendanceDialog.getByLabel(/^Workers present/).fill('8');
-    await attendanceDialog.getByLabel(/^Total hours/).fill('64');
-    await attendanceDialog.getByRole('button', { name: 'Save attendance' }).click();
-    await expect(attendanceDialog).toBeHidden();
-    await expect(appPage.getByText('Attendance recorded.', { exact: true })).toBeVisible();
+    await attendanceSection.getByLabel('Activity row 1').fill('Shuttering');
+    await attendanceSection.getByLabel('Workers row 1').fill('8');
+    await attendanceSection.getByLabel('Hours row 1').fill('64');
+    await attendanceSection.getByRole('button', { name: 'Save attendance' }).click();
+    await expect(appPage.getByText('Recorded 1 attendance entry.', { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(appPage);
 
     await signOutViaDrawer(appPage, vw);
@@ -531,16 +546,22 @@ test.describe('F7.11 Responsive interface', () => {
     await openCompany(appPage, companyA, vw, true);
 
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
-      linkName: 'TA/DA claims',
-      heading: 'TA/DA claims',
+      sectionTitle: 'Daily Operations',
+      linkName: 'Expenses',
+      heading: 'Office Expenses',
       viewportWidth: vw,
       insideCompany: true,
       hasSwitcher: true,
     });
+    await openWorkspaceTab(appPage, 'Travel & Site Claims');
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Travel & Site Claims' }),
+    ).toBeVisible();
 
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
@@ -569,11 +590,11 @@ test.describe('F7.11 Responsive interface', () => {
     await appPage.getByRole('button', { name: 'Save claim' }).click();
     const claimHeading = appPage.getByRole('heading', {
       level: 1,
-      name: /^TA\/DA claim CLM-\d+$/,
+      name: /^Travel & site claim CLM-\d+$/,
     });
     await expect(claimHeading).toBeVisible();
     const tabletClaimNumber = (await claimHeading.textContent())!
-      .replace('TA/DA claim ', '')
+      .replace('Travel & site claim ', '')
       .trim();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
@@ -585,13 +606,15 @@ test.describe('F7.11 Responsive interface', () => {
 
     // Petty cash view & voucher entry on tablet.
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
-      linkName: 'Petty cash',
-      heading: 'Petty cash',
+      sectionTitle: 'Daily Operations',
+      linkName: 'Expenses',
+      heading: 'Office Expenses',
       viewportWidth: vw,
       insideCompany: true,
       hasSwitcher: true,
     });
+    await openWorkspaceTab(appPage, 'Petty Cash');
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Petty cash' })).toBeVisible();
     await appPage
       .getByRole('grid', { name: 'Petty cash funds' })
       .getByRole('row', { name: new RegExp(fundName) })
@@ -608,7 +631,7 @@ test.describe('F7.11 Responsive interface', () => {
     await signIn(appPage, approver, vw);
     await openCompany(appPage, companyA, vw, false);
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
+      sectionTitle: 'Workspace',
       linkName: 'Approvals',
       heading: 'Approvals',
       viewportWidth: vw,
@@ -619,7 +642,11 @@ test.describe('F7.11 Responsive interface', () => {
       .getByRole('grid', { name: 'Approval inbox' })
       .getByRole('row', { name: new RegExp(tabletClaimNumber) });
     await expect(inboxRow).toContainText(formatPaise(120_000));
-    await inboxRow.getByRole('gridcell').first().click();
+    await inboxRow.getByText(tabletClaimNumber).click();
+
+    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('link', { name: 'Open full document page' }).click();
 
     await expect(claimHeading).toBeVisible();
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: false });
@@ -641,7 +668,7 @@ test.describe('F7.11 Responsive interface', () => {
     await signIn(appPage, pm, vw);
     await openCompany(appPage, companyA, vw, false);
     await navigateViaDrawer(appPage, {
-      sectionTitle: companyA.legalName,
+      sectionTitle: 'Workspace',
       linkName: 'Projects',
       heading: 'Projects',
       viewportWidth: vw,
@@ -656,10 +683,11 @@ test.describe('F7.11 Responsive interface', () => {
       .click();
     await expect(appPage.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: false });
+    await openWorkspaceTab(appPage, 'Site Operations');
 
     const attendanceSection = appPage.getByRole('region', { name: 'Labour attendance' });
     await expect(
-      attendanceSection.getByRole('button', { name: 'Record attendance' }),
+      attendanceSection.getByRole('button', { name: 'Save attendance' }),
     ).toBeVisible();
     await expect(
       attendanceSection.getByRole('table', { name: 'Attendance register' }),

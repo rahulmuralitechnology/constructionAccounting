@@ -17,30 +17,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
@@ -139,8 +116,8 @@ test.describe('F2.13 Recurring expense bills', () => {
   test('a monthly template generates a draft bill on its schedule', async ({ appPage }) => {
     await simulateDate(appPage, today);
     await appPage.reload();
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Recurring bills');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Recurring bills');
 
     await appPage.getByRole('button', { name: 'New recurring bill' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'New recurring bill' });
@@ -176,13 +153,13 @@ test.describe('F2.13 Recurring expense bills', () => {
     ).toContainText(
       `Site office rent for LL-SHARMA · Sharma Estates: a draft bill will be created on ${formatIsoDate(rentStart)}.`,
     );
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await expect(appPage.getByRole('alert', { name: 'Recurring bills generated' })).toHaveCount(0);
     await expect(appPage.getByRole('grid', { name: 'Bills' })).toContainText('No bills yet.');
 
     // The bill date arrives.
     await simulateDate(appPage, rentStart);
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await expect(appPage.getByRole('alert', { name: 'Recurring bills generated' })).toHaveText(
       `Created 1 draft bill from recurring bills: ${rentReference}.`,
     );
@@ -210,12 +187,12 @@ test.describe('F2.13 Recurring expense bills', () => {
 
     // Opening bills again on the same day does not generate the bill twice.
     await appPage.reload();
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await expect(appPage.getByRole('alert', { name: 'Recurring bills generated' })).toHaveCount(0);
     await expect(bills.getByRole('row', { name: new RegExp(rentReference) })).toHaveCount(1);
 
     // The template moves on to next month's bill.
-    await openSection(appPage, company, 'Recurring bills');
+    await openCompanySection(appPage, company, 'Recurring bills');
     await expect(row).toContainText(formatIsoDate(occurrenceDate(rentStart, 'monthly', 1)));
     await expect(appPage.getByRole('alert', { name: 'Reminder: Site office rent' })).toHaveCount(0);
   });
@@ -223,8 +200,8 @@ test.describe('F2.13 Recurring expense bills', () => {
   test('a reminder-only template shows a reminder when the bill is due', async ({ appPage }) => {
     await simulateDate(appPage, today);
     await appPage.reload();
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Recurring bills');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Recurring bills');
 
     await appPage.getByRole('button', { name: 'New recurring bill' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'New recurring bill' });
@@ -250,14 +227,14 @@ test.describe('F2.13 Recurring expense bills', () => {
 
     // Two days before: an upcoming reminder.
     await simulateDate(appPage, addDays(internetStart, -2));
-    await openSection(appPage, company, 'Recurring bills');
+    await openCompanySection(appPage, company, 'Recurring bills');
     await expect(appPage.getByRole('alert', { name: 'Reminder: Site internet' })).toContainText(
       `Site internet for SUP-NET · Skyline Broadband is due on ${formatIsoDate(internetStart)}.`,
     );
 
     // A day after the bill date: the reminder is shown with the bills, and no bill was created.
     await simulateDate(appPage, addDays(internetStart, 1));
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     const reminder = appPage
       .getByRole('region', { name: 'Recurring bill reminders' })
       .getByRole('alert', { name: 'Reminder: Site internet' });
@@ -274,7 +251,7 @@ test.describe('F2.13 Recurring expense bills', () => {
       appPage.getByRole('heading', { level: 1, name: `Bill ${internetReference}` }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');
-    await openSection(appPage, company, 'Supplier bills');
+    await openCompanySection(appPage, company, 'Purchase Bills');
     await expect(bills.getByRole('row', { name: new RegExp(internetReference) })).toContainText(
       rupees(2_950),
     );

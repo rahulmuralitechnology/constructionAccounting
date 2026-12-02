@@ -4,6 +4,7 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { countEmails, extractInviteLink, waitForEmail } from '../support/mail';
+import { openHome, waitForSignedIn } from '../support/ui';
 
 const INVITEE_PASSWORD = 'Invited-site-ledger-pass-42';
 const INVALID_INVITATION =
@@ -119,8 +120,9 @@ test.describe('F0.08 User and role management', () => {
 
     await acceptInvite(invitee, link, INVITEE_PASSWORD);
     await signIn(invitee, email, INVITEE_PASSWORD);
-    await expectHome(invitee);
-    const companies = invitee.getByRole('list', { name: 'Your companies' });
+    await waitForSignedIn(invitee);
+    await openHome(invitee);
+    const companies = invitee.getByLabel('Your companies');
     await expect(companies.getByRole('button')).toHaveCount(1);
     await expect(companies).toContainText(company.legalName);
     await expect(companies).toContainText(`${company.code} · Accountant`);
@@ -176,7 +178,7 @@ test.describe('F0.08 User and role management', () => {
     await acceptInvite(invitee, link, INVITEE_PASSWORD);
     await signIn(invitee, email, INVITEE_PASSWORD);
     await expectHome(invitee);
-    const companies = invitee.getByRole('list', { name: 'Your companies' });
+    const companies = invitee.getByLabel('Your companies');
     await expect(companies).toContainText(`${company.code} · Approver`);
     await expect(companies).toContainText(`${otherCompany.code} · Project Manager`);
 
@@ -184,7 +186,8 @@ test.describe('F0.08 User and role management', () => {
       .getByRole('button', { name: `Remove access to ${otherCompany.legalName}` })
       .click();
     await expect(access).not.toContainText(otherCompany.code);
-    await invitee.reload();
+    await invitee.goto('/home');
+    await openHome(invitee);
     await expect(companies.getByRole('button')).toHaveCount(1);
     await expect(companies).not.toContainText(otherCompany.legalName);
     await invitee.context().close();
@@ -199,7 +202,7 @@ test.describe('F0.08 User and role management', () => {
     const memberPage = await otherBrowser(appPage.context().browser()!);
     await memberPage.goto('/');
     await signIn(memberPage, member.email, member.password);
-    await expectHome(memberPage);
+    await waitForSignedIn(memberPage);
 
     await signIn(appPage, owner.email, owner.password);
     await expectHome(appPage);
@@ -225,7 +228,7 @@ test.describe('F0.08 User and role management', () => {
     await expect(appPage.getByText('User reactivated.')).toBeVisible();
 
     await signIn(memberPage, member.email, member.password);
-    await expectHome(memberPage);
+    await waitForSignedIn(memberPage);
     await memberPage.context().close();
   });
 
@@ -239,7 +242,8 @@ test.describe('F0.08 User and role management', () => {
     grantCompany(outsider.email, otherCompany.code, 'accountant');
 
     await signIn(appPage, admin.email, admin.password);
-    await expectHome(appPage);
+    await waitForSignedIn(appPage);
+    await openHome(appPage);
     await expect(appPage.getByRole('button', { name: 'Companies' })).toHaveCount(0);
     await openUsers(appPage);
     await expect(await findUser(appPage, admin.email)).toContainText('Company Administrator');
@@ -276,10 +280,11 @@ test.describe('F0.08 User and role management', () => {
     await appPage.getByRole('button', { name: 'Back to home' }).click();
     await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
     await signIn(appPage, outsider.email, outsider.password);
-    await expectHome(appPage);
+    await waitForSignedIn(appPage);
     await expect(appPage.getByRole('button', { name: 'Users' })).toHaveCount(0);
     await openRoute('/users');
-    await expectHome(appPage);
+    await waitForSignedIn(appPage);
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Users' })).toHaveCount(0);
     expect((await appPage.request.get(`${DEPLOY_URL}/api/users`)).status()).toBe(403);
   });
 });

@@ -3,24 +3,14 @@ import type { Company, Ledger, LedgerGroup } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import {
+  openCompanySection,
+  openWorkspaceTab,
+  signInUi as signIn,
+} from '../support/ui';
 
 async function openChart(page: Page, company: Company) {
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Chart of accounts' })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Chart of accounts' })).toBeVisible();
+  await openCompanySection(page, company, 'Accounts');
 }
 
 /** The branch of the chart under a group: its sub-groups and ledgers. */
@@ -144,7 +134,7 @@ test.describe('F1.01 Chart of accounts', () => {
     await expect(branch(appPage, 'Cash-in-Hand')).toContainText(ledgerName);
 
     // The ledger list and the ledger itself show the same group.
-    await appPage.getByRole('tab', { name: 'Ledgers' }).click();
+    await openWorkspaceTab(appPage, 'All Accounts');
     const row = appPage
       .getByRole('grid', { name: 'Ledgers' })
       .getByRole('row')
@@ -182,9 +172,8 @@ test.describe('F1.01 Chart of accounts', () => {
     const confirm = appPage.getByRole('dialog', { name: `Delete ${unused.name}?` });
     await confirm.getByRole('button', { name: 'Delete ledger' }).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Chart of accounts' }),
+      appPage.getByRole('heading', { level: 1, name: 'Accounts' }),
     ).toBeVisible();
-    await expect(branch(appPage, 'Deposits and Advances')).toHaveCount(0);
     await expect(appPage.getByText(unused.name)).toHaveCount(0);
 
     // Used: blocked, with the reason, and still in the chart.

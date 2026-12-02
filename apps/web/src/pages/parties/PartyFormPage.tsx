@@ -66,7 +66,7 @@ import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
 import { PartyNettingsSection } from './PartyNettingsSection';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export interface PartyData {
   company: CompanySummary;
@@ -284,21 +284,21 @@ function PartyForm({
       <Stack component="form" spacing={3} onSubmit={handleSubmit} noValidate>
         <Box>
           <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(listPath)} sx={{ mb: 1 }}>
-            All parties
+            All contacts
           </Button>
           <Typography variant="overline" color="secondary" component="p">
             {company.legalName}
           </Typography>
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
             <Typography variant="h4" component="h1">
-              {isNew ? 'New party' : party.name}
+              {isNew ? 'New contact' : party.name}
             </Typography>
             {party && (
               <Chip
                 label={party.active ? 'Active' : 'Inactive'}
                 color={party.active ? 'success' : 'default'}
                 size="small"
-                aria-label="Party status"
+                aria-label="Contact status"
               />
             )}
           </Stack>
@@ -320,7 +320,7 @@ function PartyForm({
               )
             }
           >
-            This party is inactive. Its records are kept, but it cannot be chosen on new documents.
+            This contact is inactive. Its records are kept, but it cannot be chosen on new documents.
           </Alert>
         )}
         {formError && <Alert severity="error">{formError}</Alert>}
@@ -345,7 +345,7 @@ function PartyForm({
             }
           >
             <AlertTitle>Possible duplicate</AlertTitle>
-            This looks like a party that already exists. Check before saving:
+            This looks like a contact that already exists. Check before saving:
             <Box component="ul" sx={{ my: 1, pl: 2.5 }}>
               {duplicates.map((duplicate) => (
                 <li key={duplicate.id}>
@@ -359,21 +359,21 @@ function PartyForm({
           </Alert>
         )}
 
-        <Section title="Party">
+        <Section title="Contact">
           <Grid size={{ xs: 12, sm: 4 }}>
-            {field('code', 'Party code', {
+            {field('code', 'Contact code', {
               required: true,
               helperText: 'For example SUP-001',
               slotProps: { htmlInput: { maxLength: 20 } },
             })}
           </Grid>
-          <Grid size={{ xs: 12, sm: 8 }}>{field('name', 'Party name', { required: true })}</Grid>
+          <Grid size={{ xs: 12, sm: 8 }}>{field('name', 'Contact name', { required: true })}</Grid>
           <Grid size={{ xs: 12, sm: 6 }}>
             <TextField
               select
               fullWidth
               required
-              label="Party type"
+              label="Contact type"
               name="type"
               value={values.type}
               disabled={!editable}
@@ -400,7 +400,7 @@ function PartyForm({
               <TextField
                 select
                 fullWidth
-                label="TA/DA grade"
+                label="Travel grade"
                 name="gradeId"
                 value={values.gradeId}
                 disabled={!editable}

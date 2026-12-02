@@ -16,25 +16,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function setDatePicker(page: Page, labelPrefix: string, isoDate: string) {
   const [year, month, day] = isoDate.split('-');
@@ -138,8 +120,8 @@ test.describe('F6.02 Account transfers', () => {
   test('validates transfers, updates source & destination balances, links balanced voucher & history, and blocks inactive/closed periods', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Bank accounts');
 
     await expect(appPage.getByLabel('Total bank')).toHaveText(rupees(250_000));
     await expect(appPage.getByLabel('Total cash')).toHaveText(rupees(10_000));
@@ -211,7 +193,7 @@ test.describe('F6.02 Account transfers', () => {
 
     await trfRow.getByRole('link', { name: /^JV\// }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: /^JV\// })).toBeVisible();
-    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
 
     const voucherLinesTable = appPage.getByRole('table', { name: 'Voucher lines' });
     const vRows = voucherLinesTable.getByRole('row');
@@ -226,7 +208,7 @@ test.describe('F6.02 Account transfers', () => {
     await expect(appPage.getByRole('status', { name: 'Balance' })).toHaveText('Balanced');
 
     // 4. Verify HDFC Current Account history (outgoing Credit)
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await openCompanySection(appPage, company, 'Bank accounts');
     await accountsGrid.getByRole('row', { name: /HDFC Current Account/ }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'HDFC Current Account' }),
@@ -337,6 +319,7 @@ test.describe('F6.02 Account transfers', () => {
       expect(closeRes.status(), await closeRes.text()).toBe(200);
 
       await appPage.getByRole('button', { name: 'All cash and bank accounts' }).click();
+      await expect(appPage.getByRole('grid', { name: 'Recent account transfers' })).toBeVisible();
       await appPage.getByRole('button', { name: 'Transfer funds' }).click();
       const closedDialog = appPage.getByRole('dialog', { name: 'Transfer funds' });
       await closedDialog.getByRole('combobox', { name: /^From account/ }).click();

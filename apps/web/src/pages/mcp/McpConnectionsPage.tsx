@@ -151,7 +151,7 @@ export function McpConnectionsPage() {
               <Chip size="small" label="Read-only" color="info" variant="outlined" />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Connect any AI agent over Model Context Protocol (MCP) to query live LedgerWorks
+              Connect any AI agent over Model Context Protocol (MCP) to query live SAAMS Accountings
               accounts, project budgets, bills, taxes, and workflow rules using your own
               permissions.
             </Typography>
@@ -317,7 +317,7 @@ export function McpConnectionsPage() {
         <DialogContent>
           <DialogContentText>
             Any AI agent using <strong>{revokeTarget?.name}</strong> ({revokeTarget?.tokenPrefix}…)
-            will immediately lose access to LedgerWorks. This cannot be undone.
+            will immediately lose access to SAAMS Accountings. This cannot be undone.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

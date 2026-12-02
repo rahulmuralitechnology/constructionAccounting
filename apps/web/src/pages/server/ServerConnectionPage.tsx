@@ -24,8 +24,8 @@ function describe(connection: ServerConnection) {
     return `Connected to ${connection.url} over ${SERVER_NETWORK_LABELS[connection.network]}.`;
   }
   return connection.tried.length > 0
-    ? `Could not reach the LedgerWorks server at ${connection.tried.join(' or ')}. Check the addresses below and your network connection.`
-    : 'Enter the address of your LedgerWorks server to get started.';
+    ? `Could not reach the SAAMS Accountings server at ${connection.tried.join(' or ')}. Check the addresses below and your network connection.`
+    : 'Enter the address of your SAAMS Accountings server to get started.';
 }
 
 /** Desktop only: where the app looks for the server (office network first, then Tailscale). */
@@ -64,7 +64,7 @@ export function ServerConnectionPage() {
   return (
     <AuthLayout
       title="Server connection"
-      description="LedgerWorks looks for your server on the office network first, then over Tailscale."
+      description="SAAMS Accountings looks for your server on the office network first, then over Tailscale."
     >
       <Stack component="form" spacing={2} onSubmit={handleSubmit} noValidate>
         <Alert severity={connection.state === 'connected' ? 'success' : 'warning'} role="status">

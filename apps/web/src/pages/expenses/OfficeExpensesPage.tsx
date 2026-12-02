@@ -31,6 +31,7 @@ import {
   type TaxCode,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { ManageExpenseCategoriesDialog } from './CategoryDialog';
@@ -104,8 +105,8 @@ const columns: GridColDef<OfficeExpenseSummary>[] = [
   },
   {
     field: 'inputTaxEligible',
-    headerName: 'ITC',
-    width: 135,
+    headerName: 'Claimable GST (ITC)',
+    width: 155,
     renderCell: ({ row }) =>
       row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
         <Typography variant="body2" color="text.secondary">
@@ -125,7 +126,10 @@ const columns: GridColDef<OfficeExpenseSummary>[] = [
     headerName: 'Status',
     width: 120,
     renderCell: ({ value }) => (
-      <Chip size="small" label={OFFICE_EXPENSE_STATUS_LABELS[value as OfficeExpenseStatus]} />
+      <DocumentStatusChip
+        status={value as OfficeExpenseStatus}
+        label={OFFICE_EXPENSE_STATUS_LABELS[value as OfficeExpenseStatus]}
+      />
     ),
   },
 ];
@@ -168,7 +172,8 @@ export function OfficeExpensesPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Office expenses"
+          title="Office Expenses"
+          subtitle="Direct office, site, and vendor expenses with receipts"
           actions={
             <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
               <Button

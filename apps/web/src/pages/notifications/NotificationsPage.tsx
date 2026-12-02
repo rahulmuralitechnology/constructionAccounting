@@ -334,7 +334,7 @@ export function NotificationsPage() {
     return groups;
   }, [visibleAlerts]);
 
-  const backTo = currentCompanyId ? `/c/${currentCompanyId}/ledgers` : '/home';
+  const backTo = currentCompanyId ? `/c/${currentCompanyId}/overview` : '/home';
   const backLabel = currentCompanyId ? 'Back to company' : 'Back to home';
 
   return (

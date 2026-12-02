@@ -18,6 +18,7 @@ import Stack from '@mui/material/Stack';
 import TextField, { type TextFieldProps } from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import {
   CURRENCIES,
   EMPTY_COMPANY,
@@ -36,7 +37,7 @@ import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, createCompany, setCompanyActive, updateCompany } from '../../api';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function toInput(company: Company): CompanyInput {
   const keys = Object.keys(EMPTY_COMPANY) as CompanyField[];
@@ -176,19 +177,52 @@ function CompanyForm({
           >
             All companies
           </Button>
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Typography variant="h4" component="h1">
-              {isNew ? 'New company' : company.legalName}
-            </Typography>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+          >
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Typography variant="h4" component="h1">
+                {isNew ? 'New company' : company.legalName}
+              </Typography>
+              {company && (
+                <Chip
+                  label={inactive ? 'Inactive' : 'Active'}
+                  color={inactive ? 'default' : 'success'}
+                  size="small"
+                />
+              )}
+            </Stack>
             {company && (
-              <Chip
-                label={inactive ? 'Inactive' : 'Active'}
-                color={inactive ? 'default' : 'success'}
-                size="small"
-              />
+              <Button
+                variant="contained"
+                endIcon={<OpenInNewIcon />}
+                onClick={() => navigate(`/c/${company.id}/overview`)}
+              >
+                Open company overview
+              </Button>
             )}
           </Stack>
         </Box>
+
+        {notice === 'Company created.' && company && (
+          <Alert
+            severity="success"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => navigate(`/c/${company.id}/overview`)}
+              >
+                Open company overview
+              </Button>
+            }
+          >
+            Company created with starter Accounts, GST slabs (0%–28%), common TDS sections, expense
+            categories, and current financial year ready to use.
+          </Alert>
+        )}
 
         {inactive && (
           <Alert
@@ -275,6 +309,16 @@ function CompanyForm({
         </Section>
 
         <Section title="Accounting">
+          {isNew && (
+            <Grid size={12}>
+              <Alert severity="info" variant="outlined">
+                Ready-to-use Indian construction defaults are applied automatically: starter
+                Accounts (Chart of Accounts), GST slabs (0%, 5%, 12%, 18%, 28%), common TDS
+                sections (194C, 194J, 194I, 194H, 194Q), standard expense categories, current
+                financial year, and voucher numbering.
+              </Alert>
+            </Grid>
+          )}
           <Grid size={{ xs: 12, sm: 6 }}>
             {field('currency', 'Currency', {
               select: true,

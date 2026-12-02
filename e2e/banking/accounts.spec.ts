@@ -19,25 +19,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function setDatePicker(page: Page, labelPrefix: string, isoDate: string) {
   const [year, month, day] = isoDate.split('-');
@@ -220,8 +202,8 @@ test.describe('F6.01 Cash and bank accounts', () => {
   test('create bank, cash, and petty cash accounts with opening balances and verify validation', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Bank accounts');
 
     await expect(appPage.getByRole('grid', { name: 'Cash and bank accounts' })).toContainText(
       'No cash or bank accounts configured yet.',
@@ -260,7 +242,7 @@ test.describe('F6.01 Cash and bank accounts', () => {
     // Return to list and create a Cash account (auto ledger) and Petty cash account (linked ledger)
     await appPage.getByRole('button', { name: 'All cash and bank accounts' }).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Cash and bank accounts' }),
+      appPage.getByRole('heading', { level: 1, name: 'Cash & Bank Accounts' }),
     ).toBeVisible();
 
     await appPage.getByRole('button', { name: 'New account' }).click();
@@ -307,16 +289,16 @@ test.describe('F6.01 Cash and bank accounts', () => {
   test('history lists receipts and payments chronologically with running balance, date filter, edit, and ledger parity', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // 1. Record a customer receipt of ₹45,000 on d1 into HDFC Current Account via UI
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New customer receipt' }),
     ).toBeVisible();
 
-    await appPage.getByRole('combobox', { name: 'Customer', exact: true }).click();
+    await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Skyline Developers/ }).click();
     await setDatePicker(appPage, 'Receipt date', d1);
     await appPage.getByLabel('UTR / reference number').fill('UTR-HDFC-001');
@@ -327,8 +309,8 @@ test.describe('F6.01 Cash and bank accounts', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: /^Receipt RV\// })).toBeVisible();
 
     // 2. Record a supplier payment of ₹18,000 on d2 from HDFC Current Account via UI
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier payment' }),
     ).toBeVisible();
@@ -366,7 +348,7 @@ test.describe('F6.01 Cash and bank accounts', () => {
     expect(secondReceipt.status(), await secondReceipt.text()).toBe(201);
 
     // 4. Open Cash & bank -> HDFC Current Account and verify transaction history & running balance
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await openCompanySection(appPage, company, 'Bank accounts');
     const accountsGrid = appPage.getByRole('grid', { name: 'Cash and bank accounts' });
     await expect(
       accountsGrid.getByRole('row', { name: /HDFC Current Account/ }),

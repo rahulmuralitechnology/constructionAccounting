@@ -119,7 +119,7 @@ export function HelpCentrePage() {
               </Typography>
             </Stack>
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-              Role-based operational guides and step-by-step workflows for LedgerWorks teams.
+              Role-based operational guides and step-by-step workflows for SAAMS Accountings teams.
             </Typography>
           </Box>
           <Chip

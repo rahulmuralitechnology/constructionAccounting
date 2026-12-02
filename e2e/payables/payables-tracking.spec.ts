@@ -11,25 +11,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openPayables(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Payables', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Payables' })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function choose(page: Page, field: string, option: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${field}`) }).click();
@@ -187,8 +169,8 @@ test.describe('F2.10 Payables tracking', () => {
   });
 
   test('an overdue bill shows in the overdue list', async ({ appPage }) => {
-    await signIn(appPage, accountant);
-    await openPayables(appPage, company);
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Unpaid Bills');
 
     const summary = appPage.getByRole('region', { name: 'Payables summary' });
     await expect(summary.getByLabel('Total outstanding')).toHaveText(rupees(80_000));
@@ -257,8 +239,8 @@ test.describe('F2.10 Payables tracking', () => {
     });
     expect(paid.status()).toBe(201);
 
-    await signIn(appPage, accountant);
-    await openPayables(appPage, company);
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Unpaid Bills');
     const bills = appPage.getByRole('grid', { name: 'Outstanding bills' });
     await expect(bills.getByRole('row')).toHaveCount(3);
     await expect(bills).not.toContainText(dueSoon.supplierInvoiceNumber);

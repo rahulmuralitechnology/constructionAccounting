@@ -12,30 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);
@@ -166,8 +143,8 @@ test.describe('F6.06 Configurable tax codes', () => {
   test('creates tax codes with effective-dated rates and blocks duplicate dates', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Tax codes');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Tax codes');
 
     // Create GST-MAT starting at 12% from 2026-04-01.
     await appPage.getByRole('button', { name: 'New tax code' }).click();
@@ -238,8 +215,7 @@ test.describe('F6.06 Configurable tax codes', () => {
   test('assigns default tax codes on ledger, party, and item and applies precedence', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openCompany(appPage, company);
+    await signInUi(appPage, accountant);
 
     // Load tax codes to get their IDs for material assignment and exact UI verification.
     const tcListRes = await accountantApi.get(`/api/c/${company.id}/tax-codes`);
@@ -251,7 +227,7 @@ test.describe('F6.06 Configurable tax codes', () => {
     expect(gstMat && gstServ && gstExc).toBeTruthy();
 
     // Assign GST-EXC (28%) as default on Customer via PartyFormPage UI.
-    await sideNav(appPage).getByRole('link', { name: 'Parties', exact: true }).click();
+    await openCompanySection(appPage, company, 'Contacts');
     await appPage.getByRole('row', { name: new RegExp(customerWithDefault.code) }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: customerWithDefault.name })).toBeVisible();
     await selectOption(appPage, 'Default tax code', /GST-EXC/);
@@ -259,7 +235,7 @@ test.describe('F6.06 Configurable tax codes', () => {
     await expect(appPage.getByText('Party details saved.')).toBeVisible();
 
     // Assign GST-MAT as default on the Concrete Supply Revenue ledger via LedgerPage UI.
-    await sideNav(appPage).getByRole('link', { name: 'Ledgers', exact: true }).click();
+    await openCompanySection(appPage, company, 'Ledgers');
     await appPage.getByRole('row', { name: new RegExp(incomeLedgerDefault.name) }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: incomeLedgerDefault.name })).toBeVisible();
     await appPage.getByRole('button', { name: 'Edit ledger' }).click();
@@ -305,8 +281,8 @@ test.describe('F6.06 Configurable tax codes', () => {
     expect(matUpdate.ok()).toBe(true);
 
     // Open New supplier bill and confirm default precedence: party -> ledger -> material.
-    await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'New supplier bill' })).toBeVisible();
 
     await chooseFrom(appPage, 'Supplier', supplierWithDefault.code);
@@ -323,7 +299,7 @@ test.describe('F6.06 Configurable tax codes', () => {
     await expect(appPage.getByLabel('GST for line 1')).toHaveValue('28%');
 
     // Selecting material item overrides ledger and party defaults (item > ledger > party).
-    await selectOption(appPage, 'Material for line 1', new RegExp(cementMaterial.code));
+    await selectOption(appPage, 'Category or material for line 1', new RegExp(cementMaterial.code));
     await expect(appPage.getByRole('combobox', { name: 'Tax code for line 1' })).toContainText(
       'GST-MAT',
     );
@@ -370,17 +346,16 @@ test.describe('F6.06 Configurable tax codes', () => {
   test('new effective rate applies only to documents dated on or after effective date', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openCompany(appPage, company);
+    await signInUi(appPage, accountant);
 
     // 1. Create an invoice dated BEFORE 2026-10-01 -> must keep the old 12% rate.
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
 
-    await chooseFrom(appPage, 'Customer', customerWithDefault.code);
+    await chooseFrom(appPage, 'Client', customerWithDefault.code);
     // Customer default GST-EXC (28%) is selected first.
     await expect(appPage.getByRole('combobox', { name: 'Tax code for line 1' })).toContainText(
       'GST-EXC',
@@ -410,10 +385,10 @@ test.describe('F6.06 Configurable tax codes', () => {
     );
 
     // 2. Create a second invoice dated AFTER 2026-10-01 (and before 2026-11-10) -> must apply 18%.
-    await sideNav(appPage).getByRole('link', { name: 'Client invoices', exact: true }).click();
-    await appPage.getByRole('button', { name: 'New invoice' }).click();
+    await openCompanySection(appPage, company, 'Client Invoices');
+    await appPage.getByRole('button', { name: 'New client invoice' }).click();
 
-    await chooseFrom(appPage, 'Customer', customerWithDefault.code);
+    await chooseFrom(appPage, 'Client', customerWithDefault.code);
     await chooseFrom(appPage, 'Income ledger for line 1', incomeLedgerDefault.name);
     await fillDate(appPage, /^Invoice date/, afterChangeDate);
     await appPage.getByLabel('Description for line 1').fill('Post-Oct precast panels');

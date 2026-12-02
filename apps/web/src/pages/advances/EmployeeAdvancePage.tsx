@@ -56,6 +56,12 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, recordEmployeeAdvanceReturn } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import {
+  ADVANCE_LIFECYCLE_STEPS,
+  DocumentFlowStepper,
+  type LinkedDocLink,
+} from '../../components/DocumentFlowStepper';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { advanceStatusChipProps } from './advanceStatusChip';
 
 export interface EmployeeAdvanceData {
@@ -66,7 +72,7 @@ export interface EmployeeAdvanceData {
   assetLedgers: Ledger[];
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -108,10 +114,30 @@ export function EmployeeAdvancePage() {
   const settlements = advance.settlements ?? [];
   const returns = advance.returns ?? [];
 
+  const advanceSettled = advance.outstandingPaise <= 0;
+  const advanceLinkedDocs: LinkedDocLink[] = [
+    {
+      label: `Voucher ${advance.voucher.number}`,
+      to: `/c/${company.id}/vouchers/${advance.voucher.id}`,
+    },
+    ...settlements.map((item) => ({
+      label: `Claim ${item.claimNumber}`,
+      to: `/c/${company.id}/claims/${item.claimId}`,
+    })),
+  ];
+
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Expenses', to: `/c/${company.id}/expenses` },
+              { label: 'Advances', to: `/c/${company.id}/employee-advances` },
+              { label: `Advance ${advance.advanceNumber}` },
+            ]}
+          />
           <Button
             startIcon={<ArrowBackIcon />}
             onClick={() => navigate(`/c/${company.id}/employee-advances`)}
@@ -152,6 +178,17 @@ export function EmployeeAdvancePage() {
             )}
           </Stack>
         </Box>
+
+        <DocumentFlowStepper
+          steps={ADVANCE_LIFECYCLE_STEPS}
+          activeStep={advanceSettled ? 2 : 1}
+          statusSummary={
+            advanceSettled
+              ? 'Confirmed (Posted to accounts) and completely settled / returned.'
+              : `Confirmed (Posted to accounts). ${formatPaise(advance.outstandingPaise)} open balance remaining.`
+          }
+          linkedDocs={advanceLinkedDocs}
+        />
 
         {advance.outstandingPaise > 0 && settlements.length > 0 && (
           <Alert severity="info" aria-label="Balance to return notice">

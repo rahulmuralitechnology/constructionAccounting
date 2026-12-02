@@ -6,9 +6,9 @@ import {
   formatPaise,
   todayInIndia,
   type BankAccount,
-  type BankAccountListResponse,
   type Bill,
   type Company,
+  type CompanyCashPosition,
   type CompanySummary,
   type ConsolidatedCashPosition,
   type FinancialYear,
@@ -20,30 +20,14 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openCompanySection,
+  openSideNavItem,
+  signInUi,
+  waitForSignedIn,
+} from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openCompanySection(
-  page: Page,
-  company: Company,
-  section: string,
-  heading = section,
-) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
 
 async function setDatePicker(page: Page, labelPrefix: string, isoDate: string) {
   const [year, month, day] = isoDate.split('-');
@@ -419,7 +403,7 @@ test.describe('F6.05 Cash position reporting', () => {
     appPage,
     openRoute,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // Non-owner does not see Group cash position in side nav and API rejects with 403.
     await expect(sideNav(appPage).getByRole('link', { name: 'Group cash position' })).toHaveCount(
@@ -439,10 +423,10 @@ test.describe('F6.05 Cash position reporting', () => {
       appPage.getByText('Only the owner can view the consolidated cash position.'),
     ).toBeVisible();
     await appPage.getByRole('button', { name: 'Go to home' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
+    await waitForSignedIn(appPage);
 
     // Open Company A Cash & bank screen first to verify exact parity.
-    await openCompanySection(appPage, companyA.company, 'Cash & bank', 'Cash and bank accounts');
+    await openCompanySection(appPage, companyA.company, 'Bank accounts');
     await expect(appPage.getByLabel('Total bank')).toHaveText(rupees(120_000));
     await expect(appPage.getByLabel('Total cash')).toHaveText(rupees(32_000));
     await expect(appPage.getByLabel('Total petty cash')).toHaveText(rupees(3_500));
@@ -492,11 +476,9 @@ test.describe('F6.05 Cash position reporting', () => {
   test('owner consolidated cash position aggregates companies, filters, respects As-at date, and drills down', async ({
     appPage,
   }) => {
-    await signIn(appPage, owner);
+    await signInUi(appPage, owner);
 
-    const groupLink = sideNav(appPage).getByRole('link', { name: 'Group cash position' });
-    await expect(groupLink).toBeVisible();
-    await groupLink.click();
+    await openSideNavItem(appPage, 'Group', 'Group cash position');
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Consolidated cash position' }),
     ).toBeVisible();
@@ -509,12 +491,12 @@ test.describe('F6.05 Cash position reporting', () => {
     let expectedGroupCash = 0;
     let expectedGroupPetty = 0;
     for (const activeCompany of activeCompanies) {
-      const bankRes = (await (
-        await ownerApi.get(`/api/c/${activeCompany.id}/bank-accounts`)
-      ).json()) as BankAccountListResponse;
-      expectedGroupBank += bankRes.totals.totalBankPaise;
-      expectedGroupCash += bankRes.totals.totalCashPaise;
-      expectedGroupPetty += bankRes.totals.totalPettyCashPaise;
+      const cashPosRes = (await (
+        await ownerApi.get(`/api/c/${activeCompany.id}/cash-position?asOf=${today}`)
+      ).json()) as CompanyCashPosition;
+      expectedGroupBank += cashPosRes.totals.bankPaise;
+      expectedGroupCash += cashPosRes.totals.cashPaise;
+      expectedGroupPetty += cashPosRes.totals.pettyCashPaise;
     }
     const expectedGroupTotal = expectedGroupBank + expectedGroupCash + expectedGroupPetty;
 

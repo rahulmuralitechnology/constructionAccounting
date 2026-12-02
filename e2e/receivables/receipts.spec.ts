@@ -13,28 +13,10 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openInvoice(page: Page, company: Company, invoice: Invoice) {
-  await openSection(page, company, 'Client invoices');
+  await openCompanySection(page, company, 'Client Invoices');
   await page
     .getByRole('grid', { name: 'Invoices' })
     .getByRole('row', { name: new RegExp(invoice.invoiceNumber) })
@@ -45,9 +27,9 @@ async function openInvoice(page: Page, company: Company, invoice: Invoice) {
 }
 
 async function receivableFromParty(page: Page, company: Company, party: Party) {
-  await openSection(page, company, 'Parties');
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -171,15 +153,15 @@ test.describe('F2.15 Customer receipts and allocation', () => {
   test('Ex 14: ₹75,000 received on a ₹2,00,000 invoice leaves ₹1,25,000 receivable', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Customer receipts');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Money Received');
     await expect(appPage.getByRole('grid', { name: 'Receipts' })).toContainText('No receipts yet.');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New customer receipt' }),
     ).toBeVisible();
 
-    await appPage.getByRole('combobox', { name: 'Customer', exact: true }).click();
+    await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Shree Developers/ }).click();
     const allocation = appPage.getByRole('table', { name: 'Invoice allocation' });
     const row = allocation.getByRole('row', { name: new RegExp(first.invoiceNumber) });
@@ -229,7 +211,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     );
 
     await expect(await receivableFromParty(appPage, company, customer)).toHaveText(rupees(125_000));
-    await openSection(appPage, company, 'Client invoices');
+    await openCompanySection(appPage, company, 'Client Invoices');
     await expect(
       appPage
         .getByRole('grid', { name: 'Invoices' })
@@ -240,14 +222,14 @@ test.describe('F2.15 Customer receipts and allocation', () => {
   test('an unallocated receipt is kept on account and allocated later without double-counting receivable', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New customer receipt' }),
     ).toBeVisible();
 
-    await appPage.getByRole('combobox', { name: 'Customer', exact: true }).click();
+    await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Shree Developers/ }).click();
     await appPage.getByLabel(/^Amount received/).fill('50000');
     await appPage.getByLabel('UTR / reference number').fill('HDFCR52026111400002');
@@ -278,7 +260,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     await expect(await receivableFromParty(appPage, company, customer)).toHaveText(rupees(75_000));
 
     // Allocate the unallocated receipt later against the open invoice.
-    await openSection(appPage, company, 'Customer receipts');
+    await openCompanySection(appPage, company, 'Money Received');
     const receiptRow = appPage
       .getByRole('grid', { name: 'Receipts' })
       .getByRole('row', { name: new RegExp(unallocatedVoucher) });
@@ -327,7 +309,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
 
   test('one receipt settles two open invoices in full', async ({ appPage }) => {
     second = await postedInvoice(customer, 40_000);
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // Starting from the part-received invoice fills in what is still owed on it.
     await openInvoice(appPage, company, first);
@@ -335,7 +317,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New customer receipt' }),
     ).toBeVisible();
-    await expect(appPage.getByRole('combobox', { name: 'Customer', exact: true })).toHaveValue(
+    await expect(appPage.getByRole('combobox', { name: 'Client', exact: true })).toHaveValue(
       /Shree Developers/,
     );
     await expect(appPage.getByLabel(`Receive against ${first.invoiceNumber}`)).toHaveValue(

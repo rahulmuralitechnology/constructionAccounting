@@ -35,7 +35,7 @@ import {
 import { ApiError, decideApproval } from '../../api';
 import { PolicyFlagsAlert } from '../expenses/PolicyFlagsAlert';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const when = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 const DECISIONS: Record<

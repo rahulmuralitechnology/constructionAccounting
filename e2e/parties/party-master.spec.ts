@@ -12,29 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string) {
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: 'Home' })
-    .click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Side navigation' })
-    .getByRole('link', { name: section })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function choose(page: Page, label: RegExp, option: string | RegExp) {
   await page.getByRole('combobox', { name: label }).click();
@@ -46,7 +24,7 @@ async function choose(page: Page, label: RegExp, option: string | RegExp) {
     .click();
 }
 
-const partiesGrid = (page: Page) => page.getByRole('grid', { name: 'Parties' });
+const partiesGrid = (page: Page) => page.getByRole('grid', { name: 'Contacts' });
 const partyRow = (page: Page, code: string) =>
   partiesGrid(page).getByRole('row', { name: new RegExp(`^${code}`) });
 const historyEntry = (page: Page, text: RegExp) =>
@@ -113,16 +91,16 @@ test.describe('F2.01 Party master records', () => {
   });
 
   test('every party type can be created with terms and tax identifiers', async ({ appPage }) => {
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Parties');
-    await expect(partiesGrid(appPage)).toContainText('No parties match these filters.');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Contacts');
+    await expect(partiesGrid(appPage)).toContainText('No contacts match these filters.');
 
     // A supplier with full details, after fixing an invalid GSTIN.
-    await appPage.getByRole('button', { name: 'New party' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New party' })).toBeVisible();
-    await appPage.getByLabel('Party code').fill('sup-001');
-    await appPage.getByLabel('Party name').fill('Shree Cement Traders');
-    await choose(appPage, /^Party type/, 'Supplier');
+    await appPage.getByRole('button', { name: 'New contact' }).click();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
+    await appPage.getByLabel('Contact code').fill('sup-001');
+    await appPage.getByLabel('Contact name').fill('Shree Cement Traders');
+    await choose(appPage, /^Contact type/, 'Supplier');
     await appPage.getByLabel('Contact person').fill('Anil Shah');
     await appPage.getByLabel('Phone').fill('+91 98200 12345');
     await appPage.getByLabel('Email').fill('Accounts@ShreeCement.in');
@@ -142,8 +120,8 @@ test.describe('F2.01 Party master records', () => {
       appPage.getByRole('heading', { level: 1, name: 'Shree Cement Traders' }),
     ).toBeVisible();
     await expect(appPage.getByText('Party created.')).toBeVisible();
-    await expect(appPage.getByLabel('Party status')).toHaveText('Active');
-    await expect(appPage.getByLabel('Party code')).toHaveValue('SUP-001');
+    await expect(appPage.getByLabel('Contact status')).toHaveText('Active');
+    await expect(appPage.getByLabel('Contact code')).toHaveValue('SUP-001');
     await expect(appPage.getByLabel('GSTIN')).toHaveValue('27AAPFU0939F1ZV');
     await expect(appPage.getByLabel('Email')).toHaveValue('accounts@shreecement.in');
     await expect(historyEntry(appPage, /^Created by/)).toContainText('30 days');
@@ -160,11 +138,11 @@ test.describe('F2.01 Party master records', () => {
     // One party of every other type.
     const others = PARTY_TYPES.filter((type) => type.value !== 'supplier');
     for (const [index, type] of others.entries()) {
-      await appPage.getByRole('button', { name: 'All parties' }).click();
-      await appPage.getByRole('button', { name: 'New party' }).click();
-      await appPage.getByLabel('Party code').fill(`P-${index + 2}`);
-      await appPage.getByLabel('Party name').fill(`${type.label} party`);
-      await choose(appPage, /^Party type/, type.label);
+      await appPage.getByRole('button', { name: 'All contacts' }).click();
+      await appPage.getByRole('button', { name: 'New contact' }).click();
+      await appPage.getByLabel('Contact code').fill(`P-${index + 2}`);
+      await appPage.getByLabel('Contact name').fill(`${type.label} party`);
+      await choose(appPage, /^Contact type/, type.label);
       await appPage.getByRole('button', { name: 'Create party' }).click();
       await expect(
         appPage.getByRole('heading', { level: 1, name: `${type.label} party` }),
@@ -172,17 +150,17 @@ test.describe('F2.01 Party master records', () => {
     }
 
     // A second party cannot reuse a code.
-    await appPage.getByRole('button', { name: 'All parties' }).click();
-    await appPage.getByRole('button', { name: 'New party' }).click();
-    await appPage.getByLabel('Party code').fill('SUP-001');
-    await appPage.getByLabel('Party name').fill('Another supplier');
+    await appPage.getByRole('button', { name: 'All contacts' }).click();
+    await appPage.getByRole('button', { name: 'New contact' }).click();
+    await appPage.getByLabel('Contact code').fill('SUP-001');
+    await appPage.getByLabel('Contact name').fill('Another supplier');
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(appPage.getByRole('alert')).toHaveText(
       'This company already has a party with code SUP-001.',
     );
 
     // The register lists all six types and filters by type.
-    await appPage.getByRole('button', { name: 'All parties' }).click();
+    await appPage.getByRole('button', { name: 'All contacts' }).click();
     await expect(partiesGrid(appPage).getByRole('row')).toHaveCount(PARTY_TYPES.length + 1);
     const supplier = partyRow(appPage, 'SUP-001');
     await expect(supplier).toContainText('Shree Cement Traders');
@@ -192,7 +170,7 @@ test.describe('F2.01 Party master records', () => {
     for (const [index, type] of others.entries()) {
       await expect(partyRow(appPage, `P-${index + 2}`)).toContainText(type.label);
     }
-    await choose(appPage, /^Party type/, 'Labour contractor');
+    await choose(appPage, /^Contact type/, 'Labour contractor');
     await expect(partiesGrid(appPage).getByRole('row')).toHaveCount(2);
     await expect(partiesGrid(appPage)).toContainText('Labour contractor party');
   });
@@ -207,8 +185,8 @@ test.describe('F2.01 Party master records', () => {
     const retired = await create(partyInput('OLD-1', 'Closed Hardware Co'));
 
     // The accountant deactivates the old supplier.
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Parties');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Contacts');
     await partyRow(appPage, 'OLD-1').click();
     await expect(appPage.getByRole('heading', { level: 1, name: retired.name })).toBeVisible();
     await appPage.getByRole('button', { name: 'Deactivate party' }).click();
@@ -216,12 +194,12 @@ test.describe('F2.01 Party master records', () => {
       .getByRole('dialog', { name: `Deactivate ${retired.name}?` })
       .getByRole('button', { name: 'Deactivate' })
       .click();
-    await expect(appPage.getByLabel('Party status')).toHaveText('Inactive');
-    await expect(appPage.getByText('This party is inactive.')).toBeVisible();
+    await expect(appPage.getByLabel('Contact status')).toHaveText('Inactive');
+    await expect(appPage.getByText(/This (?:party|contact) is inactive\./)).toBeVisible();
     await expect(historyEntry(appPage, /^Deactivated by/)).toBeVisible();
 
     // The register hides inactive parties unless asked.
-    await appPage.getByRole('button', { name: 'All parties' }).click();
+    await appPage.getByRole('button', { name: 'All contacts' }).click();
     await expect(partyRow(appPage, 'ACT-1')).toBeVisible();
     await expect(partyRow(appPage, 'OLD-1')).toHaveCount(0);
     await choose(appPage, /^Status/, 'Inactive');
@@ -229,7 +207,7 @@ test.describe('F2.01 Party master records', () => {
     await expect(partyRow(appPage, 'ACT-1')).toHaveCount(0);
 
     // A new voucher offers only active parties.
-    await openSection(appPage, company, 'Vouchers');
+    await openCompanySection(appPage, company, 'Vouchers');
     await appPage.getByRole('button', { name: 'New voucher' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
     await appPage.getByLabel('Narration').fill('Steel purchase on credit');
@@ -246,7 +224,7 @@ test.describe('F2.01 Party master records', () => {
     await expect(listbox.getByRole('option', { name: /OLD-1/ })).toHaveCount(0);
     await listbox.getByRole('option', { name: 'ACT-1 · Ganesh Steel' }).click();
     await appPage.getByRole('button', { name: 'Post voucher' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Posted');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(lines.getByRole('row', { name: new RegExp(creditors.name) })).toContainText(
       'ACT-1 · Ganesh Steel',
     );

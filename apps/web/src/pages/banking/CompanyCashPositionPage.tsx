@@ -150,7 +150,8 @@ function CompanyCashPositionView({ company, report }: CompanyCashPositionData) {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Cash position"
+          title="Cash Position"
+          subtitle="Current balances across all cash and bank accounts"
           actions={
             <Button
               variant="outlined"

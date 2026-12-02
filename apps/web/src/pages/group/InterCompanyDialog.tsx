@@ -35,7 +35,7 @@ import {
   updateIntercompanyTransaction,
 } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const paiseToRupeeInput = (paise: number) => (paise / 100).toFixed(2);

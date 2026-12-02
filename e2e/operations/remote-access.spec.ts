@@ -2,26 +2,18 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import type net from 'node:net';
-import type { Page, PlaywrightWorkerArgs } from '@playwright/test';
+import type { PlaywrightWorkerArgs } from '@playwright/test';
 import type { SessionInfo } from '@ledgerworks/core';
 import type { Company, Ledger } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, exportCaddyRootCertificate, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, openSideNavItem, signInUi } from '../support/ui';
 
 const TAILSCALE_URL = process.env.LEDGERWORKS_TAILSCALE_URL ?? 'https://ledgerworks-ts.localhost:8443';
 const AUDITOR_TUNNEL_URL = process.env.LEDGERWORKS_AUDITOR_URL ?? 'https://audit.localhost:8443';
 const UNREACHABLE_URL = 'https://127.0.0.1:9';
-
-async function signInUi(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible({
-    timeout: 15_000,
-  });
-}
 
 async function seedCompanyWithSampleVoucher(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -186,7 +178,7 @@ test.describe('F8.06 Remote access (Web)', () => {
       expect(session.tunnelReadOnly).toBe(false);
 
       // Security settings displays configured Tailscale & Cloudflare Auditor endpoints.
-      await page.getByRole('navigation', { name: 'Main menu' }).getByRole('button', { name: 'Security settings' }).click();
+      await openSideNavItem(page, 'Group', 'Security settings');
       await expect(page.getByRole('heading', { level: 2, name: 'Remote access' })).toBeVisible();
       await expect(page.getByText('Tailscale HTTPS', { exact: true })).toBeVisible();
       await expect(page.getByText('ledgerworks-ts.localhost')).toBeVisible();
@@ -194,7 +186,7 @@ test.describe('F8.06 Remote access (Web)', () => {
 
       // Open company over Tailscale and verify read + write API access both succeed.
       await page.goto(`/c/${company.id}/ledgers`);
-      await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
 
       const createVoucher = await page.request.post(`${TAILSCALE_URL}/api/c/${company.id}/vouchers`, {
         data: {
@@ -259,18 +251,8 @@ test.describe('F8.06 Remote access (Web)', () => {
       expect(session.accessChannel).toBe('cloudflare_tunnel');
       expect(session.tunnelReadOnly).toBe(true);
 
-      // Reads (Ledgers, Vouchers, Trial Balance) succeed normally for the auditor.
-      await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: company.legalName })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Trial balance' })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+      // Reads (Accounts, Vouchers, Trial Balance) succeed normally for the auditor.
+      await openCompanySection(page, company, 'Trial Balance');
 
       const tbRes = await page.request.get(`${AUDITOR_TUNNEL_URL}/api/c/${company.id}/trial-balance`);
       expect(tbRes.status()).toBe(200);
@@ -321,7 +303,7 @@ test.describe('F8.06 Remote access (Desktop)', () => {
     });
     try {
       await expect(
-        coldStart.page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+        coldStart.page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
       ).toBeVisible();
       const note = coldStart.page.getByRole('region', { name: 'Server connection' });
       await expect(note).toContainText('Connected over Tailscale');
@@ -339,13 +321,14 @@ test.describe('F8.06 Remote access (Desktop)', () => {
     try {
       const page = liveDesktop.page;
       await expect(
-        page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+        page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
       ).toBeVisible();
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Connected over Office network (LAN)',
       );
 
       await signInUi(page, accountant);
+      await openHome(page);
       await expect(page.getByText('Office LAN', { exact: true })).toBeVisible();
 
       // Cut off the office LAN proxy while the user remains signed in.
@@ -353,11 +336,11 @@ test.describe('F8.06 Remote access (Desktop)', () => {
 
       // Clicking into the company triggers an API request over LAN -> fails -> seamlessly retries over Tailscale.
       await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: company.legalName })
+        .getByLabel('Your companies')
+        .getByRole('button', { name: new RegExp(company.legalName) })
         .click();
 
-      await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible({
+      await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible({
         timeout: 15_000,
       });
       await expect(page.getByText('Tailscale', { exact: true })).toBeVisible();
@@ -369,7 +352,7 @@ test.describe('F8.06 Remote access (Desktop)', () => {
         `Connected to ${TAILSCALE_URL} over Tailscale.`,
       );
     } finally {
-      await lanProxy.close().catch(() => {});
+      await lanProxy.close().catch(() => { });
       await liveDesktop.close();
     }
   });

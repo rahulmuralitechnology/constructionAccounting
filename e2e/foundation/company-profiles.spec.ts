@@ -2,13 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { newCompany, type TestCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { signInUi as signIn } from '../support/ui';
 
 async function openCompanies(page: Page) {
   await page.getByRole('button', { name: 'Companies' }).click();
@@ -103,7 +97,9 @@ test.describe('F0.06 Company profiles', () => {
     await dialog.getByRole('button', { name: 'Deactivate' }).click();
 
     await expect(appPage.getByText('Inactive', { exact: true })).toBeVisible();
-    await expect(appPage.getByRole('alert')).toContainText('This company is inactive.');
+    await expect(
+      appPage.getByRole('alert').filter({ hasText: 'This company is inactive.' }),
+    ).toContainText('This company is inactive.');
 
     await appPage.getByRole('button', { name: 'All companies' }).click();
     await expect(await companyRow(appPage, company.code)).toHaveCount(0);
@@ -123,7 +119,9 @@ test.describe('F0.06 Company profiles', () => {
 
     await appPage.getByRole('button', { name: 'Create company' }).click();
 
-    await expect(appPage.getByRole('alert')).toHaveText('Check the highlighted fields.');
+    await expect(
+      appPage.getByRole('alert').filter({ hasText: 'Check the highlighted fields.' }),
+    ).toHaveText('Check the highlighted fields.');
     for (const message of [
       'Enter a short company code.',
       'Enter the legal name.',

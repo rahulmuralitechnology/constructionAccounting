@@ -12,6 +12,12 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import {
+  openApprovalDocumentFromInbox,
+  openCompanySection,
+  signInUi,
+  signOutUi,
+} from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -69,38 +75,8 @@ function makeReceiptPng(): Buffer {
   ]);
 }
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function signOut(page: Page) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-}
-
-async function openCompany(page: Page, company: Company) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await openCompany(page, company);
-  await sideNav(page).getByRole('link', { name: section }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
-}
-
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
-  await openCompany(page, company);
+  await openCompanySection(page, company, 'All Accounts');
   await page
     .getByRole('grid', { name: 'Ledgers' })
     .getByRole('row', { name: new RegExp(ledger.name) })
@@ -109,9 +85,9 @@ async function openLedger(page: Page, company: Company, ledger: Ledger) {
 }
 
 async function openParty(page: Page, company: Company, party: Party) {
-  await openSection(page, company, 'Parties');
+  await openCompanySection(page, company, 'Contacts');
   await page
-    .getByRole('grid', { name: 'Parties' })
+    .getByRole('grid', { name: 'Contacts' })
     .getByRole('row', { name: new RegExp(`^${party.code}\\s+${party.name}`) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: party.name })).toBeVisible();
@@ -229,8 +205,8 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     // =========================================================================
     // Part A (Ex 3a): ₹5,000 advance + ₹4,200 expenses -> ₹800.00 to return
     // =========================================================================
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'Employee advances');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Employee advances');
     await appPage.getByRole('button', { name: 'Issue advance' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Issue employee advance' }),
@@ -254,9 +230,11 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await expect(appPage.getByLabel('Outstanding advance')).toHaveText(formatPaise(500_000));
 
     // Create & submit ₹4,200 TA/DA claim for Employee 1 (₹900 taxi + ₹3,300 hotel = ₹4,200)
-    await openSection(appPage, company, 'TA/DA claims');
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
     await appPage
@@ -299,21 +277,18 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
 
     await appPage.getByRole('button', { name: 'Save claim' }).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TA/DA claim CLM-00001' }),
+      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00001' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Claim total')).toHaveText(formatPaise(420_000));
 
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Approver approves CLM-00001 through the Approvals UI
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
-    await appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: /CLM-00001/ })
-      .click();
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
+    await openApprovalDocumentFromInbox(appPage, /CLM-00001/, 'CLM-00001');
     await appPage
       .getByRole('region', { name: 'Approval' })
       .getByRole('button', { name: 'Approve' })
@@ -322,17 +297,17 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await approveDialog1.getByRole('button', { name: 'Approve' }).click();
     await expect(approveDialog1).toHaveCount(0);
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Accountant opens CLM-00001 and links it to ADV-00001
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: /CLM-00001/ })
       .click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TA/DA claim CLM-00001' }),
+      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00001' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Open advance available')).toContainText('ADV-00001');
     await expect(appPage.getByLabel('Open advance available')).toContainText(formatPaise(500_000));
@@ -430,7 +405,7 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     // =========================================================================
     // Part B (Ex 3b): ₹5,000 advance + ₹5,700 expenses -> ₹700.00 payable
     // =========================================================================
-    await openSection(appPage, company, 'Employee advances');
+    await openCompanySection(appPage, company, 'Employee advances');
     await appPage.getByRole('button', { name: 'Issue advance' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Issue employee advance' }),
@@ -457,9 +432,11 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await expect(appPage.getByLabel('Outstanding advance')).toHaveText(formatPaise(500_000));
 
     // Create & submit ₹5,700 TA/DA claim for Employee 2 (₹1,500 taxi + ₹4,200 hotel = ₹5,700)
-    await openSection(appPage, company, 'TA/DA claims');
-    await appPage.getByRole('button', { name: 'New TA/DA claim' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New TA/DA claim' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
+    await appPage.getByRole('button', { name: 'New travel claim' }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
+    ).toBeVisible();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
     await appPage
@@ -502,21 +479,18 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
 
     await appPage.getByRole('button', { name: 'Save claim' }).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TA/DA claim CLM-00002' }),
+      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00002' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Claim total')).toHaveText(formatPaise(570_000));
 
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Approver approves CLM-00002 through the Approvals UI
-    await signIn(appPage, approver);
-    await openSection(appPage, company, 'Approvals');
-    await appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: /CLM-00002/ })
-      .click();
+    await signInUi(appPage, approver);
+    await openCompanySection(appPage, company, 'Approvals');
+    await openApprovalDocumentFromInbox(appPage, /CLM-00002/, 'CLM-00002');
     await appPage
       .getByRole('region', { name: 'Approval' })
       .getByRole('button', { name: 'Approve' })
@@ -525,17 +499,17 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await approveDialog2.getByRole('button', { name: 'Approve' }).click();
     await expect(approveDialog2).toHaveCount(0);
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOut(appPage);
+    await signOutUi(appPage);
 
     // Accountant links CLM-00002 (₹5,700) against ADV-00002 (₹5,000) -> ₹700.00 payable
-    await signIn(appPage, accountant);
-    await openSection(appPage, company, 'TA/DA claims');
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: /CLM-00002/ })
       .click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TA/DA claim CLM-00002' }),
+      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00002' }),
     ).toBeVisible();
 
     await appPage.getByRole('button', { name: 'Settle against advance' }).click();
@@ -567,8 +541,8 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await advDialog2.getByRole('button', { name: 'Apply advance' }).click();
     await expect(advDialog2).toHaveCount(0);
 
-    // Saved Claim view shows Posted status + ₹700.00 payable
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Posted');
+    // Saved Claim view shows Confirmed status + ₹700.00 payable
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Confirmed');
     const savedSettlement2 = appPage.getByRole('region', { name: 'Advance settlement' });
     await expect(savedSettlement2.getByLabel('Linked advance')).toHaveText('ADV-00002');
     await expect(savedSettlement2.getByLabel('Advance available')).toHaveText(formatPaise(500_000));
@@ -615,13 +589,13 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     );
 
     // Settle the remaining ₹700.00 payable on CLM-00002 from Bank and verify ₹0.00 payable
-    await openSection(appPage, company, 'TA/DA claims');
+    await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: /CLM-00002/ })
       .click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'TA/DA claim CLM-00002' }),
+      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00002' }),
     ).toBeVisible();
 
     await appPage.getByRole('button', { name: 'Settle claim' }).click();

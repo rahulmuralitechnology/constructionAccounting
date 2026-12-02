@@ -15,8 +15,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -101,23 +100,6 @@ function makeEvidencePdf(title: string): Buffer {
     ),
   );
   return Buffer.concat(chunks);
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
-async function openSection(page: Page, company: Company, section: string, heading = section) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: company.legalName })
-    .click();
-  await sideNav(page).getByRole('link', { name: section, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
 }
 
 async function setDatePicker(page: Page, labelPrefix: string, isoDate: string) {
@@ -316,11 +298,11 @@ test.describe('F6.03 Payment references and cheque register', () => {
   test('enforces cheque number, stores bank ref/date/evidence, warns on duplicates, and renders cheque register', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // 1. Cheque payment requires cheque number, saves cheque date, bank reference & evidence
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier payment' }),
     ).toBeVisible();
@@ -390,8 +372,8 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await expect(paymentEvidence.getByText('temp-advice.pdf')).toHaveCount(0);
 
     // 2. Second supplier payment on SAME HDFC bank account with CHQ-5001 triggers duplicate warning
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await appPage.getByRole('combobox', { name: /^Supplier/ }).click();
     await appPage.getByRole('option', { name: /Shree Cement Traders/ }).click();
     await appPage
@@ -423,8 +405,8 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: /^Payment PV\// })).toBeVisible();
 
     // 3. Same cheque number CHQ-5001 on ICICI Savings Account does NOT warn as duplicate
-    await openSection(appPage, company, 'Supplier payments');
-    await appPage.getByRole('button', { name: 'New payment' }).click();
+    await openCompanySection(appPage, company, 'Payments Made');
+    await appPage.getByRole('button', { name: 'Record payment' }).click();
     await appPage.getByRole('combobox', { name: /^Supplier/ }).click();
     await appPage.getByRole('option', { name: /Shree Cement Traders/ }).click();
     await appPage
@@ -443,13 +425,13 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: /^Payment PV\// })).toBeVisible();
 
     // 4. Customer receipt cheque validation, bank reference, cheque date, evidence & duplicate warning
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New customer receipt' }),
     ).toBeVisible();
 
-    await appPage.getByRole('combobox', { name: 'Customer', exact: true }).click();
+    await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Shree Developers/ }).click();
     await appPage
       .getByRole('button', { name: `Receive ${invoice1.invoiceNumber} in full` })
@@ -488,9 +470,9 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await pdfPreview.getByRole('button', { name: 'Close' }).click();
 
     // Second receipt on same HDFC account with CHQ-R-901 warns duplicate
-    await openSection(appPage, company, 'Customer receipts');
-    await appPage.getByRole('button', { name: 'New receipt' }).click();
-    await appPage.getByRole('combobox', { name: 'Customer', exact: true }).click();
+    await openCompanySection(appPage, company, 'Money Received');
+    await appPage.getByRole('button', { name: 'Record money received' }).click();
+    await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Shree Developers/ }).click();
     await appPage
       .getByRole('button', { name: `Receive ${invoice2.invoiceNumber} in full` })
@@ -511,9 +493,9 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: /^Receipt RV\// })).toBeVisible();
 
     // 5. Cheque register verification (summary, duplicate badges, filters, drill-down)
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
-    await appPage.getByRole('button', { name: 'Cheque register' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Cheque register' })).toBeVisible();
+    await openCompanySection(appPage, company, 'Bank accounts');
+    await appPage.getByRole('button', { name: 'Cheques' }).click();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Cheques' })).toBeVisible();
 
     await expect(appPage.getByLabel('Total cheques')).toHaveText('5');
     await expect(appPage.getByLabel('Issued cheques')).toHaveText(rupees(80_000));
@@ -553,7 +535,7 @@ test.describe('F6.03 Payment references and cheque register', () => {
 
     // Clear and search by bank reference, then drill down to payment
     await appPage.getByRole('button', { name: 'Clear' }).click();
-    await appPage.getByLabel('Search').fill('UTR-HDFC-01');
+    await appPage.getByRole('textbox', { name: 'Search' }).fill('UTR-HDFC-01');
     await expect(grid.getByRole('row')).toHaveCount(2);
     await grid.getByRole('link', { name: firstPaymentVoucher }).click();
     await expect(
@@ -561,20 +543,20 @@ test.describe('F6.03 Payment references and cheque register', () => {
     ).toBeVisible();
 
     // 6. Verify Supplier payments, Customer receipts, and BankAccountPage surface the new references
-    await openSection(appPage, company, 'Supplier payments');
+    await openCompanySection(appPage, company, 'Payments Made');
     const paymentsGrid = appPage.getByRole('grid', { name: 'Payments' });
     const firstPayRow = paymentsGrid.getByRole('row', { name: new RegExp(firstPaymentVoucher) });
     await expect(firstPayRow).toContainText('CHQ-5001');
     await expect(firstPayRow).toContainText('UTR-HDFC-01');
     await expect(firstPayRow).toContainText('1 file');
 
-    await openSection(appPage, company, 'Customer receipts');
+    await openCompanySection(appPage, company, 'Money Received');
     const receiptsGrid = appPage.getByRole('grid', { name: 'Receipts' });
     const firstRcptRow = receiptsGrid.getByRole('row', { name: /DEP-HDFC-901/ });
     await expect(firstRcptRow).toContainText('CHQ-R-901');
     await expect(firstRcptRow).toContainText('1 file');
 
-    await openSection(appPage, company, 'Cash & bank', 'Cash and bank accounts');
+    await openCompanySection(appPage, company, 'Bank accounts');
     await appPage
       .getByRole('grid', { name: 'Cash and bank accounts' })
       .getByRole('row', { name: /HDFC Current Account/ })

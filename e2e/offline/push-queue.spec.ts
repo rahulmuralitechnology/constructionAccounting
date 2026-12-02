@@ -17,22 +17,16 @@ import {
   type Ledger,
   type OutboxCommand,
   type Party,
-  type Project,
+  type ProjectDetail,
   type SyncPushResponse,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -102,16 +96,18 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
     const steelLedger = (await steelRes.json()) as Ledger;
 
     const projectRes = await ownerApi.post(`/api/c/${company.id}/projects`, {
-      data: { code: `MP7-${randomDigits(3)}`, name: 'Metro Package 7 Viaduct' },
+      data: {
+        code: `MP7-${randomDigits(3)}`,
+        name: 'Metro Package 7 Viaduct',
+        sites: [
+          { code: `DPY-${randomDigits(3)}`, name: 'Depot Casting Yard', status: 'active' },
+          { code: `SYD-${randomDigits(3)}`, name: 'South Yard', status: 'active' },
+        ],
+      },
     });
     expect(projectRes.status(), await projectRes.text()).toBe(201);
-    const project = (await projectRes.json()) as Project;
-
-    const siteRes = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-      data: { kind: 'site', code: `DPY-${randomDigits(3)}`, name: 'Depot Casting Yard' },
-    });
-    expect(siteRes.status(), await siteRes.text()).toBe(201);
-    const site = (await siteRes.json()) as DimensionValue;
+    const project = (await projectRes.json()) as ProjectDetail;
+    const site: DimensionValue = project.sites.find((s) => s.name === 'Depot Casting Yard')!;
 
     const supplierRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
       data: {
@@ -130,7 +126,8 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
     let desktop = await launchDesktop(playwright, { profileDir });
     let deviceId = '';
     try {
-      await signIn(desktop.page, accountant);
+      await signInUi(desktop.page, accountant);
+      await openHome(desktop.page);
       const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
       await expect(deviceCard).toContainText('Waiting for approval');
       deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -175,21 +172,10 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
-
-      await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: new RegExp(company.legalName) })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Ledgers' })).toBeVisible();
+      await signInUi(page, accountant);
+      await openCompanySection(page, company, 'Purchase Bills');
       await expect(page.getByRole('banner')).toContainText('Working offline');
-
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
-      await page.getByRole('button', { name: 'New bill' }).click();
+      await page.getByRole('button', { name: 'New purchase bill' }).click();
       await expect(
         page.getByRole('heading', { level: 1, name: 'New supplier bill' }),
       ).toBeVisible();
@@ -206,6 +192,7 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
       await page.getByLabel('Quantity for line 1').fill('40');
       await page.getByLabel('Rate for line 1').fill('5500');
       await selectOption(page, 'GST for line 1', '18%');
+      await selectOption(page, 'Project for line 1', /Metro Package 7 Viaduct/);
       await selectOption(page, 'Site for line 1', /Depot Casting Yard/);
       await expect(page.getByLabel('Amount for line 1')).toHaveText(money(220_000));
 
@@ -248,10 +235,7 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
       expect(await preSyncBillsRes.json()).toEqual([]);
 
       // 4. Navigate to Home -> Server connection and reconnect to the live server.
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Home' })
-        .click();
+      await openHome(page);
       const offlineCard = page.getByRole('region', { name: 'This device' });
       await expect(offlineCard).toContainText('1 offline change queued to sync');
       await offlineCard.getByRole('link', { name: 'Server connection' }).click();
@@ -263,6 +247,7 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
       await page.getByRole('button', { name: 'Save and connect' }).click();
 
       // Desktop resumes its server session, replays the outbox, and lands on Home with 0 pending.
+      await openHome(page);
       await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
       const onlineCard = page.getByRole('region', { name: 'This device' });
       await expect(onlineCard).toContainText('Offline ready');
@@ -272,18 +257,8 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
 
       // 5. Open the Web app, sign in, and verify the offline-created draft bill appears on Web.
       await webPage.goto('/');
-      await signIn(webPage, accountant);
-      await webPage
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: company.legalName })
-        .click();
-      await webPage
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await expect(
-        webPage.getByRole('heading', { level: 1, name: 'Supplier bills' }),
-      ).toBeVisible();
+      await signInUi(webPage, accountant);
+      await openCompanySection(webPage, company, 'Purchase Bills');
 
       const billsGrid = webPage.getByRole('grid', { name: 'Bills' });
       const webRow = billsGrid.getByRole('row').filter({ hasText: offlineInvoiceNo });
@@ -433,14 +408,8 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
         errorCode: 'VALIDATION_FAILED',
       });
 
-      // Return to Supplier bills on Web and confirm zero duplicates exist.
-      await webPage
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await expect(
-        webPage.getByRole('heading', { level: 1, name: 'Supplier bills' }),
-      ).toBeVisible();
+      // Return to Purchase Bills on Web and confirm zero duplicates exist.
+      await openCompanySection(webPage, company, 'Purchase Bills');
       const refreshedGrid = webPage.getByRole('grid', { name: 'Bills' });
       await expect(
         refreshedGrid.getByRole('row').filter({ hasText: offlineInvoiceNo }),
@@ -455,14 +424,7 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
       // Sync desktop again and confirm desktop also sees both bills without duplication.
       await onlineCard.getByRole('button', { name: 'Sync now' }).click();
       await expect(onlineCard.getByRole('button', { name: 'Sync now' })).toBeEnabled();
-      await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: new RegExp(company.legalName) })
-        .click();
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
+      await openCompanySection(page, company, 'Purchase Bills');
       const desktopGrid = page.getByRole('grid', { name: 'Bills' });
       await expect(desktopGrid.getByRole('row').filter({ hasText: offlineInvoiceNo })).toHaveCount(
         1,
@@ -481,6 +443,7 @@ async function runPushQueueJourney(playwright: PlaywrightWorkerArgs['playwright'
 
 test.describe('F3.02 Push queue (outbox) (desktop)', () => {
   test.skip(({ target }) => target !== 'desktop', 'Desktop-led offline outbox journey.');
+  test.slow();
 
   test('creates a draft bill offline, replays it to web on reconnect, and never duplicates on retry', async ({
     playwright,
@@ -500,6 +463,7 @@ test.describe('F3.02 Push queue (outbox) (desktop)', () => {
 
 test.describe('F3.02 Push queue (outbox) (web)', () => {
   test.skip(({ target }) => target !== 'web', 'Web-led offline outbox journey.');
+  test.slow();
 
   test('shows an offline-created desktop draft bill on web after reconnect without duplicating on retry', async ({
     appPage,

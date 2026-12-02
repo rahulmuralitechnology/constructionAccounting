@@ -10,22 +10,7 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) await emailInput.fill(user.email);
-  await expect(emailInput).toHaveValue(user.email);
-  await expect(passwordInput).toHaveValue(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, openWorkspaceTab, signInUi } from '../support/ui';
 
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
@@ -40,18 +25,13 @@ async function loginApi(
 }
 
 async function openProject(page: Page, company: Company, project: ProjectDetail) {
-  await sideNav(page).getByRole('link', { name: 'Home' }).click();
-  await page
-    .getByRole('list', { name: 'Your companies' })
-    .getByRole('button', { name: new RegExp(company.legalName) })
-    .click();
-  await sideNav(page).getByRole('link', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await openCompanySection(page, company, 'Projects');
   await page
     .getByRole('grid', { name: 'Projects' })
     .getByRole('row', { name: new RegExp(project.code) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
+  await openWorkspaceTab(page, 'Site Operations');
 }
 
 const partyLabel = (party: Party) => `${party.code} · ${party.name}`;
@@ -122,7 +102,7 @@ test.describe('F5.04 — Labour contractor bills', () => {
       await record('2026-11-03', 'Bar bending', 50);
       await record('2026-11-04', 'Plastering', 20);
 
-      await signIn(page, owner);
+      await signInUi(page, owner);
       await openProject(page, company, project);
       const section = page.getByRole('region', { name: 'Labour attendance' });
       const register = section.getByRole('table', { name: 'Attendance register' });
@@ -148,12 +128,12 @@ test.describe('F5.04 — Labour contractor bills', () => {
       const dialog = page.getByRole('dialog', { name: 'Create bill from attendance' });
       await expect(dialog).toBeVisible();
       await dialog.getByRole('combobox', { name: /^Contractor/ }).click();
-      await page.getByRole('option', { name: partyLabel(gang), exact: true }).click();
-      const toBill = dialog.getByRole('table', { name: 'Approved attendance to bill' });
+      await page.getByRole('option', { name: new RegExp(partyLabel(gang)) }).click();
+      const toBill = dialog.getByRole('table', { name: 'Billable attendance' });
       await expect(toBill).toContainText('Shuttering');
       await expect(toBill).toContainText('Bar bending');
       await expect(toBill).not.toContainText('Plastering');
-      await expect(dialog.getByLabel('Total man-days')).toHaveText('80');
+      await expect(toBill.getByRole('row', { name: /Total man-days/ })).toContainText('80');
       await dialog.getByLabel(/^Agreed rate per man-day/).fill('1500');
       await expect(dialog.getByLabel('Gross amount')).toHaveText('₹1,20,000.00');
       await dialog.getByLabel(/^Contractor bill number/).fill('SHV/LB/011');
@@ -185,7 +165,9 @@ test.describe('F5.04 — Labour contractor bills', () => {
       await expect(register.getByText('Billed', { exact: true })).toHaveCount(2);
       await expect(register.getByText('Pending approval')).toHaveCount(1);
       await section.getByRole('button', { name: 'Create bill from attendance' }).click();
-      await expect(dialog).toContainText('No approved attendance is waiting to be billed.');
+      await expect(dialog).toContainText(
+        'Approve attendance entries first before raising a contractor bill.',
+      );
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await expect(dialog).toBeHidden();
 

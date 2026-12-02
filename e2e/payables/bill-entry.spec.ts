@@ -15,13 +15,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
+import { openCompanySection, signInUi } from '../support/ui';
 
 /** Types a date into an MUI date field, section by section (DD/MM/YYYY). */
 async function fillDate(page: Page, label: RegExp, iso: string) {
@@ -103,11 +97,20 @@ test.describe('F2.07 Supplier bill entry', () => {
     });
     expect(projectResponse.status()).toBe(201);
     project = (await projectResponse.json()) as Project;
-    const siteResponse = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-      data: { kind: 'site', code: 'WKD', name: 'Wakad site' },
+    const siteResponse = await ownerApi.post(`/api/c/${company.id}/projects/${project.id}/sites`, {
+      data: { code: 'WKD', name: 'Wakad site' },
     });
     expect(siteResponse.status()).toBe(201);
-    site = (await siteResponse.json()) as DimensionValue;
+    const withSite1 = (await siteResponse.json()) as { sites: DimensionValue[] };
+    site = withSite1.sites.find((s) => s.code === 'WKD')!;
+    expect(site).toBeTruthy();
+    const site2Response = await ownerApi.post(
+      `/api/c/${company.id}/projects/${project.id}/sites`,
+      {
+        data: { code: 'WKD-E', name: 'Wakad East' },
+      },
+    );
+    expect(site2Response.status()).toBe(201);
 
     const party = async (code: string, name: string, type: string, terms: number | null) => {
       const response = await accountantApi.post(`/api/c/${company.id}/parties`, {
@@ -128,17 +131,9 @@ test.describe('F2.07 Supplier bill entry', () => {
   test('a bill with several lines totals amount and GST, takes its due date from payment terms, and keeps the invoice copy', async ({
     appPage,
   }) => {
-    await signIn(appPage, accountant);
-    await appPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: company.legalName })
-      .click();
-    await appPage
-      .getByRole('navigation', { name: 'Side navigation' })
-      .getByRole('link', { name: 'Supplier bills' })
-      .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
-    await appPage.getByRole('button', { name: 'New bill' }).click();
+    await signInUi(appPage, accountant);
+    await openCompanySection(appPage, company, 'Purchase Bills');
+    await appPage.getByRole('button', { name: 'New purchase bill' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
@@ -165,6 +160,7 @@ test.describe('F2.07 Supplier bill entry', () => {
     await appPage.getByLabel('Quantity for line 1').fill('100');
     await appPage.getByLabel('Rate for line 1').fill('380');
     await selectOption(appPage, 'GST for line 1', '28%');
+    await selectOption(appPage, 'Project for line 1', /Wakad Tower 2/);
     await selectOption(appPage, 'Site for line 1', /Wakad site/);
     await expect(appPage.getByLabel('Amount for line 1')).toHaveText(money(38_000));
 
@@ -222,7 +218,7 @@ test.describe('F2.07 Supplier bill entry', () => {
       dueDate: '2026-11-14',
     });
     expect(stored.lines.map((line) => [line.siteId, line.projectId])).toEqual([
-      [site.id, null],
+      [site.id, project.id],
       [null, project.id],
     ]);
 
@@ -253,7 +249,7 @@ test.describe('F2.07 Supplier bill entry', () => {
     expect(await readFile(await download.path())).toEqual(invoiceCopy.buffer);
 
     // The bill is listed with its totals.
-    await appPage.getByRole('button', { name: 'All bills' }).click();
+    await appPage.getByRole('button', { name: 'All purchase bills' }).click();
     const listed = appPage
       .getByRole('grid', { name: 'Bills' })
       .getByRole('row', { name: /UTC\/2026\/0417/ });

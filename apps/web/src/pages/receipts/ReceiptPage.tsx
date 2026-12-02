@@ -132,7 +132,7 @@ export function ReceiptPage() {
 
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
-            <Detail label="Customer">{receipt.partyName}</Detail>
+            <Detail label="Client">{receipt.partyName}</Detail>
             <Detail label="Receipt date">{formatIsoDate(receipt.receiptDate)}</Detail>
             <Detail label="Payment mode">{paymentModeLabel(receipt.mode)}</Detail>
             {receipt.reference && (

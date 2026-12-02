@@ -97,7 +97,7 @@ import {
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
 
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const DEFAULT_TERMS_DAYS = 15;
 const money = { align: 'right', headerAlign: 'right' } as const;
@@ -784,7 +784,7 @@ function AgreedRateBillingDialog({
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        label="Customer"
+                        label="Client"
                         required
                         error={Boolean(errors.partyId)}
                         helperText={errors.partyId}

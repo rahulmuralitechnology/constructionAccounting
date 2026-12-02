@@ -9,7 +9,7 @@ import Typography from '@mui/material/Typography';
 import { formatPaise, type RecurringBillReminder } from '@ledgerworks/domain';
 import { ApiError, generateRecurringBill, skipRecurringBill } from '../../api';
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 /** Recurring bills that are due or coming up, with actions for reminder-only templates. */
 export function RecurringRemindersPanel({

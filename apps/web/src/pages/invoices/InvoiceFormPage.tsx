@@ -1,6 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
+import Accordion from '@mui/material/Accordion';
+import AccordionDetails from '@mui/material/AccordionDetails';
+import AccordionSummary from '@mui/material/AccordionSummary';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
@@ -19,9 +22,12 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
+  can,
   dueDateFor,
   effectiveLineTax,
   formatPaise,
@@ -37,6 +43,7 @@ import {
   parseQuantity,
   parseRetentionRate,
   partyLabel,
+  projectOptionLabel,
   resolveDefaultTaxCodeId,
   rupeesToPaise,
   stateName,
@@ -53,7 +60,18 @@ import {
   type TaxCode,
   type TaxSignoffState,
 } from '@ledgerworks/domain';
-import { ApiError, createInvoice, updateInvoice } from '../../api';
+import { parseSpreadsheetPaste } from '@ledgerworks/ui';
+import { ApiError, createInvoice, submitInvoice, updateInvoice } from '../../api';
+import { HelpTip } from '../../components/HelpTip';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { QuickAddContactDialog, QuickAddProjectDialog } from '../../components/QuickAddDialogs';
+import { StickyActionBar } from '../../components/StickyActionBar';
+import {
+  INVOICE_CLASSIFICATIONS,
+  resolveInvoiceClassification,
+  shouldShowSiteSelector,
+  sitesForProject,
+} from '../../components/smartClassification';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { resolveFormTax } from '../tax/taxCodeUtils';
 import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
@@ -64,7 +82,7 @@ export interface InvoiceFormData {
   /** GST state of the company, to tell CGST and SGST from IGST. */
   companyStateCode: string;
   companyGstin?: string;
-  /** Active customers, plus the draft's own customer. */
+  /** Active clients, plus the draft's own client. */
   customers: Party[];
   /** Income ledgers lines are credited to. */
   ledgers: Ledger[];
@@ -73,10 +91,13 @@ export interface InvoiceFormData {
   taxCodes?: TaxCode[];
   taxSignoff?: TaxSignoffState | null;
   draft: Invoice | null;
+  copyOfInvoice?: Invoice | null;
+  lastInvoice?: Invoice | null;
 }
 
 interface LineDraft {
   key: number;
+  classificationId: string;
   description: string;
   ledger: Ledger | null;
   quantity: string;
@@ -89,6 +110,7 @@ interface LineDraft {
 let nextKey = 0;
 const emptyLine = (defaultTaxCodeId = ''): LineDraft => ({
   key: nextKey++,
+  classificationId: '',
   description: '',
   ledger: null,
   quantity: '',
@@ -98,7 +120,7 @@ const emptyLine = (defaultTaxCodeId = ''): LineDraft => ({
   taxRate: 18,
 });
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
@@ -107,6 +129,7 @@ function linesFrom(draft: Invoice | null, ledgers: Ledger[]): LineDraft[] {
   if (!draft) return [emptyLine()];
   return draft.lines.map((line) => ({
     key: nextKey++,
+    classificationId: '',
     description: line.description,
     ledger: ledgers.find((ledger) => ledger.id === line.ledgerId) ?? null,
     quantity: formatQuantity(line.quantityMilli),
@@ -122,43 +145,70 @@ export function InvoiceFormPage() {
     company,
     companyStateCode,
     companyGstin = '',
-    customers,
+    customers: initialCustomers,
     ledgers,
-    projects,
+    projects: initialProjects,
     sites,
     taxCodes = [],
     taxSignoff: initialSignoff = null,
     draft,
+    copyOfInvoice = null,
+    lastInvoice = null,
   } = useLoaderData() as InvoiceFormData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
+  const initialSource = draft ?? copyOfInvoice;
+
+  const [customerOptions, setCustomerOptions] = useState<Party[]>(initialCustomers);
+  const [projectOptions, setProjectOptions] = useState<Project[]>(initialProjects);
+  useEffect(() => setCustomerOptions(initialCustomers), [initialCustomers]);
+  useEffect(() => setProjectOptions(initialProjects), [initialProjects]);
+
   const [signoff, setSignoff] = useState<TaxSignoffState | null>(initialSignoff);
   useEffect(() => {
     setSignoff(initialSignoff);
   }, [initialSignoff]);
+
   const [customer, setCustomer] = useState<Party | null>(
-    customers.find((party) => party.id === draft?.partyId) ?? null,
+    initialCustomers.find((party) => party.id === initialSource?.partyId) ?? null,
   );
   const [invoiceDate, setInvoiceDate] = useState<Dayjs | null>(
     dayjs(draft?.invoiceDate ?? todayInIndia()),
   );
-  const [dueDate, setDueDate] = useState<Dayjs | null>(draft ? dayjs(draft.dueDate) : null);
-  // Once the due date is picked by hand it no longer follows the customer's terms.
-  const [dueDateEdited, setDueDateEdited] = useState(Boolean(draft));
-  const [customerGstin, setCustomerGstin] = useState(draft?.customerGstin ?? '');
-  const [placeOfSupply, setPlaceOfSupply] = useState(draft?.placeOfSupply ?? '');
-  const [projectId, setProjectId] = useState(draft?.projectId ?? '');
-  const [siteId, setSiteId] = useState(draft?.siteId ?? '');
-  const [narration, setNarration] = useState(draft?.narration ?? '');
+  const [dueDate, setDueDate] = useState<Dayjs | null>(
+    initialSource ? dayjs(initialSource.dueDate) : null,
+  );
+  const [dueDateEdited, setDueDateEdited] = useState(Boolean(initialSource));
+  const [customerGstin, setCustomerGstin] = useState(initialSource?.customerGstin ?? '');
+  const [placeOfSupply, setPlaceOfSupply] = useState(initialSource?.placeOfSupply ?? '');
+  const [projectId, setProjectId] = useState(initialSource?.projectId ?? '');
+  const [siteId, setSiteId] = useState(initialSource?.siteId ?? '');
+  const [clientOverrideOpen, setClientOverrideOpen] = useState(false);
+  const [narration, setNarration] = useState(initialSource?.narration ?? '');
   const [retentionRate, setRetentionRate] = useState(
-    draft?.retentionRateBp ? String(draft.retentionRateBp / 100) : '',
+    initialSource?.retentionRateBp ? String(initialSource.retentionRateBp / 100) : '',
   );
   const [retentionReleaseDate, setRetentionReleaseDate] = useState<Dayjs | null>(
-    draft?.retentionReleaseDate ? dayjs(draft.retentionReleaseDate) : null,
+    initialSource?.retentionReleaseDate ? dayjs(initialSource.retentionReleaseDate) : null,
   );
-  const [lines, setLines] = useState<LineDraft[]>(() => linesFrom(draft, ledgers));
+  const [lines, setLines] = useState<LineDraft[]>(() => linesFrom(initialSource, ledgers));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [duplicatedBanner, setDuplicatedBanner] = useState(false);
+  const [quickAddContactOpen, setQuickAddContactOpen] = useState(false);
+  const [quickAddProjectOpen, setQuickAddProjectOpen] = useState(false);
+
+  const [gstExpanded, setGstExpanded] = useState(
+    Boolean(
+      initialSource?.customerGstin ||
+        (initialSource?.placeOfSupply &&
+          companyStateCode &&
+          initialSource.placeOfSupply !== companyStateCode),
+    ),
+  );
+  const [retentionExpanded, setRetentionExpanded] = useState(
+    Boolean(initialSource?.retentionRateBp),
+  );
 
   const invoiceDateIso = toIso(invoiceDate);
   const resolvedLines = lines.map((line) =>
@@ -184,10 +234,19 @@ export function InvoiceFormPage() {
     Number.isSafeInteger(parsedRetentionRateBp) ? parsedRetentionRateBp : 0,
   );
 
-  function chooseCustomer(next: Party | null) {
+  function followTerms(nextCustomer: Party | null, nextInvoiceDate: Dayjs | null) {
+    if (dueDateEdited || !nextCustomer || !nextInvoiceDate?.isValid()) return;
+    setDueDate(dayjs(dueDateFor(toIso(nextInvoiceDate), nextCustomer.paymentTermsDays)));
+  }
+
+  function chooseCustomer(next: Party | null, list: readonly Party[] = customerOptions) {
+    void list;
     setCustomer(next);
     setCustomerGstin(next?.gstin ?? '');
     if (next?.stateCode) setPlaceOfSupply(next.stateCode);
+    if (next?.gstin || (next?.stateCode && companyStateCode && next.stateCode !== companyStateCode)) {
+      setGstExpanded(true);
+    }
     setErrors((current) => {
       if (!current.customerGstin) return current;
       const nextErrors = { ...current };
@@ -211,15 +270,105 @@ export function InvoiceFormPage() {
     );
   }
 
-  function followTerms(nextCustomer: Party | null, nextInvoiceDate: Dayjs | null) {
-    if (dueDateEdited || !nextCustomer || !nextInvoiceDate?.isValid()) return;
-    setDueDate(dayjs(dueDateFor(toIso(nextInvoiceDate), nextCustomer.paymentTermsDays)));
+  function chooseProject(nextProjectId: string, projectsSource: readonly Project[] = projectOptions) {
+    setProjectId(nextProjectId);
+    const nextProject = projectsSource.find((p) => p.id === nextProjectId) ?? null;
+    const validSites = sitesForProject(nextProjectId, sites);
+    if (!nextProjectId || validSites.length < 2 || !validSites.some((s) => s.id === siteId)) {
+      setSiteId('');
+    }
+    if (nextProject?.clientId) {
+      const matched = customerOptions.find((c) => c.id === nextProject.clientId) ?? null;
+      if (matched) {
+        chooseCustomer(matched);
+        setClientOverrideOpen(false);
+      }
+    } else {
+      setClientOverrideOpen(false);
+    }
   }
 
   const update = (key: number, change: Partial<LineDraft>) =>
     setLines((current) =>
       current.map((line) => (line.key === key ? { ...line, ...change } : line)),
     );
+
+  function applyClassification(line: LineDraft, classId: string) {
+    if (!classId) {
+      update(line.key, { classificationId: '' });
+      return;
+    }
+    const opt = INVOICE_CLASSIFICATIONS.find((c) => c.id === classId);
+    if (!opt) return;
+    const resolved = resolveInvoiceClassification(opt, ledgers, taxCodes);
+    update(line.key, {
+      classificationId: opt.id,
+      ledger: resolved.ledger ?? line.ledger,
+      taxCodeId: resolved.taxCodeId || line.taxCodeId,
+      taxCodeManual: Boolean(resolved.taxCodeId),
+    });
+  }
+
+  function duplicateLastInvoice() {
+    if (!lastInvoice) return;
+    const matchedClient = customerOptions.find((party) => party.id === lastInvoice.partyId) ?? null;
+    setProjectId(lastInvoice.projectId ?? '');
+    setSiteId(lastInvoice.siteId ?? '');
+    setClientOverrideOpen(false);
+    if (matchedClient) {
+      chooseCustomer(matchedClient);
+    }
+    const today = dayjs(todayInIndia());
+    setInvoiceDate(today);
+    setDueDateEdited(false);
+    if (matchedClient) {
+      setDueDate(dayjs(dueDateFor(todayInIndia(), matchedClient.paymentTermsDays)));
+    } else {
+      setDueDate(today);
+    }
+    setNarration('');
+    setLines(linesFrom(lastInvoice, ledgers));
+    if (lastInvoice.retentionRateBp) {
+      setRetentionRate(String(lastInvoice.retentionRateBp / 100));
+      setRetentionExpanded(true);
+    } else {
+      setRetentionRate('');
+      setRetentionReleaseDate(null);
+      setRetentionExpanded(false);
+    }
+    setErrors({});
+    setDuplicatedBanner(true);
+  }
+
+  function handleLinesPaste(event: ClipboardEvent<HTMLElement>) {
+    if (isLockedLineAmounts) return;
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (!text.includes('\t') && !text.includes('\n')) return;
+    const matrix = parseSpreadsheetPaste(text);
+    if (matrix.length === 0) return;
+    event.preventDefault();
+
+    setLines((current) => {
+      const next = [...current];
+      const start = current.findIndex((l) => !l.description.trim() && !l.rate.trim());
+      let cursor = start >= 0 ? start : current.length;
+      const defaultLedger = current[0]?.ledger ?? ledgers[0] ?? null;
+      for (const cells of matrix) {
+        const [desc = '', qty = '1', rate = ''] = cells;
+        const rowData: LineDraft = {
+          ...(next[cursor] ?? emptyLine(customer?.defaultTaxCodeId ?? '')),
+          description: desc,
+          quantity: qty.replace(/[,\s]/g, '') || '1',
+          rate: rate.replace(/[₹,\s]/g, ''),
+          ledger: next[cursor]?.ledger ?? defaultLedger,
+        };
+        if (cursor < next.length) next[cursor] = rowData;
+        else next.push(rowData);
+        cursor += 1;
+      }
+      return next;
+    });
+  }
 
   function toInput(): InvoiceInput {
     return {
@@ -245,8 +394,7 @@ export function InvoiceFormPage() {
     };
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save(andSubmit = false) {
     const input = toInput();
     const fieldErrors = validateInvoice(input);
     resolvedLines.forEach((resolved, index) => {
@@ -255,6 +403,10 @@ export function InvoiceFormPage() {
       }
     });
     if (Object.keys(fieldErrors).length > 0) {
+      if (fieldErrors.customerGstin || fieldErrors.placeOfSupply) setGstExpanded(true);
+      if (fieldErrors.retentionRateBp || fieldErrors.retentionReleaseDate) {
+        setRetentionExpanded(true);
+      }
       setErrors({ ...fieldErrors, form: fieldErrors.lines ?? 'Check the highlighted fields.' });
       return;
     }
@@ -264,9 +416,18 @@ export function InvoiceFormPage() {
       const saved = draft
         ? await updateInvoice(company.id, draft.id, input)
         : await createInvoice(company.id, input);
+      if (andSubmit) {
+        await submitInvoice(company.id, saved.id);
+      }
       navigate(`/c/${company.id}/invoices/${saved.id}`, {
         replace: true,
-        state: { notice: draft ? 'Invoice saved.' : `Invoice ${saved.invoiceNumber} created.` },
+        state: {
+          notice: andSubmit
+            ? `Invoice ${saved.invoiceNumber} saved and submitted for approval.`
+            : draft
+              ? 'Invoice saved.'
+              : `Invoice ${saved.invoiceNumber} created.`,
+        },
       });
     } catch (error) {
       setErrors(
@@ -276,6 +437,11 @@ export function InvoiceFormPage() {
       );
       setSaving(false);
     }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void save(false);
   }
 
   const isLockedBillableCosts = Boolean(draft?.billedCosts?.length);
@@ -288,115 +454,204 @@ export function InvoiceFormPage() {
   const isLockedLineAmounts = isLockedAgreedRate || isLockedMilestone || isLockedVariation;
   const isLockedSource = isLockedBillableCosts || isLockedLineAmounts;
 
+  const selectedProject = projectOptions.find((p) => p.id === projectId) ?? null;
+  const clientDerived = Boolean(selectedProject?.clientId && customer?.id === selectedProject.clientId);
+  const showSiteField = shouldShowSiteSelector(projectId, sites, siteId);
+  const availableSites = projectId ? sitesForProject(projectId, sites) : [];
+
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
-      <Box component="form" onSubmit={(event) => void handleSubmit(event)} noValidate>
+      <Box component="form" onSubmit={handleSubmit} noValidate>
         <Stack spacing={3}>
-          <Box>
-            <Typography variant="overline" color="secondary" component="p">
-              {company.legalName}
-            </Typography>
-            <Typography variant="h4" component="h1">
-              {draft ? `Edit invoice ${draft.invoiceNumber}` : 'New client invoice'}
-            </Typography>
-          </Box>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-end' } }}
+          >
+            <Box>
+              <PageBreadcrumbs
+                items={[
+                  { label: 'Overview', to: `/c/${company.id}/overview` },
+                  { label: 'Sales', to: `/c/${company.id}/invoices` },
+                  { label: 'Client Invoices', to: `/c/${company.id}/invoices` },
+                  ...(draft
+                    ? [{ label: `Invoice ${draft.invoiceNumber}`, to: `/c/${company.id}/invoices/${draft.id}` }]
+                    : []),
+                  { label: draft ? 'Edit' : copyOfInvoice ? 'Corrected copy' : 'New Client Invoice' },
+                ]}
+              />
+              <Typography variant="overline" color="secondary" component="p">
+                {company.legalName}
+              </Typography>
+              <Typography variant="h4" component="h1">
+                {draft ? `Edit invoice ${draft.invoiceNumber}` : 'New client invoice'}
+              </Typography>
+            </Box>
+            {!draft && lastInvoice && !isLockedSource && (
+              <Button
+                type="button"
+                variant="outlined"
+                startIcon={<ContentCopyIcon />}
+                disabled={saving || isOfflineReadOnly}
+                onClick={duplicateLastInvoice}
+              >
+                Duplicate Last
+              </Button>
+            )}
+          </Stack>
+
           <TaxSignoffBanner company={company} signoff={signoff} onSignedOff={setSignoff} />
+
+          {copyOfInvoice && (
+            <Alert severity="info">
+              Corrected copy of Invoice {copyOfInvoice.invoiceNumber}. The previous confirmed entry
+              was reversed in the audit trail — fix what changed below and save.
+            </Alert>
+          )}
+
+          {duplicatedBanner && (
+            <Alert severity="info" onClose={() => setDuplicatedBanner(false)}>
+              Copied project, client, and lines from your last invoice with today&apos;s date.
+            </Alert>
+          )}
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
+
           {isLockedBillableCosts && draft && (
             <Alert severity="info">
               {(draft.markupPaise ?? 0) > 0
-                ? `Cost-plus invoice: customer, project, and pre-tax subtotal (${formatPaise(draft.subtotalPaise)}, including ${formatPaise(draft.markupPaise ?? 0)} markup) are locked to the linked billable costs.`
-                : `Exact-cost invoice: customer, project, and recovered cost subtotal (${formatPaise(draft.subtotalPaise)}) are locked to the linked billable costs.`}
+                ? `Cost-plus invoice: client, project, and pre-tax subtotal (${formatPaise(draft.subtotalPaise)}, including ${formatPaise(draft.markupPaise ?? 0)} markup) are locked to the linked billable costs.`
+                : `Exact-cost invoice: client, project, and recovered cost subtotal (${formatPaise(draft.subtotalPaise)}) are locked to the linked billable costs.`}
             </Alert>
           )}
           {isLockedAgreedRate && draft && (
             <Alert severity="info">
-              {`Agreed-rate invoice: customer, project, quantities, and rates (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved work entries.`}
+              {`Agreed-rate invoice: client, project, quantities, and rates (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved work entries.`}
             </Alert>
           )}
           {isLockedMilestone && draft && (
             <Alert severity="info">
-              {`Milestone invoice: customer, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved milestones.`}
+              {`Milestone invoice: client, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved milestones.`}
             </Alert>
           )}
           {isLockedVariation && draft && (
             <Alert severity="info">
-              {`Variation invoice: customer, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved variations.`}
+              {`Variation invoice: client, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved variations.`}
             </Alert>
           )}
+
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Stack spacing={2}>
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <Autocomplete
-                  options={customers}
-                  value={customer}
-                  disabled={isLockedSource}
-                  onChange={(_, next) => chooseCustomer(next)}
-                  getOptionLabel={(party) => partyLabel(party)}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 280 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Customer"
-                      required
-                      error={Boolean(errors.partyId)}
-                      helperText={errors.partyId}
-                    />
-                  )}
-                />
-                <TextField
-                  label="Customer GSTIN"
-                  value={customerGstin}
-                  onChange={(event) => setCustomerGstin(event.target.value.toUpperCase())}
-                  slotProps={{ htmlInput: { maxLength: 15 } }}
-                  error={Boolean(errors.customerGstin)}
-                  helperText={
-                    errors.customerGstin ??
-                    gstinStateMismatchHint(customerGstin, placeOfSupply) ??
-                    '15-character GSTIN; leave blank for unregistered customers.'
-                  }
-                  sx={{ minWidth: 230 }}
-                />
-                <TextField
-                  select
-                  label="Place of supply"
-                  value={placeOfSupply}
-                  onChange={(event) => setPlaceOfSupply(event.target.value)}
-                  error={Boolean(errors.placeOfSupply)}
-                  helperText={
-                    errors.placeOfSupply ??
-                    (interState ? 'Another state: IGST is charged.' : 'Same state: CGST and SGST.')
-                  }
-                  sx={{ minWidth: 240 }}
-                >
-                  <MenuItem value="">
-                    <em>Not recorded</em>
-                  </MenuItem>
-                  {INDIAN_STATES.map((state) => (
-                    <MenuItem key={state.code} value={state.code}>
-                      {state.name}
+              {/* Project selector first — auto-derives Client & controls Site visibility */}
+              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
+                <Stack direction="row" spacing={1} sx={{ flexGrow: 1, minWidth: 280, alignItems: 'flex-start' }}>
+                  <TextField
+                    select
+                    label="Project"
+                    value={projectId}
+                    disabled={isLockedSource}
+                    onChange={(event) => chooseProject(event.target.value)}
+                    sx={{ flexGrow: 1 }}
+                    helperText="Picking a project automatically fills its Client."
+                  >
+                    <MenuItem value="">
+                      <em>No project (direct client invoice)</em>
                     </MenuItem>
-                  ))}
-                </TextField>
-              </Stack>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Chip
-                  size="small"
-                  color={interState ? 'info' : 'default'}
-                  variant="outlined"
-                  aria-label="Supply type"
-                  label={interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
-                />
-                {(companyGstin || companyStateCode) && (
-                  <Typography variant="caption" color="text.secondary">
-                    Supplier (Company): {companyGstin ? `GSTIN ${companyGstin}` : 'Unregistered'}
-                    {companyStateCode
-                      ? ` · ${stateName(companyStateCode) ?? companyStateCode}`
-                      : ''}
-                  </Typography>
+                    {projectOptions.map((project) => (
+                      <MenuItem key={project.id} value={project.id}>
+                        {projectOptionLabel(project)}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {!isLockedSource && can(company.role, 'projects', 'create') && (
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="outlined"
+                      startIcon={<AddIcon />}
+                      disabled={saving || isOfflineReadOnly}
+                      onClick={() => setQuickAddProjectOpen(true)}
+                      sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                    >
+                      Quick add project
+                    </Button>
+                  )}
+                </Stack>
+
+                {showSiteField && (
+                  <TextField
+                    select
+                    label="Site"
+                    value={siteId}
+                    disabled={isLockedSource}
+                    onChange={(event) => setSiteId(event.target.value)}
+                    sx={{ minWidth: 240 }}
+                  >
+                    <MenuItem value="">
+                      <em>None</em>
+                    </MenuItem>
+                    {availableSites.map((site) => (
+                      <MenuItem key={site.id} value={site.id}>
+                        {site.code} · {site.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                 )}
               </Stack>
+
+              {/* Derived Client summary or editable Client picker */}
+              {clientDerived && !clientOverrideOpen && customer ? (
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Chip
+                    color="primary"
+                    variant="outlined"
+                    label={`Client: ${partyLabel(customer)} (derived from project)`}
+                  />
+                  {!isLockedSource && (
+                    <Button
+                      type="button"
+                      size="small"
+                      onClick={() => setClientOverrideOpen(true)}
+                    >
+                      Change client
+                    </Button>
+                  )}
+                </Stack>
+              ) : (
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                  <Autocomplete
+                    options={customerOptions}
+                    value={customer}
+                    disabled={isLockedSource}
+                    onChange={(_, next) => chooseCustomer(next)}
+                    getOptionLabel={(party) => partyLabel(party)}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    sx={{ flexGrow: 1, minWidth: 280 }}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Client"
+                        required
+                        error={Boolean(errors.partyId)}
+                        helperText={errors.partyId}
+                      />
+                    )}
+                  />
+                  {!isLockedSource && can(company.role, 'accounting', 'create') && (
+                    <Button
+                      type="button"
+                      size="small"
+                      variant="outlined"
+                      startIcon={<AddIcon />}
+                      disabled={saving || isOfflineReadOnly}
+                      onClick={() => setQuickAddContactOpen(true)}
+                      sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                    >
+                      Quick add contact
+                    </Button>
+                  )}
+                </Stack>
+              )}
+
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <DatePicker
                   label="Invoice date"
@@ -445,56 +700,21 @@ export function InvoiceFormPage() {
                   sx={{ flexGrow: 1 }}
                 />
               </Stack>
-              {(projects.length > 0 || sites.length > 0) && (
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                  {projects.length > 0 && (
-                    <TextField
-                      select
-                      label="Project"
-                      value={projectId}
-                      disabled={isLockedSource}
-                      onChange={(event) => setProjectId(event.target.value)}
-                      sx={{ minWidth: 280 }}
-                    >
-                      <MenuItem value="">
-                        <em>None</em>
-                      </MenuItem>
-                      {projects.map((project) => (
-                        <MenuItem key={project.id} value={project.id}>
-                          {project.code} · {project.name}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                  )}
-                  {sites.length > 0 && (
-                    <TextField
-                      select
-                      label="Site"
-                      value={siteId}
-                      onChange={(event) => setSiteId(event.target.value)}
-                      sx={{ minWidth: 240 }}
-                    >
-                      <MenuItem value="">
-                        <em>None</em>
-                      </MenuItem>
-                      {sites.map((site) => (
-                        <MenuItem key={site.id} value={site.id}>
-                          {site.code} · {site.name}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                  )}
-                </Stack>
-              )}
             </Stack>
           </Paper>
 
-          <Paper variant="outlined">
+          <Paper variant="outlined" onPaste={handleLinesPaste}>
+            <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
+              <Typography variant="caption" color="text.secondary">
+                Tip: Pick a Category on any row to auto-fill Income Account &amp; GST, or paste rows
+                from Excel / Google Sheets (Description, Qty, Rate).
+              </Typography>
+            </Box>
             <Table aria-label="Invoice lines">
               <TableHead>
                 <TableRow>
                   <TableCell sx={{ width: '24%' }}>Work or item</TableCell>
-                  <TableCell sx={{ width: '20%' }}>Income ledger</TableCell>
+                  <TableCell sx={{ width: '22%' }}>Category &amp; Income account</TableCell>
                   <TableCell align="right">Quantity</TableCell>
                   <TableCell align="right">Rate (₹)</TableCell>
                   {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
@@ -516,7 +736,7 @@ export function InvoiceFormPage() {
                     taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId));
                   return (
                     <TableRow key={line.key}>
-                      <TableCell>
+                      <TableCell sx={{ verticalAlign: 'top' }}>
                         <TextField
                           size="small"
                           fullWidth
@@ -529,39 +749,57 @@ export function InvoiceFormPage() {
                           helperText={error('description')}
                         />
                       </TableCell>
-                      <TableCell>
-                        <Autocomplete
-                          options={ledgers}
-                          value={line.ledger}
-                          onChange={(_, ledger) =>
-                            update(
-                              line.key,
-                              line.taxCodeManual
-                                ? { ledger }
-                                : {
-                                    ledger,
-                                    taxCodeId:
-                                      resolveDefaultTaxCodeId({
-                                        ledgerTaxCodeId: ledger?.defaultTaxCodeId,
-                                        partyTaxCodeId: customer?.defaultTaxCodeId,
-                                      }) ?? '',
-                                  },
-                            )
-                          }
-                          getOptionLabel={(ledger) => ledger.name}
-                          isOptionEqualToValue={(a, b) => a.id === b.id}
-                          renderInput={(params) => (
-                            <TextField
-                              {...params}
-                              size="small"
-                              label={`Income ledger for line ${n}`}
-                              error={Boolean(error('ledgerId'))}
-                              helperText={error('ledgerId')}
-                            />
-                          )}
-                        />
+                      <TableCell sx={{ verticalAlign: 'top' }}>
+                        <Stack spacing={1}>
+                          <TextField
+                            select
+                            size="small"
+                            label={`Category for line ${n}`}
+                            value={line.classificationId}
+                            onChange={(event) => applyClassification(line, event.target.value)}
+                          >
+                            <MenuItem value="">
+                              <em>Pick category (optional)</em>
+                            </MenuItem>
+                            {INVOICE_CLASSIFICATIONS.map((opt) => (
+                              <MenuItem key={opt.id} value={opt.id}>
+                                {opt.label}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                          <Autocomplete
+                            options={ledgers}
+                            value={line.ledger}
+                            onChange={(_, ledger) =>
+                              update(
+                                line.key,
+                                line.taxCodeManual
+                                  ? { ledger }
+                                  : {
+                                      ledger,
+                                      taxCodeId:
+                                        resolveDefaultTaxCodeId({
+                                          ledgerTaxCodeId: ledger?.defaultTaxCodeId,
+                                          partyTaxCodeId: customer?.defaultTaxCodeId,
+                                        }) ?? '',
+                                    },
+                              )
+                            }
+                            getOptionLabel={(ledger) => ledger.name}
+                            isOptionEqualToValue={(a, b) => a.id === b.id}
+                            renderInput={(params) => (
+                              <TextField
+                                {...params}
+                                size="small"
+                                label={`Income ledger for line ${n}`}
+                                error={Boolean(error('ledgerId'))}
+                                helperText={error('ledgerId')}
+                              />
+                            )}
+                          />
+                        </Stack>
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" sx={{ verticalAlign: 'top' }}>
                         <TextField
                           size="small"
                           label={`Quantity for line ${n}`}
@@ -573,10 +811,10 @@ export function InvoiceFormPage() {
                           slotProps={{
                             htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
                           }}
-                          sx={{ width: 110 }}
+                          sx={{ width: 105 }}
                         />
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" sx={{ verticalAlign: 'top' }}>
                         <TextField
                           size="small"
                           label={`Rate for line ${n}`}
@@ -588,11 +826,11 @@ export function InvoiceFormPage() {
                           slotProps={{
                             htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
                           }}
-                          sx={{ width: 130 }}
+                          sx={{ width: 125 }}
                         />
                       </TableCell>
                       {showTaxCodeCol && (
-                        <TableCell>
+                        <TableCell sx={{ verticalAlign: 'top' }}>
                           <TextField
                             select
                             size="small"
@@ -609,7 +847,7 @@ export function InvoiceFormPage() {
                               error('taxCodeId') ??
                               (resolved.missingForDate ? resolved.helperText : undefined)
                             }
-                            sx={{ minWidth: 165 }}
+                            sx={{ minWidth: 160 }}
                           >
                             <MenuItem value="">Manual</MenuItem>
                             {taxCodes
@@ -622,7 +860,7 @@ export function InvoiceFormPage() {
                           </TextField>
                         </TableCell>
                       )}
-                      <TableCell>
+                      <TableCell sx={{ verticalAlign: 'top' }}>
                         {line.taxCodeId ? (
                           <TextField
                             size="small"
@@ -641,7 +879,7 @@ export function InvoiceFormPage() {
                               error('taxRate') ??
                               (!resolved.missingForDate ? resolved.helperText : undefined)
                             }
-                            sx={{ width: 135 }}
+                            sx={{ width: 120 }}
                           />
                         ) : (
                           <TextField
@@ -654,7 +892,7 @@ export function InvoiceFormPage() {
                             }
                             error={Boolean(error('taxRate'))}
                             helperText={error('taxRate')}
-                            sx={{ width: 100 }}
+                            sx={{ width: 96 }}
                           >
                             {GST_RATES.map((rate) => (
                               <MenuItem key={rate} value={rate}>
@@ -667,18 +905,18 @@ export function InvoiceFormPage() {
                       <TableCell
                         align="right"
                         aria-label={`Amount for line ${n}`}
-                        sx={{ whiteSpace: 'nowrap' }}
+                        sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
                       >
                         {formatPaise(amount)}
                       </TableCell>
                       <TableCell
                         align="right"
                         aria-label={`GST amount for line ${n}`}
-                        sx={{ whiteSpace: 'nowrap' }}
+                        sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
                       >
                         {formatPaise(effectiveLineTax(amount, resolved))}
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" sx={{ verticalAlign: 'top' }}>
                         <IconButton
                           aria-label={`Remove line ${n}`}
                           disabled={isLockedLineAmounts || lines.length <= 1}
@@ -707,78 +945,220 @@ export function InvoiceFormPage() {
             </Box>
           </Paper>
 
-          <Paper variant="outlined" sx={{ p: 3 }}>
-            <Stack spacing={2}>
-              <Box>
-                <Typography variant="subtitle1" component="h2">
-                  Retention holdback
+          {/* Progressive Disclosure 1: GST & Place of Supply Details */}
+          <Accordion
+            variant="outlined"
+            expanded={gstExpanded}
+            onChange={(_, expanded) => setGstExpanded(expanded)}
+          >
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                  GST &amp; Place of Supply Details
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Hold back a percentage of work before GST until its release date, separate from
-                  current receivable.
-                </Typography>
-              </Box>
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <TextField
-                  label="Retention (%)"
-                  value={retentionRate}
-                  onChange={(event) => {
-                    const next = event.target.value;
-                    setRetentionRate(next);
-                    if (!next.trim() || Number(next) === 0) setRetentionReleaseDate(null);
-                  }}
-                  error={Boolean(errors.retentionRateBp)}
-                  helperText={
-                    errors.retentionRateBp ??
-                    (totals.retentionPaise > 0
-                      ? `${formatPaise(totals.retentionPaise)} held back on work before GST.`
-                      : 'Leave blank when no retention is held back.')
-                  }
-                  slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                  sx={{ maxWidth: 260 }}
+                <Chip
+                  size="small"
+                  color={interState ? 'info' : 'default'}
+                  variant="outlined"
+                  aria-label="Supply type"
+                  label={interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
                 />
-                {((Number.isSafeInteger(parsedRetentionRateBp) && parsedRetentionRateBp > 0) ||
-                  Boolean(retentionReleaseDate) ||
-                  Boolean(errors.retentionReleaseDate)) && (
-                  <DatePicker
-                    label="Retention release date"
-                    value={retentionReleaseDate}
-                    onChange={setRetentionReleaseDate}
-                    format="DD/MM/YYYY"
-                    slotProps={{
-                      textField: {
-                        required: true,
-                        error: Boolean(errors.retentionReleaseDate),
-                        helperText:
-                          errors.retentionReleaseDate ??
-                          'Date the held retention becomes due for release.',
-                      },
-                    }}
+              </Stack>
+            </AccordionSummary>
+            <AccordionDetails>
+              <Stack spacing={2}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <HelpTip
+                    label="Client GST and Place of supply"
+                    title="Auto-filled from the Client's state. Same-state invoices charge CGST + SGST; other states charge IGST."
+                  />
+                  {(companyGstin || companyStateCode) && (
+                    <Typography variant="caption" color="text.secondary">
+                      Supplier (Company): {companyGstin ? `GSTIN ${companyGstin}` : 'Unregistered'}
+                      {companyStateCode
+                        ? ` · ${stateName(companyStateCode) ?? companyStateCode}`
+                        : ''}
+                    </Typography>
+                  )}
+                </Stack>
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                  <TextField
+                    label="Client GSTIN"
+                    value={customerGstin}
+                    onChange={(event) => setCustomerGstin(event.target.value.toUpperCase())}
+                    slotProps={{ htmlInput: { maxLength: 15 } }}
+                    error={Boolean(errors.customerGstin)}
+                    helperText={
+                      errors.customerGstin ??
+                      gstinStateMismatchHint(customerGstin, placeOfSupply) ??
+                      '15-character GSTIN; leave blank for unregistered clients.'
+                    }
+                    sx={{ minWidth: 240 }}
+                  />
+                  <TextField
+                    select
+                    label="Place of supply"
+                    value={placeOfSupply}
+                    onChange={(event) => setPlaceOfSupply(event.target.value)}
+                    error={Boolean(errors.placeOfSupply)}
+                    helperText={
+                      errors.placeOfSupply ??
+                      (interState ? 'Another state: IGST is charged.' : 'Same state: CGST and SGST.')
+                    }
+                    sx={{ minWidth: 240 }}
+                  >
+                    <MenuItem value="">
+                      <em>Not recorded</em>
+                    </MenuItem>
+                    {INDIAN_STATES.map((state) => (
+                      <MenuItem key={state.code} value={state.code}>
+                        {state.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Stack>
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
+
+          {/* Progressive Disclosure 2: Held-back Retention */}
+          <Accordion
+            variant="outlined"
+            expanded={retentionExpanded}
+            onChange={(_, expanded) => setRetentionExpanded(expanded)}
+          >
+            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                  Held-back (Retention)
+                </Typography>
+                {totals.retentionPaise > 0 && (
+                  <Chip
+                    size="small"
+                    color="warning"
+                    variant="outlined"
+                    label={formatPaise(totals.retentionPaise)}
                   />
                 )}
               </Stack>
-            </Stack>
-          </Paper>
+            </AccordionSummary>
+            <AccordionDetails>
+              <Stack spacing={2}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <HelpTip
+                    label="Held-back retention"
+                    title="Optional percentage of pre-GST work held back by the client until the retention release date / defects liability period."
+                  />
+                  <Typography variant="body2" color="text.secondary">
+                    Hold back a percentage of work before GST until its release date, separate from
+                    current receivable.
+                  </Typography>
+                </Stack>
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                  <TextField
+                    label="Retention (%)"
+                    value={retentionRate}
+                    onChange={(event) => {
+                      const next = event.target.value;
+                      setRetentionRate(next);
+                      if (!next.trim() || Number(next) === 0) setRetentionReleaseDate(null);
+                    }}
+                    error={Boolean(errors.retentionRateBp)}
+                    helperText={
+                      errors.retentionRateBp ??
+                      (totals.retentionPaise > 0
+                        ? `${formatPaise(totals.retentionPaise)} held back on work before GST.`
+                        : 'Leave blank when no retention is held back.')
+                    }
+                    slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                    sx={{ maxWidth: 260 }}
+                  />
+                  {((Number.isSafeInteger(parsedRetentionRateBp) && parsedRetentionRateBp > 0) ||
+                    Boolean(retentionReleaseDate)) && (
+                    <DatePicker
+                      label="Retention release date"
+                      value={retentionReleaseDate}
+                      onChange={setRetentionReleaseDate}
+                      format="DD/MM/YYYY"
+                      slotProps={{
+                        textField: {
+                          required: true,
+                          error: Boolean(errors.retentionReleaseDate),
+                          helperText:
+                            errors.retentionReleaseDate ??
+                            'Date the held retention becomes due for release.',
+                        },
+                      }}
+                    />
+                  )}
+                </Stack>
+              </Stack>
+            </AccordionDetails>
+          </Accordion>
 
           <InvoiceTotals totals={totals} interState={interState} />
 
-          <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
-            <Button
-              onClick={() =>
-                navigate(
-                  draft ? `/c/${company.id}/invoices/${draft.id}` : `/c/${company.id}/invoices`,
-                )
-              }
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
-              {draft ? 'Save changes' : 'Save invoice'}
-            </Button>
-          </Stack>
+          <StickyActionBar
+            summary={
+              <Typography variant="subtitle2" color="text.secondary">
+                Total invoice: <strong>{formatPaise(totals.totalPaise)}</strong>
+              </Typography>
+            }
+            actions={
+              <>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    navigate(
+                      draft ? `/c/${company.id}/invoices/${draft.id}` : `/c/${company.id}/invoices`,
+                    )
+                  }
+                  disabled={saving}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                  {draft ? 'Save changes' : 'Save invoice'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="contained"
+                  disabled={saving || isOfflineReadOnly}
+                  onClick={() => void save(true)}
+                >
+                  Save &amp; submit
+                </Button>
+              </>
+            }
+          />
         </Stack>
       </Box>
+
+      <QuickAddContactDialog
+        open={quickAddContactOpen}
+        companyId={company.id}
+        defaultType="customer"
+        onClose={() => setQuickAddContactOpen(false)}
+        onCreated={(created) => {
+          setQuickAddContactOpen(false);
+          const next = [created, ...customerOptions];
+          setCustomerOptions(next);
+          chooseCustomer(created, next);
+        }}
+      />
+
+      <QuickAddProjectDialog
+        open={quickAddProjectOpen}
+        companyId={company.id}
+        clients={customerOptions}
+        onClose={() => setQuickAddProjectOpen(false)}
+        onCreated={(created) => {
+          setQuickAddProjectOpen(false);
+          const next = [created, ...projectOptions];
+          setProjectOptions(next);
+          chooseProject(created.id, next);
+        }}
+      />
     </Container>
   );
 }

@@ -200,7 +200,7 @@ function InviteDialog({
         setErrors(error.fieldErrors);
         setMessage(Object.keys(error.fieldErrors).length > 0 ? null : error.message);
       } else {
-        setMessage('Could not reach the LedgerWorks server. Check your connection and try again.');
+        setMessage('Could not reach the SAAMS Accountings server. Check your connection and try again.');
       }
     } finally {
       setSubmitting(false);

@@ -22,7 +22,8 @@ function createMainWindow() {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
-    title: 'LedgerWorks',
+    title: 'SAAMS Accountings',
+    icon: path.join(currentDir, '../assets/saams-icon.png'),
     webPreferences: {
       preload: path.join(currentDir, 'preload.cjs'),
       contextIsolation: true,

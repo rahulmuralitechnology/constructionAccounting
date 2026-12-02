@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useRevalidator,
+  useSearchParams,
+} from 'react-router';
 import type { Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -20,6 +27,8 @@ import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -82,6 +91,7 @@ import {
   reopenProject,
   updateProjectSite,
 } from '../../api';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { AgreedRateSection } from './AgreedRateSection';
 import { AttendanceSection } from './AttendanceSection';
@@ -139,14 +149,35 @@ export function projectCostEntryPath(
     case 'voucher':
       return `/c/${companyId}/vouchers/${entry.sourceId}`;
     case 'material_issue':
-      return `${projectPrefix}#materials-heading`;
+      return `${projectPrefix}?tab=operations#materials-heading`;
     case 'equipment_hire':
-      return `${projectPrefix}#equipment-heading`;
+      return `${projectPrefix}?tab=operations#equipment-heading`;
   }
 }
 
+type ProjectTab = 'overview' | 'billing' | 'operations' | 'setup';
+
+const OPERATIONS_HASHES = new Set([
+  '#materials-heading',
+  '#equipment-heading',
+  '#attendance-heading',
+]);
+
+function resolveProjectTab(tabParam: string | null, hash: string): ProjectTab {
+  if (OPERATIONS_HASHES.has(hash)) return 'operations';
+  if (
+    tabParam === 'overview' ||
+    tabParam === 'billing' ||
+    tabParam === 'operations' ||
+    tabParam === 'setup'
+  ) {
+    return tabParam;
+  }
+  return 'overview';
+}
+
 const UNREACHABLE_MESSAGE =
-  'Could not reach the LedgerWorks server. Check your connection and try again.';
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function resolvePickerIso(value: Dayjs | null): { valid: boolean; iso: string | null } {
   if (value === null) return { valid: true, iso: null };
@@ -188,6 +219,22 @@ export function ProjectPage() {
   } = useLoaderData() as ProjectData;
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const activeTab = resolveProjectTab(searchParams.get('tab'), location.hash);
+
+  useEffect(() => {
+    if (!location.hash) return;
+    const targetId = location.hash.slice(1);
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash, activeTab]);
+
+  function handleTabChange(next: ProjectTab) {
+    navigate(`/c/${company.id}/projects/${project.id}?tab=${next}`);
+  }
 
   const [personId, setPersonId] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -377,107 +424,185 @@ export function ProjectPage() {
   );
   const budgetVariancePaise =
     project.contractValuePaise > 0 ? project.contractValuePaise - project.totalBudgetPaise : null;
+  const currentMarginPaise =
+    adjustedContractValuePaise > 0 ? adjustedContractValuePaise - activeCosts.totalCostPaise : null;
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Stack spacing={3}>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={2}
-          sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}
+        <Paper
+          variant="outlined"
+          component="header"
+          aria-label="Project workspace header"
+          sx={{
+            position: 'sticky',
+            top: 0,
+            zIndex: (theme) => theme.zIndex.appBar - 1,
+            px: { xs: 2, sm: 3 },
+            pt: 2,
+            pb: 0,
+            bgcolor: 'background.paper',
+          }}
         >
-          <Box sx={{ minWidth: 0 }}>
-            <Button
-              startIcon={<ArrowBackIcon />}
-              onClick={() => navigate(`/c/${company.id}/projects`)}
-              sx={{ mb: 1 }}
-            >
-              All projects
-            </Button>
-            <Typography
-              variant="overline"
-              color="secondary"
-              component="p"
-              aria-label="Current company"
-            >
-              {company.legalName}
-            </Typography>
-            <Stack
-              direction="row"
-              spacing={1.5}
-              useFlexGap
-              sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-            >
-              <Typography variant="h4" component="h1">
-                {project.name}
-              </Typography>
-              <ProjectStatusChip status={project.status} ariaLabel="Project status" />
-            </Stack>
-            <Typography color="text.secondary">Project code {project.code}</Typography>
-          </Box>
-
-          {(can(company.role, 'projects', 'view') ||
-            canEdit ||
-            can(company.role, 'accounting', 'view')) && (
-            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              {can(company.role, 'projects', 'view') && (
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Projects', to: `/c/${company.id}/projects` },
+              { label: project.name },
+            ]}
+          />
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5, flexWrap: 'wrap' }}>
                 <Button
-                  component={RouterLink}
-                  to={`/c/${company.id}/project-reports?projectId=${project.id}`}
-                  variant="outlined"
-                  startIcon={<AssessmentOutlinedIcon />}
+                  size="small"
+                  startIcon={<ArrowBackIcon />}
+                  onClick={() => navigate(`/c/${company.id}/projects`)}
                 >
-                  Open in Project reports
+                  All projects
                 </Button>
-              )}
-              {can(company.role, 'accounting', 'view') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<ReceiptLongOutlinedIcon />}
-                  onClick={() =>
-                    navigate(
-                      `/c/${company.id}/billable-costs?projectId=${project.id}&view=ready_to_bill`,
-                    )
+                <Typography
+                  variant="overline"
+                  color="secondary"
+                  component="p"
+                  aria-label="Current company"
+                  sx={{ m: 0 }}
+                >
+                  {company.legalName} · {project.code}
+                </Typography>
+              </Stack>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
+                <Typography variant="h4" component="h1">
+                  {project.name}
+                </Typography>
+                <ProjectStatusChip status={project.status} ariaLabel="Project status" />
+              </Stack>
+              <Stack
+                direction="row"
+                spacing={3}
+                useFlexGap
+                sx={{ flexWrap: 'wrap', mt: 1 }}
+              >
+                <Typography variant="body2" color="text.secondary" aria-label="Header client">
+                  Client: <strong>{project.clientName ?? 'Internal'}</strong>
+                </Typography>
+                <Typography variant="body2" color="text.secondary" aria-label="Header contract value">
+                  Contract:{' '}
+                  <strong>
+                    {adjustedContractValuePaise > 0 ? formatPaise(adjustedContractValuePaise) : '—'}
+                  </strong>
+                </Typography>
+                <Typography variant="body2" color="text.secondary" aria-label="Header actual cost">
+                  Actual cost: <strong>{formatPaise(activeCosts.totalCostPaise)}</strong>
+                </Typography>
+                <Typography
+                  variant="body2"
+                  color={
+                    currentMarginPaise !== null && currentMarginPaise < 0
+                      ? 'error.main'
+                      : 'text.secondary'
                   }
+                  aria-label="Header margin"
                 >
-                  Billable costs
-                </Button>
-              )}
-              {canEdit && (
-                <>
+                  Margin:{' '}
+                  <strong>
+                    {currentMarginPaise !== null ? formatPaise(currentMarginPaise) : '—'}
+                  </strong>
+                </Typography>
+              </Stack>
+            </Box>
+
+            {(can(company.role, 'projects', 'view') ||
+              canEdit ||
+              can(company.role, 'accounting', 'view')) && (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {can(company.role, 'projects', 'view') && (
+                  <Button
+                    component={RouterLink}
+                    to={`/c/${company.id}/project-reports?projectId=${project.id}`}
+                    variant="outlined"
+                    size="small"
+                    startIcon={<AssessmentOutlinedIcon />}
+                  >
+                    Open in Project reports
+                  </Button>
+                )}
+                {can(company.role, 'accounting', 'view') && (
                   <Button
                     variant="outlined"
-                    startIcon={<EditOutlinedIcon />}
-                    disabled={busy}
-                    onClick={() => setEditingProject(true)}
+                    size="small"
+                    startIcon={<ReceiptLongOutlinedIcon />}
+                    onClick={() =>
+                      navigate(
+                        `/c/${company.id}/billable-costs?projectId=${project.id}&view=ready_to_bill`,
+                      )
+                    }
                   >
-                    Edit project
+                    Billable costs
                   </Button>
-                  {project.status === 'closed' ? (
-                    <Button
-                      variant="contained"
-                      startIcon={<LockOpenOutlinedIcon />}
-                      disabled={busy}
-                      onClick={() => void run(() => reopenProject(company.id, project.id))}
-                    >
-                      Reopen project
-                    </Button>
-                  ) : (
+                )}
+                {canEdit && (
+                  <>
                     <Button
                       variant="outlined"
-                      color="warning"
-                      startIcon={<LockOutlinedIcon />}
+                      size="small"
+                      startIcon={<EditOutlinedIcon />}
                       disabled={busy}
-                      onClick={() => setConfirmingClose(true)}
+                      onClick={() => setEditingProject(true)}
                     >
-                      Close project
+                      Edit project
                     </Button>
-                  )}
-                </>
-              )}
-            </Stack>
-          )}
-        </Stack>
+                    {project.status === 'closed' ? (
+                      <Button
+                        variant="contained"
+                        size="small"
+                        startIcon={<LockOpenOutlinedIcon />}
+                        disabled={busy}
+                        onClick={() => void run(() => reopenProject(company.id, project.id))}
+                      >
+                        Reopen project
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        color="warning"
+                        startIcon={<LockOutlinedIcon />}
+                        disabled={busy}
+                        onClick={() => setConfirmingClose(true)}
+                      >
+                        Close project
+                      </Button>
+                    )}
+                  </>
+                )}
+              </Stack>
+            )}
+          </Stack>
+
+          <Tabs
+            value={activeTab}
+            onChange={(_event, next: ProjectTab) => handleTabChange(next)}
+            variant="scrollable"
+            scrollButtons="auto"
+            aria-label="Project sections"
+            sx={{ mt: 1.5, borderTop: 1, borderColor: 'divider' }}
+          >
+            <Tab value="overview" label="Overview & Costs" />
+            <Tab value="billing" label="Billing & Revenue" />
+            <Tab value="operations" label="Site Operations" />
+            <Tab value="setup" label="Sub-sites, Team & History" />
+          </Tabs>
+        </Paper>
 
         {project.status === 'closed' && (
           <Alert severity="warning">
@@ -490,7 +615,9 @@ export function ProjectPage() {
 
         {error && <Alert severity="error">{error}</Alert>}
 
-        <Paper variant="outlined" aria-label="Project details" sx={{ p: 3 }}>
+        {activeTab === 'overview' && (
+          <Stack spacing={3} role="tabpanel" aria-label="Overview & Costs">
+            <Paper variant="outlined" aria-label="Project details" sx={{ p: 3 }}>
           <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
             Project details
           </Typography>
@@ -664,26 +791,30 @@ export function ProjectPage() {
 
           <Box aria-label="Project cost filters" sx={{ px: 3, pb: 2 }}>
             <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Site"
-                  value={costSiteId ?? ALL_FILTER}
-                  onChange={(event) =>
-                    setCostSiteId(event.target.value === ALL_FILTER ? null : event.target.value)
-                  }
-                >
-                  <MenuItem value={ALL_FILTER}>All sites</MenuItem>
-                  {project.sites.map((site) => (
-                    <MenuItem key={site.id} value={site.id}>
-                      {`${site.code} · ${site.name}`}
+              {project.sites.length >= 2 && (
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    label="Site"
+                    value={costSiteId ?? ALL_FILTER}
+                    onChange={(event) =>
+                      setCostSiteId(event.target.value === ALL_FILTER ? null : event.target.value)
+                    }
+                  >
+                    <MenuItem value={ALL_FILTER}>All sites</MenuItem>
+                    {project.sites.map((site) => (
+                      <MenuItem key={site.id} value={site.id}>
+                        {`${site.code} · ${site.name}`}
+                      </MenuItem>
+                    ))}
+                    <MenuItem value={UNASSIGNED_PROJECT_SITE_FILTER}>
+                      Project-wide (no site)
                     </MenuItem>
-                  ))}
-                  <MenuItem value={UNASSIGNED_PROJECT_SITE_FILTER}>Project-wide (no site)</MenuItem>
-                </TextField>
-              </Grid>
+                  </TextField>
+                </Grid>
+              )}
 
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <TextField
@@ -880,7 +1011,7 @@ export function ProjectPage() {
               disableVirtualization
               disableRowSelectionOnClick
               hideFooter={activeCosts.entries.length <= 50}
-              onRowClick={({ row }) => navigate(projectCostEntryPath(company.id, row))}
+              onRowClick={({ row }) => navigate(projectCostEntryPath(company.id, row, project.id))}
               localeText={{
                 noRowsLabel: hasCostFilters
                   ? 'No posted project costs match these filters.'
@@ -894,7 +1025,7 @@ export function ProjectPage() {
         <BudgetVsActualSection
           budgets={project.budgets}
           entries={activeCosts.entries}
-          entryPath={(entry) => projectCostEntryPath(company.id, entry)}
+          entryPath={(entry) => projectCostEntryPath(company.id, entry, project.id)}
         />
 
         <ProfitabilitySection
@@ -904,7 +1035,11 @@ export function ProjectPage() {
           canAllocate={canEdit}
           onAllocated={() => revalidator.revalidate()}
         />
+          </Stack>
+        )}
 
+        {activeTab === 'billing' && (
+          <Stack spacing={3} role="tabpanel" aria-label="Billing & Revenue">
         <MilestonesSection
           companyId={company.id}
           project={project}
@@ -939,36 +1074,6 @@ export function ProjectPage() {
           canApprove={can(company.role, 'projects', 'approve')}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
-        />
-
-        <AttendanceSection
-          companyId={company.id}
-          project={project}
-          contractors={contractors ?? []}
-          canRecord={canEdit}
-          canApprove={can(company.role, 'projects', 'approve')}
-          canBill={can(company.role, 'accounting', 'create')}
-          onRecorded={() => revalidator.revalidate()}
-        />
-
-        <MaterialsSection
-          companyId={company.id}
-          project={project}
-          materials={materials ?? []}
-          suppliers={suppliers ?? []}
-          bills={bills ?? []}
-          taxCodes={taxCodes ?? []}
-          canRecord={canEdit}
-          onRecorded={() => revalidator.revalidate()}
-        />
-
-        <EquipmentHireSection
-          companyId={company.id}
-          project={project}
-          suppliers={suppliers ?? []}
-          bills={bills ?? []}
-          canRecord={canEdit}
-          onRecorded={() => revalidator.revalidate()}
         />
 
         {(() => {
@@ -1031,16 +1136,60 @@ export function ProjectPage() {
             </Paper>
           );
         })()}
+          </Stack>
+        )}
 
+        {activeTab === 'operations' && (
+          <Stack spacing={3} role="tabpanel" aria-label="Site Operations">
+        <AttendanceSection
+          companyId={company.id}
+          project={project}
+          contractors={contractors ?? []}
+          canRecord={canEdit}
+          canApprove={can(company.role, 'projects', 'approve')}
+          canBill={can(company.role, 'accounting', 'create')}
+          onRecorded={() => revalidator.revalidate()}
+        />
+
+        <MaterialsSection
+          companyId={company.id}
+          project={project}
+          materials={materials ?? []}
+          suppliers={suppliers ?? []}
+          bills={bills ?? []}
+          taxCodes={taxCodes ?? []}
+          canRecord={canEdit}
+          onRecorded={() => revalidator.revalidate()}
+        />
+
+        <EquipmentHireSection
+          companyId={company.id}
+          project={project}
+          suppliers={suppliers ?? []}
+          bills={bills ?? []}
+          canRecord={canEdit}
+          onRecorded={() => revalidator.revalidate()}
+        />
+          </Stack>
+        )}
+
+        {activeTab === 'setup' && (
+          <Stack spacing={3} role="tabpanel" aria-label="Sub-sites, Team & History">
         <Paper variant="outlined" aria-label="Project sites">
           <Stack
             direction="row"
             spacing={2}
             sx={{ px: 3, pt: 2.5, pb: 1.5, justifyContent: 'space-between', alignItems: 'center' }}
           >
-            <Typography variant="h6" component="h2">
-              Sites
-            </Typography>
+            <Box>
+              <Typography variant="h6" component="h2">
+                Sub-sites
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Optional — single-location projects work seamlessly without adding any sub-sites.
+                Add sub-sites only if this project has multiple blocks, phases, or locations.
+              </Typography>
+            </Box>
             {canEdit && (
               <Button
                 variant="outlined"
@@ -1059,7 +1208,7 @@ export function ProjectPage() {
 
           {project.sites.length === 0 ? (
             <Typography color="text.secondary" sx={{ px: 3, pb: 2.5, pt: 0.5 }}>
-              No sites have been added to this project yet.
+              No sub-sites added — single-location mode active.
             </Typography>
           ) : (
             <TableContainer>
@@ -1175,6 +1324,8 @@ export function ProjectPage() {
         </Paper>
 
         <RecordHistory entries={history} />
+          </Stack>
+        )}
       </Stack>
 
       <ProjectFormDialog

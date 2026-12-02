@@ -67,7 +67,7 @@ const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navig
 
 async function signInPerfOwner(page: Page) {
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+    page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
   ).toBeVisible();
   const emailInput = page.getByLabel('Email');
   const passwordInput = page.getByLabel('Password');
@@ -107,6 +107,9 @@ test.describe('F8.01 Performance and capacity targets', () => {
   test.beforeAll(() => {
     const rawSeed = compose(['exec', '-T', 'api', 'node', 'dist/seed-scale.js']);
     seedSummary = JSON.parse(rawSeed) as ScaleSeedSummary;
+    sql(
+      'VACUUM ANALYZE vouchers, voucher_lines, bills, invoices, parties, projects, dimension_values;',
+    );
 
     dbCompanyCount = Number(sql("select count(*) from companies where code like 'PERF-%'"));
     dbUserCount = Number(sql("select count(*) from users where email like 'perf-user-%'"));
@@ -140,6 +143,44 @@ test.describe('F8.01 Performance and capacity targets', () => {
     if (loadResult.status !== 0 && loadResult.stderr) {
       console.error('[F8.01 load-test stderr]', loadResult.stderr);
     }
+  });
+
+  test.afterAll(() => {
+    sql(`
+      BEGIN;
+      SET LOCAL session_replication_role = replica;
+      CREATE TEMP TABLE _perf_co ON COMMIT DROP AS
+        SELECT id FROM companies WHERE code LIKE 'PERF-%';
+      DELETE FROM sync_changes WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM audit_log WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM group_ledger_mappings WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM opening_balances WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM bill_lines WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM bills WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM invoice_lines WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM invoices WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM office_expenses WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM expense_claims WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM voucher_lines WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM vouchers WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM voucher_number_series WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM dimension_values WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM project_budgets WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM projects WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM parties WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM expense_categories WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM ledgers WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM ledger_groups WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM accounting_periods WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM financial_years WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM company_members WHERE company_id IN (SELECT id FROM _perf_co);
+      DELETE FROM companies WHERE id IN (SELECT id FROM _perf_co);
+      DELETE FROM devices WHERE number_prefix LIKE 'PD%';
+      DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'perf-user-%');
+      DELETE FROM audit_log WHERE actor_id IN (SELECT id FROM users WHERE email LIKE 'perf-user-%');
+      DELETE FROM users WHERE email LIKE 'perf-user-%';
+      COMMIT;
+    `);
   });
 
   test('5x target volume seeded and concurrent API load test satisfies SLA targets', () => {
@@ -204,27 +245,31 @@ test.describe('F8.01 Performance and capacity targets', () => {
 
     // Land in PERF-01 workspace so Side navigation links are mounted.
     await openRoute(`/c/${seedSummary.primaryCompanyId}/parties`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Parties' })).toBeVisible({
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible({
       timeout: 15_000,
     });
 
-    // 1. Screen open < 1.5 s: Supplier bills on heavy PERF-01
+    // 1. Screen open < 1.5 s: Purchase Bills on heavy PERF-01
     {
       const t0 = performance.now();
-      await sideNav(appPage).getByRole('link', { name: 'Supplier bills', exact: true }).click();
-      await expect(appPage.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
+      await sideNav(appPage).getByRole('link', { name: 'Purchases', exact: true }).click();
+      await expect(appPage.getByRole('heading', { level: 1, name: 'Purchase Bills' })).toBeVisible();
       await expect(
         appPage.getByRole('grid', { name: 'Bills' }).getByRole('row').nth(1),
       ).toBeVisible();
       const durationMs = Math.round(performance.now() - t0);
-      record('screenOpen', 'Screen open: Supplier bills (PERF-01)', durationMs, SLA_THRESHOLDS_MS.screenOpen);
+      record('screenOpen', 'Screen open: Purchase Bills (PERF-01)', durationMs, SLA_THRESHOLDS_MS.screenOpen);
     }
 
-    // 2. Screen open < 1.5 s: Vouchers on heavy PERF-01
+    // 2. Screen open < 1.5 s: Money In / Out & Journals on heavy PERF-01
     {
       const t0 = performance.now();
-      await sideNav(appPage).getByRole('link', { name: 'Vouchers', exact: true }).click();
-      await expect(appPage.getByRole('heading', { level: 1, name: 'Vouchers' })).toBeVisible();
+      await sideNav(appPage)
+        .getByRole('link', { name: 'Money In / Out & Journals', exact: true })
+        .click();
+      await expect(
+        appPage.getByRole('heading', { level: 1, name: 'Money In / Out & Journals' }),
+      ).toBeVisible();
       await expect(
         appPage.getByRole('grid', { name: 'Vouchers' }).getByRole('row').nth(1),
       ).toBeVisible();
@@ -261,11 +306,17 @@ test.describe('F8.01 Performance and capacity targets', () => {
       record('save', 'Save draft voucher in UI (PERF-01)', durationMs, SLA_THRESHOLDS_MS.save);
     }
 
-    // 5. Single-company annual report < 5 s: Trial balance on PERF-01 (25,000+ tx)
+    // Expand Reports group before timing single-company annual report renders.
+    const reportsToggle = sideNav(appPage).getByRole('button', { name: 'Reports', exact: true });
+    if ((await reportsToggle.getAttribute('aria-expanded')) !== 'true') {
+      await reportsToggle.click();
+    }
+
+    // 5. Single-company annual report < 5 s: Trial Balance on PERF-01 (25,000+ tx)
     {
       const t0 = performance.now();
-      await sideNav(appPage).getByRole('link', { name: 'Trial balance', exact: true }).click();
-      await expect(appPage.getByRole('heading', { level: 1, name: 'Trial balance' })).toBeVisible();
+      await sideNav(appPage).getByRole('link', { name: 'Trial Balance', exact: true }).click();
+      await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
       await expect(appPage.getByRole('status', { name: 'Totals check' })).toHaveText(
         'Debits equal credits',
       );
@@ -278,11 +329,11 @@ test.describe('F8.01 Performance and capacity targets', () => {
       );
     }
 
-    // 6. Single-company annual report < 5 s: Profit and loss on PERF-01
+    // 6. Single-company annual report < 5 s: Profit & Loss on PERF-01
     {
       const t0 = performance.now();
-      await sideNav(appPage).getByRole('link', { name: 'Profit and loss', exact: true }).click();
-      await expect(appPage.getByRole('heading', { level: 1, name: 'Profit and loss' })).toBeVisible();
+      await sideNav(appPage).getByRole('link', { name: 'Profit & Loss', exact: true }).click();
+      await expect(appPage.getByRole('heading', { level: 1, name: 'Profit & Loss' })).toBeVisible();
       await expect(appPage.getByRole('table', { name: 'Profit and loss summary' })).toBeVisible();
       const durationMs = Math.round(performance.now() - t0);
       record(

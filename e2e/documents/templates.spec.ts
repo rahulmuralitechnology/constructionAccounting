@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { deflateSync } from 'node:zlib';
-import type { APIRequestContext, Download, Page } from '@playwright/test';
+import type { APIRequestContext, Download } from '@playwright/test';
 import {
   crc32,
   financialYearDates,
@@ -18,6 +18,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function loginApi(
   requestFactory: {
@@ -37,15 +38,6 @@ async function loginApi(
   });
   expect(response.ok()).toBe(true);
   return api;
-}
-
-async function signIn(page: Page, user: TestUser) {
-  await page.getByLabel('Email').fill(user.email);
-  await page.getByLabel('Password').fill(user.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(
-    page.getByRole('heading', { level: 1, name: `Welcome, ${user.displayName}` }),
-  ).toBeVisible();
 }
 
 async function readDownloadBytes(download: Download): Promise<Buffer> {
@@ -285,7 +277,7 @@ test.describe('F7.07 Document templates', () => {
     const customFooter = 'Thank you for your business — Authorised Signatory';
     const logoPng = buildValidLogoPng(48, 24);
 
-    await signIn(appPage, accountant);
+    await signInUi(appPage, accountant);
 
     // 1. Verify default Invoice Print Preview and PDF BEFORE editing template.
     await openRoute(`/c/${company.id}/invoices/${invoice.id}`);
@@ -313,13 +305,7 @@ test.describe('F7.07 Document templates', () => {
     await defaultDialog.getByRole('button', { name: 'Close' }).click();
 
     // 2. Navigate via side nav to Document templates and verify all 5 template tabs.
-    await appPage
-      .getByRole('navigation', { name: 'Side navigation' })
-      .getByRole('link', { name: 'Document templates' })
-      .click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Document templates' }),
-    ).toBeVisible();
+    await openCompanySection(appPage, company, 'Document templates');
 
     const tabs = appPage.getByRole('tablist', { name: 'Document template types' });
     for (const tabLabel of ['Invoice', 'Quotation', 'Purchase order', 'Voucher', 'Expense claim']) {

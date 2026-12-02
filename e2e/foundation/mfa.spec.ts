@@ -50,7 +50,7 @@ async function expectSignedIn(page: Page, user: TestUser) {
 async function signOut(page: Page) {
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+    page.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
   ).toBeVisible();
 }
 
@@ -187,7 +187,7 @@ test.describe('F0.05 Multi-factor authentication (TOTP)', () => {
       'Your sign-in attempt has expired. Please sign in again.',
     );
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
+      appPage.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
     ).toBeVisible();
   });
 

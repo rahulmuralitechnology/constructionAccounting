@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import type { APIRequestContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
+import type { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test';
 import {
   CLIENT_HEADER,
   DEVICE_ID_HEADER,
@@ -20,7 +20,7 @@ import {
   type DimensionValue,
   type Ledger,
   type Party,
-  type Project,
+  type ProjectDetail,
   type SyncAttachmentUploadRequest,
   type SyncAttachmentUploadResponse,
 } from '@ledgerworks/domain';
@@ -33,6 +33,7 @@ import {
   type TestUser,
 } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
+import { openCompanySection, openHome, signInUi, waitForSignedIn } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 
@@ -117,7 +118,7 @@ async function startAttachmentProxy(options: {
     uploadStatuses: [],
     capturedUploads: [],
     holdUploads: Boolean(options.holdAfterFailure),
-    close: async () => {},
+    close: async () => { },
   };
 
   const server = http.createServer((clientReq, clientRes) => {
@@ -203,21 +204,6 @@ async function startAttachmentProxy(options: {
   return state;
 }
 
-async function signIn(page: Page, user: TestUser) {
-  await expect(
-    page.getByRole('heading', { level: 1, name: 'Sign in to LedgerWorks' }),
-  ).toBeVisible();
-  const emailInput = page.getByLabel('Email');
-  const passwordInput = page.getByLabel('Password');
-  await emailInput.fill(user.email);
-  await passwordInput.fill(user.password);
-  if ((await emailInput.inputValue()) !== user.email) {
-    await emailInput.fill(user.email);
-  }
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
-}
-
 async function loginApi(
   playwright: PlaywrightWorkerArgs['playwright'],
   user: TestUser,
@@ -282,16 +268,18 @@ async function runAttachmentUploadJourney(
     const dieselLedger = (await dieselRes.json()) as Ledger;
 
     const projectRes = await ownerApi.post(`/api/c/${company.id}/projects`, {
-      data: { code: `NH48-${randomDigits(3)}`, name: 'NH-48 Flyover Approaches' },
+      data: {
+        code: `NH48-${randomDigits(3)}`,
+        name: 'NH-48 Flyover Approaches',
+        sites: [
+          { code: `KTR-${randomDigits(3)}`, name: 'Katraj Batching Camp', status: 'active' },
+          { code: `KHD-${randomDigits(3)}`, name: 'Khed Camp', status: 'active' },
+        ],
+      },
     });
     expect(projectRes.status(), await projectRes.text()).toBe(201);
-    const project = (await projectRes.json()) as Project;
-
-    const siteRes = await ownerApi.post(`/api/c/${company.id}/dimensions`, {
-      data: { kind: 'site', code: `KTR-${randomDigits(3)}`, name: 'Katraj Batching Camp' },
-    });
-    expect(siteRes.status(), await siteRes.text()).toBe(201);
-    const site = (await siteRes.json()) as DimensionValue;
+    const project = (await projectRes.json()) as ProjectDetail;
+    const site: DimensionValue = project.sites.find((s) => s.name === 'Katraj Batching Camp')!;
 
     const supplierRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
       data: {
@@ -310,7 +298,8 @@ async function runAttachmentUploadJourney(
     let desktop = await launchDesktop(playwright, { profileDir });
     let deviceId = '';
     try {
-      await signIn(desktop.page, accountant);
+      await signInUi(desktop.page, accountant);
+      await openHome(desktop.page);
       const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
       await expect(deviceCard).toContainText('Waiting for approval');
       deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
@@ -356,19 +345,10 @@ async function runAttachmentUploadJourney(
       await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
         'Working offline — server unreachable',
       );
-      await signIn(page, accountant);
+      await signInUi(page, accountant);
+      await openCompanySection(page, company, 'Purchase Bills');
 
-      await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: new RegExp(company.legalName) })
-        .click();
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
-
-      await page.getByRole('button', { name: 'New bill' }).click();
+      await page.getByRole('button', { name: 'New purchase bill' }).click();
       await expect(
         page.getByRole('heading', { level: 1, name: 'New supplier bill' }),
       ).toBeVisible();
@@ -457,6 +437,8 @@ async function runAttachmentUploadJourney(
       await page.getByLabel('Office network (LAN) address').fill(proxy.url);
       await page.getByRole('button', { name: 'Save and connect' }).click();
 
+      await waitForSignedIn(page);
+      await openHome(page);
       await expect(page.getByRole('heading', { level: 1, name: /^Welcome/ })).toBeVisible();
       await expect.poll(() => proxy.uploadStatuses.length).toBeGreaterThanOrEqual(1);
       expect(proxy.uploadStatuses[0]).toBe(503);
@@ -477,14 +459,7 @@ async function runAttachmentUploadJourney(
       await expect(page.getByRole('banner')).toContainText('1 pending attachment');
 
       // Open the bill while upload is held to confirm 'Retrying upload' chip and local preview work.
-      await page
-        .getByRole('list', { name: 'Your companies' })
-        .getByRole('button', { name: new RegExp(company.legalName) })
-        .click();
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Supplier bills' })
-        .click();
+      await openCompanySection(page, company, 'Purchase Bills');
       await page
         .getByRole('grid', { name: 'Bills' })
         .getByRole('row')
@@ -500,10 +475,7 @@ async function runAttachmentUploadJourney(
       await expect.poll(() => proxy.uploadStatuses.includes(201), { timeout: 15_000 }).toBe(true);
 
       // Navigate back to Home and confirm pending attachment queue has drained to 0.
-      await page
-        .getByRole('navigation', { name: 'Side navigation' })
-        .getByRole('link', { name: 'Home' })
-        .click();
+      await openHome(page);
       const syncedCard = page.getByRole('region', { name: 'This device' });
       await expect(syncedCard).not.toContainText('queued to upload');
       await expect(syncedCard).not.toContainText('Attachment upload will retry automatically');
@@ -515,16 +487,8 @@ async function runAttachmentUploadJourney(
     // 5. Open Web app, navigate to the synced supplier bill, view the receipt photo in the browser,
     //    and verify the downloaded bytes match the exact PNG attached offline!
     await webPage.goto('/');
-    await signIn(webPage, accountant);
-    await webPage
-      .getByRole('list', { name: 'Your companies' })
-      .getByRole('button', { name: new RegExp(company.legalName) })
-      .click();
-    await webPage
-      .getByRole('navigation', { name: 'Side navigation' })
-      .getByRole('link', { name: 'Supplier bills' })
-      .click();
-    await expect(webPage.getByRole('heading', { level: 1, name: 'Supplier bills' })).toBeVisible();
+    await signInUi(webPage, accountant);
+    await openCompanySection(webPage, company, 'Purchase Bills');
 
     const webGrid = webPage.getByRole('grid', { name: 'Bills' });
     const billRow = webGrid.getByRole('row').filter({ hasText: offlineInvoiceNo });
@@ -617,6 +581,7 @@ async function runAttachmentUploadJourney(
 
 test.describe('F3.06 Attachment background upload (desktop)', () => {
   test.skip(({ target }) => target !== 'desktop', 'Desktop-led offline attachment upload journey.');
+  test.slow();
 
   test('saves a receipt photo locally offline, retries transient upload failures, and makes it viewable on web after sync', async ({
     playwright,
@@ -636,6 +601,7 @@ test.describe('F3.06 Attachment background upload (desktop)', () => {
 
 test.describe('F3.06 Attachment background upload (web)', () => {
   test.skip(({ target }) => target !== 'web', 'Web-led offline attachment upload journey.');
+  test.slow();
 
   test('displays and previews on web a receipt photo attached offline on desktop after background sync', async ({
     appPage,

@@ -1,6 +1,5 @@
 import { useLoaderData, useNavigate } from 'react-router';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -15,6 +14,7 @@ import {
   type NettingStatus,
   type NettingSummary,
 } from '@ledgerworks/domain';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface NettingsData {
@@ -32,7 +32,7 @@ const columns: GridColDef<NettingSummary>[] = [
   },
   {
     field: 'partyName',
-    headerName: 'Party',
+    headerName: 'Contact',
     flex: 1,
     minWidth: 190,
   },
@@ -66,9 +66,8 @@ const columns: GridColDef<NettingSummary>[] = [
     headerName: 'Status',
     width: 120,
     renderCell: ({ value }) => (
-      <Chip
-        size="small"
-        color={value === 'posted' ? 'success' : 'default'}
+      <DocumentStatusChip
+        status={value as NettingStatus}
         label={NETTING_STATUS_LABELS[value as NettingStatus]}
       />
     ),
@@ -84,7 +83,8 @@ export function NettingsPage() {
       <Stack spacing={3}>
         <CompanyHeader
           company={company}
-          title="Party netting"
+          title="Adjust Mutual Balances"
+          subtitle="Offset bills and invoices for the same contact"
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button
@@ -92,7 +92,7 @@ export function NettingsPage() {
                 startIcon={<AddIcon />}
                 onClick={() => navigate(`/c/${company.id}/netting/new`)}
               >
-                New netting
+                New adjustment
               </Button>
             )
           }

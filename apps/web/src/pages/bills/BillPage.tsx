@@ -31,8 +31,10 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
-import SendIcon from '@mui/icons-material/Send';
+import PaymentIcon from '@mui/icons-material/Payment';
 import PostAddIcon from '@mui/icons-material/PostAdd';
+import ReplayIcon from '@mui/icons-material/Replay';
+import SendIcon from '@mui/icons-material/Send';
 import {
   BILL_PAYMENT_STATE_LABELS,
   BILL_STATUS_LABELS,
@@ -66,6 +68,14 @@ import {
   uploadBillAttachment,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
+import {
+  DocumentFlowStepper,
+  STANDARD_LIFECYCLE_STEPS,
+  type LinkedDocLink,
+} from '../../components/DocumentFlowStepper';
+import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
@@ -85,15 +95,25 @@ export interface BillData {
   /** Ledgers to post to; empty unless the user may post. */
   ledgers: Ledger[];
   tdsSections?: TdsSectionConfig[];
+  reversedBy?: { id: string; number: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the LedgerWorks server. Check your connection and try again.';
+const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function BillPage() {
-  const { company, bill, history, attachments, userId, ledgers, tdsSections = [] } =
-    useLoaderData() as BillData;
+  const {
+    company,
+    bill,
+    history,
+    attachments,
+    userId,
+    ledgers,
+    tdsSections = [],
+    reversedBy = null,
+  } = useLoaderData() as BillData;
   const { isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const [posting, setPosting] = useState(false);
+  const [cancellingFix, setCancellingFix] = useState(false);
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [error, setError] = useState<string | null>(null);
@@ -126,13 +146,68 @@ export function BillPage() {
       (line.billableStatus && line.billableStatus !== 'non_billable') ||
       Boolean(line.billedInvoiceId),
   );
+  const remainingPayable = billOutstanding(bill);
+  const billSettled = bill.status === 'posted' && remainingPayable <= 0;
+  const billActiveStep =
+    bill.status === 'draft'
+      ? 0
+      : bill.status === 'submitted' || bill.status === 'rejected'
+        ? 1
+        : bill.status === 'approved'
+          ? 2
+          : billSettled
+            ? 4
+            : 3;
+  const canCancelAndFix =
+    !isOfflinePostingBlocked &&
+    bill.status === 'posted' &&
+    Boolean(bill.voucher) &&
+    !reversedBy &&
+    bill.paidPaise + bill.nettedPaise === 0 &&
+    bill.debitNotes.length === 0 &&
+    can(company.role, 'accounting', 'post');
+
+  const linkedDocs: LinkedDocLink[] = [
+    ...(bill.voucher
+      ? [
+          {
+            label: `Voucher ${bill.voucher.number}`,
+            to: `/c/${company.id}/vouchers/${bill.voucher.id}`,
+          },
+        ]
+      : []),
+    ...(reversedBy
+      ? [
+          {
+            label: `Reversal ${reversedBy.number ?? 'voucher'}`,
+            to: `/c/${company.id}/vouchers/${reversedBy.id}`,
+          },
+        ]
+      : []),
+    ...bill.payments.map((payment) => ({
+      label: `Payment ${payment.voucherNumber}`,
+      to: `/c/${company.id}/payments/${payment.paymentId}`,
+    })),
+    ...bill.debitNotes.map((dn) => ({
+      label: `Debit note ${dn.voucher.number}`,
+      to: `/c/${company.id}/vouchers/${dn.voucher.id}`,
+    })),
+  ];
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <Box>
+          <PageBreadcrumbs
+            items={[
+              { label: 'Overview', to: `/c/${company.id}` },
+              { label: 'Purchases', to: billsPath },
+              { label: 'Purchase Bills', to: billsPath },
+              { label: `Bill ${bill.supplierInvoiceNumber}` },
+            ]}
+          />
           <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(billsPath)} sx={{ mb: 1 }}>
-            All bills
+            All purchase bills
           </Button>
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -147,7 +222,11 @@ export function BillPage() {
                 <Typography variant="h4" component="h1">
                   Bill {bill.supplierInvoiceNumber}
                 </Typography>
-                <Chip aria-label="Bill status" label={BILL_STATUS_LABELS[bill.status]} />
+                <DocumentStatusChip
+                  ariaLabel="Bill status"
+                  status={bill.status}
+                  label={BILL_STATUS_LABELS[bill.status]}
+                />
                 <Chip
                   aria-label="Supply type"
                   variant="outlined"
@@ -294,35 +373,112 @@ export function BillPage() {
                   Post bill
                 </Button>
               )}
-              {bill.status === 'draft' && (
-                <>
-                  {can(company.role, 'accounting', 'edit') && (
-                    <Button
-                      variant="outlined"
-                      startIcon={<EditIcon />}
-                      disabled={isOfflineReadOnly}
-                      onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
-                    >
-                      Edit bill
-                    </Button>
-                  )}
-                  {can(company.role, 'accounting', 'create') && (
-                    <Button
-                      variant="contained"
-                      startIcon={<SendIcon />}
-                      disabled={submitting || isOfflineReadOnly}
-                      onClick={() => void submit()}
-                    >
-                      Submit for approval
-                    </Button>
-                  )}
-                </>
+              {canCancelAndFix && (
+                <Button
+                  variant="outlined"
+                  color="warning"
+                  startIcon={<ReplayIcon />}
+                  onClick={() => setCancellingFix(true)}
+                >
+                  Cancel &amp; Fix Entry
+                </Button>
+              )}
+              {bill.status === 'draft' && can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={isOfflineReadOnly}
+                  onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
+                >
+                  Edit bill
+                </Button>
               )}
             </Stack>
           </Stack>
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {reversedBy && (
+          <Alert
+            severity="warning"
+            action={
+              <Button
+                color="inherit"
+                size="small"
+                component={RouterLink}
+                to={`/c/${company.id}/vouchers/${reversedBy.id}`}
+              >
+                View reversal
+              </Button>
+            }
+          >
+            This purchase bill was cancelled via reversal voucher{' '}
+            {reversedBy.number ?? reversedBy.id}. Create a corrected copy if needed.
+          </Alert>
+        )}
+
+        <DocumentFlowStepper
+          steps={STANDARD_LIFECYCLE_STEPS}
+          activeStep={billActiveStep}
+          errorStep={bill.status === 'rejected' ? 1 : null}
+          statusSummary={
+            reversedBy
+              ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
+              : bill.status === 'draft'
+                ? returned
+                  ? 'Returned for correction. Fix the details and submit again.'
+                  : 'Draft saved. Submit this purchase bill for approval when ready.'
+                : bill.status === 'submitted'
+                  ? 'Waiting for approval before it can be confirmed into accounts.'
+                  : bill.status === 'rejected'
+                    ? 'Rejected during approval.'
+                    : bill.status === 'approved'
+                      ? 'Approved. Confirm (Post to accounts) to record it in the ledgers.'
+                      : billSettled
+                        ? 'Confirmed (Posted to accounts) and paid in full.'
+                        : `Confirmed (Posted to accounts). ${formatPaise(remainingPayable)} remaining to pay.`
+          }
+          nextAction={
+            reversedBy ? undefined : bill.status === 'draft' &&
+              can(company.role, 'accounting', 'create') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<SendIcon />}
+                disabled={submitting || isOfflineReadOnly}
+                onClick={() => void submit()}
+              >
+                Submit for approval
+              </Button>
+            ) : bill.status === 'approved' && can(company.role, 'accounting', 'post') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<PostAddIcon />}
+                disabled={isOfflinePostingBlocked}
+                onClick={() => setPosting(true)}
+              >
+                Confirm (Post to accounts)
+              </Button>
+            ) : bill.status === 'posted' &&
+              !billSettled &&
+              can(company.role, 'accounting', 'post') ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<PaymentIcon />}
+                disabled={isOfflinePostingBlocked}
+                onClick={() =>
+                  navigate(`/c/${company.id}/payments/new?partyId=${bill.partyId}&billId=${bill.id}`)
+                }
+              >
+                Pay bill
+              </Button>
+            ) : undefined
+          }
+          linkedDocs={linkedDocs}
+        />
+
         {bill.recurringBillId && bill.status === 'draft' && (
           <Alert
             severity="info"
@@ -554,6 +710,29 @@ export function BillPage() {
             setPosting(false);
             await revalidator.revalidate();
             setNotice(`Posted as voucher ${posted.voucher?.number}.`);
+          }}
+        />
+      )}
+      {bill.voucher && (
+        <CancelAndFixDialog
+          open={cancellingFix}
+          companyId={company.id}
+          documentLabel={`Bill ${bill.supplierInvoiceNumber}`}
+          voucherId={bill.voucher.id}
+          voucherNumber={bill.voucher.number}
+          onClose={() => setCancellingFix(false)}
+          onCompleted={(reversal, openCopy) => {
+            setCancellingFix(false);
+            if (openCopy) {
+              navigate(`/c/${company.id}/bills/new?copyOf=${bill.id}`, {
+                state: {
+                  notice: `Cancelled voucher ${bill.voucher?.number} with reversal ${reversal.number}.`,
+                },
+              });
+            } else {
+              void revalidator.revalidate();
+              setNotice(`Recorded reversal ${reversal.number}.`);
+            }
           }}
         />
       )}
