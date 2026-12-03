@@ -257,21 +257,20 @@ async function seedCompanyAndMembers(
   // and distribute perf-user-003..200 across PERF-01..40.
   const nonOwnerIds = userIds.slice(1);
   if (nonOwnerIds.length > 0 && companyIds.length > 0) {
-    const roles = ['company_admin', 'accountant', 'approver', 'cashier', 'auditor'] as const;
     const memberValues: (typeof companyMembers.$inferInsert)[] = [];
-    const groupAdminId = nonOwnerIds[0]!;
+    const leadAccountantId = nonOwnerIds[0]!;
     for (const cid of companyIds) {
       memberValues.push({
-        userId: groupAdminId,
+        userId: leadAccountantId,
         companyId: cid,
-        role: 'company_admin',
+        role: 'accountant',
       });
     }
     for (let idx = 1; idx < nonOwnerIds.length; idx++) {
       memberValues.push({
         userId: nonOwnerIds[idx]!,
         companyId: companyIds[idx % companyIds.length]!,
-        role: roles[idx % roles.length]!,
+        role: 'accountant',
       });
     }
     await db.insert(companyMembers).values(memberValues).onConflictDoNothing();

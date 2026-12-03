@@ -1,7 +1,6 @@
 import type { PolicyFlag } from './expense-policy';
 import { formatPaise } from './money';
-import { can } from './permissions';
-import { COMPANY_ROLES, roleLabel, type CompanyRole } from './users';
+import type { CompanyRole } from './users';
 
 /** Records that go through approval before they take effect. */
 export const APPROVAL_DOCUMENT_TYPES = [
@@ -24,14 +23,16 @@ export const approvalDocumentLabel = (type: ApprovalDocumentType) =>
 const documentNoun = (type: ApprovalDocumentType) =>
   APPROVAL_DOCUMENT_TYPES.find((option) => option.value === type)!.noun;
 
-/** Roles allowed to approve accounting records, and so to be given an approval step. */
-export const APPROVER_ROLES = COMPANY_ROLES.map((role) => role.value).filter((role) =>
-  can(role, 'accounting', 'approve'),
-);
+/** Only the Owner has approval authority in the two-role model. */
+export const APPROVER_ROLES = ['owner'] as const;
+export type ApproverRole = (typeof APPROVER_ROLES)[number];
+
+export const approverRoleLabel = (role: ApproverRole | CompanyRole | null): string =>
+  role === 'owner' || role === null ? 'Owner' : 'Accountant';
 
 export interface ApprovalStep {
   name: string;
-  approverRole: CompanyRole;
+  approverRole: ApproverRole;
   /** The step applies only to documents of at least this amount; null for every amount. */
   minAmountPaise?: number | null;
   /** The step applies only to documents for this project; null for every project. */
@@ -76,7 +77,7 @@ export interface ApprovalWorkflow {
 }
 
 export const DEFAULT_APPROVAL_STEPS: ApprovalStep[] = [
-  { name: 'Approval', approverRole: 'approver' },
+  { name: 'Owner approval', approverRole: 'owner' },
 ];
 
 export const MAX_APPROVAL_STEPS = 5;
@@ -97,7 +98,7 @@ export function validateApprovalSteps(steps: ApprovalStep[]): Record<string, str
       errors[`steps.${index}.name`] = 'Each step needs a different name.';
     }
     names.add(name.toLowerCase());
-    if (!(APPROVER_ROLES as string[]).includes(step.approverRole)) {
+    if (!(APPROVER_ROLES as readonly string[]).includes(step.approverRole)) {
       errors[`steps.${index}.approverRole`] = 'Choose a role that can approve.';
     }
     const min = step.minAmountPaise;
@@ -115,7 +116,7 @@ export function validateApprovalSteps(steps: ApprovalStep[]): Record<string, str
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'returned';
 
 export const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
-  pending: 'Awaiting approval',
+  pending: 'Pending Approval',
   approved: 'Approved',
   rejected: 'Rejected',
   returned: 'Returned for correction',
@@ -200,8 +201,8 @@ export const approvalStepLabel = (request: Pick<ApprovalRequest, 'steps' | 'curr
   `Step ${request.currentStep + 1} of ${request.steps.length} · ${currentApprovalStep(request)?.name ?? ''}`;
 
 /**
- * Why `role` (null for the group owner) cannot decide the request's current step, or null when
- * it can. Whoever submitted a document never approves it.
+ * Why `role` (`null` for the Owner) cannot decide the request's current step, or `null` when it
+ * can. Only the Owner can approve or reject requests; Accountants cannot approve anything.
  */
 export function approvalBlocker(
   request: Pick<
@@ -212,14 +213,14 @@ export function approvalBlocker(
 ): string | null {
   const noun = documentNoun(request.documentType);
   if (request.status !== 'pending') return `This ${noun} is not waiting for approval.`;
-  if (request.submittedById === user.id) {
-    return `You submitted this ${noun}, so another user must approve it.`;
+  if (user.role !== null) {
+    if (request.submittedById === user.id) {
+      return `You submitted this ${noun}, so the Owner must approve it.`;
+    }
+    return 'Only the Owner can approve or reject requests.';
   }
   const step = currentApprovalStep(request);
   if (!step) return `This ${noun} is not waiting for approval.`;
-  if (user.role !== null && user.role !== step.approverRole) {
-    return `The ${step.name} step is for the ${roleLabel(step.approverRole)} role.`;
-  }
   return null;
 }
 

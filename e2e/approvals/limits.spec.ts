@@ -51,8 +51,6 @@ test.describe('F2.06 Approval limits and routing', () => {
   let accountantApi: APIRequestContext;
   let company: Company;
   let owner: TestUser;
-  let approver: TestUser;
-  let admin: TestUser;
   let supplier: Party;
   let ledger: Ledger;
   let tower: Project;
@@ -107,10 +105,6 @@ test.describe('F2.06 Approval limits and routing', () => {
     company = await createCompanyViaApi(ownerApi, 'Approval limits');
     const accountant = createUser('lim-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('lim-approver');
-    grantCompany(approver.email, company.code, 'approver');
-    admin = createUser('lim-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
     accountantApi = await login(accountant);
 
     const ledgerResponse = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -135,23 +129,21 @@ test.describe('F2.06 Approval limits and routing', () => {
     await accountantApi.dispose();
   });
 
-  test('a bill below the limit needs one approver; a bill above it routes to a second approver', async ({
+  test('a bill below the limit needs one Owner step; a bill above it routes through two steps', async ({
     appPage,
   }) => {
-    // The owner adds a director step for bills of ₹1,00,000 and more.
     await signInUi(appPage, owner);
     await openCompanySection(appPage, company, 'Approval workflows');
     const bills = appPage.getByRole('region', { name: 'Supplier bills' });
-    await bills.getByLabel('Step 1 name').fill('Site approval');
+    await bills.getByLabel('Step 1 name').fill('Initial check');
     await expect(bills.getByLabel('Step 1 applies from (₹)')).toHaveCount(0);
     await bills.getByRole('button', { name: 'Add step' }).click();
-    await bills.getByLabel('Step 2 name').fill('Director approval');
+    await bills.getByLabel('Step 2 name').fill('High-value check');
     await bills.getByLabel('Step 2 applies from (₹)').fill('100000');
     await bills.getByRole('button', { name: 'Save workflow' }).click();
     await expect(bills.getByRole('alert')).toHaveText('Supplier bills workflow saved.');
     await appPage.reload();
     await expect(bills.getByLabel('Step 2 applies from (₹)')).toHaveValue('100000');
-    await signOutUi(appPage);
 
     // ₹59,000 stays below the limit; ₹2,36,000 is above it.
     const small = await submitBill(10);
@@ -159,70 +151,53 @@ test.describe('F2.06 Approval limits and routing', () => {
     expect(small.totalPaise).toBe(5_900_000);
     expect(large.totalPaise).toBe(23_600_000);
 
-    await signInUi(appPage, approver);
     await openCompanySection(appPage, company, 'Approvals');
-    await expect(inboxRow(appPage, small)).toContainText('Step 1 of 1 · Site approval');
-    await expect(inboxRow(appPage, large)).toContainText('Step 1 of 2 · Site approval');
+    await expect(inboxRow(appPage, small)).toContainText('Step 1 of 1 · Initial check');
+    await expect(inboxRow(appPage, large)).toContainText('Step 1 of 2 · Initial check');
 
     // One approval is enough for the small bill.
     await approveFromInbox(appPage, company, small);
     await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
     await expect(appPage.getByRole('region', { name: 'Approval' })).not.toContainText(
-      'Director approval',
+      'High-value check',
     );
 
-    // The large bill moves on to the director step.
+    // The large bill moves on to the second step.
     await approveFromInbox(appPage, company, large);
     await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
-    await expect(appPage.getByRole('region', { name: 'Approval' })).toContainText(
-      'The Director approval step is for the Company Administrator role.',
-    );
-    await signOutUi(appPage);
-
-    await signInUi(appPage, admin);
     await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, small)).toHaveCount(0);
-    await expect(inboxRow(appPage, large)).toContainText('Step 2 of 2 · Director approval');
+    await expect(inboxRow(appPage, large)).toContainText('Step 2 of 2 · High-value check');
     await approveFromInbox(appPage, company, large);
     await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
-    const trail = appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('list', { name: 'Approval trail' })
-      .getByRole('listitem');
-    await expect(trail).toHaveCount(3);
-    await expect(trail.nth(1)).toContainText(
-      `Approved by ${approver.displayName} at Site approval`,
-    );
-    await expect(trail.nth(2)).toContainText(
-      `Approved by ${admin.displayName} at Director approval`,
-    );
+    await signOutUi(appPage);
   });
 
   test('routing applies the limit inclusively and adds project-specific steps', async () => {
     const save = (steps: unknown[]) =>
       ownerApi.put(`/api/c/${company.id}/approval-workflows/bill`, { data: { steps } });
     const saved = await save([
-      { name: 'Site approval', approverRole: 'approver' },
-      { name: 'Director approval', approverRole: 'company_admin', minAmountPaise: 10_000_000 },
-      { name: 'Tower 2 review', approverRole: 'company_admin', projectId: tower.id },
+      { name: 'Initial check', approverRole: 'owner' },
+      { name: 'High-value check', approverRole: 'owner', minAmountPaise: 10_000_000 },
+      { name: 'Tower 2 review', approverRole: 'owner', projectId: tower.id },
     ]);
     expect(saved.status()).toBe(200);
 
     const names = (bill: Bill) => bill.approval!.steps.map((step) => step.name);
     // Exactly ₹1,00,000 reaches the limit; one paisa less does not.
-    expect(names(await submitBill(20, 0))).toEqual(['Site approval', 'Director approval']);
-    expect(names(await submitBill(1, 0, null, 9_999_999))).toEqual(['Site approval']);
+    expect(names(await submitBill(20, 0))).toEqual(['Initial check', 'High-value check']);
+    expect(names(await submitBill(1, 0, null, 9_999_999))).toEqual(['Initial check']);
     // A Wakad Tower 2 bill gets the project review whatever its amount.
-    expect(names(await submitBill(1, 0, tower.id))).toEqual(['Site approval', 'Tower 2 review']);
+    expect(names(await submitBill(1, 0, tower.id))).toEqual(['Initial check', 'Tower 2 review']);
     expect(names(await submitBill(40, 18, tower.id))).toEqual([
-      'Site approval',
-      'Director approval',
+      'Initial check',
+      'High-value check',
       'Tower 2 review',
     ]);
 
     // The first step always applies, and projects must belong to the company.
     const limitedFirst = await save([
-      { name: 'Site approval', approverRole: 'approver', minAmountPaise: 100 },
+      { name: 'Initial check', approverRole: 'owner', minAmountPaise: 100 },
     ]);
     expect(limitedFirst.status()).toBe(400);
     expect(await limitedFirst.json()).toMatchObject({
@@ -232,10 +207,10 @@ test.describe('F2.06 Approval limits and routing', () => {
       },
     });
     const foreign = await save([
-      { name: 'Site approval', approverRole: 'approver' },
+      { name: 'Initial check', approverRole: 'owner' },
       {
         name: 'Other review',
-        approverRole: 'company_admin',
+        approverRole: 'owner',
         projectId: '00000000-0000-7000-8000-000000000000',
       },
     ]);

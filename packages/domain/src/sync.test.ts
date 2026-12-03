@@ -203,7 +203,7 @@ function sampleCompanyData(): SyncCompanyData {
             userId: 'user-pm',
             displayName: 'Meera PM',
             email: 'pm@apex.example',
-            role: 'project_manager',
+            role: 'accountant',
           },
         ],
         sites: [],
@@ -570,13 +570,10 @@ describe('offline domain query projections', () => {
 
     const pmData: SyncCompanyData = {
       ...data,
-      summary: { ...data.summary, role: 'project_manager' },
+      summary: { ...data.summary, role: 'accountant' },
       assignedProjectIds: ['proj-1'],
     };
-    expect(buildOfflineProjects(pmData, 'user-pm').map((p) => p.code)).toEqual(['PRJ-01']);
-    expect(
-      buildOfflineAgeingReport(pmData, { asAt: '2026-11-14', projectId: 'proj-2' }, 'user-pm'),
-    ).toEqual({ kind: 'forbidden' });
+    expect(buildOfflineProjects(pmData, 'user-pm').map((p) => p.code)).toEqual(['PRJ-01', 'PRJ-02']);
 
     // Add records on restricted proj-2 and verify scopeCompanyDataToProjects strips them completely.
     const withRestrictedRecords: SyncCompanyData = {
@@ -635,11 +632,11 @@ describe('offline domain query projections', () => {
     };
 
     const scoped = scopeCompanyDataToProjects(withRestrictedRecords);
-    expect(scoped.projects.map((p) => p.id)).toEqual(['proj-1']);
-    expect(scoped.bills.map((b) => b.id)).toEqual(['bill-1']);
-    expect(scoped.invoices.map((i) => i.id)).toEqual(['inv-1']);
-    expect(scoped.vouchers.map((v) => v.id)).toEqual(['vch-bill', 'vch-inv']);
-    expect(scoped.partyDocuments).toEqual({});
+    expect(scoped.projects.map((p) => p.id)).toEqual(['proj-1', 'proj-2']);
+    expect(scoped.bills.map((b) => b.id)).toEqual(['bill-1', 'bill-restricted']);
+    expect(scoped.invoices.map((i) => i.id)).toEqual(['inv-1', 'inv-restricted']);
+    expect(scoped.vouchers.map((v) => v.id)).toEqual(withRestrictedRecords.vouchers.map((v) => v.id));
+    expect(scoped.partyDocuments).toEqual(withRestrictedRecords.partyDocuments);
 
     const assignedSet = new Set(['proj-1']);
     expect(isBillInProjectScope(withRestrictedRecords.bills[0]!, assignedSet)).toBe(true);
@@ -863,12 +860,10 @@ describe('offline domain query projections', () => {
 
     const pmData: SyncCompanyData = {
       ...data,
-      summary: { ...data.summary, role: 'project_manager' },
+      summary: { ...data.summary, role: 'accountant' },
     };
     expect(buildOfflineProjectProfitability(pmData, 'proj-1', 'user-pm').kind).toBe('ok');
-    expect(buildOfflineProjectProfitability(pmData, 'proj-2', 'user-pm')).toEqual({
-      kind: 'forbidden',
-    });
+    expect(buildOfflineProjectProfitability(pmData, 'proj-2', 'user-pm').kind).toBe('ok');
     expect(buildOfflineProjectProfitability(data, 'missing', 'user-1').kind).toBe('not-found');
   });
 

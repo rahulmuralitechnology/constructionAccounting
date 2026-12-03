@@ -11,25 +11,24 @@ import {
 } from './help';
 
 describe('Help centre and role-based guidance (F8.04)', () => {
-  it('provides distinct role-based guide sets for Owner, Accountant, Cashier, Project Manager, and Approver', () => {
+  it('provides distinct role-based guide sets for Owner and Accountant', () => {
     const sets = new Map<string, string[]>();
-    for (const role of ['owner', 'accountant', 'cashier', 'project_manager', 'approver'] as const) {
+    for (const role of ['owner', 'accountant'] as const) {
       const guides = guidesForRole(role);
       expect(guides.length).toBeGreaterThanOrEqual(2);
       sets.set(role, guides.map((g) => g.id).sort());
     }
 
-    // No two primary operational roles share an identical guide set
     const values = Array.from(sets.values()).map((ids) => ids.join(','));
     expect(new Set(values).size).toBe(values.length);
 
     expect(sets.get('owner')).toContain('owner-group-consolidation');
+    expect(sets.get('owner')).toContain('approver-workflow-limits');
     expect(sets.get('owner')).not.toContain('cashier-petty-cash');
-    expect(sets.get('cashier')).toContain('cashier-petty-cash');
-    expect(sets.get('cashier')).not.toContain('owner-backups-governance');
+    expect(sets.get('accountant')).toContain('cashier-petty-cash');
+    expect(sets.get('accountant')).not.toContain('owner-backups-governance');
     expect(sets.get('accountant')).toContain('accountant-vouchers-ledgers');
-    expect(sets.get('project_manager')).toContain('pm-projects-costs');
-    expect(sets.get('approver')).toContain('approver-workflow-limits');
+    expect(sets.get('accountant')).toContain('pm-projects-costs');
   });
 
   it('resolves contextual help guides for claims and other key screens', () => {
@@ -46,18 +45,17 @@ describe('Help centre and role-based guidance (F8.04)', () => {
     expect(resolveContextualHelpGuide('/backups')?.id).toBe('owner-backups-governance');
   });
 
-  it('restricts non-owners to their assigned role guide set while letting owners browse all roles', () => {
+  it('restricts accountants to accountant guides while letting owners browse both roles', () => {
     expect(helpRoleForMember(true, null)).toBe('owner');
-    expect(helpRoleForMember(false, 'company_admin')).toBe('owner');
-    expect(helpRoleForMember(false, 'cashier')).toBe('cashier');
+    expect(helpRoleForMember(false, 'accountant')).toBe('accountant');
 
     expect(
       availableHelpRolesForUser({
         isOwner: false,
-        activeCompanyRole: 'cashier',
-        allCompanyRoles: ['cashier'],
+        activeCompanyRole: 'accountant',
+        allCompanyRoles: ['accountant'],
       }),
-    ).toEqual(['cashier']);
+    ).toEqual(['accountant']);
 
     expect(
       availableHelpRolesForUser({

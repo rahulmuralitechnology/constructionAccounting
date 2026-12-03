@@ -106,6 +106,7 @@ import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { HelpLink } from '../help/HelpLink';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { CameraCaptureDialog } from '../attachments/CameraCaptureDialog';
@@ -129,7 +130,8 @@ export interface ClaimData {
   template?: DocumentTemplate | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function ClaimPage() {
   const {
@@ -498,8 +500,8 @@ export function ClaimPage() {
         {claim.status === 'rejected' && (
           <Alert severity="error" aria-label="Claim rejected">
             {rejected
-              ? `Rejected by ${rejected.actorName} at ${rejected.stepName}: “${rejected.comment}”. Rejected claims cannot be edited, resubmitted, or posted.`
-              : 'This claim was rejected and cannot be edited, resubmitted, or posted.'}
+              ? `Rejected by ${rejected.actorName} at ${rejected.stepName}: “${rejected.comment}”. Edit the claim details and resubmit for Owner approval.`
+              : 'This claim was rejected. Edit the claim details and resubmit for Owner approval.'}
           </Alert>
         )}
 
@@ -901,16 +903,21 @@ export function ClaimPage() {
           />
         )}
 
+        <EditRequestPanel
+          company={company}
+          documentType="claim"
+          documentId={claim.id}
+          documentTitle={`${claim.claimNumber} — ${claimEmployeeLabel(claim)}`}
+          documentStatus={claim.status}
+          onChanged={() => void revalidator.revalidate()}
+        />
+
         <AttachmentsSection
           title="Supporting documents"
           description="Travel approvals, boarding passes, hotel bills, and receipts kept against this claim."
           tableLabel="Claim attachments"
           documents={attachments}
-          canUpload={
-            can(company.role, 'accounting', 'create') &&
-            claim.status !== 'rejected' &&
-            claim.status !== 'settled'
-          }
+          canUpload={can(company.role, 'accounting', 'create') && claim.status !== 'settled'}
           defaultCategory="receipt"
           enablePhotoCapture
           upload={(upload) => uploadExpenseClaimAttachment(company.id, claim.id, upload)}

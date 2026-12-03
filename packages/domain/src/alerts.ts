@@ -3,6 +3,7 @@ import {
   approvalDocumentLabel,
   type ApprovalRequest,
 } from './approval';
+import { type EditRequest } from './edit-request';
 import { totalDeductions, type BillDeductions, type BillStatus } from './bill';
 import { buildBudgetVsActual } from './budget-vs-actual';
 import { billOutstanding } from './debit-note';
@@ -394,10 +395,18 @@ export function evaluatePendingApprovalAlerts(input: {
   company: AlertCompanyContext;
   userId: string;
   requests: readonly ApprovalRequest[];
+  editRequests?: readonly EditRequest[];
   variations?: readonly PendingVariationAlertInput[];
   assignedProjectIds?: ReadonlySet<string> | null;
 }): AlertItem[] {
-  const { company, userId, requests, variations = [], assignedProjectIds } = input;
+  const {
+    company,
+    userId,
+    requests,
+    editRequests = [],
+    variations = [],
+    assignedProjectIds,
+  } = input;
   const alerts: AlertItem[] = [];
   const actor = { id: userId, role: company.role };
   const scoped = isProjectScoped(company.role);
@@ -420,6 +429,28 @@ export function evaluatePendingApprovalAlerts(input: {
       link: `/c/${company.id}/approvals`,
       entityId: request.id,
     });
+  }
+
+  if (can(company.role, 'accounting', 'approve')) {
+    for (const editReq of editRequests) {
+      if (editReq.status !== 'pending') continue;
+      const requestedDate = editReq.requestedAt.slice(0, 10) as IsoDate;
+      alerts.push({
+        id: `pending_approval:${company.id}:edit_request:${editReq.id}`,
+        alertType: 'pending_approval',
+        severity: ALERT_TYPE_SEVERITIES.pending_approval,
+        companyId: company.id,
+        companyCode: company.code,
+        companyName: company.legalName,
+        title: `Edit request: ${editReq.documentTitle}`,
+        message: `${approvalDocumentLabel(editReq.documentType)} edit requested by ${editReq.requestedByName}: ${editReq.reason}`,
+        metricLabel: 'Edit request',
+        amountPaise: editReq.originalSnapshot.amountPaise ?? null,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : null,
+        link: `/c/${company.id}/approvals?tab=edit-requests`,
+        entityId: editReq.id,
+      });
+    }
   }
 
   if (can(company.role, 'projects', 'approve')) {

@@ -24,8 +24,8 @@ force-password-reset signs the user out everywhere, blocks sign-in until they se
 password, and emails them a reset link.
 require-mfa makes the user set up two-step verification before they can use the app.
 reset-mfa removes a user's authenticator and recovery codes, e.g. after a lost phone.
-grant-company lets a user open a company with a role (default auditor; owners can open every
-company). Roles: company_admin, accountant, project_manager, approver, cashier, auditor.
+grant-company lets a user open a company with a role (default accountant; owners can open every
+company). Role: accountant.
 record-backup records a backup or staging restore run JSON document from stdin into backup_runs.`;
 
 const COMMANDS = [
@@ -162,7 +162,7 @@ async function grantCompany(userEmail: string) {
   const user = await findUser(userEmail);
   const [company] = await services.db.select().from(companies).where(eq(companies.code, code));
   if (!company) fail(`No company with the code ${code}.`);
-  const role = values.role ?? 'auditor';
+  const role = values.role ?? 'accountant';
   if (!isCompanyRole(role)) {
     fail(`Unknown role ${role}. Use one of: ${COMPANY_ROLES.map((r) => r.value).join(', ')}.`);
   }

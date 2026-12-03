@@ -162,7 +162,7 @@ describe('alerts evaluators', () => {
       amountPaise: 250_000,
       status: 'pending' as const,
       currentStep: 0,
-      steps: [{ name: 'Finance', approverRole: 'approver' as const }],
+      steps: [{ name: 'Owner review', approverRole: 'owner' as const }],
       submittedById: 'user-submitter',
       submittedByName: 'Asha',
       submittedAt: '2026-11-19T10:00:00.000Z',
@@ -180,31 +180,62 @@ describe('alerts evaluators', () => {
       status: 'pending' as const,
     };
 
-    // Accountant cannot approve bills or variations
+    const editReq = {
+      id: 'er-1',
+      companyId: 'comp-1',
+      documentType: 'bill' as const,
+      documentId: 'bill-9',
+      documentTitle: 'SUP/009 — Steel Traders',
+      requestedById: 'user-acct',
+      requestedByName: 'Asha Accountant',
+      requestedAt: '2026-11-18T11:00:00.000Z',
+      reason: 'Update supplier GST rate correction',
+      requestedChanges: 'Change line tax from 12% to 18%',
+      originalSnapshot: {
+        documentNumber: 'SUP/009',
+        documentDate: '2026-11-18',
+        amountPaise: 120_000,
+        status: 'approved',
+        partyName: 'Steel Traders',
+        narration: 'Steel supply',
+        lines: [],
+      },
+      status: 'pending' as const,
+      decidedById: null,
+      decidedByName: null,
+      decidedAt: null,
+      decisionComment: '',
+      completedAt: null,
+    };
+
+    // Accountant cannot approve bills, edit requests, or variations
     expect(
       evaluatePendingApprovalAlerts({
         company: COMPANY,
         userId: 'user-acct',
         requests: [{ ...baseReq, id: 'req-1' }],
+        editRequests: [editReq],
         variations: [variation],
       }),
     ).toHaveLength(0);
 
-    // Approver who submitted req-self cannot approve req-self, but sees req-other & variation
-    const approverAlerts = evaluatePendingApprovalAlerts({
-      company: { ...COMPANY, role: 'approver' },
-      userId: 'user-approver',
+    // Owner sees pending approvals and pending edit requests
+    const ownerAlerts = evaluatePendingApprovalAlerts({
+      company: { ...COMPANY, role: null },
+      userId: 'user-owner',
       requests: [
-        { ...baseReq, id: 'req-self', submittedById: 'user-approver' },
+        { ...baseReq, id: 'req-self', submittedById: 'user-owner' },
         { ...baseReq, id: 'req-other', submittedById: 'user-submitter' },
       ],
+      editRequests: [editReq, { ...editReq, id: 'er-2', status: 'approved' as const }],
       variations: [variation, { ...variation, id: 'var-2', status: 'approved' }],
     });
 
-    expect(approverAlerts).toHaveLength(2);
-    expect(approverAlerts.map((a) => a.entityId)).toEqual(['req-other', 'var-1']);
-    expect(approverAlerts[0]!.link).toBe('/c/comp-1/approvals');
-    expect(approverAlerts[1]!.link).toBe('/c/comp-1/projects/proj-1');
+    expect(ownerAlerts).toHaveLength(4);
+    expect(ownerAlerts.map((a) => a.entityId)).toEqual(['req-self', 'req-other', 'er-1', 'var-1']);
+    expect(ownerAlerts[0]!.link).toBe('/c/comp-1/approvals');
+    expect(ownerAlerts[2]!.link).toBe('/c/comp-1/approvals?tab=edit-requests');
+    expect(ownerAlerts[3]!.link).toBe('/c/comp-1/projects/proj-1');
   });
 
   it('evaluates low_petty_cash with configurable threshold % and avoids false positives', () => {
@@ -317,8 +348,8 @@ describe('alerts evaluators', () => {
     expect(alerts[0]!.message).toContain('₹15,000.00');
   });
 
-  it('enforces project scoping for project_manager across all alert evaluators', () => {
-    const pmCompany: AlertCompanyContext = { ...COMPANY, role: 'project_manager' };
+  it('evaluates alerts across assigned company records for Accountant and Owner', () => {
+    const pmCompany: AlertCompanyContext = { ...COMPANY, role: 'accountant' };
     const assigned = new Set(['proj-assigned']);
 
     expect(
@@ -344,7 +375,7 @@ describe('alerts evaluators', () => {
           },
         ],
       }).map((a) => a.entityId),
-    ).toEqual(['proj-assigned']);
+    ).toEqual(['proj-assigned', 'proj-other']);
 
     expect(
       evaluateLowPettyCashAlerts({
@@ -373,7 +404,7 @@ describe('alerts evaluators', () => {
           },
         ],
       }).map((a) => a.entityId),
-    ).toEqual(['f1']);
+    ).toEqual(['f1', 'f2']);
   });
 });
 

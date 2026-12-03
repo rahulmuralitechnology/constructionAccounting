@@ -231,10 +231,8 @@ function groupItems(
   notificationsCount = 0,
 ): NavItem[] {
   const { isOwner } = session.user;
-  const managesUsers = isOwner || companies.some((company) => company.role === 'company_admin');
-  const managesDevices =
-    isOwner ||
-    companies.some((company) => company.status === 'active' && company.role === 'company_admin');
+  const managesUsers = isOwner;
+  const managesDevices = isOwner;
   const canViewIntercompany =
     isOwner ||
     companies.filter(
@@ -253,49 +251,55 @@ function groupItems(
     },
     ...(showSyncIssues
       ? [
-        {
-          label: 'Sync issues',
-          to: '/sync-issues',
-          icon: <SyncProblemIcon />,
-          keywords: ['offline'],
-        },
-      ]
+          {
+            label: 'Sync issues',
+            to: '/sync-issues',
+            icon: <SyncProblemIcon />,
+            keywords: ['offline'],
+          },
+        ]
       : []),
     ...(isOwner
       ? [
-        {
-          label: 'Owner dashboard',
-          to: '/owner-dashboard',
-          icon: <DashboardIcon />,
-          keywords: ['kpi', 'group'],
-        },
-        { label: 'Companies', to: '/companies', icon: <BusinessIcon /> },
-        {
-          label: 'Group cash position',
-          to: '/cash-position',
-          icon: <AccountBalanceWalletIcon />,
-        },
-        {
-          label: 'Group account mapping',
-          to: '/group/account-mapping',
-          icon: <AccountTreeIcon />,
-        },
-        {
-          label: 'Consolidated reports',
-          to: '/group/consolidation',
-          icon: <AssessmentIcon />,
-        },
-        {
-          label: 'Consolidated cash flow',
-          to: '/group/cash-flow',
-          icon: <ShowChartIcon />,
-        },
-        {
-          label: 'Backups & recovery',
-          to: '/backups',
-          icon: <BackupIcon />,
-        },
-      ]
+          {
+            label: 'Owner dashboard',
+            to: '/owner-dashboard',
+            icon: <DashboardIcon />,
+            keywords: ['kpi', 'group'],
+          },
+          {
+            label: 'Owner approvals',
+            to: '/owner-approvals',
+            icon: <FactCheckIcon />,
+            keywords: ['approvals', 'edit requests', 'pending'],
+          },
+          { label: 'Companies', to: '/companies', icon: <BusinessIcon /> },
+          {
+            label: 'Group cash position',
+            to: '/cash-position',
+            icon: <AccountBalanceWalletIcon />,
+          },
+          {
+            label: 'Group account mapping',
+            to: '/group/account-mapping',
+            icon: <AccountTreeIcon />,
+          },
+          {
+            label: 'Consolidated reports',
+            to: '/group/consolidation',
+            icon: <AssessmentIcon />,
+          },
+          {
+            label: 'Consolidated cash flow',
+            to: '/group/cash-flow',
+            icon: <ShowChartIcon />,
+          },
+          {
+            label: 'Backups & recovery',
+            to: '/backups',
+            icon: <BackupIcon />,
+          },
+        ]
       : []),
     ...(canViewIntercompany
       ? [{ label: 'Inter-company', to: '/inter-company', icon: <CompareArrowsIcon /> }]
@@ -442,10 +446,7 @@ export function AppLayout() {
       ? 'group'
       : pathname;
 
-  const companyGroups = useMemo(
-    () => (current ? getCompanyNavGroups(current) : []),
-    [current],
-  );
+  const companyGroups = useMemo(() => (current ? getCompanyNavGroups(current) : []), [current]);
   const quickCreateActions = useMemo(
     () => (current ? getQuickCreateActions(current) : []),
     [current],
@@ -558,7 +559,7 @@ export function AppLayout() {
       .then((next) => {
         if (active) setDesktopConnection(next);
       })
-      .catch(() => { });
+      .catch(() => {});
     const unsubscribe = server.onConnectionChange?.((next) => {
       if (active) setDesktopConnection(next);
     });
@@ -705,9 +706,7 @@ export function AppLayout() {
         <CollapsibleNavGroup
           id="group"
           title="Group"
-          expanded={
-            normalizedFilter ? true : (expandedGroups.group ?? !current)
-          }
+          expanded={normalizedFilter ? true : (expandedGroups.group ?? !current)}
           onToggle={() => toggleGroup('group', expandedGroups.group ?? !current)}
           items={filteredGroupSectionItems}
           onNavigate={() => setOpen(false)}
@@ -726,9 +725,9 @@ export function AppLayout() {
 
   const offlineBanner =
     syncStatus?.offline &&
-      syncStatus.offlineLimitState &&
-      syncStatus.offlineLimitState.stage !== 'normal' &&
-      syncStatus.offlineLimitState.message
+    syncStatus.offlineLimitState &&
+    syncStatus.offlineLimitState.stage !== 'normal' &&
+    syncStatus.offlineLimitState.message
       ? syncStatus.offlineLimitState
       : null;
 
@@ -802,8 +801,9 @@ export function AppLayout() {
                 clickable
                 size="small"
                 color="warning"
-                label={`${syncStatus!.issuesCount} sync ${syncStatus!.issuesCount === 1 ? 'issue' : 'issues'
-                  }`}
+                label={`${syncStatus!.issuesCount} sync ${
+                  syncStatus!.issuesCount === 1 ? 'issue' : 'issues'
+                }`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
             )}
@@ -812,8 +812,9 @@ export function AppLayout() {
                 size="small"
                 color="info"
                 variant="outlined"
-                label={`${syncStatus!.pendingCount} pending ${syncStatus!.pendingCount === 1 ? 'change' : 'changes'
-                  }`}
+                label={`${syncStatus!.pendingCount} pending ${
+                  syncStatus!.pendingCount === 1 ? 'change' : 'changes'
+                }`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
             )}
@@ -822,8 +823,9 @@ export function AppLayout() {
                 size="small"
                 color={syncStatus?.lastAttachmentError ? 'warning' : 'info'}
                 variant="outlined"
-                label={`${syncStatus!.pendingAttachmentsCount} pending ${syncStatus!.pendingAttachmentsCount === 1 ? 'attachment' : 'attachments'
-                  }`}
+                label={`${syncStatus!.pendingAttachmentsCount} pending ${
+                  syncStatus!.pendingAttachmentsCount === 1 ? 'attachment' : 'attachments'
+                }`}
                 sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
               />
             )}

@@ -3,45 +3,33 @@ import { can, forbiddenMessage, isProjectScoped } from './permissions';
 import { normalizeProjectInput, validateProject } from './project';
 
 describe('can', () => {
-  it('lets the owner do everything', () => {
+  it('lets the owner do everything including approvals', () => {
     expect(can(null, 'accounting', 'void')).toBe(true);
+    expect(can(null, 'accounting', 'approve')).toBe(true);
+    expect(can(null, 'projects', 'approve')).toBe(true);
     expect(can(null, 'projects', 'admin')).toBe(true);
   });
 
-  it('keeps the auditor read-only', () => {
-    expect(can('auditor', 'accounting', 'view')).toBe(true);
-    expect(can('auditor', 'accounting', 'export')).toBe(true);
-    expect(can('auditor', 'accounting', 'create')).toBe(false);
-    expect(can('auditor', 'projects', 'edit')).toBe(false);
-  });
-
-  it('separates recording from approving', () => {
-    expect(can('accountant', 'accounting', 'post')).toBe(true);
-    expect(can('accountant', 'accounting', 'approve')).toBe(false);
-    expect(can('approver', 'accounting', 'approve')).toBe(true);
-    expect(can('approver', 'accounting', 'create')).toBe(false);
-  });
-
-  it('limits project managers to editing their projects', () => {
-    expect(can('project_manager', 'projects', 'edit')).toBe(true);
-    expect(can('project_manager', 'projects', 'create')).toBe(false);
-    expect(can('project_manager', 'accounting', 'create')).toBe(false);
-    expect(isProjectScoped('project_manager')).toBe(true);
+  it('gives the accountant full operational access across accounting, projects, and documents while reserving approve for owner', () => {
+    for (const area of ['accounting', 'projects', 'documents'] as const) {
+      expect(can('accountant', area, 'view')).toBe(true);
+      expect(can('accountant', area, 'create')).toBe(true);
+      expect(can('accountant', area, 'edit')).toBe(true);
+      expect(can('accountant', area, 'post')).toBe(true);
+      expect(can('accountant', area, 'void')).toBe(true);
+      expect(can('accountant', area, 'export')).toBe(true);
+      expect(can('accountant', area, 'admin')).toBe(true);
+      expect(can('accountant', area, 'approve')).toBe(false);
+    }
     expect(isProjectScoped('accountant')).toBe(false);
     expect(isProjectScoped(null)).toBe(false);
-  });
-
-  it('keeps party documents away from project managers', () => {
-    expect(can('project_manager', 'documents', 'view')).toBe(false);
-    expect(can('accountant', 'documents', 'create')).toBe(true);
-    expect(can('auditor', 'documents', 'create')).toBe(false);
   });
 });
 
 describe('forbiddenMessage', () => {
   it('names the role and the action', () => {
-    expect(forbiddenMessage('auditor', 'accounting', 'create')).toBe(
-      'Your role (Read-only Auditor) does not allow you to create accounting records in this company.',
+    expect(forbiddenMessage('accountant', 'accounting', 'approve')).toBe(
+      'Your role (Accountant) does not allow you to approve accounting records in this company.',
     );
   });
 });

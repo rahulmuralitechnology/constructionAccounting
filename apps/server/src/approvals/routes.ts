@@ -7,29 +7,45 @@ import {
   APPROVAL_DOCUMENT_TYPES,
   approvalBlocker,
   approvalDocumentLabel,
+  approverRoleLabel,
   DEFAULT_APPROVAL_STEPS,
   describeStepConditions,
   isApprovalDocumentType,
-  roleLabel,
   validateApprovalSteps,
   validateDecision,
   type ApprovalRequest,
   type ApprovalStep,
   type ApprovalWorkflow,
-  type CompanyRole,
+  type ApproverRole,
+  type EditRequest,
   type PermissionAction,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { requirePermission, withCompany, type Transaction } from '../companies/context';
+import {
+  accessibleCompanies,
+  mapWithConcurrency,
+  requirePermission,
+  withCompany,
+  type Transaction,
+} from '../companies/context';
 import { recordAudit } from '../audit/audit';
 import { loadExpenseClaim } from '../claims/routes';
 import { loadOfficeExpense } from '../expenses/routes';
-import { ApprovalError, decide, loadRequest, pendingRequests, type ApprovalEffect } from './engine';
+import { listEditRequestsInTx } from './edit-request-store';
+import {
+  allRequests,
+  ApprovalError,
+  decide,
+  loadRequest,
+  pendingRequests,
+  type ApprovalEffect,
+} from './engine';
 
 export interface ApprovalRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
   effects: Partial<Record<ApprovalWorkflow['documentType'], ApprovalEffect>>;
+  requireSession?: preHandlerHookHandler;
 }
 
 const stepsBody = z.object({
@@ -50,6 +66,9 @@ const decisionBody = z.object({
   comment: z.string().max(5000).default(''),
 });
 const requestParams = z.object({ requestId: z.uuid() });
+const approvalsQuery = z.object({
+  status: z.enum(['all', 'pending', 'approved', 'rejected', 'returned']).optional(),
+});
 
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Approval request not found.' };
 
@@ -59,7 +78,7 @@ const describeSteps = (steps: ApprovalStep[], projectName: (id: string) => strin
       [
         step.name,
         ' (',
-        [roleLabel(step.approverRole), describeStepConditions(step, projectName)]
+        [approverRoleLabel(step.approverRole), describeStepConditions(step, projectName)]
           .filter(Boolean)
           .join(', '),
         ')',
@@ -68,7 +87,7 @@ const describeSteps = (steps: ApprovalStep[], projectName: (id: string) => strin
     .join(' → ');
 
 export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRouteOptions) {
-  const { db, companyAccess, effects } = options;
+  const { db, companyAccess, effects, requireSession } = options;
   const allowed = (action: PermissionAction) => ({
     preHandler: [...companyAccess, requirePermission('accounting', action)],
   });
@@ -94,7 +113,7 @@ export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRo
 
   app.put(
     '/c/:companyId/approval-workflows/:documentType',
-    allowed('admin'),
+    allowed('approve'),
     async (request, reply) => {
       const { documentType } = request.params as { documentType: string };
       if (!isApprovalDocumentType(documentType)) {
@@ -103,7 +122,7 @@ export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRo
       const parsed = stepsBody.safeParse(request.body);
       const steps: ApprovalStep[] = (parsed.success ? parsed.data.steps : []).map((step) => ({
         name: step.name.trim(),
-        approverRole: step.approverRole as CompanyRole,
+        approverRole: step.approverRole as ApproverRole,
         minAmountPaise: step.minAmountPaise,
         projectId: step.projectId || null,
       }));
@@ -166,15 +185,70 @@ export function registerApprovalRoutes(app: FastifyInstance, options: ApprovalRo
     },
   );
 
-  /** Requests waiting for a decision from this user. */
+  /** Requests waiting for a decision from this user, or all/filtered history when `?status=` is set. */
   app.get('/c/:companyId/approvals', allowed('view'), async (request) => {
+    const parsedQuery = approvalsQuery.safeParse(request.query);
+    const statusFilter = parsedQuery.success ? parsedQuery.data.status : undefined;
     const user = { id: request.auth!.user.id, role: request.company!.role };
     return withCompany(db, request.company!.id, async (tx) => {
+      if (statusFilter) {
+        const rows = await allRequests(tx);
+        const filtered =
+          statusFilter === 'all' ? rows : rows.filter((item) => item.status === statusFilter);
+        return enrichApprovalRequests(tx, filtered);
+      }
       const pending = await pendingRequests(tx);
       const visible = pending.filter((candidate) => approvalBlocker(candidate, user) === null);
       return enrichApprovalRequests(tx, visible);
     });
   });
+
+  if (requireSession) {
+    app.get('/owner/approvals', { preHandler: [requireSession] }, async (request, reply) => {
+      const user = request.auth!.user;
+      if (!user.isOwner) {
+        return reply.code(403).send({
+          code: 'FORBIDDEN',
+          message: 'Only the Owner can access the cross-company approval center.',
+        } satisfies ApiErrorBody);
+      }
+
+      const activeCompanies = (await accessibleCompanies(db, user)).filter(
+        (company) => company.status === 'active',
+      );
+      const perCompany = await mapWithConcurrency(activeCompanies, 4, (company) =>
+        withCompany(db, company.id, async (tx) => {
+          const [rawRequests, rawEdits] = await Promise.all([
+            allRequests(tx),
+            listEditRequestsInTx(tx),
+          ]);
+          const enrichedRequests = await enrichApprovalRequests(tx, rawRequests);
+          return {
+            entries: enrichedRequests.map((entry) => ({
+              ...entry,
+              companyId: company.id,
+              companyCode: company.code,
+              companyName: company.legalName,
+            })),
+            editRequests: rawEdits.map((edit): EditRequest => ({
+              ...edit,
+              companyCode: company.code,
+              companyName: company.legalName,
+            })),
+          };
+        }),
+      );
+
+      const entries = perCompany
+        .flatMap((item) => item.entries)
+        .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+      const editRequests = perCompany
+        .flatMap((item) => item.editRequests)
+        .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+
+      return { entries, editRequests };
+    });
+  }
 
   app.get('/c/:companyId/approvals/:requestId', allowed('view'), async (request, reply) => {
     const params = requestParams.safeParse(request.params);

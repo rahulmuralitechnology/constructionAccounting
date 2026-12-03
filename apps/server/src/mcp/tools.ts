@@ -266,10 +266,10 @@ const DOMAIN_KNOWLEDGE_ENTRIES = [
   },
   {
     id: 'domain-approvals-and-permissions',
-    title: 'Role-Based Permissions, Project Scoping, and Approval Routing',
-    keywords: ['role', 'permission', 'owner', 'admin', 'accountant', 'project manager', 'approver', 'cashier', 'auditor', 'approval'],
+    title: 'Two-Role Permissions (Owner & Accountant) and Approval Routing',
+    keywords: ['role', 'permission', 'owner', 'accountant', 'approval', 'edit request'],
     summary:
-      'Access is enforced by company membership roles (Owner has access across all companies; Company Admin, Accountant, Project Manager, Approver, Cashier, Auditor). Project Managers are strictly scoped to assigned projects. Multi-step approvals route bills, invoices, expenses, claims, journals, and netting documents by amount limit and project.',
+      'Access is enforced by two roles: Owner (unrestricted access across all companies, exclusive approval authority for entries and edit requests, and user/device administration) and Accountant (full operational accounting, project, and document access strictly scoped to assigned companies). Accountants cannot approve entries/edit requests or access unassigned companies.',
   },
   {
     id: 'domain-mcp-security',
@@ -1330,7 +1330,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
         .optional()
         .describe('Keywords or question (e.g. "offline", "TDS", "netting", "period close", "retention")'),
       role: z
-        .enum(['owner', 'accountant', 'cashier', 'project_manager', 'approver', 'auditor'])
+        .enum(['owner', 'accountant'])
         .optional()
         .describe('Optional LedgerWorks role to filter guides'),
     }),

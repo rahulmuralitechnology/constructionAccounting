@@ -79,20 +79,12 @@ describe('petty cash domain (F4.10, Req 8.10, Ex 6)', () => {
     expect(nextPettyCashReconciliationNumber(['PCR-00003'])).toBe('PCR-00004');
   });
 
-  it('permits cashiers to record petty cash transactions while keeping fund management to accounting editors', () => {
-    expect(canManagePettyCashFund(null)).toBe(true); // group owner
-    expect(canManagePettyCashFund('company_admin')).toBe(true);
+  it('permits owner and accountant to manage and record petty cash transactions', () => {
+    expect(canManagePettyCashFund(null)).toBe(true); // owner
     expect(canManagePettyCashFund('accountant')).toBe(true);
-    expect(canManagePettyCashFund('cashier')).toBe(false);
-    expect(canManagePettyCashFund('auditor')).toBe(false);
 
-    expect(canRecordPettyCash(null)).toBe(true); // group owner
-    expect(canRecordPettyCash('company_admin')).toBe(true);
+    expect(canRecordPettyCash(null)).toBe(true); // owner
     expect(canRecordPettyCash('accountant')).toBe(true);
-    expect(canRecordPettyCash('cashier')).toBe(true);
-    expect(canRecordPettyCash('approver')).toBe(false);
-    expect(canRecordPettyCash('auditor')).toBe(false);
-    expect(canRecordPettyCash('project_manager')).toBe(false);
   });
 
   it('auto-fills expense category ledger and dimension defaults with fund fallback', () => {

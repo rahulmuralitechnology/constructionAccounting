@@ -76,11 +76,12 @@ export interface QuickCreateAction {
 }
 
 /**
- * Operational roles (`project_manager`, `cashier`, `approver`) focus on daily project/expense/
- * approval tasks and do not see pure accounting setup or statutory configuration screens.
+ * Both Owner and Accountant have full operational visibility across all accounting, project,
+ * reporting, and company settings modules.
  */
 export function isAccountingRole(role: CompanyRole | null): boolean {
-  return role === null || role === 'company_admin' || role === 'accountant' || role === 'auditor';
+  void role;
+  return true;
 }
 
 function relativeCompanyPath(pathname: string, companyId: string): string | null {
@@ -115,11 +116,7 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
   const role = company.role;
   const canViewAccounting = can(role, 'accounting', 'view');
   const canViewProjects = can(role, 'projects', 'view');
-  const canApprove = can(role, 'accounting', 'approve');
   const accountingRole = isAccountingRole(role);
-  const isPm = role === 'project_manager';
-  const isCashier = role === 'cashier';
-  const isApprover = role === 'approver';
 
   const workspaceItems: CompanyNavItem[] = [
     {
@@ -140,17 +137,13 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
           },
         ]
       : []),
-    ...(canApprove
-      ? [
-          {
-            id: 'approvals',
-            label: 'Approvals',
-            path: 'approvals',
-            keywords: ['inbox', 'pending', 'approve'],
-            iconKey: 'approvals' as const,
-          },
-        ]
-      : []),
+    {
+      id: 'approvals',
+      label: 'Approvals',
+      path: 'approvals',
+      keywords: ['inbox', 'pending', 'approve', 'edit requests', 'history'],
+      iconKey: 'approvals' as const,
+    },
     ...(canViewAccounting
       ? [
           {
@@ -165,7 +158,7 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
   ];
 
   const operationsItems: CompanyNavItem[] = [
-    ...(canViewAccounting && !isPm
+    ...(canViewAccounting
       ? [
           {
             id: 'purchases',
@@ -202,10 +195,6 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             ],
             iconKey: 'sales' as const,
           },
-        ]
-      : []),
-    ...(canViewAccounting
-      ? [
           {
             id: 'expenses',
             label: 'Expenses',
@@ -228,10 +217,6 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             ],
             iconKey: 'expenses' as const,
           },
-        ]
-      : []),
-    ...(canViewAccounting && !isPm
-      ? [
           {
             id: 'banking',
             label: 'Banking',
@@ -240,10 +225,6 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             keywords: ['cash & bank', 'accounts', 'cash position', 'cheques', 'reconciliation'],
             iconKey: 'banking' as const,
           },
-        ]
-      : []),
-    ...(canViewAccounting && !isPm && !isApprover
-      ? [
           {
             id: 'vouchers',
             label: 'Money In / Out & Journals',
@@ -257,24 +238,20 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
 
   const reportItems: CompanyNavItem[] = canViewAccounting
     ? [
-        ...(!isPm && !isCashier
-          ? [
-              {
-                id: 'ageing',
-                label: 'Overdue & Pending',
-                path: 'ageing',
-                keywords: ['ageing', 'receivables', 'payables', 'overdue'],
-                iconKey: 'ageing' as const,
-              },
-              {
-                id: 'profit-and-loss',
-                label: 'Profit & Loss',
-                path: 'profit-and-loss',
-                keywords: ['p&l', 'income', 'expenses', 'profit'],
-                iconKey: 'profit_loss' as const,
-              },
-            ]
-          : []),
+        {
+          id: 'ageing',
+          label: 'Overdue & Pending',
+          path: 'ageing',
+          keywords: ['ageing', 'receivables', 'payables', 'overdue'],
+          iconKey: 'ageing' as const,
+        },
+        {
+          id: 'profit-and-loss',
+          label: 'Profit & Loss',
+          path: 'profit-and-loss',
+          keywords: ['p&l', 'income', 'expenses', 'profit'],
+          iconKey: 'profit_loss' as const,
+        },
         ...(accountingRole
           ? [
               {
@@ -286,18 +263,14 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
               },
             ]
           : []),
-        ...(!isPm && !isCashier
-          ? [
-              {
-                id: 'cash-flow',
-                label: 'Cash Flow',
-                path: 'cash-flow',
-                keywords: ['operating', 'investing', 'financing'],
-                iconKey: 'cash_flow' as const,
-              },
-            ]
-          : []),
-        ...(canViewProjects && !isCashier
+        {
+          id: 'cash-flow',
+          label: 'Cash Flow',
+          path: 'cash-flow',
+          keywords: ['operating', 'investing', 'financing'],
+          iconKey: 'cash_flow' as const,
+        },
+        ...(canViewProjects
           ? [
               {
                 id: 'project-reports',
@@ -308,17 +281,13 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
               },
             ]
           : []),
-        ...(!isCashier
-          ? [
-              {
-                id: 'expense-reports',
-                label: 'Expense Reports',
-                path: 'expense-reports',
-                keywords: ['claims', 'advances', 'petty cash'],
-                iconKey: 'expense_reports' as const,
-              },
-            ]
-          : []),
+        {
+          id: 'expense-reports',
+          label: 'Expense Reports',
+          path: 'expense-reports',
+          keywords: ['claims', 'advances', 'petty cash'],
+          iconKey: 'expense_reports' as const,
+        },
         ...(accountingRole
           ? [
               {
@@ -473,12 +442,10 @@ const WORKSPACES: WorkspaceDefinition[] = [
       {
         label: 'Overdue & Pending',
         path: 'ageing',
-        visible: (c) => c.role !== 'project_manager' && c.role !== 'cashier',
       },
       {
         label: 'Profit & Loss',
         path: 'profit-and-loss',
-        visible: (c) => c.role !== 'project_manager' && c.role !== 'cashier',
       },
       {
         label: 'Balance Sheet',
@@ -488,17 +455,15 @@ const WORKSPACES: WorkspaceDefinition[] = [
       {
         label: 'Cash Flow',
         path: 'cash-flow',
-        visible: (c) => c.role !== 'project_manager' && c.role !== 'cashier',
       },
       {
         label: 'Project Reports',
         path: 'project-reports',
-        visible: (c) => can(c.role, 'projects', 'view') && c.role !== 'cashier',
+        visible: (c) => can(c.role, 'projects', 'view'),
       },
       {
         label: 'Expense Reports',
         path: 'expense-reports',
-        visible: (c) => c.role !== 'cashier',
       },
       {
         label: 'Tax Reports',
@@ -690,6 +655,13 @@ export function getQuickJumpPages(
           keywords: ['owner', 'overview', 'kpi'],
         },
         {
+          id: 'group-owner-approvals',
+          label: 'Owner Approvals',
+          section: 'Group',
+          to: '/owner-approvals',
+          keywords: ['owner', 'approvals', 'edit requests', 'pending'],
+        },
+        {
           id: 'group-companies',
           label: 'Companies',
           section: 'Group',
@@ -712,10 +684,7 @@ export function getQuickJumpPages(
         },
       );
     }
-    if (
-      session.user.isOwner ||
-      companies.some((c) => c.role === 'company_admin')
-    ) {
+    if (session.user.isOwner) {
       pages.push({
         id: 'group-users',
         label: 'Users',

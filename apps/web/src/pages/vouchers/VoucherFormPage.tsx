@@ -126,7 +126,8 @@ function resolveGuidedKind(voucherType: VoucherType, isTransfer: boolean): Guide
   return null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function VoucherFormPage() {
   const {
@@ -195,20 +196,20 @@ export function VoucherFormPage() {
   const totals = voucherTotals(counted);
   const canPost = offline
     ? canRolePostOffline(company.role)
-    : can(company.role, 'accounting', 'post');
+    : company.role === null && can(company.role, 'accounting', 'post');
   const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker = offline
     ? checkOfflineVoucherRolePermission(
-      company.role,
-      type,
-      lines.map((line, index) => ({
-        ledgerId: line.ledger?.id ?? '',
-        debitPaise: counted[index]!.debitPaise,
-        creditPaise: counted[index]!.creditPaise,
-      })),
-      ledgersById,
-      ledgerGroups,
-    )
+        company.role,
+        type,
+        lines.map((line, index) => ({
+          ledgerId: line.ledger?.id ?? '',
+          debitPaise: counted[index]!.debitPaise,
+          creditPaise: counted[index]!.creditPaise,
+        })),
+        ledgersById,
+        ledgerGroups,
+      )
     : null;
   const hasSelectedLedger = lines.some((line) => line.ledger !== null);
   const showOfflineRoleWarning =
@@ -216,11 +217,11 @@ export function VoucherFormPage() {
     (type === 'journal' || type === 'adjustment' || hasSelectedLedger);
   const offlineApprovalLimit = offline
     ? resolveOfflineApprovalLimit({
-      role: company.role,
-      memberApprovalLimitPaise: company.approvalLimitPaise ?? null,
-      workflows: approvalWorkflows,
-      voucherType: type,
-    })
+        role: company.role,
+        memberApprovalLimitPaise: company.approvalLimitPaise ?? null,
+        workflows: approvalWorkflows,
+        voucherType: type,
+      })
     : null;
   const exceedsOfflineLimit =
     offline &&
@@ -383,7 +384,8 @@ export function VoucherFormPage() {
         /bank|cash|hdfc|icici|sbi|petty/i.test(l.name))
     );
   });
-  const bankCashOptions = cashBankLedgers.length > 0 ? cashBankLedgers : ledgers.filter((l) => l.nature === 'asset');
+  const bankCashOptions =
+    cashBankLedgers.length > 0 ? cashBankLedgers : ledgers.filter((l) => l.nature === 'asset');
 
   function visibleDimensionsForLine(line: LineDraft): (typeof DIMENSIONS)[number][] {
     const required = line.ledger?.requiredDimensions ?? [];
@@ -417,10 +419,7 @@ export function VoucherFormPage() {
                 <Typography variant="h4" component="h1">
                   {draft ? 'Edit draft voucher' : 'New voucher'}
                 </Typography>
-                <HelpTip
-                  label="Voucher entry"
-                  title={PLAIN_HELP.voucherPage}
-                />
+                <HelpTip label="Voucher entry" title={PLAIN_HELP.voucherPage} />
               </Stack>
             </Box>
             {guidedKind !== null && (
@@ -502,7 +501,12 @@ export function VoucherFormPage() {
           </Paper>
 
           {guidedActive ? (
-            <Paper variant="outlined" sx={{ p: 3 }} component="section" aria-label="Guided voucher entry">
+            <Paper
+              variant="outlined"
+              sx={{ p: 3 }}
+              component="section"
+              aria-label="Guided voucher entry"
+            >
               <Stack spacing={2.5}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <Chip
@@ -765,7 +769,9 @@ export function VoucherFormPage() {
                               label={`Debit for line ${n}`}
                               value={line.debit}
                               onChange={(event) => update(line.key, { debit: event.target.value })}
-                              error={Boolean(amountError) || Number.isNaN(amounts[index]!.debitPaise)}
+                              error={
+                                Boolean(amountError) || Number.isNaN(amounts[index]!.debitPaise)
+                              }
                               helperText={amountError}
                               slotProps={{
                                 htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
@@ -834,10 +840,12 @@ export function VoucherFormPage() {
                                   const error = errors[`lines.${index}.${key}`];
                                   const lineOptions =
                                     key === 'site' && line.dimensions.project
-                                      ? sitesForProject(line.dimensions.project, sites).map((s) => ({
-                                        id: s.id,
-                                        label: `${s.code} · ${s.name}`,
-                                      }))
+                                      ? sitesForProject(line.dimensions.project, sites).map(
+                                          (s) => ({
+                                            id: s.id,
+                                            label: `${s.code} · ${s.name}`,
+                                          }),
+                                        )
                                       : options[key];
                                   return (
                                     <TextField
@@ -913,7 +921,11 @@ export function VoucherFormPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                <Button
+                  type="submit"
+                  variant={canPost ? 'outlined' : 'contained'}
+                  disabled={saving || isOfflineReadOnly}
+                >
                   Save draft
                 </Button>
                 {canPost && (

@@ -154,8 +154,9 @@ export type AuditorTunnelDecision =
   | { allowed: false; code: 'TUNNEL_ACCESS_DENIED'; message: string };
 
 /**
- * External auditor tunnel access is limited strictly to active non-owner users whose every
- * active company membership holds the read-only `auditor` role.
+ * External read-only tunnel access is permitted for assigned company users (`accountant` with
+ * Cloudflare Access identity matching when configured). All writes are strictly blocked at the
+ * tunnel boundary (`tunnelReadOnly`). Owners sign in over the office LAN or Tailscale.
  */
 export function evaluateExternalAuditorAccess(params: {
   isOwner: boolean;
@@ -169,17 +170,7 @@ export function evaluateExternalAuditorAccess(params: {
       allowed: false,
       code: 'TUNNEL_ACCESS_DENIED',
       message:
-        'External auditor tunnel access is restricted to read-only auditor accounts. Sign in via your office LAN or Tailscale address.',
-    };
-  }
-
-  const allAuditor = params.companyRoles.every((role) => role === 'auditor');
-  if (!allAuditor) {
-    return {
-      allowed: false,
-      code: 'TUNNEL_ACCESS_DENIED',
-      message:
-        'External auditor tunnel access is restricted to users with strictly read-only auditor roles. Sign in via your office LAN or Tailscale address.',
+        'External read-only tunnel access requires at least one assigned company. Owners should sign in via your office LAN or Tailscale address.',
     };
   }
 
@@ -197,7 +188,7 @@ export function evaluateExternalAuditorAccess(params: {
       allowed: false,
       code: 'TUNNEL_ACCESS_DENIED',
       message:
-        'Your Cloudflare Access identity does not match the LedgerWorks auditor account you entered.',
+        'Your Cloudflare Access identity does not match the SAAMS Accountings account you entered.',
     };
   }
 

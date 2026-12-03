@@ -54,6 +54,11 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import {
+  completeApprovedEditRequestInTx,
+  completeEditRequestByIdInTx,
+  findApprovedEditRequestForVoucherInTx,
+} from '../approvals/edit-request-store';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
@@ -263,6 +268,7 @@ export async function updateDraftVoucherInTx(
     .update(vouchers)
     .set({
       type: input.type,
+      status: 'draft',
       voucherDate: input.voucherDate,
       narration: input.narration,
       updatedAt: new Date(),
@@ -528,6 +534,13 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
         if (voucher.status === 'rejected') {
           throw new PostingError(409, 'CONFLICT', 'Rejected vouchers cannot be posted.');
         }
+        if (voucher.status === 'draft' && request.company!.role !== null) {
+          throw new PostingError(
+            403,
+            'FORBIDDEN',
+            'Draft vouchers must be submitted for Owner approval before posting.',
+          );
+        }
         if (!voucher.reversalOfId) {
           const draftLines = await tx
             .select({ projectId: voucherLines.projectId, siteId: voucherLines.siteId })
@@ -571,6 +584,18 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
             'VOUCHER_NOT_POSTED',
             'Only posted vouchers can be reversed. Edit or delete the draft instead.',
           );
+        }
+        let approvedEditRequestId: string | null = null;
+        if (request.company!.role !== null) {
+          const approvedEdit = await findApprovedEditRequestForVoucherInTx(tx, original.id);
+          if (!approvedEdit) {
+            throw new PostingError(
+              403,
+              'FORBIDDEN',
+              'An Owner-approved edit request is required before reversing a posted voucher.',
+            );
+          }
+          approvedEditRequestId = approvedEdit.id;
         }
         if (original.reversalOfId) {
           throw new PostingError(
@@ -645,6 +670,9 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
           summary: `Reversed by ${number}`,
           changes: [{ field: 'reversedBy', label: 'Reversed by', before: null, after: number }],
         });
+        if (approvedEditRequestId) {
+          await completeEditRequestByIdInTx(tx, approvedEditRequestId);
+        }
         return (await loadVoucher(tx, id))!;
       });
       return reply.code(201).send(reversal);
@@ -962,8 +990,8 @@ async function lockDraft(tx: Transaction, voucherId: string, verb: 'edited' | 'd
       `Posted vouchers cannot be ${verb}. Reverse the voucher instead.`,
     );
   }
-  if (voucher.status !== 'draft') {
-    throw new PostingError(409, 'CONFLICT', `Only draft vouchers can be ${verb}.`);
+  if (voucher.status !== 'draft' && voucher.status !== 'rejected') {
+    throw new PostingError(409, 'CONFLICT', `Only draft or rejected vouchers can be ${verb}.`);
   }
   return voucher;
 }
@@ -1100,8 +1128,12 @@ export async function submitDraftVoucherInTx(
   if (voucher.status === 'submitted') {
     return (await loadVoucher(tx, voucher.id))!;
   }
-  if (voucher.status !== 'draft') {
-    throw new PostingError(409, 'CONFLICT', 'Only draft vouchers can be submitted for approval.');
+  if (voucher.status !== 'draft' && voucher.status !== 'rejected') {
+    throw new PostingError(
+      409,
+      'CONFLICT',
+      'Only draft or rejected vouchers can be submitted for approval.',
+    );
   }
   const { lines, debitTotalPaise } = await validateLinesAndDimensionsForPosting(tx, voucher);
   if (!voucher.reversalOfId) {
@@ -1118,6 +1150,7 @@ export async function submitDraftVoucherInTx(
     .update(vouchers)
     .set({ status: 'submitted', updatedAt: new Date() })
     .where(eq(vouchers.id, voucher.id));
+  await completeApprovedEditRequestInTx(tx, 'journal', voucher.id);
   await submitForApproval(tx, {
     companyId,
     documentType: 'journal',

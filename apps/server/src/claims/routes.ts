@@ -97,6 +97,7 @@ import { loadEmployeeAdvance } from '../advances/routes';
 import { listExpensePoliciesInTx } from '../expenses/policy-routes';
 import { insertReimbursementPaymentRecordInTx } from '../reimbursements/routes';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
 import {
   decodeUpload,
   listAttachments,
@@ -1397,6 +1398,7 @@ export async function updateDraftClaimInTx(
       perKmRatePaise: resolved.perKmRatePaise,
       dailyAllowancePaise: resolved.dailyAllowancePaise,
       totalPaise: resolved.totalPaise,
+      ...(current.status === 'rejected' ? { status: 'draft' as const } : {}),
       updatedAt: new Date(),
     })
     .where(eq(expenseClaims.id, current.id));
@@ -1468,6 +1470,7 @@ export async function submitDraftClaimInTx(
     .update(expenseClaims)
     .set({ status: 'submitted', updatedAt: new Date() })
     .where(eq(expenseClaims.id, claim.id));
+  await completeApprovedEditRequestInTx(tx, 'claim', claim.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'claim',

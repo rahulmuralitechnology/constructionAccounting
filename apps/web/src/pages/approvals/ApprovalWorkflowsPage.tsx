@@ -15,14 +15,14 @@ import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import {
   approvalDocumentLabel,
   APPROVER_ROLES,
+  approverRoleLabel,
   can,
   MAX_APPROVAL_STEPS,
-  roleLabel,
   rupeesToPaise,
   validateApprovalSteps,
   type ApprovalStep,
   type ApprovalWorkflow,
-  type CompanyRole,
+  type ApproverRole,
   type CompanySummary,
   type Project,
 } from '@ledgerworks/domain';
@@ -37,7 +37,7 @@ export interface ApprovalWorkflowsData {
 
 interface StepDraft {
   name: string;
-  approverRole: CompanyRole;
+  approverRole: ApproverRole;
   /** Rupees as typed; blank for every amount. */
   minAmount: string;
   projectId: string;
@@ -57,21 +57,21 @@ const fromDraft = (step: StepDraft): ApprovalStep => ({
   projectId: step.projectId || null,
 });
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function ApprovalWorkflowsPage() {
   const { company, workflows, projects } = useLoaderData() as ApprovalWorkflowsData;
-  const canEdit = can(company.role, 'accounting', 'admin');
+  const canEdit = can(company.role, 'accounting', 'approve');
 
   return (
     <Container component="main" maxWidth="md" sx={{ py: 4 }}>
       <Stack spacing={3}>
         <CompanyHeader company={company} title="Approval workflows" />
         <Typography color="text.secondary">
-          Each kind of document passes through these steps in order. A step is decided by any user
-          with its role, other than the person who submitted the document. Later steps can apply
-          only from an amount or only to one project, so larger or project-specific documents go to
-          a higher approver.
+          Each kind of document passes through these steps in order for Owner approval. Only the
+          Owner can approve, reject, or configure approval steps; later steps can apply only from an
+          amount or only to one project.
         </Typography>
         {workflows.map((workflow) => (
           <WorkflowEditor
@@ -141,7 +141,7 @@ function WorkflowEditor({
           </Typography>
           {!configured && (
             <Typography variant="body2" color="text.secondary">
-              Using the default: one approval step by an Approver.
+              Using the default: one approval step by Owner.
             </Typography>
           )}
         </Box>
@@ -171,7 +171,7 @@ function WorkflowEditor({
                   value={step.approverRole}
                   disabled={!canEdit}
                   onChange={(event) =>
-                    update(index, { approverRole: event.target.value as CompanyRole })
+                    update(index, { approverRole: event.target.value as ApproverRole })
                   }
                   error={Boolean(errors[`steps.${index}.approverRole`])}
                   helperText={errors[`steps.${index}.approverRole`]}
@@ -179,7 +179,7 @@ function WorkflowEditor({
                 >
                   {APPROVER_ROLES.map((role) => (
                     <MenuItem key={role} value={role}>
-                      {roleLabel(role)}
+                      {approverRoleLabel(role)}
                     </MenuItem>
                   ))}
                 </TextField>
@@ -238,7 +238,7 @@ function WorkflowEditor({
               onClick={() =>
                 setSteps((current) => [
                   ...current,
-                  { name: '', approverRole: 'company_admin', minAmount: '', projectId: '' },
+                  { name: '', approverRole: 'owner', minAmount: '', projectId: '' },
                 ])
               }
             >

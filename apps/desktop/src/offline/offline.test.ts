@@ -841,7 +841,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       {
         documentType: 'journal',
         configured: true,
-        steps: [{ name: 'Accounts head review', approverRole: 'approver' }],
+        steps: [{ name: 'Owner review', approverRole: 'owner' }],
       },
     ];
 
@@ -993,11 +993,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     store2.close();
   });
 
-  it('restricts cashiers offline to petty cash payment/receipt vouchers while rejecting journals and bank/AP vouchers', async () => {
+  it('allows accountants offline to post journals, bank vouchers, and petty cash within limit with device numbers', async () => {
     const dir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
     const companyId = bootstrap.companies[0]!.summary.id;
-    bootstrap.companies[0]!.summary.role = 'cashier';
+    bootstrap.companies[0]!.summary.role = 'accountant';
     bootstrap.companies[0]!.summary.approvalLimitPaise = 2_500_000; // ₹25,000 limit
     bootstrap.companies[0]!.ledgerGroups.push({
       id: 'grp-cash',
@@ -1049,14 +1049,14 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       body: { email: bootstrap.user.email, password: 'CorrectHorseBattery99!' },
     });
 
-    // 1. Cashier cannot post a journal voucher offline.
+    // 1. Accountant can post a journal voucher offline within limit.
     const jvCreate = await api.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
       body: {
         type: 'journal',
         voucherDate: '2026-11-12',
-        narration: 'Unauthorized journal adjustment',
+        narration: 'Journal adjustment',
         lines: [
           { ledgerId: 'led-steel', debitPaise: 300_000, creditPaise: 0 },
           { ledgerId: 'led-petty', debitPaise: 0, creditPaise: 300_000 },
@@ -1068,12 +1068,10 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       method: 'POST',
       path: `/c/${companyId}/vouchers/${jv.id}/post`,
     });
-    expect(jvPost.status).toBe(403);
-    expect((jvPost.body as { message: string }).message).toContain(
-      'Cashiers cannot post journal or adjustment vouchers while offline',
-    );
+    expect(jvPost.status).toBe(200);
+    expect(jvPost.body).toMatchObject({ id: jv.id, status: 'posted' });
 
-    // 2. Cashier cannot post a non-petty-cash bank payment offline.
+    // 2. Accountant can post a bank payment offline within limit.
     const bankCreate = await api.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
@@ -1092,12 +1090,9 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       method: 'POST',
       path: `/c/${companyId}/vouchers/${bankPv.id}/post`,
     });
-    expect(bankPost.status).toBe(403);
-    expect((bankPost.body as { message: string }).message).toContain(
-      'Cashiers can only post petty cash entries while offline.',
-    );
+    expect(bankPost.status).toBe(200);
 
-    // 3. Cashier CAN post a petty-cash payment voucher within limit with device prefix!
+    // 3. Accountant can post a petty-cash payment voucher within limit with device prefix.
     const pettyCreate = await api.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
@@ -1120,7 +1115,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     expect(pettyPost.body).toMatchObject({
       id: pettyPv.id,
       status: 'posted',
-      number: 'SITE04-PV/26-27/0001',
+      number: 'SITE04-PV/26-27/0002',
     });
 
     store.close();
@@ -2829,7 +2824,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
     const company = bootstrap.companies[0]!;
     const companyId = company.summary.id;
-    company.summary.role = 'approver';
+    company.summary.role = null;
 
     company.pettyCashFunds = [
       {
@@ -2957,7 +2952,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
         amountPaise: 125_000,
         status: 'pending',
         currentStep: 0,
-        steps: [{ name: 'Review', approverRole: 'approver' }],
+        steps: [{ name: 'Review', approverRole: 'owner' }],
         submittedById: 'other-user-id',
         submittedByName: 'Other User',
         submittedAt: '2026-05-05T00:00:00.000Z',
@@ -3204,19 +3199,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       'proj-2',
       'site-1',
       'site-2',
-    ]);
-
-    // Verify project_manager scoping in offline store
-    bootstrap.companies[0]!.summary.role = 'project_manager';
-    bootstrap.companies[0]!.assignedProjectIds = ['proj-1'];
-    store.saveBootstrap(bootstrap);
-    const pmRes = await localApi.handle({ method: 'GET', path: '/search?q=Sahyadri' });
-    expect(pmRes.status).toBe(200);
-    expect((pmRes.body as GlobalSearchResponse).results.map((r) => r.id).sort()).toEqual([
-      'emp-1',
-      'inv-off-1',
-      'proj-1',
-      'site-1',
     ]);
 
     syncManager.dispose();

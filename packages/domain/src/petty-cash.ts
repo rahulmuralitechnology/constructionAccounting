@@ -39,11 +39,10 @@ export function canManagePettyCashFund(role: CompanyRole | null): boolean {
 
 /**
  * Roles permitted to record petty cash floats/replenishments, petty cash expense vouchers,
- * receipt attachments, and physical cash-count reconciliations.
- * Includes `cashier` alongside roles with `accounting:post` (`null` = owner, `company_admin`, `accountant`).
+ * receipt attachments, and physical cash-count reconciliations (`null` = owner, or `accountant`).
  */
 export function canRecordPettyCash(role: CompanyRole | null): boolean {
-  return can(role, 'accounting', 'post') || role === 'cashier';
+  return can(role, 'accounting', 'post');
 }
 
 export interface PettyCashFundSummary {

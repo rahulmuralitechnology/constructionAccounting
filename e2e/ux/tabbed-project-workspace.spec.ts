@@ -51,7 +51,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
 
     const ownerApi = await loginApi(playwright, owner);
     company = await createCompanyViaApi(ownerApi, 'TabbedProject');
-    grantCompany(admin.email, company.code, 'company_admin');
+    grantCompany(admin.email, company.code, 'accountant');
 
     const api = await loginApi(playwright, admin);
     const today = todayInIndia();

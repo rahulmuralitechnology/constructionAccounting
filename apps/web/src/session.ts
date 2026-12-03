@@ -64,26 +64,14 @@ export async function requireOwner(): Promise<SessionInfo> {
   return session;
 }
 
-/** Loader for user management: the owner, or an administrator of at least one company. */
+/** Loader for user management: only the group owner may manage users. */
 export async function requireUserManager(): Promise<SessionInfo> {
-  const session = await requireSession();
-  if (session.user.isOwner) return session;
-  const companies = await listMyCompanies();
-  if (!companies.some((company) => company.role === 'company_admin')) throw redirect('/home');
-  return session;
+  return requireOwner();
 }
 
-/** Loader for device management: the owner, or an administrator of at least one active company. */
+/** Loader for device management: only the group owner may manage registered devices. */
 export async function requireDeviceManager(): Promise<SessionInfo> {
-  const session = await requireSession();
-  if (session.user.isOwner) return session;
-  const companies = await listMyCompanies();
-  if (
-    !companies.some((company) => company.status === 'active' && company.role === 'company_admin')
-  ) {
-    throw redirect('/home');
-  }
-  return session;
+  return requireOwner();
 }
 
 export interface LoginData {

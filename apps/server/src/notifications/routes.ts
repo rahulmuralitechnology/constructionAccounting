@@ -42,6 +42,7 @@ import {
   type UserAlertPreference,
   type VariationStatus,
 } from '@ledgerworks/domain';
+import { listPendingEditRequestsInTx } from '../approvals/edit-request-store';
 import { pendingRequests } from '../approvals/engine';
 import {
   accessibleCompanies,
@@ -365,6 +366,7 @@ async function evaluateCompanyAlertsInTx(
     invoiceInputs,
     overdueBills,
     pendingApprovalRows,
+    pendingEditRequestRows,
     pendingVariationRows,
     activeFunds,
     activeBudgetedProjectRows,
@@ -373,6 +375,7 @@ async function evaluateCompanyAlertsInTx(
     canViewAccounting ? loadOverdueReceivablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
     canViewAccounting ? loadOverduePayablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
     canApproveAccounting ? pendingRequests(tx) : Promise.resolve([]),
+    canApproveAccounting ? listPendingEditRequestsInTx(tx) : Promise.resolve([]),
     canApproveProjects
       ? tx
         .select({
@@ -458,6 +461,7 @@ async function evaluateCompanyAlertsInTx(
       company: companyCtx,
       userId,
       requests: pendingApprovalRows,
+      editRequests: pendingEditRequestRows,
       variations: variationInputs,
       assignedProjectIds,
     }),

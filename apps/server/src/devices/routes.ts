@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandl
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { companies, companyMembers, devices, offlineSettings, users } from '@ledgerworks/db';
+import { devices, offlineSettings, users } from '@ledgerworks/db';
 import {
   DEVICE_ID_HEADER,
   DEVICE_NAME_HEADER,
@@ -74,20 +74,9 @@ export async function loadOfflineTimeLimits(db: Database): Promise<OfflineTimeLi
 }
 
 async function canManageDevices(db: Database, userId: string, isOwner: boolean): Promise<boolean> {
-  if (isOwner) return true;
-  const rows = await db
-    .select({ companyId: companyMembers.companyId })
-    .from(companyMembers)
-    .innerJoin(companies, eq(companies.id, companyMembers.companyId))
-    .where(
-      and(
-        eq(companyMembers.userId, userId),
-        eq(companyMembers.role, 'company_admin'),
-        eq(companies.status, 'active'),
-      ),
-    )
-    .limit(1);
-  return rows.length > 0;
+  void db;
+  void userId;
+  return isOwner;
 }
 
 export function registerDeviceRoutes(app: FastifyInstance, options: DeviceRouteOptions) {

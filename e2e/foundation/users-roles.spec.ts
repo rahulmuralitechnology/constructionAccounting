@@ -8,7 +8,7 @@ import { openHome, waitForSignedIn } from '../support/ui';
 
 const INVITEE_PASSWORD = 'Invited-site-ledger-pass-42';
 const INVALID_INVITATION =
-  'This invitation link is invalid, has expired or has already been used. Ask your administrator to send a new one.';
+  'This invitation link is invalid, has expired or has already been used. Ask the Owner to send a new one.';
 const DEACTIVATED = 'This account has been deactivated. Contact your administrator.';
 
 async function signIn(page: Page, email: string, password: string) {
@@ -39,7 +39,7 @@ async function findUser(page: Page, email: string) {
 
 async function openUsers(page: Page) {
   await page.getByRole('button', { name: 'Users', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Users', exact: true })).toBeVisible();
 }
 
 async function inviteViaUi(
@@ -76,9 +76,9 @@ async function acceptInvite(page: Page, link: string, password: string) {
   );
 }
 
-const newEmail = (label: string) => `e2e-${label}-${randomDigits(8)}@ledgerworks.test`;
+const newEmail = (label: string) => `e2e-${label}-${randomDigits(8)}@saams.test`;
 
-test.describe('F0.08 User and role management', () => {
+test.describe('F0.08 User and two-role management (Owner & Accountant)', () => {
   test.skip(({ target }) => target !== 'web', 'User management is verified in the web app.');
 
   let owner: TestUser;
@@ -97,7 +97,9 @@ test.describe('F0.08 User and role management', () => {
     await api.dispose();
   });
 
-  test('admin invites a user with a role; the user accepts and signs in', async ({ appPage }) => {
+  test('owner invites a user with the Accountant role; the user accepts and signs in', async ({
+    appPage,
+  }) => {
     const email = newEmail('invitee');
     await signIn(appPage, owner.email, owner.password);
     await expectHome(appPage);
@@ -126,9 +128,9 @@ test.describe('F0.08 User and role management', () => {
     await expect(companies.getByRole('button')).toHaveCount(1);
     await expect(companies).toContainText(company.legalName);
     await expect(companies).toContainText(`${company.code} · Accountant`);
-    await expect(invitee.getByRole('button', { name: 'Users' })).toHaveCount(0);
+    await expect(invitee.getByRole('button', { name: 'Users', exact: true })).toHaveCount(0);
 
-    // The link works once.
+    // The invitation link works only once.
     await invitee.goto(link);
     await expect(invitee.getByRole('alert')).toHaveText(INVALID_INVITATION);
     await expect(invitee.getByLabel(/^Password/)).toHaveCount(0);
@@ -138,66 +140,52 @@ test.describe('F0.08 User and role management', () => {
     await invitee.context().close();
   });
 
-  test('admin assigns and changes roles across companies', async ({ appPage }) => {
-    const email = newEmail('roles');
+  test('owner grants and revokes company Accountant access across companies', async ({ appPage }) => {
+    const member = createUser('multi-acct');
+    grantCompany(member.email, company.code, 'accountant');
+
     await signIn(appPage, owner.email, owner.password);
     await expectHome(appPage);
     await openUsers(appPage);
-    const link = await inviteViaUi(appPage, {
-      name: 'Ravi Site Manager',
-      email,
-      company,
-      role: 'Read-only Auditor',
-    });
-
-    await (await findUser(appPage, email)).click();
+    await (await findUser(appPage, member.email)).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Ravi Site Manager' }),
+      appPage.getByRole('heading', { level: 1, name: member.displayName }),
     ).toBeVisible();
+
     const access = appPage.getByRole('table', { name: 'Company access' });
-    await expect(access).toContainText('Read-only Auditor');
-
-    await choose(appPage, appPage, /^Company/, `${company.legalName} (${company.code})`);
-    await choose(appPage, appPage, /^Role/, 'Approver');
-    await appPage.getByRole('button', { name: 'Save access' }).click();
-    await expect(
-      appPage.getByText(`Ravi Site Manager is now Approver for ${company.legalName}.`),
-    ).toBeVisible();
-    await expect(access.getByRole('row').filter({ hasText: company.code })).toContainText(
-      'Approver',
-    );
+    await expect(access).toContainText('Accountant');
 
     await choose(appPage, appPage, /^Company/, `${otherCompany.legalName} (${otherCompany.code})`);
-    await choose(appPage, appPage, /^Role/, 'Project Manager');
+    await choose(appPage, appPage, /^Role/, 'Accountant');
     await appPage.getByRole('button', { name: 'Save access' }).click();
     await expect(access.getByRole('row').filter({ hasText: otherCompany.code })).toContainText(
-      'Project Manager',
+      'Accountant',
     );
 
-    const invitee = await otherBrowser(appPage.context().browser()!);
-    await acceptInvite(invitee, link, INVITEE_PASSWORD);
-    await signIn(invitee, email, INVITEE_PASSWORD);
-    await expectHome(invitee);
-    const companies = invitee.getByLabel('Your companies');
-    await expect(companies).toContainText(`${company.code} · Approver`);
-    await expect(companies).toContainText(`${otherCompany.code} · Project Manager`);
+    const memberPage = await otherBrowser(appPage.context().browser()!);
+    await memberPage.goto('/');
+    await signIn(memberPage, member.email, member.password);
+    await expectHome(memberPage);
+    const companies = memberPage.getByLabel('Your companies');
+    await expect(companies).toContainText(`${company.code} · Accountant`);
+    await expect(companies).toContainText(`${otherCompany.code} · Accountant`);
 
     await appPage
       .getByRole('button', { name: `Remove access to ${otherCompany.legalName}` })
       .click();
     await expect(access).not.toContainText(otherCompany.code);
-    await invitee.goto('/home');
-    await openHome(invitee);
+    await memberPage.goto('/home');
+    await openHome(memberPage);
     await expect(companies.getByRole('button')).toHaveCount(1);
     await expect(companies).not.toContainText(otherCompany.legalName);
-    await invitee.context().close();
+    await memberPage.context().close();
   });
 
   test('a deactivated user is signed out and cannot sign in until reactivated', async ({
     appPage,
   }) => {
     const member = createUser('deactivate');
-    grantCompany(member.email, company.code, 'cashier');
+    grantCompany(member.email, company.code, 'accountant');
 
     const memberPage = await otherBrowser(appPage.context().browser()!);
     await memberPage.goto('/');
@@ -214,7 +202,6 @@ test.describe('F0.08 User and role management', () => {
     await expect(appPage.getByText('User deactivated.')).toBeVisible();
     await expect(appPage.getByText('This user is deactivated and cannot sign in.')).toBeVisible();
 
-    // The open session ends at the next request.
     await memberPage.reload();
     await expect(memberPage.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await signIn(memberPage, member.email, member.password);
@@ -232,59 +219,21 @@ test.describe('F0.08 User and role management', () => {
     await memberPage.context().close();
   });
 
-  test('a company administrator manages users only for their own company', async ({
+  test('accountants cannot access user management in UI or API (Owner only)', async ({
     appPage,
     openRoute,
   }) => {
-    const admin = createUser('company-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
-    const outsider = createUser('outsider');
-    grantCompany(outsider.email, otherCompany.code, 'accountant');
+    const accountant = createUser('acct-no-admin');
+    grantCompany(accountant.email, otherCompany.code, 'accountant');
 
-    await signIn(appPage, admin.email, admin.password);
+    await signIn(appPage, accountant.email, accountant.password);
     await waitForSignedIn(appPage);
-    await openHome(appPage);
-    await expect(appPage.getByRole('button', { name: 'Companies' })).toHaveCount(0);
-    await openUsers(appPage);
-    await expect(await findUser(appPage, admin.email)).toContainText('Company Administrator');
-    await expect(await findUser(appPage, outsider.email)).toHaveCount(0);
-
-    await appPage.getByRole('button', { name: 'Invite user' }).click();
-    const dialog = appPage.getByRole('dialog', { name: 'Invite user' });
-    await dialog.getByRole('combobox', { name: /^Company/ }).click();
-    await expect(appPage.getByRole('option')).toHaveCount(1);
-    await expect(appPage.getByRole('option')).toHaveText(`${company.legalName} (${company.code})`);
-    await appPage.keyboard.press('Escape');
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-
-    // Their own row cannot be edited, and owner-only account actions are absent.
-    await (await findUser(appPage, admin.email)).click();
-    await expect(appPage.getByRole('button', { name: 'Save access' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Deactivate user' })).toHaveCount(0);
-
-    const outsiderLookup = await appPage.request.get(`${DEPLOY_URL}/api/users`);
-    const visible = (await outsiderLookup.json()) as { email: string }[];
-    expect(visible.map((user) => user.email)).not.toContain(outsider.email);
-    const crossInvite = await appPage.request.post(`${DEPLOY_URL}/api/users/invitations`, {
-      data: {
-        email: newEmail('cross'),
-        displayName: 'Cross Company',
-        companyId: otherCompany.id,
-        role: 'accountant',
-      },
-    });
-    expect(crossInvite.status()).toBe(403);
-
-    // A member without the administrator role cannot open user management.
-    await appPage.getByRole('button', { name: 'Back to users' }).click();
-    await appPage.getByRole('button', { name: 'Back to home' }).click();
-    await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await signIn(appPage, outsider.email, outsider.password);
-    await waitForSignedIn(appPage);
-    await expect(appPage.getByRole('button', { name: 'Users' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Users', exact: true })).toHaveCount(0);
     await openRoute('/users');
     await waitForSignedIn(appPage);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Users' })).toHaveCount(0);
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Users', exact: true }),
+    ).toHaveCount(0);
     expect((await appPage.request.get(`${DEPLOY_URL}/api/users`)).status()).toBe(403);
   });
 });

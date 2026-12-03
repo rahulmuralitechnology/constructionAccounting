@@ -44,7 +44,7 @@ function makeProject(overrides: Partial<ProjectDetail> = {}): ProjectDetail {
         userId: 'user-pm',
         displayName: 'Asha PM',
         email: 'asha@example.com',
-        role: 'project_manager',
+        role: 'accountant',
       },
     ],
     sites: [

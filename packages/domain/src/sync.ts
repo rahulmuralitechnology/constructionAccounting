@@ -363,10 +363,7 @@ export function syncCommandPermission(type: SyncCommandType): {
   }
 }
 
-/**
- * Role gate for sync outbox commands. `voucher.post` allows cashiers past the coarse role gate
- * so voucher-level validation can enforce the petty-cash-only rule with a clear reason.
- */
+/** Role gate for sync outbox commands (`voucher.post` checks `canRolePostOffline`). */
 export function canExecuteSyncCommand(role: CompanyRole | null, type: SyncCommandType): boolean {
   if (type === 'voucher.post') {
     return canRolePostOffline(role);

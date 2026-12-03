@@ -186,15 +186,8 @@ export const companies = pgTable(
   ],
 );
 
-/** Built-in roles a user can hold in a company. The group Owner is `users.is_owner` instead. */
-export const companyRole = pgEnum('company_role', [
-  'company_admin',
-  'accountant',
-  'project_manager',
-  'approver',
-  'cashier',
-  'auditor',
-]);
+/** Built-in company role. The Owner is system-wide (`users.is_owner`); non-owner company users are Accountants. */
+export const companyRole = pgEnum('company_role', ['accountant']);
 
 /** Which companies a non-owner user may open, and their role in each. Owners open every company. */
 export const companyMembers = pgTable(
@@ -206,7 +199,7 @@ export const companyMembers = pgTable(
     companyId: uuid('company_id')
       .notNull()
       .references(() => companies.id, { onDelete: 'cascade' }),
-    role: companyRole('role').notNull().default('auditor'),
+    role: companyRole('role').notNull().default('accountant'),
     /** Optional per-company approval/offline-posting limit in paise; null means no per-user cap. */
     approvalLimitPaise: bigint('approval_limit_paise', { mode: 'number' }),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
@@ -2446,7 +2439,7 @@ export const approvalAction = pgEnum('approval_action', ['submit', 'approve', 'r
 
 export interface ApprovalStepRow {
   name: string;
-  approverRole: (typeof companyRole.enumValues)[number];
+  approverRole: 'owner';
   minAmountPaise?: number | null;
   projectId?: string | null;
 }
@@ -2525,6 +2518,50 @@ export const approvalEvents = pgTable(
   (table) => [
     index('approval_events_request_idx').on(table.requestId),
     companyIsolation('approval_events'),
+  ],
+);
+
+export const editRequestStatus = pgEnum('edit_request_status', [
+  'pending',
+  'approved',
+  'rejected',
+  'completed',
+]);
+
+/** Edit requests submitted by Accountants when an approved/posted entry needs modification. */
+export const editRequests = pgTable(
+  'edit_requests',
+  {
+    id: uuid('id').primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    documentType: approvalDocumentType('document_type').notNull(),
+    documentId: uuid('document_id').notNull(),
+    documentTitle: text('document_title').notNull(),
+    originalSnapshot: jsonb('original_snapshot').$type<Record<string, unknown>>().notNull(),
+    requestedChanges: text('requested_changes').notNull(),
+    reason: text('reason').notNull(),
+    status: editRequestStatus('status').notNull().default('pending'),
+    requestedBy: uuid('requested_by')
+      .notNull()
+      .references(() => users.id),
+    requestedByName: text('requested_by_name').notNull(),
+    requestedAt: timestamptz('requested_at').notNull().defaultNow(),
+    decidedBy: uuid('decided_by').references(() => users.id),
+    decidedByName: text('decided_by_name'),
+    decidedAt: timestamptz('decided_at'),
+    decisionComment: text('decision_comment').notNull().default(''),
+    completedAt: timestamptz('completed_at'),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    index('edit_requests_company_status_idx').on(table.companyId, table.status),
+    index('edit_requests_document_idx').on(table.documentType, table.documentId),
+    uniqueIndex('edit_requests_one_active_key')
+      .on(table.documentType, table.documentId)
+      .where(sql`${table.status} in ('pending', 'approved')`),
+    companyIsolation('edit_requests'),
   ],
 );
 

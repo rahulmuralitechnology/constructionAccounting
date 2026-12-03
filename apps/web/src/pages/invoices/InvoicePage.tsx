@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -79,6 +79,7 @@ import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { InvoiceReceiptsSection } from '../receipts/InvoiceReceiptsSection';
 import { CreditNotesSection } from './CreditNotesSection';
@@ -101,7 +102,8 @@ export interface InvoiceData {
   reversedBy?: { id: string; number: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function InvoicePage() {
   const {
@@ -159,6 +161,10 @@ export function InvoicePage() {
           : invoiceSettled
             ? 4
             : 3;
+  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
+  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
+    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
+  }, []);
   const canCancelAndFix =
     !isOfflinePostingBlocked &&
     invoice.status === 'posted' &&
@@ -166,7 +172,8 @@ export function InvoicePage() {
     !reversedBy &&
     invoice.receivedPaise + invoice.nettedPaise === 0 &&
     invoice.creditNotes.length === 0 &&
-    can(company.role, 'accounting', 'post');
+    can(company.role, 'accounting', 'post') &&
+    (company.role === null || hasApprovedEditRequest);
 
   const linkedDocs: LinkedDocLink[] = [
     ...(invoice.voucher
@@ -294,7 +301,12 @@ export function InvoicePage() {
               </Stack>
               <PageHelpLine />
             </Box>
-            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Stack
+              direction="row"
+              spacing={1.5}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+            >
               <PrintDocumentDialog
                 company={company}
                 documentType="invoice"
@@ -391,16 +403,17 @@ export function InvoicePage() {
                   Cancel &amp; Fix Entry
                 </Button>
               )}
-              {invoice.status === 'draft' && can(company.role, 'accounting', 'edit') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly}
-                  onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
-                >
-                  Edit invoice
-                </Button>
-              )}
+              {(invoice.status === 'draft' || invoice.status === 'rejected') &&
+                can(company.role, 'accounting', 'edit') && (
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={isOfflineReadOnly}
+                    onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
+                  >
+                    Edit invoice
+                  </Button>
+                )}
             </Stack>
           </Stack>
         </Box>
@@ -447,7 +460,8 @@ export function InvoicePage() {
                         : `Confirmed (Posted to accounts). ${formatPaise(remainingReceivable)} remaining to collect.`
           }
           nextAction={
-            reversedBy ? undefined : invoice.status === 'draft' &&
+            reversedBy ? undefined : (invoice.status === 'draft' ||
+                invoice.status === 'rejected') &&
               can(company.role, 'accounting', 'create') ? (
               <Button
                 variant="contained"
@@ -571,10 +585,7 @@ export function InvoicePage() {
                   : 'Not recorded'
               }
             />
-            <Detail
-              label="Taxable value"
-              value={formatPaise(invoice.subtotalPaise)}
-            />
+            <Detail label="Taxable value" value={formatPaise(invoice.subtotalPaise)} />
             {invoice.projectName && <Detail label="Project" value={invoice.projectName} />}
             {invoice.siteName && <Detail label="Site" value={invoice.siteName} />}
             {(invoice.markupPaise ?? 0) > 0 && (
@@ -631,7 +642,8 @@ export function InvoicePage() {
                   <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
                   <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
                   <TableCell align="right">
-                    {formatPaise(line.taxPaise)} ({formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
+                    {formatPaise(line.taxPaise)} (
+                    {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
                     {line.taxCodeCode && (
                       <Typography variant="caption" color="text.secondary" component="div">
                         {line.taxCodeCode}
@@ -1016,6 +1028,16 @@ export function InvoicePage() {
             onDecided={setNotice}
           />
         )}
+
+        <EditRequestPanel
+          company={company}
+          documentType="invoice"
+          documentId={invoice.id}
+          documentTitle={`${invoice.invoiceNumber} — ${invoice.partyName}`}
+          documentStatus={invoice.status}
+          onChanged={() => void revalidator.revalidate()}
+          onRequestsLoaded={handleEditRequestsLoaded}
+        />
 
         <AttachmentsSection
           title="Attachments"

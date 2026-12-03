@@ -85,6 +85,10 @@ import type {
   MigrationReconciliationReport,
   MigrationSourceFormat,
   CreditNoteInput,
+  CreateEditRequestInput,
+  EditRequest,
+  EditRequestDecision,
+  EditRequestStatus,
   ImportBankStatementRequest,
   Invoice,
   InvoiceInput,
@@ -1230,8 +1234,69 @@ export const saveApprovalWorkflow = (
     body: { steps },
   });
 
+export interface OwnerApprovalEntry extends ApprovalRequest {
+  companyId: string;
+  companyCode: string;
+  companyName: string;
+}
+
+export interface OwnerApprovalsResponse {
+  entries: OwnerApprovalEntry[];
+  editRequests: EditRequest[];
+}
+
 export const listApprovalInbox = (companyId: string) =>
   call<ApprovalRequest[]>({ method: 'GET', path: `${companyPath(companyId)}/approvals` });
+
+export const listCompanyApprovals = (
+  companyId: string,
+  status: 'all' | ApprovalRequest['status'] = 'all',
+) =>
+  call<ApprovalRequest[]>({
+    method: 'GET',
+    path: `${companyPath(companyId)}/approvals?status=${encodeURIComponent(status)}`,
+  });
+
+export const listOwnerApprovals = () =>
+  call<OwnerApprovalsResponse>({ method: 'GET', path: '/owner/approvals' });
+
+export const listEditRequests = (
+  companyId: string,
+  filters?: {
+    status?: EditRequestStatus | 'all';
+    documentType?: ApprovalDocumentType;
+    documentId?: string;
+  },
+) => {
+  const qs = new URLSearchParams();
+  if (filters?.status) qs.set('status', filters.status);
+  if (filters?.documentType) qs.set('documentType', filters.documentType);
+  if (filters?.documentId) qs.set('documentId', filters.documentId);
+  const query = qs.toString();
+  return call<EditRequest[]>({
+    method: 'GET',
+    path: `${companyPath(companyId)}/edit-requests${query ? `?${query}` : ''}`,
+  });
+};
+
+export const createEditRequest = (companyId: string, input: CreateEditRequestInput) =>
+  call<EditRequest>({
+    method: 'POST',
+    path: `${companyPath(companyId)}/edit-requests`,
+    body: input,
+  });
+
+export const decideEditRequest = (
+  companyId: string,
+  editRequestId: string,
+  decision: EditRequestDecision,
+  comment: string,
+) =>
+  call<EditRequest>({
+    method: 'POST',
+    path: `${companyPath(companyId)}/edit-requests/${encodeURIComponent(editRequestId)}/decisions`,
+    body: { decision, comment },
+  });
 
 export const decideApproval = (
   companyId: string,

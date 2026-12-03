@@ -56,6 +56,7 @@ import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface NettingRouteOptions {
@@ -1225,8 +1226,8 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
       const input = parseNetting(request.body);
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'draft') {
-          throw conflict('Only draft netting documents can be edited.');
+        if (current.status !== 'draft' && current.status !== 'rejected') {
+          throw conflict('Only draft or rejected netting documents can be edited.');
         }
         const { payable, receivable } = await validateAndResolve(tx, input);
         const before = auditView((await loadNetting(tx, current.id))!);
@@ -1243,6 +1244,7 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
             invoiceId: receivable.source === 'invoice' ? receivable.invoiceId : null,
             receivableVoucherId: receivable.source === 'voucher' ? receivable.voucherId : null,
             receivableLedgerId: receivable.ledgerId,
+            status: 'draft',
             updatedAt: new Date(),
           })
           .where(eq(partyNettings.id, current.id));
@@ -1278,8 +1280,8 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
     try {
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'draft') {
-          throw conflict('Only draft netting documents can be submitted for approval.');
+        if (current.status !== 'draft' && current.status !== 'rejected') {
+          throw conflict('Only draft or rejected netting documents can be submitted for approval.');
         }
         const { party, payable, receivable } = await validateAndResolve(tx, {
           partyId: current.partyId,
@@ -1307,6 +1309,7 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
           .update(partyNettings)
           .set({ status: 'submitted', updatedAt: new Date() })
           .where(eq(partyNettings.id, current.id));
+        await completeApprovedEditRequestInTx(tx, 'netting', current.id);
         await recordAudit(tx, {
           companyId,
           entityType: 'netting',

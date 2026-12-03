@@ -403,8 +403,7 @@ function resolveLabel(
 }
 
 /**
- * Restricts all 5 expense report streams strictly to records belonging to `assignedProjectIds`
- * for project-scoped roles (e.g. `project_manager`).
+ * Restricts all 5 expense report streams strictly to records belonging to `assignedProjectIds`.
  */
 export function scopeExpenseReportInputsToProjects(
   inputs: ExpenseReportInputs,

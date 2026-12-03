@@ -25,8 +25,8 @@ import {
   APPROVAL_ACTION_LABELS,
   APPROVAL_STATUS_LABELS,
   approvalBlocker,
+  approverRoleLabel,
   can,
-  roleLabel,
   validateDecision,
   type ApprovalDecision,
   type ApprovalRequest,
@@ -35,7 +35,8 @@ import {
 import { ApiError, decideApproval } from '../../api';
 import { PolicyFlagsAlert } from '../expenses/PolicyFlagsAlert';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const when = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
 const DECISIONS: Record<
@@ -132,7 +133,7 @@ export function ApprovalPanel({
                 error={index === request.currentStep && request.status !== 'pending' && !finished}
                 optional={
                   <Typography variant="caption" color="text.secondary">
-                    {roleLabel(step.approverRole)}
+                    {approverRoleLabel(step.approverRole)}
                   </Typography>
                 }
               >

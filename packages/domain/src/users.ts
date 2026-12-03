@@ -1,34 +1,10 @@
-/** Built-in per-company roles. The group Owner is separate and has access to every company. */
+/** Built-in per-company role. The system Owner is separate (`isOwner`) and has access to every company. */
 export const COMPANY_ROLES = [
-  {
-    value: 'company_admin',
-    label: 'Company Administrator',
-    description: 'Manages users, settings and all records of the company.',
-  },
   {
     value: 'accountant',
     label: 'Accountant',
-    description: 'Records and posts vouchers, bills, invoices and payments.',
-  },
-  {
-    value: 'project_manager',
-    label: 'Project Manager',
-    description: 'Manages assigned projects, budgets and site expenses.',
-  },
-  {
-    value: 'approver',
-    label: 'Approver',
-    description: 'Approves expenses, bills, payments and journals within limits.',
-  },
-  {
-    value: 'cashier',
-    label: 'Cashier',
-    description: 'Records petty cash and cash receipts.',
-  },
-  {
-    value: 'auditor',
-    label: 'Read-only Auditor',
-    description: 'Views records and reports without changing anything.',
+    description:
+      'Full operational access to assigned companies (accounting, projects, documents, and reports), except approvals.',
   },
 ] as const;
 
@@ -37,8 +13,10 @@ export type CompanyRole = (typeof COMPANY_ROLES)[number]['value'];
 export const isCompanyRole = (value: string): value is CompanyRole =>
   COMPANY_ROLES.some((role) => role.value === value);
 
-export const roleLabel = (role: CompanyRole) =>
-  COMPANY_ROLES.find((option) => option.value === role)?.label ?? role;
+export const roleLabel = (role: CompanyRole | 'owner' | null): string => {
+  if (role === null || role === 'owner') return 'Owner';
+  return COMPANY_ROLES.find((option) => option.value === role)?.label ?? role;
+};
 
 export type UserStatus = 'active' | 'disabled' | 'invited';
 

@@ -377,19 +377,16 @@ describe('intercompany domain', () => {
 
   describe('dual-company permissions and approval blockers', () => {
     it('enforces dual-company accounting roles accurately', () => {
-      expect(canViewIntercompany('accountant', 'auditor')).toBe(true);
+      expect(canViewIntercompany('accountant', 'accountant')).toBe(true);
       expect(canCreateIntercompany('accountant', 'accountant')).toBe(true);
-      expect(canCreateIntercompany('accountant', 'auditor')).toBe(false);
       expect(canEditIntercompany('accountant', 'accountant')).toBe(true);
       expect(canSubmitIntercompany('accountant', 'accountant')).toBe(true);
       expect(canApproveIntercompany('accountant', 'accountant')).toBe(false);
-      expect(canApproveIntercompany('approver', 'accountant')).toBe(false);
-      expect(canApproveIntercompany('approver', 'approver')).toBe(true);
-      expect(canApproveIntercompany('company_admin', 'approver')).toBe(true);
+      expect(canApproveIntercompany(null, 'accountant')).toBe(false);
       expect(canApproveIntercompany(null, null)).toBe(true);
     });
 
-    it('blocks non-approvers, drafts, and non-owner self-approval while allowing owner', () => {
+    it('blocks non-owners and drafts while allowing owner', () => {
       expect(
         intercompanyApprovalBlocker({
           status: 'draft',
@@ -407,32 +404,21 @@ describe('intercompany domain', () => {
           sourceRole: 'accountant',
           targetRole: 'accountant',
           submittedById: 'u1',
-          actorId: 'u1',
-          isOwner: false,
-        })?.code,
-      ).toBe('FORBIDDEN');
-
-      expect(
-        intercompanyApprovalBlocker({
-          status: 'submitted',
-          sourceRole: 'approver',
-          targetRole: 'approver',
-          submittedById: 'u1',
-          actorId: 'u1',
-          isOwner: false,
-        })?.code,
-      ).toBe('FORBIDDEN');
-
-      expect(
-        intercompanyApprovalBlocker({
-          status: 'submitted',
-          sourceRole: 'approver',
-          targetRole: 'approver',
-          submittedById: 'u1',
           actorId: 'u2',
           isOwner: false,
-        }),
-      ).toBeNull();
+        })?.code,
+      ).toBe('FORBIDDEN');
+
+      expect(
+        intercompanyApprovalBlocker({
+          status: 'submitted',
+          sourceRole: 'accountant',
+          targetRole: 'accountant',
+          submittedById: 'u1',
+          actorId: 'u1',
+          isOwner: false,
+        })?.code,
+      ).toBe('FORBIDDEN');
 
       expect(
         intercompanyApprovalBlocker({

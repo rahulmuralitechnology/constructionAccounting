@@ -8,6 +8,7 @@ import { registerDeviceRoutes } from './devices/routes';
 import { registerDimensionRoutes } from './dimensions/routes';
 import { registerAdvanceRoutes } from './advances/routes';
 import { registerApprovalRoutes } from './approvals/routes';
+import { registerEditRequestRoutes } from './approvals/edit-requests';
 import { registerBankAccountRoutes } from './banking/accounts';
 import { registerBankReconciliationRoutes } from './banking/reconciliation';
 import { registerCashPositionRoutes } from './banking/cash-position';
@@ -193,6 +194,7 @@ export function buildApp({
       registerApprovalRoutes(scope, {
         db: auth.db,
         companyAccess,
+        requireSession,
         effects: {
           bill: billApprovalEffect,
           invoice: invoiceApprovalEffect,
@@ -202,6 +204,7 @@ export function buildApp({
           claim: claimApprovalEffect,
         },
       });
+      registerEditRequestRoutes(scope, { db: auth.db, companyAccess });
       registerDeviceRoutes(scope, { db: auth.db, requireSession });
       registerGroupAccountMappingRoutes(scope, { db: auth.db, requireSession });
       registerConsolidationRoutes(scope, { db: auth.db, requireSession });

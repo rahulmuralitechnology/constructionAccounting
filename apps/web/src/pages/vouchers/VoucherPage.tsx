@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -30,6 +30,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ReplayIcon from '@mui/icons-material/Replay';
+import SendIcon from '@mui/icons-material/Send';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   can,
@@ -58,6 +59,7 @@ import {
   postVoucher,
   requestLateEntry,
   reverseVoucher,
+  submitVoucher,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
@@ -70,6 +72,7 @@ import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { VoucherTotals } from './VoucherTotals';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
@@ -84,7 +87,8 @@ export interface VoucherData {
   template?: DocumentTemplate | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : UNREACHABLE);
 
 export function VoucherPage() {
@@ -113,11 +117,16 @@ function VoucherView({
   const [periodClosed, setPeriodClosed] = useState(initial?.postErrorCode === 'PERIOD_CLOSED');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<'delete' | 'reverse' | 'cancelFix' | 'late' | null>(null);
+  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
+  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
+    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
+  }, []);
   const isDraft = voucher.status === 'draft';
   const isPosted = voucher.status === 'posted';
   const isSubmitted = voucher.status === 'submitted';
   const isApproved = voucher.status === 'approved';
   const isRejected = voucher.status === 'rejected';
+  const isOwner = company.role === null;
   const balanced = voucherTotals(voucher.lines).balanced;
   const vouchersPath = `/c/${company.id}/vouchers`;
   const allowed = (action: 'create' | 'edit' | 'post' | 'approve') =>
@@ -126,22 +135,28 @@ function VoucherView({
   const offlineRoleBlocker =
     offline && isDraft
       ? checkOfflineVoucherRolePermission(
-        company.role,
-        voucher.type,
-        voucher.lines,
-        ledgersById,
-        ledgerGroups,
-      )
+          company.role,
+          voucher.type,
+          voucher.lines,
+          ledgersById,
+          ledgerGroups,
+        )
       : null;
   const canPostHere = offline
     ? isDraft && canRolePostOffline(company.role)
-    : (isDraft || isApproved) && allowed('post');
+    : (isApproved || (isDraft && isOwner)) && allowed('post');
+  const canSubmitHere = !offline && (isDraft || isRejected) && allowed('create');
   const lateEntry = voucher.lateEntry;
   const canRequestLate = !offline && isDraft && allowed('post') && !lateEntry && periodClosed;
   const canApproveLate =
     !offline && isDraft && allowed('approve') && lateEntry && !lateEntry.approvedAt;
   const canReverse =
-    !offline && isPosted && !voucher.reversalOf && !voucher.reversedBy && allowed('post');
+    !offline &&
+    isPosted &&
+    !voucher.reversalOf &&
+    !voucher.reversedBy &&
+    allowed('post') &&
+    (isOwner || hasApprovedEditRequest);
   const headingText = isPosted
     ? (voucher.number ?? 'Posted voucher')
     : isSubmitted
@@ -169,6 +184,22 @@ function VoucherView({
     }
   }
 
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      await submitVoucher(company.id, voucher.id);
+      navigate('.', { replace: true, state: null });
+      setNotice('Submitted for Owner approval.');
+      await revalidator.revalidate();
+    } catch (err) {
+      setError(messageOf(err));
+      setPeriodClosed(err instanceof ApiError && err.code === 'PERIOD_CLOSED');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function approveLate() {
     setBusy(true);
     setError(null);
@@ -182,13 +213,7 @@ function VoucherView({
     }
   }
 
-  const voucherActiveStep = isDraft
-    ? 0
-    : isSubmitted || isRejected
-      ? 1
-      : isApproved
-        ? 2
-        : 3;
+  const voucherActiveStep = isDraft ? 0 : isSubmitted || isRejected ? 1 : isApproved ? 2 : 3;
   const voucherLinkedDocs: LinkedDocLink[] = [
     ...(voucher.reversalOf
       ? [
@@ -280,8 +305,9 @@ function VoucherView({
                   String(line.lineNo),
                   line.ledgerName,
                   line.partyName ?? '—',
-                  line.tags.map((tag) => `${dimensionLabel(tag.dimension)}: ${tag.code}`).join(', ') ||
-                  '—',
+                  line.tags
+                    .map((tag) => `${dimensionLabel(tag.dimension)}: ${tag.code}`)
+                    .join(', ') || '—',
                   line.debitPaise ? formatPaise(line.debitPaise) : '—',
                   line.creditPaise ? formatPaise(line.creditPaise) : '—',
                 ])}
@@ -300,7 +326,7 @@ function VoucherView({
                 })()}
                 onExported={() => void revalidator.revalidate()}
               />
-              {isDraft && allowed('edit') && (
+              {(isDraft || isRejected) && allowed('edit') && (
                 <>
                   <Button
                     color="error"
@@ -317,6 +343,16 @@ function VoucherView({
                     Edit draft
                   </Button>
                 </>
+              )}
+              {canSubmitHere && (
+                <Button
+                  variant={isOwner && isDraft ? 'outlined' : 'contained'}
+                  startIcon={<SendIcon />}
+                  onClick={() => void submit()}
+                  disabled={busy || !balanced || isOfflineReadOnly}
+                >
+                  Submit for approval
+                </Button>
               )}
               {canPostHere && (
                 <Button
@@ -355,11 +391,7 @@ function VoucherView({
               )}
               {canReverse && (
                 <>
-                  <Button
-                    variant="outlined"
-                    color="warning"
-                    onClick={() => setDialog('reverse')}
-                  >
+                  <Button variant="outlined" color="warning" onClick={() => setDialog('reverse')}>
                     Reverse voucher
                   </Button>
                   <Button
@@ -409,6 +441,16 @@ function VoucherView({
               >
                 Confirm (Post to accounts)
               </Button>
+            ) : canSubmitHere ? (
+              <Button
+                variant="contained"
+                size="small"
+                startIcon={<SendIcon />}
+                onClick={() => void submit()}
+                disabled={busy || !balanced || isOfflineReadOnly}
+              >
+                Submit for approval
+              </Button>
             ) : voucher.reversedBy && allowed('create') ? (
               <Button
                 variant="outlined"
@@ -435,7 +477,8 @@ function VoucherView({
         )}
         {isRejected && (
           <Alert severity="error" role="note" aria-label="Rejected">
-            This voucher was rejected during approval and cannot be posted.
+            This voucher was rejected during approval. Review the feedback below, edit the voucher,
+            and resubmit it for approval.
           </Alert>
         )}
         {isPosted && (
@@ -525,6 +568,15 @@ function VoucherView({
             onDecided={(message) => setNotice(message)}
           />
         )}
+        <EditRequestPanel
+          company={company}
+          documentType="journal"
+          documentId={voucher.id}
+          documentTitle={headingText}
+          documentStatus={voucher.status}
+          onChanged={() => void revalidator.revalidate()}
+          onRequestsLoaded={handleEditRequestsLoaded}
+        />
         <RecordHistory entries={history} />
       </Stack>
 

@@ -22,13 +22,14 @@ async function signIn(page: Page, user: TestUser) {
   await expect(
     page
       .getByRole('heading', { level: 1, name: /^Welcome/ })
-      .or(page.getByRole('navigation', { name: 'Side navigation' })),
+      .or(page.getByRole('navigation', { name: 'Side navigation' }))
+      .first(),
   ).toBeVisible();
 }
 
 async function openCompany(page: Page, company: Company) {
   const side = page.getByRole('navigation', { name: 'Side navigation' });
-  if (await side.isVisible()) return;
+  if (page.url().includes(`/c/${company.id}/`)) return;
   await page
     .getByLabel('Your companies')
     .getByRole('button', { name: new RegExp(company.legalName) })
@@ -316,46 +317,41 @@ test.describe('F9.01 Consolidated tabbed workspaces, unified terminology and qui
     await expect(appPage.getByRole('heading', { level: 1, name: /bill/i })).toBeVisible();
   });
 
-  test('hides accounting setup from operational roles and hides Quick create from read-only auditor', async ({
+  test('shows full operational nav to Accountant and reserves Owner-only items for Owner', async ({
     appPage,
   }) => {
-    const cashier = createUser('ux-nav-cashier');
-    const pm = createUser('ux-nav-pm');
-    const auditor = createUser('ux-nav-auditor');
-    grantCompany(cashier.email, company.code, 'cashier');
-    grantCompany(pm.email, company.code, 'project_manager');
-    grantCompany(auditor.email, company.code, 'auditor');
+    const navAcct = createUser('ux-nav-acct2');
+    grantCompany(navAcct.email, company.code, 'accountant');
 
-    // Operational role: Cashier does not see Settings & Setup or statutory CA reports.
-    await signIn(appPage, cashier);
+    // Accountant sees full operational navigation (Settings & Setup, Reports, Quick create, Approvals)
+    // and never sees Owner-only Group controls (Owner approvals, Users).
+    await signIn(appPage, navAcct);
     await openCompany(appPage, company);
     const nav = sideNav(appPage);
-    await expect(nav.getByRole('button', { name: 'Settings & Setup' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Trial Balance' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Balance Sheet' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Expenses' })).toBeVisible();
-    await appPage.getByRole('button', { name: 'Back to home' }).click();
-    await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
-    ).toBeVisible();
-
-    // Operational role: Project Manager sees Projects & Expenses, not Settings & Setup or Purchases.
-    await signIn(appPage, pm);
-    await openCompany(appPage, company);
-    await expect(nav.getByRole('button', { name: 'Settings & Setup' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Purchases' })).toHaveCount(0);
-    await expect(nav.getByRole('link', { name: 'Projects' })).toBeVisible();
-    await appPage.getByRole('button', { name: 'Back to home' }).click();
-    await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
-    ).toBeVisible();
-
-    // Read-only Auditor: can see Settings & Reports, cannot see Quick create (+ New).
-    await signIn(appPage, auditor);
-    await openCompany(appPage, company);
     await expect(nav.getByRole('button', { name: 'Settings & Setup' })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Quick create' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Purchases' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Approvals', exact: true })).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Quick create' })).toBeVisible();
+    await nav.getByRole('button', { name: 'Reports' }).click();
+    await expect(nav.getByRole('link', { name: 'Trial Balance' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Balance Sheet' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Owner approvals' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Users' })).toHaveCount(0);
+
+    await appPage.getByRole('button', { name: 'Back to home' }).click();
+    await appPage.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
+    ).toBeVisible();
+
+    // Owner sees Owner approvals & Users in Group section as well.
+    await signIn(appPage, owner);
+    await openCompany(appPage, company);
+    const groupBtn = nav.getByRole('button', { name: 'Group' });
+    await expect(groupBtn).toBeVisible();
+    if ((await groupBtn.getAttribute('aria-expanded')) === 'false') {
+      await groupBtn.click();
+    }
+    await expect(nav.getByRole('link', { name: 'Owner approvals' })).toBeVisible();
   });
 });

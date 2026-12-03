@@ -152,6 +152,7 @@ describe('claim domain helpers', () => {
 
     expect(isClaimEditable('draft')).toBe(true);
     expect(isClaimEditable('returned')).toBe(true);
+    expect(isClaimEditable('rejected')).toBe(true);
     expect(isClaimEditable('submitted')).toBe(false);
     expect(isClaimEditable('approved')).toBe(false);
 
@@ -395,14 +396,14 @@ describe('claim domain helpers', () => {
       settled: 'Settled',
     });
 
-    // Editable & submittable only in draft or returned; rejected cannot be edited, submitted, posted, or settled.
-    for (const status of ['draft', 'returned'] as const) {
+    // Editable & submittable in draft, returned, or rejected (to allow correction & resubmission).
+    for (const status of ['draft', 'returned', 'rejected'] as const) {
       expect(isClaimEditable(status)).toBe(true);
       expect(canSubmitClaim(status)).toBe(true);
       expect(canPostClaim(status)).toBe(false);
       expect(canSettleClaim(status)).toBe(false);
     }
-    for (const status of ['submitted', 'rejected', 'settled'] as const) {
+    for (const status of ['submitted', 'settled'] as const) {
       expect(isClaimEditable(status)).toBe(false);
       expect(canSubmitClaim(status)).toBe(false);
       expect(canPostClaim(status)).toBe(false);

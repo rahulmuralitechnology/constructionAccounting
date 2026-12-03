@@ -25,6 +25,7 @@ export * from './device';
 export * from './dimension';
 export * from './document-template';
 export * from './duplicates';
+export * from './edit-request';
 export * from './expense';
 export * from './expense-policy';
 export * from './expense-report';

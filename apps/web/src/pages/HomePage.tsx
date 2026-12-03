@@ -56,11 +56,8 @@ export function HomePage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canManageUsers =
-    session.user.isOwner || companies.some((company) => company.role === 'company_admin');
-  const canManageDevices =
-    session.user.isOwner ||
-    companies.some((company) => company.status === 'active' && company.role === 'company_admin');
+  const canManageUsers = session.user.isOwner;
+  const canManageDevices = session.user.isOwner;
 
   async function signOut(everywhere: boolean) {
     setBusy(true);

@@ -93,6 +93,7 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
@@ -1440,7 +1441,9 @@ export async function updateDraftInvoiceInTx(
 ): Promise<Invoice> {
   const input = validatedInvoice(body);
   const current = await lockInvoiceRow(tx, invoiceId);
-  if (current.status !== 'draft') throw invoiceConflict('Only draft invoices can be edited.');
+  if (current.status !== 'draft' && current.status !== 'rejected') {
+    throw invoiceConflict('Only draft or rejected invoices can be edited.');
+  }
   const linkedCosts = await loadBilledCostsForInvoiceInTx(tx, current.id);
   if (linkedCosts.length > 0) {
     const linkedSubtotal = linkedCosts.reduce((sum, item) => sum + item.amountPaise, 0);
@@ -1507,7 +1510,7 @@ export async function updateDraftInvoiceInTx(
   const before = auditView((await loadInvoice(tx, current.id))!);
   await tx
     .update(invoices)
-    .set({ ...(await headerValues(tx, companyId, resolvedInput)), updatedAt: new Date() })
+    .set({ ...(await headerValues(tx, companyId, resolvedInput)), status: 'draft', updatedAt: new Date() })
     .where(eq(invoices.id, current.id));
   await tx.delete(invoiceLines).where(eq(invoiceLines.invoiceId, current.id));
   await writeLines(tx, companyId, current.id, resolvedInput);
@@ -1530,8 +1533,8 @@ export async function submitDraftInvoiceInTx(
   actor: AuthUser,
 ): Promise<Invoice> {
   const current = await lockInvoiceRow(tx, invoiceId);
-  if (current.status !== 'draft') {
-    throw invoiceConflict('Only draft invoices can be submitted for approval.');
+  if (current.status !== 'draft' && current.status !== 'rejected') {
+    throw invoiceConflict('Only draft or rejected invoices can be submitted for approval.');
   }
   const invoice = (await loadInvoice(tx, current.id))!;
   await submitForApproval(tx, {
@@ -1547,6 +1550,7 @@ export async function submitDraftInvoiceInTx(
     .update(invoices)
     .set({ status: 'submitted', updatedAt: new Date() })
     .where(eq(invoices.id, invoice.id));
+  await completeApprovedEditRequestInTx(tx, 'invoice', invoice.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'invoice',

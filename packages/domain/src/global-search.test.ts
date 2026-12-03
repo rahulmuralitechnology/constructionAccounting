@@ -352,51 +352,16 @@ describe('global search domain', () => {
     expect(searchCompanyRecords(records, { query: 'Engineering Dept' })).toEqual([]);
   });
 
-  it('enforces project scoping for project_manager while allowing cashier, auditor, accountant, and owner', () => {
-    const pmRecords = sampleCompanyRecords(
-      { ...COMPANY_A, role: 'project_manager' },
-      new Set(['proj-1']),
-    );
-
-    // Assigned project & site ARE visible
-    expect(searchCompanyRecords(pmRecords, { query: 'Skybridge Tower', types: ['project'] }).map((r) => r.id)).toEqual([
-      'proj-1',
-    ]);
-    expect(searchCompanyRecords(pmRecords, { query: 'North Pier', types: ['site'] }).map((r) => r.id)).toEqual([
-      'site-1',
-    ]);
-
-    // Unassigned project, unassigned site, and company-wide site NEVER appear for project_manager
-    expect(searchCompanyRecords(pmRecords, { query: 'Metro Depot', types: ['project'] })).toEqual([]);
-    expect(searchCompanyRecords(pmRecords, { query: 'Thane Yard', types: ['site'] })).toEqual([]);
-    expect(searchCompanyRecords(pmRecords, { query: 'Central Yard', types: ['site'] })).toEqual([]);
-
-    // Assigned project invoice/bill/voucher are visible; unassigned/mixed/null-project ones NEVER appear
-    expect(searchCompanyRecords(pmRecords, { query: 'INV-00001' }).map((r) => r.id)).toEqual(['inv-1']);
-    expect(searchCompanyRecords(pmRecords, { query: 'Deccan Steel', types: ['bill'] })).toEqual([]);
-    expect(searchCompanyRecords(pmRecords, { query: 'BILL-SAHYADRI-9', types: ['bill'] }).map((r) => r.id)).toEqual([
-      'bill-1',
-    ]);
-    expect(searchCompanyRecords(pmRecords, { query: 'JV/26-27/0001' }).map((r) => r.id)).toEqual(['vch-1']);
-    expect(searchCompanyRecords(pmRecords, { query: 'PV/26-27/0002' })).toEqual([]);
-    expect(searchCompanyRecords(pmRecords, { query: 'Head office rent' })).toEqual([]);
-
-    // Employee still visible to project_manager
-    expect(searchCompanyRecords(pmRecords, { query: 'Ramesh Kulkarni' }).map((r) => r.id)).toEqual([
-      'pty-emp',
-    ]);
-
-    // Project manager with NO assigned projects fails closed on projects/sites/invoices/bills/vouchers
-    const pmUnassigned = sampleCompanyRecords({ ...COMPANY_A, role: 'project_manager' }, null);
-    expect(searchCompanyRecords(pmUnassigned, { query: 'Skybridge' })).toEqual([]);
-
-    // Cashier, Auditor, and Owner see full company scope across all 7 entity types
-    for (const role of ['cashier', 'auditor', null] as const) {
+  it('returns full company scope across all 7 entity types for Accountant and Owner', () => {
+    for (const role of ['accountant', null] as const) {
       const roleRecords = sampleCompanyRecords({ ...COMPANY_A, role });
       expect(searchCompanyRecords(roleRecords, { query: 'Metro Depot', types: ['project'] })).toHaveLength(1);
       expect(searchCompanyRecords(roleRecords, { query: 'Central Yard', types: ['site'] })).toHaveLength(1);
       expect(searchCompanyRecords(roleRecords, { query: 'INV-000012' })).toHaveLength(1);
       expect(searchCompanyRecords(roleRecords, { query: 'BILL-MIXED-7' })).toHaveLength(1);
+      expect(searchCompanyRecords(roleRecords, { query: 'Ramesh Kulkarni' }).map((r) => r.id)).toEqual([
+        'pty-emp',
+      ]);
     }
   });
 
@@ -431,7 +396,7 @@ describe('global search domain', () => {
         code: 'ALP',
         legalName: 'Alpha Infra Pvt Ltd',
         status: 'active',
-        role: 'project_manager',
+        role: 'accountant',
       },
       profile: {
         id: 'comp-a',
@@ -663,9 +628,17 @@ describe('global search domain', () => {
     };
 
     const res = buildOfflineGlobalSearch([syncA], { query: 'Pier', userId: 'pm-user' });
-    // Prefix matches ('Pier Supervisor', 'Pier billing') rank ahead of substring matches ('Permitted Pier', 'North Pier').
-    expect(res.results.map((r) => r.id)).toEqual(['emp-1', 'inv-1', 'proj-1', 'site-1']);
-    expect(res.totalCount).toBe(4);
+    // Prefix matches rank ahead of substring matches across all company records for Accountant.
+    expect(res.results.map((r) => r.id)).toEqual([
+      'emp-1',
+      'inv-1',
+      'proj-1',
+      'proj-2',
+      'site-1',
+      'site-2',
+      'inv-2',
+    ]);
+    expect(res.totalCount).toBe(7);
 
     // Filtered by entity type & limit
     const projectsOnly = buildOfflineGlobalSearch([syncA], {
@@ -673,7 +646,7 @@ describe('global search domain', () => {
       userId: 'pm-user',
       type: 'project',
     });
-    expect(projectsOnly.results.map((r) => r.id)).toEqual(['proj-1']);
+    expect(projectsOnly.results.map((r) => r.id)).toEqual(['proj-1', 'proj-2']);
 
     const limited = buildOfflineGlobalSearch([syncA], {
       query: 'Pier',
@@ -681,6 +654,6 @@ describe('global search domain', () => {
       limit: 2,
     });
     expect(limited.results).toHaveLength(2);
-    expect(limited.totalCount).toBe(4);
+    expect(limited.totalCount).toBe(7);
   });
 });

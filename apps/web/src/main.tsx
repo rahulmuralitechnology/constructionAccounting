@@ -89,6 +89,9 @@ import {
   getPaymentHistory,
   listApprovalInbox,
   listApprovalWorkflows,
+  listCompanyApprovals,
+  listEditRequests,
+  listOwnerApprovals,
   getInvoice,
   getInvoiceDefaults,
   getInvoiceHistory,
@@ -202,6 +205,10 @@ import {
   type DocumentTemplatesData,
 } from './pages/documents/DocumentTemplatesPage';
 import { ApprovalsPage, type ApprovalsData } from './pages/approvals/ApprovalsPage';
+import {
+  OwnerApprovalsPage,
+  type OwnerApprovalsData,
+} from './pages/approvals/OwnerApprovalsPage';
 import {
   ApprovalWorkflowsPage,
   type ApprovalWorkflowsData,
@@ -388,13 +395,11 @@ async function registerThisDevice(): Promise<HomeData['device']> {
   }
 }
 
-/** Companies the viewer can grant access to: all active ones for the owner, else those they administer. */
+/** Companies the viewer can grant access to: all active ones for the owner. */
 async function manageableCompanies(session: SessionInfo) {
+  if (!session.user.isOwner) return [];
   const companies = await listMyCompanies();
-  return companies.filter(
-    (company) =>
-      company.status === 'active' && (session.user.isOwner || company.role === 'company_admin'),
-  );
+  return companies.filter((company) => company.status === 'active');
 }
 
 /** Projects for tagging, or none when the viewer cannot see projects. */
@@ -924,6 +929,21 @@ const routes: RouteObject[] = [
             },
           },
           {
+            path: '/owner-approvals',
+            element: <OwnerApprovalsPage />,
+            loader: async (): Promise<OwnerApprovalsData> => {
+              await requireOwner();
+              const [companies, approvals] = await Promise.all([
+                listMyCompanies(),
+                listOwnerApprovals(),
+              ]);
+              return {
+                companies: companies.filter((c) => c.status === 'active'),
+                approvals,
+              };
+            },
+          },
+          {
             path: '/companies/new',
             element: <CompanyFormPage />,
             loader: () => requireOwner().then(() => undefined),
@@ -1322,7 +1342,10 @@ const routes: RouteObject[] = [
                 getVoucher(params.companyId!, params.voucherId!),
                 window.ledgerworks ? getSyncStatus().catch(() => null) : null,
               ]);
-              if (draft.status !== 'draft' || !can(company.role, 'accounting', 'edit')) {
+              if (
+                (draft.status !== 'draft' && draft.status !== 'rejected') ||
+                !can(company.role, 'accounting', 'edit')
+              ) {
                 throw redirect(`/c/${company.id}/vouchers/${draft.id}`);
               }
               const projects = await projectsFor(company);
@@ -1630,7 +1653,7 @@ const routes: RouteObject[] = [
               const canViewAcct = can(company.role, 'accounting', 'view');
               const canApprove = can(company.role, 'accounting', 'approve');
               const canViewProj = can(company.role, 'projects', 'view');
-              const isPm = company.role === 'project_manager';
+              const isPm = false;
               const today = todayInIndia();
 
               const [
@@ -1965,7 +1988,10 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<BillFormData> => {
               await requireSession();
               const data = await billFormData(params.companyId!, params.billId!);
-              if (data.draft?.status !== 'draft' || !can(data.company.role, 'accounting', 'edit')) {
+              if (
+                (data.draft?.status !== 'draft' && data.draft?.status !== 'rejected') ||
+                !can(data.company.role, 'accounting', 'edit')
+              ) {
                 throw redirect(`/c/${data.company.id}/bills/${params.billId}`);
               }
               return data;
@@ -2044,7 +2070,10 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<InvoiceFormData> => {
               await requireSession();
               const data = await invoiceFormData(params.companyId!, params.invoiceId!);
-              if (data.draft?.status !== 'draft' || !can(data.company.role, 'accounting', 'edit')) {
+              if (
+                (data.draft?.status !== 'draft' && data.draft?.status !== 'rejected') ||
+                !can(data.company.role, 'accounting', 'edit')
+              ) {
                 throw redirect(`/c/${data.company.id}/invoices/${params.invoiceId}`);
               }
               return data;
@@ -2218,7 +2247,10 @@ const routes: RouteObject[] = [
                 listParties(id),
                 getNetting(id, params.nettingId!),
               ]);
-              if (draft.status !== 'draft' || !can(company.role, 'accounting', 'edit')) {
+              if (
+                (draft.status !== 'draft' && draft.status !== 'rejected') ||
+                !can(company.role, 'accounting', 'edit')
+              ) {
                 throw redirect(`/c/${company.id}/netting/${params.nettingId}`);
               }
               const initialOpenItems = await listNettingOpenItems(id, draft.partyId);
@@ -2336,7 +2368,10 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<OfficeExpenseFormData> => {
               await requireSession();
               const data = await officeExpenseFormData(params.companyId!, params.expenseId!);
-              if (data.draft?.status !== 'draft' || !can(data.company.role, 'accounting', 'edit')) {
+              if (
+                (data.draft?.status !== 'draft' && data.draft?.status !== 'rejected') ||
+                !can(data.company.role, 'accounting', 'edit')
+              ) {
                 throw redirect(`/c/${data.company.id}/expenses/${params.expenseId}`);
               }
               return data;
@@ -2729,11 +2764,13 @@ const routes: RouteObject[] = [
             element: <ApprovalsPage />,
             loader: async ({ params }): Promise<ApprovalsData> => {
               await requireSession();
-              const [company, inbox] = await Promise.all([
-                getCompanySummary(params.companyId!),
-                listApprovalInbox(params.companyId!),
+              const companyId = params.companyId!;
+              const [company, entries, editRequests] = await Promise.all([
+                getCompanySummary(companyId),
+                listCompanyApprovals(companyId, 'all'),
+                listEditRequests(companyId),
               ]);
-              return { company, inbox };
+              return { company, entries, editRequests };
             },
           },
           {

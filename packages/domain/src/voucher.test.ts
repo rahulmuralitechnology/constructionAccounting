@@ -156,27 +156,14 @@ describe('offline device voucher numbering and posting policy', () => {
     expect(isPettyCashVoucher('payment', bankPaymentLines, ledgers, groups)).toBe(false);
 
     expect(canRolePostOffline(null)).toBe(true);
-    expect(canRolePostOffline('company_admin')).toBe(true);
     expect(canRolePostOffline('accountant')).toBe(true);
-    expect(canRolePostOffline('cashier')).toBe(true);
-    expect(canRolePostOffline('project_manager')).toBe(false);
-    expect(canRolePostOffline('auditor')).toBe(false);
 
     expect(
       checkOfflineVoucherRolePermission('accountant', 'journal', bankPaymentLines, ledgers, groups),
     ).toBeNull();
     expect(
-      checkOfflineVoucherRolePermission('cashier', 'payment', pettyPaymentLines, ledgers, groups),
+      checkOfflineVoucherRolePermission(null, 'payment', pettyPaymentLines, ledgers, groups),
     ).toBeNull();
-    expect(
-      checkOfflineVoucherRolePermission('cashier', 'journal', pettyPaymentLines, ledgers, groups),
-    ).toContain('Cashiers cannot post journal or adjustment vouchers while offline');
-    expect(
-      checkOfflineVoucherRolePermission('cashier', 'payment', bankPaymentLines, ledgers, groups),
-    ).toContain('Cashiers can only post petty cash entries while offline');
-    expect(
-      checkOfflineVoucherRolePermission('auditor', 'payment', pettyPaymentLines, ledgers, groups),
-    ).toContain('does not allow you to post accounting records');
   });
 
   it('caps offline posting at member approval limits and workflow escalation thresholds', () => {
@@ -186,14 +173,14 @@ describe('offline device voucher numbering and posting policy', () => {
         configured: true,
         steps: [
           {
-            name: 'Accountant review',
-            approverRole: 'approver' as const,
+            name: 'Owner review',
+            approverRole: 'owner' as const,
             minAmountPaise: null,
             projectId: null,
           },
           {
             name: 'Director sign-off',
-            approverRole: 'company_admin' as const,
+            approverRole: 'owner' as const,
             minAmountPaise: 5_000_000,
             projectId: null,
           },
@@ -231,7 +218,7 @@ describe('offline device voucher numbering and posting policy', () => {
       }),
     ).toBe(true);
 
-    // Workflow step requiring company_admin from ₹50,000.00 up caps accountant below ₹50,000, while company_admin itself is not capped by its own step.
+    // Workflow step requiring owner from ₹50,000.00 up caps accountant below ₹50,000, while Owner is never capped.
     expect(
       exceedsOfflineApprovalLimit({
         role: 'accountant',
@@ -252,7 +239,7 @@ describe('offline device voucher numbering and posting policy', () => {
     ).toBe(true);
     expect(
       exceedsOfflineApprovalLimit({
-        role: 'company_admin',
+        role: null,
         memberApprovalLimitPaise: null,
         workflows,
         voucherType: 'journal',

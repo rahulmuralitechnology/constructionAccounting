@@ -20,41 +20,28 @@ export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 export const PERMISSION_AREAS = ['accounting', 'projects', 'documents'] as const;
 export type PermissionArea = (typeof PERMISSION_AREAS)[number];
 
-const ALL: readonly PermissionAction[] = PERMISSION_ACTIONS;
+const ACCOUNTANT_ACTIONS: readonly PermissionAction[] = [
+  'view',
+  'create',
+  'edit',
+  'post',
+  'void',
+  'export',
+  'admin',
+];
 
 export const ROLE_PERMISSIONS: Record<
   CompanyRole,
   Record<PermissionArea, readonly PermissionAction[]>
 > = {
-  company_admin: { accounting: ALL, projects: ALL, documents: ALL },
   accountant: {
-    accounting: ['view', 'create', 'edit', 'post', 'void', 'export'],
-    projects: ['view', 'export'],
-    documents: ['view', 'create', 'edit', 'export'],
-  },
-  project_manager: {
-    accounting: ['view'],
-    projects: ['view', 'edit', 'export'],
-    documents: [],
-  },
-  approver: {
-    accounting: ['view', 'approve', 'export'],
-    projects: ['view', 'approve'],
-    documents: ['view'],
-  },
-  cashier: {
-    accounting: ['view', 'create'],
-    projects: ['view'],
-    documents: ['view'],
-  },
-  auditor: {
-    accounting: ['view', 'export'],
-    projects: ['view', 'export'],
-    documents: ['view', 'export'],
+    accounting: ACCOUNTANT_ACTIONS,
+    projects: ACCOUNTANT_ACTIONS,
+    documents: ACCOUNTANT_ACTIONS,
   },
 };
 
-/** `role` is null for the group owner, who may do everything. */
+/** `role` is null for the Owner, who may do everything including approvals. */
 export function can(
   role: CompanyRole | null,
   area: PermissionArea,
@@ -63,9 +50,10 @@ export function can(
   return role === null || ROLE_PERMISSIONS[role][area].includes(action);
 }
 
-/** Roles that only see the projects they are assigned to. */
+/** In the two-role model (Owner and Accountant), company access is company-scoped rather than project-subset scoped. */
 export function isProjectScoped(role: CompanyRole | null): boolean {
-  return role === 'project_manager';
+  void role;
+  return false;
 }
 
 const ACTION_VERBS: Record<PermissionAction, string> = {

@@ -189,7 +189,7 @@ export function intercompanyApprovalBlocker(input: {
     return {
       code: 'FORBIDDEN',
       message:
-        'You submitted this inter-company transaction, so another approver or the group owner must decide it.',
+        'You submitted this inter-company transaction, so the Owner must approve or reject it.',
     };
   }
   return null;

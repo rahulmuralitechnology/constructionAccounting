@@ -90,11 +90,11 @@ describe('remote-access domain rules', () => {
     expect(isTunnelMutationAllowed('POST', '/backups/run')).toBe(false);
   });
 
-  it('restricts external auditor tunnel logins strictly to non-owner auditor accounts', () => {
+  it('restricts external read-only tunnel logins to assigned non-owner accounts with matching Cloudflare Access identity', () => {
     expect(
       evaluateExternalAuditorAccess({
         isOwner: false,
-        companyRoles: ['auditor', 'auditor'],
+        companyRoles: ['accountant'],
         userEmail: 'auditor@firm.in',
         cfAccessEmail: 'auditor@firm.in',
       }),
@@ -102,21 +102,21 @@ describe('remote-access domain rules', () => {
 
     const ownerDenied = evaluateExternalAuditorAccess({
       isOwner: true,
-      companyRoles: ['auditor'],
+      companyRoles: ['accountant'],
       userEmail: 'owner@firm.in',
     });
     expect(ownerDenied.allowed).toBe(false);
 
-    const mixedRoleDenied = evaluateExternalAuditorAccess({
+    const noCompanyDenied = evaluateExternalAuditorAccess({
       isOwner: false,
-      companyRoles: ['auditor', 'accountant'],
+      companyRoles: [],
       userEmail: 'staff@firm.in',
     });
-    expect(mixedRoleDenied.allowed).toBe(false);
+    expect(noCompanyDenied.allowed).toBe(false);
 
     const cfMismatchDenied = evaluateExternalAuditorAccess({
       isOwner: false,
-      companyRoles: ['auditor'],
+      companyRoles: ['accountant'],
       userEmail: 'auditor@firm.in',
       cfAccessEmail: 'other@firm.in',
     });
@@ -124,7 +124,7 @@ describe('remote-access domain rules', () => {
 
     const cfMissingDenied = evaluateExternalAuditorAccess({
       isOwner: false,
-      companyRoles: ['auditor'],
+      companyRoles: ['accountant'],
       userEmail: 'auditor@firm.in',
       requireCfAccessIdentity: true,
     });

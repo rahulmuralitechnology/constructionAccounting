@@ -57,7 +57,7 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
 
     const ownerApi = await loginApi(playwright, owner);
     company = await createCompanyViaApi(ownerApi, 'SmartForms');
-    grantCompany(accountant.email, company.code, 'company_admin');
+    grantCompany(accountant.email, company.code, 'accountant');
 
     const acctApi = await loginApi(playwright, accountant);
     const today = todayInIndia();
@@ -372,7 +372,7 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     await appPage.getByRole('textbox', { name: /Amount \(₹\)/ }).fill('1200');
     await appPage.getByRole('textbox', { name: 'Narration' }).fill('Site petty cash replenishment');
 
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await appPage.getByRole('button', { name: 'Save draft' }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${company.id}/vouchers/[0-9a-f-]+$`));
 
     // 6. <QuickEntryGrid>: Ctrl+V paste, atomic row error highlighting without losing valid rows, and mobile stacked cards.

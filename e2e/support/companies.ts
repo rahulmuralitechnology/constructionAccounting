@@ -53,8 +53,8 @@ export async function createCompanyViaApi(
   return (await response.json()) as Company;
 }
 
-/** What an administrator runs to let a user open a company. */
-export function grantCompany(email: string, companyCode: string, role: CompanyRole = 'auditor') {
+/** Grants a user Accountant access to a company. */
+export function grantCompany(email: string, companyCode: string, role: CompanyRole = 'accountant') {
   compose([
     'exec',
     '-T',

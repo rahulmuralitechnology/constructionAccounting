@@ -104,11 +104,11 @@ export function isClaimLineType(value: string): value is ClaimLineType {
 }
 
 export function isClaimEditable(status: ClaimStatus): boolean {
-  return status === 'draft' || status === 'returned';
+  return status === 'draft' || status === 'returned' || status === 'rejected';
 }
 
 export function canSubmitClaim(status: ClaimStatus): boolean {
-  return status === 'draft' || status === 'returned';
+  return status === 'draft' || status === 'returned' || status === 'rejected';
 }
 
 export function canPostClaim(status: ClaimStatus): boolean {

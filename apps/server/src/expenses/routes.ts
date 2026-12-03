@@ -68,6 +68,7 @@ import type { Database, FileStore } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listExpensePoliciesInTx } from './policy-routes';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
 import {
   decodeUpload,
   listAttachments,
@@ -1183,10 +1184,10 @@ export async function updateDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'rejected') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Only draft office expenses can be edited.',
+      message: 'Only draft or rejected office expenses can be edited.',
     });
   }
   if (current.billedInvoiceId) {
@@ -1235,6 +1236,7 @@ export async function updateDraftExpenseInTx(
       costCategory: input.costCategory ?? null,
       billableStatus: normalizeBillableStatus(input.billableStatus),
       clientId: input.clientId ?? null,
+      status: 'draft',
       updatedAt: new Date(),
     })
     .where(eq(officeExpenses.id, current.id));
@@ -1316,10 +1318,10 @@ export async function submitDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'rejected') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Only draft office expenses can be submitted for approval.',
+      message: 'Only draft or rejected office expenses can be submitted for approval.',
     });
   }
 
@@ -1358,6 +1360,7 @@ export async function submitDraftExpenseInTx(
     .update(officeExpenses)
     .set({ status: 'submitted', updatedAt: new Date() })
     .where(eq(officeExpenses.id, expense.id));
+  await completeApprovedEditRequestInTx(tx, 'expense', expense.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'expense',

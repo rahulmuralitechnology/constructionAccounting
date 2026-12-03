@@ -107,8 +107,7 @@ function billOutstandingPaise(bill: BillSummary): number {
 }
 
 function invoiceOutstandingPaise(invoice: InvoiceSummary): number {
-  const collectible =
-    invoice.totalPaise - invoice.retentionPaise + invoice.retentionReleasedPaise;
+  const collectible = invoice.totalPaise - invoice.retentionPaise + invoice.retentionReleasedPaise;
   const settled = invoice.receivedPaise + invoice.creditNotePaise + invoice.nettedPaise;
   return Math.max(0, collectible - settled);
 }
@@ -140,7 +139,7 @@ export function CompanyOverviewPage() {
   const canCreateAccounting = can(company.role, 'accounting', 'create');
   const canViewProjects = can(company.role, 'projects', 'view');
   const canCreateProjects = can(company.role, 'projects', 'create');
-  const isPm = company.role === 'project_manager';
+  const isPm = false;
 
   const activeProjects = useMemo(
     () => projects.filter((project) => project.status === 'active'),
@@ -190,8 +189,7 @@ export function CompanyOverviewPage() {
     [bills],
   );
   const draftInvoices = useMemo(
-    () =>
-      invoices.filter((invoice) => invoice.status === 'draft' || invoice.status === 'rejected'),
+    () => invoices.filter((invoice) => invoice.status === 'draft' || invoice.status === 'rejected'),
     [invoices],
   );
   const dueRecurring = useMemo(
@@ -667,7 +665,9 @@ export function CompanyOverviewPage() {
                     {activeProjects.length}
                   </Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {projects.length === 1 ? '1 total project' : `${projects.length} total projects`}
+                    {projects.length === 1
+                      ? '1 total project'
+                      : `${projects.length} total projects`}
                   </Typography>
                 </CardContent>
               </CardActionArea>
@@ -753,7 +753,11 @@ export function CompanyOverviewPage() {
                 )}
 
                 {draftBills.slice(0, 3).map((bill) => (
-                  <ListItemButton key={bill.id} component={RouterLink} to={`${base}/bills/${bill.id}`}>
+                  <ListItemButton
+                    key={bill.id}
+                    component={RouterLink}
+                    to={`${base}/bills/${bill.id}`}
+                  >
                     <ListItemIcon>
                       <RequestQuoteIcon color="action" />
                     </ListItemIcon>
@@ -796,7 +800,10 @@ export function CompanyOverviewPage() {
 
         {canViewProjects && (
           <Grid size={{ xs: 12, md: 5 }}>
-            <Paper variant="outlined" sx={{ height: '100%', borderRadius: 1.5, overflow: 'hidden' }}>
+            <Paper
+              variant="outlined"
+              sx={{ height: '100%', borderRadius: 1.5, overflow: 'hidden' }}
+            >
               <Stack
                 direction="row"
                 sx={{
@@ -817,7 +824,8 @@ export function CompanyOverviewPage() {
               {activeProjects.length === 0 ? (
                 <Box sx={{ px: 2.5, pb: 2.5 }}>
                   <Typography color="text.secondary" variant="body2" sx={{ mb: 1.5 }}>
-                    No active projects yet. Create a project to track site costs, attendance, and client billing.
+                    No active projects yet. Create a project to track site costs, attendance, and
+                    client billing.
                   </Typography>
                   {canCreateProjects && (
                     <Button

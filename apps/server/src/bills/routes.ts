@@ -83,6 +83,7 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
+import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { listAllowedTdsSectionsInTx } from '../tax/tds';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
@@ -996,10 +997,10 @@ export async function updateDraftBillInTx(
   if (!current) throw new BillError(404, NOT_FOUND);
   const allowedTdsSections = await listAllowedTdsSectionsInTx(tx, current.tdsSection);
   const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'rejected') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Only draft bills can be edited.',
+      message: 'Only draft or rejected bills can be edited.',
     });
   }
   const billedLines = await tx
@@ -1043,6 +1044,7 @@ export async function updateDraftBillInTx(
       ...deductionColumns(resolvedInput.deductions),
       tdsSection: resolvedInput.tdsSection,
       tdsRateBp: resolvedInput.tdsRateBp,
+      status: 'draft',
       updatedAt: new Date(),
     })
     .where(eq(bills.id, current.id));
@@ -1069,10 +1071,10 @@ export async function submitDraftBillInTx(
 ): Promise<Bill> {
   const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
   if (!current) throw new BillError(404, NOT_FOUND);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'rejected') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Only draft bills can be submitted for approval.',
+      message: 'Only draft or rejected bills can be submitted for approval.',
     });
   }
   const bill = (await loadBill(tx, current.id))!;
@@ -1097,6 +1099,7 @@ export async function submitDraftBillInTx(
     .update(bills)
     .set({ status: 'submitted', updatedAt: new Date() })
     .where(eq(bills.id, bill.id));
+  await completeApprovedEditRequestInTx(tx, 'bill', bill.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'bill',

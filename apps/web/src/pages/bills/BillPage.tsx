@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -79,6 +79,7 @@ import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { BillTotals } from './BillTotals';
@@ -99,7 +100,8 @@ export interface BillData {
   reversedBy?: { id: string; number: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function BillPage() {
   const {
@@ -159,6 +161,10 @@ export function BillPage() {
           : billSettled
             ? 4
             : 3;
+  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
+  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
+    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
+  }, []);
   const canCancelAndFix =
     !isOfflinePostingBlocked &&
     bill.status === 'posted' &&
@@ -166,7 +172,8 @@ export function BillPage() {
     !reversedBy &&
     bill.paidPaise + bill.nettedPaise === 0 &&
     bill.debitNotes.length === 0 &&
-    can(company.role, 'accounting', 'post');
+    can(company.role, 'accounting', 'post') &&
+    (company.role === null || hasApprovedEditRequest);
 
   const linkedDocs: LinkedDocLink[] = [
     ...(bill.voucher
@@ -261,7 +268,12 @@ export function BillPage() {
               </Stack>
               <PageHelpLine />
             </Box>
-            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Stack
+              direction="row"
+              spacing={1.5}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+            >
               <PrintDocumentDialog
                 company={company}
                 documentType="bill"
@@ -385,16 +397,17 @@ export function BillPage() {
                   Cancel &amp; Fix Entry
                 </Button>
               )}
-              {bill.status === 'draft' && can(company.role, 'accounting', 'edit') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly}
-                  onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
-                >
-                  Edit bill
-                </Button>
-              )}
+              {(bill.status === 'draft' || bill.status === 'rejected') &&
+                can(company.role, 'accounting', 'edit') && (
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={isOfflineReadOnly}
+                    onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
+                  >
+                    Edit bill
+                  </Button>
+                )}
             </Stack>
           </Stack>
         </Box>
@@ -441,7 +454,7 @@ export function BillPage() {
                         : `Confirmed (Posted to accounts). ${formatPaise(remainingPayable)} remaining to pay.`
           }
           nextAction={
-            reversedBy ? undefined : bill.status === 'draft' &&
+            reversedBy ? undefined : (bill.status === 'draft' || bill.status === 'rejected') &&
               can(company.role, 'accounting', 'create') ? (
               <Button
                 variant="contained"
@@ -471,7 +484,9 @@ export function BillPage() {
                 startIcon={<PaymentIcon />}
                 disabled={isOfflinePostingBlocked}
                 onClick={() =>
-                  navigate(`/c/${company.id}/payments/new?partyId=${bill.partyId}&billId=${bill.id}`)
+                  navigate(
+                    `/c/${company.id}/payments/new?partyId=${bill.partyId}&billId=${bill.id}`,
+                  )
                 }
               >
                 Pay bill
@@ -543,21 +558,25 @@ export function BillPage() {
               }
             />
             {bill.narration && <Detail label="Narration" value={bill.narration} />}
-            {bill.tdsSection && (() => {
-              const configured = tdsSections.find(
-                (cfg) => cfg.section.toUpperCase() === bill.tdsSection!.toUpperCase(),
-              );
-              const builtInLabel = tdsSectionLabel(bill.tdsSection);
-              const sectionText =
-                builtInLabel !== bill.tdsSection
-                  ? builtInLabel
-                  : configured
-                    ? tdsSectionConfigLabel(configured)
-                    : bill.tdsSection;
-              return (
-                <Detail label="TDS" value={`${sectionText} at ${formatTdsRate(bill.tdsRateBp)}`} />
-              );
-            })()}
+            {bill.tdsSection &&
+              (() => {
+                const configured = tdsSections.find(
+                  (cfg) => cfg.section.toUpperCase() === bill.tdsSection!.toUpperCase(),
+                );
+                const builtInLabel = tdsSectionLabel(bill.tdsSection);
+                const sectionText =
+                  builtInLabel !== bill.tdsSection
+                    ? builtInLabel
+                    : configured
+                      ? tdsSectionConfigLabel(configured)
+                      : bill.tdsSection;
+                return (
+                  <Detail
+                    label="TDS"
+                    value={`${sectionText} at ${formatTdsRate(bill.tdsRateBp)}`}
+                  />
+                );
+              })()}
             {bill.voucher && (
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Typography variant="body2" color="text.secondary">
@@ -597,7 +616,11 @@ export function BillPage() {
                   <TableCell>{line.ledgerName}</TableCell>
                   {hasBillableLines && (
                     <TableCell>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                      >
                         <BillableStatusChip status={line.billableStatus ?? 'non_billable'} />
                         {line.clientName ? (
                           <Typography variant="caption" color="text.secondary">
@@ -620,7 +643,8 @@ export function BillPage() {
                   <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
                   <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
                   <TableCell align="right">
-                    {formatPaise(line.taxPaise)} ({formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
+                    {formatPaise(line.taxPaise)} (
+                    {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
                     {line.taxCodeCode && (
                       <Typography variant="caption" color="text.secondary" component="div">
                         {line.taxCodeCode}
@@ -688,6 +712,16 @@ export function BillPage() {
             onDecided={setNotice}
           />
         )}
+
+        <EditRequestPanel
+          company={company}
+          documentType="bill"
+          documentId={bill.id}
+          documentTitle={`${bill.supplierInvoiceNumber} — ${bill.partyName}`}
+          documentStatus={bill.status}
+          onChanged={() => void revalidator.revalidate()}
+          onRequestsLoaded={handleEditRequestsLoaded}
+        />
 
         <AttachmentsSection
           title="Attachments"

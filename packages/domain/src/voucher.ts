@@ -300,10 +300,10 @@ export function isPettyCashVoucher(
 
 /**
  * Roles that may post vouchers while offline on an approved device:
- * Owner (`null`), Company Admin, Accountant, and Cashier (petty cash only).
+ * Owner (`null`) and Accountant.
  */
 export function canRolePostOffline(role: CompanyRole | null): boolean {
-  return role === null || role === 'company_admin' || role === 'accountant' || role === 'cashier';
+  return role === null || role === 'accountant';
 }
 
 /**
@@ -312,21 +312,16 @@ export function canRolePostOffline(role: CompanyRole | null): boolean {
  */
 export function checkOfflineVoucherRolePermission(
   role: CompanyRole | null,
-  type: VoucherType,
-  lines: readonly Pick<VoucherLineInput, 'ledgerId' | 'debitPaise' | 'creditPaise'>[],
-  ledgersById: ReadonlyMap<string, Pick<Ledger, 'name' | 'groupId'>>,
+  type?: VoucherType,
+  lines?: readonly Pick<VoucherLineInput, 'ledgerId' | 'debitPaise' | 'creditPaise'>[],
+  ledgersById?: ReadonlyMap<string, Pick<Ledger, 'name' | 'groupId'>>,
   groups: readonly Pick<LedgerGroup, 'id' | 'name' | 'parentId'>[] = [],
 ): string | null {
-  if (role === null || role === 'company_admin' || role === 'accountant') {
-    return null;
-  }
-  if (role === 'cashier') {
-    if (type !== 'payment' && type !== 'receipt') {
-      return 'Cashiers cannot post journal or adjustment vouchers while offline. Cashiers can only post petty cash receipts and payments.';
-    }
-    if (!isPettyCashVoucher(type, lines, ledgersById, groups)) {
-      return 'Cashiers can only post petty cash entries while offline. Choose a petty cash ledger.';
-    }
+  void type;
+  void lines;
+  void ledgersById;
+  void groups;
+  if (role === null || role === 'accountant') {
     return null;
   }
   return forbiddenMessage(role, 'accounting', 'post');
@@ -378,7 +373,7 @@ export function resolveOfflineApprovalLimit(options: {
 
   if (activeWorkflow) {
     for (const step of activeWorkflow.steps) {
-      if (typeof step.minAmountPaise === 'number' && step.approverRole !== role) {
+      if (typeof step.minAmountPaise === 'number') {
         const candidate: OfflineApprovalLimit = {
           maxPostablePaise: Math.max(0, step.minAmountPaise - 1),
           displayLimitPaise: step.minAmountPaise,

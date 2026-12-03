@@ -17,8 +17,6 @@ import {
   signOutUi,
 } from '../support/ui';
 
-const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
-
 async function openBill(page: Page, company: Company, bill: Bill) {
   await openCompanySection(page, company, 'Purchase Bills');
   await page
@@ -35,19 +33,15 @@ const inboxRow = (page: Page, bill: Bill) =>
     .getByRole('grid', { name: 'Approval inbox' })
     .getByRole('row', { name: new RegExp(bill.supplierInvoiceNumber) });
 
-test.describe('F2.05 Approval workflow engine', () => {
+test.describe('F2.05 Approval workflow engine (Owner & Accountant)', () => {
   test.skip(({ target }) => target !== 'web', 'Approvals are verified in the web app.');
   test.describe.configure({ mode: 'serial' });
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
-  let adminApi: APIRequestContext;
   let company: Company;
   let owner: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
-  let admin: TestUser;
   let supplier: Party;
   let ledger: Ledger;
 
@@ -91,13 +85,7 @@ test.describe('F2.05 Approval workflow engine', () => {
     company = await createCompanyViaApi(ownerApi, 'Approvals');
     accountant = createUser('appr-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('appr-approver');
-    grantCompany(approver.email, company.code, 'approver');
-    admin = createUser('appr-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
-    adminApi = await login(admin);
 
     const ledgerResponse = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
       data: { name: `Concrete purchases ${randomDigits(4)}`, nature: 'expense' },
@@ -112,10 +100,10 @@ test.describe('F2.05 Approval workflow engine', () => {
   });
 
   test.afterAll(async () => {
-    for (const api of [ownerApi, accountantApi, approverApi, adminApi]) await api.dispose();
+    for (const api of [ownerApi, accountantApi]) await api.dispose();
   });
 
-  test("a submitted bill appears in the approver's inbox and approving it moves it on", async ({
+  test("a submitted bill appears in the Owner's approvals and approving it moves it on", async ({
     appPage,
   }) => {
     const bill = await createBill(accountantApi, 'RMC');
@@ -128,17 +116,16 @@ test.describe('F2.05 Approval workflow engine', () => {
     await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
     const approval = appPage.getByRole('region', { name: 'Approval' });
-    await expect(approval.getByLabel('Approval status')).toHaveText('Awaiting approval');
+    await expect(approval.getByLabel('Approval status')).toHaveText('Pending Approval');
     await expect(appPage.getByRole('button', { name: 'Edit bill' })).toHaveCount(0);
-    await expect(sideNav(appPage).getByRole('link', { name: 'Approvals' })).toHaveCount(0);
     await signOutUi(appPage);
 
-    // It waits in the approver's inbox at the default single step.
-    await signInUi(appPage, approver);
+    // It waits in the Owner's approval inbox at the default single step.
+    await signInUi(appPage, owner);
     await openCompanySection(appPage, company, 'Approvals');
     const row = inboxRow(appPage, bill);
     await expect(row).toContainText('Supplier bills');
-    await expect(row).toContainText('Step 1 of 1 · Approval');
+    await expect(row).toContainText('Step 1 of 1 · Owner approval');
     await expect(row).toContainText(accountant.displayName);
     await openApprovalDocumentFromInbox(
       appPage,
@@ -162,32 +149,29 @@ test.describe('F2.05 Approval workflow engine', () => {
       `Submitted by ${accountant.displayName}`,
     );
     await expect(trail.getByRole('listitem').nth(1)).toContainText(
-      `Approved by ${approver.displayName} at Approval`,
+      `Approved by ${owner.displayName} at Owner approval`,
     );
     await expect(trail.getByRole('listitem').nth(1)).toContainText(
       'Rates match the purchase order.',
     );
     await expect(approval.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 
-    // The inbox no longer lists it.
+    // The Pending Entries tab no longer lists it.
     await openCompanySection(appPage, company, 'Approvals');
     await expect(inboxRow(appPage, bill)).toHaveCount(0);
   });
 
-  test('a two-step workflow moves the bill on, and returning it sends it back with the comment', async ({
+  test('a two-step Owner workflow advances cleanly, and returning sends the bill back with a comment', async ({
     appPage,
   }) => {
-    // The owner sets up site approval followed by finance approval for bills.
     await signInUi(appPage, owner);
     await openCompanySection(appPage, company, 'Approval workflows');
     const bills = appPage.getByRole('region', { name: 'Supplier bills' });
-    await expect(bills).toContainText('Using the default: one approval step by an Approver.');
-    await bills.getByLabel('Step 1 name').fill('Site approval');
+    await expect(bills).toContainText('Using the default: one approval step by Owner.');
+    await bills.getByLabel('Step 1 name').fill('Initial check');
     await bills.getByRole('button', { name: 'Add step' }).click();
-    await bills.getByLabel('Step 2 name').fill('Finance approval');
-    await expect(bills.getByRole('combobox', { name: /^Step 2 approver/ })).toHaveText(
-      'Company Administrator',
-    );
+    await bills.getByLabel('Step 2 name').fill('Final sign-off');
+    await expect(bills.getByRole('combobox', { name: /^Step 2 approver/ })).toHaveText('Owner');
     await bills.getByRole('button', { name: 'Save workflow' }).click();
     await expect(bills.getByRole('alert')).toHaveText('Supplier bills workflow saved.');
     await signOutUi(appPage);
@@ -197,10 +181,10 @@ test.describe('F2.05 Approval workflow engine', () => {
       (await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)).status(),
     ).toBe(200);
 
-    // The approver decides the first step.
-    await signInUi(appPage, approver);
+    // The Owner approves the first step and returns at the second step.
+    await signInUi(appPage, owner);
     await openCompanySection(appPage, company, 'Approvals');
-    await expect(inboxRow(appPage, bill)).toContainText('Step 1 of 2 · Site approval');
+    await expect(inboxRow(appPage, bill)).toContainText('Step 1 of 2 · Initial check');
     await openApprovalDocumentFromInbox(
       appPage,
       new RegExp(bill.supplierInvoiceNumber),
@@ -216,23 +200,9 @@ test.describe('F2.05 Approval workflow engine', () => {
       .getByRole('button', { name: 'Approve' })
       .click();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
-    await expect(approval.getByLabel('Approval status')).toHaveText('Awaiting approval');
-    await expect(approval).toContainText(
-      'The Finance approval step is for the Company Administrator role.',
-    );
-    await openCompanySection(appPage, company, 'Approvals');
-    await expect(inboxRow(appPage, bill)).toHaveCount(0);
-    await signOutUi(appPage);
+    await expect(approval.getByLabel('Approval status')).toHaveText('Pending Approval');
 
-    // The company administrator returns it at the finance step; a comment is required.
-    await signInUi(appPage, admin);
-    await openCompanySection(appPage, company, 'Approvals');
-    await expect(inboxRow(appPage, bill)).toContainText('Step 2 of 2 · Finance approval');
-    await openApprovalDocumentFromInbox(
-      appPage,
-      new RegExp(bill.supplierInvoiceNumber),
-      bill.supplierInvoiceNumber,
-    );
+    // Return for correction on step 2 (comment required).
     await approval.getByRole('button', { name: 'Return for correction' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'Return bill for correction' });
     await dialog.getByRole('button', { name: 'Return' }).click();
@@ -247,16 +217,16 @@ test.describe('F2.05 Approval workflow engine', () => {
     await expect(approval.getByLabel('Approval status')).toHaveText('Returned for correction');
     await signOutUi(appPage);
 
-    // The accountant sees why, and can correct and submit the bill again.
+    // The accountant sees why, and can edit and submit the bill again.
     await signInUi(appPage, accountant);
     await openBill(appPage, company, bill);
     await expect(appPage.getByRole('alert', { name: 'Returned for correction' })).toHaveText(
-      `Returned by ${admin.displayName} at Finance approval: “${comment}”. Correct the bill and submit it again.`,
+      `Returned by ${owner.displayName} at Final sign-off: “${comment}”. Correct the bill and submit it again.`,
     );
     await expect(appPage.getByRole('button', { name: 'Edit bill' })).toBeVisible();
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
-    await expect(approval.getByLabel('Approval status')).toHaveText('Awaiting approval');
+    await expect(approval.getByLabel('Approval status')).toHaveText('Pending Approval');
     await expect(appPage.getByRole('alert', { name: 'Returned for correction' })).toHaveCount(0);
     const resubmitted = (await (
       await accountantApi.get(`/api/c/${company.id}/bills/${bill.id}`)
@@ -264,11 +234,10 @@ test.describe('F2.05 Approval workflow engine', () => {
     expect(resubmitted.approval).toMatchObject({ status: 'pending', currentStep: 0 });
   });
 
-  test('approvers act only on their own step, never on what they submitted, and rejection closes the bill', async () => {
-    // The company administrator enters and submits a bill.
-    const bill = await createBill(adminApi, 'ADM');
+  test('accountants cannot approve entries, and rejected bills can be edited and resubmitted', async () => {
+    const bill = await createBill(accountantApi, 'REJ');
     const submitted = (await (
-      await adminApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
+      await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
     ).json()) as Bill;
     const requestId = submitted.approval!.id;
     const decide = (api: APIRequestContext, decision: string, comment = '') =>
@@ -276,34 +245,25 @@ test.describe('F2.05 Approval workflow engine', () => {
         data: { decision, comment },
       });
 
-    // The accountant has no approval rights, and the finance step is not the approver's.
+    // The accountant has no approval rights.
     expect((await decide(accountantApi, 'approve')).status()).toBe(403);
-    expect((await decide(approverApi, 'approve')).status()).toBe(200);
-    const notTheirStep = await decide(approverApi, 'approve');
-    expect(notTheirStep.status()).toBe(403);
-    expect(await notTheirStep.json()).toMatchObject({
-      message: 'The Finance approval step is for the Company Administrator role.',
-    });
+    expect((await decide(accountantApi, 'reject', 'Cannot reject')).status()).toBe(403);
 
-    // The administrator holds the finance role but submitted the bill.
-    const ownBill = await decide(adminApi, 'approve');
-    expect(ownBill.status()).toBe(403);
-    expect(await ownBill.json()).toMatchObject({
-      message: 'You submitted this bill, so another user must approve it.',
-    });
-
-    // The group owner rejects it; a reason is required and the bill is closed.
+    // Owner cannot reject without a reason; rejecting moves bill to rejected.
     expect((await decide(ownerApi, 'reject')).status()).toBe(400);
-    const rejected = await decide(ownerApi, 'reject', 'Duplicate of an invoice already paid.');
+    const rejected = await decide(ownerApi, 'reject', 'Duplicate supplier invoice reference.');
     expect(rejected.status()).toBe(200);
     expect(((await rejected.json()) as ApprovalRequest).status).toBe('rejected');
+
     const closed = (await (
-      await adminApi.get(`/api/c/${company.id}/bills/${bill.id}`)
+      await accountantApi.get(`/api/c/${company.id}/bills/${bill.id}`)
     ).json()) as Bill;
     expect(closed.status).toBe('rejected');
-    expect((await adminApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)).status()).toBe(
-      409,
-    );
-    expect((await decide(ownerApi, 'approve')).status()).toBe(409);
+
+    // Accountant can resubmit rejected bill after review, and then Owner approves it.
+    const resubmit = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`);
+    expect(resubmit.status()).toBe(200);
+    expect(((await resubmit.json()) as Bill).status).toBe('submitted');
+    expect((await decide(ownerApi, 'approve')).status()).toBe(409); // Old request is already closed.
   });
 });

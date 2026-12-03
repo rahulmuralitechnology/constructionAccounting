@@ -1,5 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link as RouterLink, useLoaderData, useRevalidator } from 'react-router';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Link as RouterLink, useLoaderData, useRevalidator, useSearchParams } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -10,18 +18,24 @@ import Container from '@mui/material/Container';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
 import IconButton from '@mui/material/IconButton';
+import List from '@mui/material/List';
+import ListItem from '@mui/material/ListItem';
+import ListItemText from '@mui/material/ListItemText';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
+import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
@@ -33,20 +47,28 @@ import ReplayIcon from '@mui/icons-material/Replay';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import {
+  APPROVAL_ACTION_LABELS,
+  APPROVAL_STATUS_LABELS,
   approvalDocumentLabel,
   approvalStepLabel,
   BULK_APPROVE_MAX_AMOUNT_PAISE,
   bulkApproveBlocker,
+  can,
   claimEmployeeLabel,
+  EDIT_REQUEST_STATUS_LABELS,
   formatFileSize,
   formatIsoDate,
   formatPaise,
   resolveDocumentMimeType,
   validateDecision,
+  validateEditRequestDecision,
+  type ApprovalDecision,
   type ApprovalDocumentType,
   type ApprovalRequest,
   type Bill,
   type CompanySummary,
+  type EditRequest,
+  type EditRequestDecision,
   type ExpenseClaim,
   type Invoice,
   type Netting,
@@ -57,6 +79,7 @@ import {
 import {
   ApiError,
   decideApproval,
+  decideEditRequest,
   getBill,
   getBillAttachmentContent,
   getExpenseClaim,
@@ -78,13 +101,26 @@ import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from '../expenses/PolicyFlag
 
 export interface ApprovalsData {
   company: CompanySummary;
-  inbox: ApprovalRequest[];
+  entries: ApprovalRequest[];
+  editRequests: EditRequest[];
 }
 
+export type ApprovalsTabKey =
+  'pending-entries' | 'edit-requests' | 'approved' | 'rejected' | 'edit-history';
+
+const TAB_KEYS: readonly ApprovalsTabKey[] = [
+  'pending-entries',
+  'edit-requests',
+  'approved',
+  'rejected',
+  'edit-history',
+];
+
 const submittedOn = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' });
+const dateTimeFmt = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 const ALL_TYPES = 'all';
 
-const DOCUMENT_PATHS: Partial<Record<ApprovalDocumentType, string>> = {
+export const APPROVAL_DOCUMENT_PATHS: Partial<Record<ApprovalDocumentType, string>> = {
   bill: 'bills',
   invoice: 'invoices',
   netting: 'netting',
@@ -153,9 +189,50 @@ function BulkSelectCell({ row }: { row: ApprovalRequest }) {
   );
 }
 
+function latestDecisionSummary(req: ApprovalRequest): {
+  actionLabel: string;
+  actorName: string;
+  at: string;
+  comment: string;
+} | null {
+  for (let i = req.events.length - 1; i >= 0; i -= 1) {
+    const ev = req.events[i]!;
+    if (ev.action !== 'submit') {
+      return {
+        actionLabel: APPROVAL_ACTION_LABELS[ev.action],
+        actorName: ev.actorName,
+        at: ev.at,
+        comment: ev.comment,
+      };
+    }
+  }
+  return null;
+}
+
+function editStatusChipColor(
+  status: EditRequest['status'],
+): 'warning' | 'success' | 'error' | 'default' {
+  switch (status) {
+    case 'pending':
+      return 'warning';
+    case 'approved':
+      return 'success';
+    case 'rejected':
+      return 'error';
+    case 'completed':
+      return 'default';
+  }
+}
+
 export function ApprovalsPage() {
-  const { company, inbox } = useLoaderData() as ApprovalsData;
+  const { company, entries, editRequests } = useLoaderData() as ApprovalsData;
   const revalidator = useRevalidator();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const canApprove = can(company.role, 'accounting', 'approve');
+
+  const rawTab = searchParams.get('tab') as ApprovalsTabKey | null;
+  const activeTab: ApprovalsTabKey =
+    rawTab && TAB_KEYS.includes(rawTab) ? rawTab : 'pending-entries';
 
   const [typeFilter, setTypeFilter] = useState<ApprovalDocumentType | typeof ALL_TYPES>(ALL_TYPES);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -175,39 +252,74 @@ export function ApprovalsPage() {
   const [previewLoadingId, setPreviewLoadingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const [editDecisionTarget, setEditDecisionTarget] = useState<{
+    request: EditRequest;
+    decision: EditRequestDecision;
+  } | null>(null);
+  const [editComment, setEditComment] = useState('');
+  const [editDecisionError, setEditDecisionError] = useState<string | null>(null);
+  const [editDeciding, setEditDeciding] = useState(false);
+
+  const pendingEntries = useMemo(
+    () => entries.filter((item) => item.status === 'pending'),
+    [entries],
+  );
+  const approvedEntries = useMemo(
+    () => entries.filter((item) => item.status === 'approved'),
+    [entries],
+  );
+  const rejectedEntries = useMemo(
+    () => entries.filter((item) => item.status === 'rejected' || item.status === 'returned'),
+    [entries],
+  );
+  const pendingEditRequests = useMemo(
+    () => editRequests.filter((item) => item.status === 'pending'),
+    [editRequests],
+  );
+  const decidedEditRequests = useMemo(
+    () => editRequests.filter((item) => item.status !== 'pending'),
+    [editRequests],
+  );
+
+  const currentEntryPool = useMemo(() => {
+    if (activeTab === 'approved') return approvedEntries;
+    if (activeTab === 'rejected') return rejectedEntries;
+    return pendingEntries;
+  }, [activeTab, approvedEntries, rejectedEntries, pendingEntries]);
+
   const typeCounts = useMemo(() => {
     const map = new Map<ApprovalDocumentType, number>();
-    for (const item of inbox) {
+    for (const item of currentEntryPool) {
       map.set(item.documentType, (map.get(item.documentType) ?? 0) + 1);
     }
     return [...map.entries()];
-  }, [inbox]);
+  }, [currentEntryPool]);
 
   const effectiveFilter =
-    typeFilter !== ALL_TYPES && !inbox.some((item) => item.documentType === typeFilter)
+    typeFilter !== ALL_TYPES && !currentEntryPool.some((item) => item.documentType === typeFilter)
       ? ALL_TYPES
       : typeFilter;
 
-  const visibleInbox = useMemo(
+  const visibleEntries = useMemo(
     () =>
       effectiveFilter === ALL_TYPES
-        ? inbox
-        : inbox.filter((item) => item.documentType === effectiveFilter),
-    [inbox, effectiveFilter],
+        ? currentEntryPool
+        : currentEntryPool.filter((item) => item.documentType === effectiveFilter),
+    [currentEntryPool, effectiveFilter],
   );
 
   const cleanSelectedIds = useMemo(
     () =>
       selectedIds.filter((id) => {
-        const match = visibleInbox.find((row) => row.id === id);
-        return Boolean(match && !bulkApproveBlocker(match));
+        const match = visibleEntries.find((row) => row.id === id);
+        return Boolean(match && match.status === 'pending' && !bulkApproveBlocker(match));
       }),
-    [selectedIds, visibleInbox],
+    [selectedIds, visibleEntries],
   );
 
   const activeRequest = useMemo(
-    () => inbox.find((item) => item.id === activeId) ?? null,
-    [inbox, activeId],
+    () => entries.find((item) => item.id === activeId) ?? null,
+    [entries, activeId],
   );
 
   useEffect(() => {
@@ -371,6 +483,7 @@ export function ApprovalsPage() {
         return {
           meta: [
             { label: 'Voucher type', value: voucher.type },
+            { label: 'Number', value: voucher.number ?? 'Draft' },
             { label: 'Date', value: formatIsoDate(voucher.voucherDate) },
           ],
           narration: voucher.narration,
@@ -450,8 +563,8 @@ export function ApprovalsPage() {
     }
   }
 
-  async function handleDrawerDecision(decision: 'approve' | 'return') {
-    if (!activeRequest) return;
+  async function handleDrawerDecision(decision: ApprovalDecision) {
+    if (!activeRequest || !canApprove) return;
     const problem = validateDecision(decision, comment.trim());
     if (problem) {
       setDecisionError(problem);
@@ -462,8 +575,8 @@ export function ApprovalsPage() {
     setDecisionError(null);
     try {
       await decideApproval(company.id, activeRequest.id, decision, comment.trim());
-      const currentIdx = visibleInbox.findIndex((item) => item.id === activeRequest.id);
-      const remaining = visibleInbox.filter((item) => item.id !== activeRequest.id);
+      const currentIdx = visibleEntries.findIndex((item) => item.id === activeRequest.id);
+      const remaining = visibleEntries.filter((item) => item.id !== activeRequest.id);
       const nextItem =
         remaining.length > 0
           ? remaining[Math.min(currentIdx >= 0 ? currentIdx : 0, remaining.length - 1)]
@@ -473,7 +586,9 @@ export function ApprovalsPage() {
       setNotice(
         decision === 'approve'
           ? `Approved "${activeRequest.title}".`
-          : `Returned "${activeRequest.title}" for correction.`,
+          : decision === 'return'
+            ? `Returned "${activeRequest.title}" for correction.`
+            : `Rejected "${activeRequest.title}".`,
       );
       await revalidator.revalidate();
     } catch (err) {
@@ -486,7 +601,7 @@ export function ApprovalsPage() {
   }
 
   async function executeBulkApprove() {
-    if (cleanSelectedIds.length === 0) return;
+    if (cleanSelectedIds.length === 0 || !canApprove) return;
     setBulkBusy(true);
     try {
       for (const id of cleanSelectedIds) {
@@ -508,6 +623,40 @@ export function ApprovalsPage() {
     }
   }
 
+  async function submitEditRequestDecision() {
+    if (!editDecisionTarget || !canApprove) return;
+    const trimmed = editComment.trim();
+    const problem = validateEditRequestDecision(editDecisionTarget.decision, trimmed);
+    if (problem) {
+      setEditDecisionError(problem);
+      return;
+    }
+    setEditDeciding(true);
+    setEditDecisionError(null);
+    try {
+      await decideEditRequest(
+        company.id,
+        editDecisionTarget.request.id,
+        editDecisionTarget.decision,
+        trimmed,
+      );
+      setNotice(
+        editDecisionTarget.decision === 'approve'
+          ? `Approved edit request for "${editDecisionTarget.request.documentTitle}".`
+          : `Rejected edit request for "${editDecisionTarget.request.documentTitle}".`,
+      );
+      setEditDecisionTarget(null);
+      setEditComment('');
+      await revalidator.revalidate();
+    } catch (caught) {
+      setEditDecisionError(
+        caught instanceof ApiError ? caught.message : 'Could not save edit request decision.',
+      );
+    } finally {
+      setEditDeciding(false);
+    }
+  }
+
   const cleanSelectedSet = useMemo(() => new Set(cleanSelectedIds), [cleanSelectedIds]);
   const toggleBulkSelect = useCallback((id: string, nextChecked: boolean) => {
     setSelectedIds((curr) =>
@@ -519,9 +668,10 @@ export function ApprovalsPage() {
     [cleanSelectedSet, toggleBulkSelect, bulkBusy],
   );
 
-  const columns = useMemo<GridColDef<ApprovalRequest>[]>(
-    () => [
-      {
+  const columns = useMemo<GridColDef<ApprovalRequest>[]>(() => {
+    const base: GridColDef<ApprovalRequest>[] = [];
+    if (activeTab === 'pending-entries' && canApprove) {
+      base.push({
         field: 'bulkSelect',
         headerName: '',
         width: 54,
@@ -529,7 +679,9 @@ export function ApprovalsPage() {
         filterable: false,
         disableColumnMenu: true,
         renderCell: ({ row }) => <BulkSelectCell row={row} />,
-      },
+      });
+    }
+    base.push(
       {
         field: 'documentType',
         headerName: 'Type',
@@ -544,36 +696,76 @@ export function ApprovalsPage() {
         type: 'number',
         valueFormatter: (value: number) => formatPaise(value),
       },
-      {
-        field: 'reviewStatus',
-        headerName: 'Review & Policy',
-        minWidth: 220,
-        flex: 0.9,
+    );
+
+    if (activeTab === 'pending-entries') {
+      base.push(
+        {
+          field: 'reviewStatus',
+          headerName: 'Review & Policy',
+          minWidth: 220,
+          flex: 0.9,
+          sortable: false,
+          renderCell: ({ row }) => {
+            const blocker = bulkApproveBlocker(row);
+            const flags = row.policyFlags ?? [];
+            return (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', overflow: 'hidden' }}>
+                {flags.length > 0 && <PolicyFlagsSummaryChip flags={flags} />}
+                <Tooltip title={blocker ?? 'Clean low-value item with receipt attached'}>
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color={blocker ? 'warning' : 'success'}
+                    label={blocker ? 'Drawer review required' : 'Bulk ready'}
+                  />
+                </Tooltip>
+              </Stack>
+            );
+          },
+        },
+        {
+          field: 'currentStep',
+          headerName: 'Step',
+          width: 190,
+          valueGetter: (_value, row) => approvalStepLabel(row),
+        },
+      );
+    } else {
+      base.push({
+        field: 'decisionOutcome',
+        headerName: activeTab === 'approved' ? 'Approved details' : 'Rejection / return reason',
+        flex: 1,
+        minWidth: 240,
         sortable: false,
         renderCell: ({ row }) => {
-          const blocker = bulkApproveBlocker(row);
-          const flags = row.policyFlags ?? [];
+          const summary = latestDecisionSummary(row);
           return (
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', overflow: 'hidden' }}>
-              {flags.length > 0 && <PolicyFlagsSummaryChip flags={flags} />}
-              <Tooltip title={blocker ?? 'Clean low-value item with receipt attached'}>
+            <Stack spacing={0.25} sx={{ py: 0.5, overflow: 'hidden' }}>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Chip
                   size="small"
-                  variant="outlined"
-                  color={blocker ? 'warning' : 'success'}
-                  label={blocker ? 'Drawer review required' : 'Bulk ready'}
+                  color={row.status === 'approved' ? 'success' : 'error'}
+                  label={APPROVAL_STATUS_LABELS[row.status]}
                 />
-              </Tooltip>
+                {summary && (
+                  <Typography variant="caption" color="text.secondary" noWrap>
+                    by {summary.actorName} · {dateTimeFmt.format(new Date(summary.at))}
+                  </Typography>
+                )}
+              </Stack>
+              {summary?.comment && (
+                <Typography variant="caption" color="text.primary" noWrap>
+                  {summary.comment}
+                </Typography>
+              )}
             </Stack>
           );
         },
-      },
-      {
-        field: 'currentStep',
-        headerName: 'Step',
-        width: 190,
-        valueGetter: (_value, row) => approvalStepLabel(row),
-      },
+      });
+    }
+
+    base.push(
       { field: 'submittedByName', headerName: 'Submitted by', width: 150 },
       {
         field: 'submittedAt',
@@ -581,17 +773,21 @@ export function ApprovalsPage() {
         width: 120,
         valueFormatter: (value: string) => submittedOn.format(new Date(value)),
       },
-    ],
-    [],
-  );
+    );
+    return base;
+  }, [activeTab, canApprove]);
 
-  const selectedRows = visibleInbox.filter((item) => cleanSelectedIds.includes(item.id));
+  const selectedRows = visibleEntries.filter((item) => cleanSelectedIds.includes(item.id));
   const selectedTotalPaise = selectedRows.reduce((sum, item) => sum + item.amountPaise, 0);
-  const activeBlocker = activeRequest ? bulkApproveBlocker(activeRequest) : null;
+  const activeBlocker =
+    activeRequest && activeRequest.status === 'pending' ? bulkApproveBlocker(activeRequest) : null;
   const fullPagePath =
-    activeRequest && DOCUMENT_PATHS[activeRequest.documentType]
-      ? `/c/${company.id}/${DOCUMENT_PATHS[activeRequest.documentType]}/${activeRequest.documentId}`
+    activeRequest && APPROVAL_DOCUMENT_PATHS[activeRequest.documentType]
+      ? `/c/${company.id}/${APPROVAL_DOCUMENT_PATHS[activeRequest.documentType]}/${activeRequest.documentId}`
       : null;
+
+  const displayedEditRequests =
+    activeTab === 'edit-requests' ? pendingEditRequests : decidedEditRequests;
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
@@ -599,77 +795,258 @@ export function ApprovalsPage() {
         <CompanyHeader
           company={company}
           title="Approvals"
-          subtitle="Click any row to inspect details and receipts in the review drawer, or bulk approve clean low-value items."
+          subtitle={
+            canApprove
+              ? 'Review pending entries, inspect edit requests, and track full approval and modification history.'
+              : 'Track approval status, rejection reasons, and edit request history for entries submitted by your team.'
+          }
         />
 
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={1.5}
-          sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
-        >
-          <Stack
-            direction="row"
-            spacing={1}
-            useFlexGap
-            sx={{ flexWrap: 'wrap' }}
-            aria-label="Document type filters"
+        <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
+          <Tabs
+            value={activeTab}
+            onChange={(_event, next: ApprovalsTabKey) => {
+              setSelectedIds([]);
+              setSearchParams(next === 'pending-entries' ? {} : { tab: next }, { replace: true });
+            }}
+            variant="scrollable"
+            scrollButtons="auto"
+            aria-label="Approval sections"
           >
-            <Chip
-              clickable
-              color={effectiveFilter === ALL_TYPES ? 'primary' : 'default'}
-              variant={effectiveFilter === ALL_TYPES ? 'filled' : 'outlined'}
-              label={`All (${inbox.length})`}
-              onClick={() => setTypeFilter(ALL_TYPES)}
+            <Tab value="pending-entries" label={`Pending Entries (${pendingEntries.length})`} />
+            <Tab
+              value="edit-requests"
+              label={`Pending Edit Requests (${pendingEditRequests.length})`}
             />
-            {typeCounts.map(([docType, count]) => (
-              <Chip
-                key={docType}
-                clickable
-                color={effectiveFilter === docType ? 'primary' : 'default'}
-                variant={effectiveFilter === docType ? 'filled' : 'outlined'}
-                label={`${approvalDocumentLabel(docType)} (${count})`}
-                onClick={() => setTypeFilter(docType)}
-              />
-            ))}
-          </Stack>
+            <Tab value="approved" label={`Approved (${approvedEntries.length})`} />
+            <Tab value="rejected" label={`Rejected (${rejectedEntries.length})`} />
+            <Tab
+              value="edit-history"
+              label={`Edit Request History (${decidedEditRequests.length})`}
+            />
+          </Tabs>
+        </Box>
 
-          <Button
-            variant="contained"
-            startIcon={<DoneAllIcon />}
-            disabled={cleanSelectedIds.length === 0 || bulkBusy}
-            onClick={() => setConfirmBulkOpen(true)}
-          >
-            Bulk Approve Selected ({cleanSelectedIds.length})
-          </Button>
-        </Stack>
-
-        <Typography variant="caption" color="text.secondary">
-          Bulk approval is enabled only for clean items at or below{' '}
-          {formatPaise(BULK_APPROVE_MAX_AMOUNT_PAISE)} with no policy flags and supporting
-          attachments uploaded. Flagged, missing-receipt, or higher-value items require inspection
-          in the review drawer.
-        </Typography>
-
-        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-          <BulkSelectionContext.Provider value={bulkSelectionCtx}>
-            <DataGrid
-              aria-label="Approval inbox"
-              rows={visibleInbox}
-              columns={columns}
-              autoHeight
-              disableVirtualization
-              disableRowSelectionOnClick
-              hideFooter={visibleInbox.length <= 25}
-              onRowClick={({ row }: { row: ApprovalRequest }) => {
-                setComment('');
-                setDecisionError(null);
-                setActiveId(row.id);
+        {(activeTab === 'pending-entries' ||
+          activeTab === 'approved' ||
+          activeTab === 'rejected') && (
+          <>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{
+                justifyContent: 'space-between',
+                alignItems: { sm: 'center' },
+                flexWrap: 'wrap',
               }}
-              localeText={{ noRowsLabel: 'Nothing is waiting for your approval.' }}
-              sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
-            />
-          </BulkSelectionContext.Provider>
-        </Paper>
+            >
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ flexWrap: 'wrap' }}
+                aria-label="Document type filters"
+              >
+                <Chip
+                  clickable
+                  color={effectiveFilter === ALL_TYPES ? 'primary' : 'default'}
+                  variant={effectiveFilter === ALL_TYPES ? 'filled' : 'outlined'}
+                  label={`All (${currentEntryPool.length})`}
+                  onClick={() => setTypeFilter(ALL_TYPES)}
+                />
+                {typeCounts.map(([docType, count]) => (
+                  <Chip
+                    key={docType}
+                    clickable
+                    color={effectiveFilter === docType ? 'primary' : 'default'}
+                    variant={effectiveFilter === docType ? 'filled' : 'outlined'}
+                    label={`${approvalDocumentLabel(docType)} (${count})`}
+                    onClick={() => setTypeFilter(docType)}
+                  />
+                ))}
+              </Stack>
+
+              {activeTab === 'pending-entries' && canApprove && (
+                <Button
+                  variant="contained"
+                  startIcon={<DoneAllIcon />}
+                  disabled={cleanSelectedIds.length === 0 || bulkBusy}
+                  onClick={() => setConfirmBulkOpen(true)}
+                >
+                  Bulk Approve Selected ({cleanSelectedIds.length})
+                </Button>
+              )}
+            </Stack>
+
+            {activeTab === 'pending-entries' && canApprove && (
+              <Typography variant="caption" color="text.secondary">
+                Bulk approval is enabled only for clean items at or below{' '}
+                {formatPaise(BULK_APPROVE_MAX_AMOUNT_PAISE)} with no policy flags and supporting
+                attachments uploaded. Flagged, missing-receipt, or higher-value items require
+                inspection in the review drawer.
+              </Typography>
+            )}
+
+            <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+              <BulkSelectionContext.Provider value={bulkSelectionCtx}>
+                <DataGrid
+                  aria-label="Approval inbox"
+                  rows={visibleEntries}
+                  columns={columns}
+                  autoHeight
+                  disableVirtualization
+                  disableRowSelectionOnClick
+                  getRowHeight={() => (activeTab === 'pending-entries' ? 52 : 'auto')}
+                  hideFooter={visibleEntries.length <= 25}
+                  onRowClick={({ row }: { row: ApprovalRequest }) => {
+                    setComment('');
+                    setDecisionError(null);
+                    setActiveId(row.id);
+                  }}
+                  localeText={{
+                    noRowsLabel:
+                      activeTab === 'pending-entries'
+                        ? 'No entries are waiting for approval.'
+                        : activeTab === 'approved'
+                          ? 'No approved entries recorded yet.'
+                          : 'No rejected or returned entries.',
+                  }}
+                  sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+                />
+              </BulkSelectionContext.Provider>
+            </Paper>
+          </>
+        )}
+
+        {(activeTab === 'edit-requests' || activeTab === 'edit-history') && (
+          <Stack spacing={2}>
+            {displayedEditRequests.length === 0 ? (
+              <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
+                <Typography color="text.secondary">
+                  {activeTab === 'edit-requests'
+                    ? 'No pending edit requests.'
+                    : 'No completed or decided edit requests yet.'}
+                </Typography>
+              </Paper>
+            ) : (
+              displayedEditRequests.map((item) => {
+                const entryPath = APPROVAL_DOCUMENT_PATHS[item.documentType]
+                  ? `/c/${company.id}/${APPROVAL_DOCUMENT_PATHS[item.documentType]}/${item.documentId}`
+                  : null;
+                return (
+                  <Paper key={item.id} variant="outlined" sx={{ p: 2.5 }}>
+                    <Stack spacing={1.5}>
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={1}
+                        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                      >
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          useFlexGap
+                          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                        >
+                          <Chip
+                            size="small"
+                            color="primary"
+                            variant="outlined"
+                            label={approvalDocumentLabel(item.documentType)}
+                          />
+                          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>
+                            {item.documentTitle}
+                          </Typography>
+                          <Chip
+                            size="small"
+                            color={editStatusChipColor(item.status)}
+                            label={EDIT_REQUEST_STATUS_LABELS[item.status]}
+                          />
+                        </Stack>
+                        {entryPath && (
+                          <Button
+                            size="small"
+                            component={RouterLink}
+                            to={entryPath}
+                            endIcon={<OpenInNewIcon fontSize="small" />}
+                          >
+                            Open entry
+                          </Button>
+                        )}
+                      </Stack>
+
+                      <Typography variant="caption" color="text.secondary">
+                        Requested by {item.requestedByName} ·{' '}
+                        {dateTimeFmt.format(new Date(item.requestedAt))} · Original entry (
+                        {item.originalSnapshot.status.toUpperCase()}):{' '}
+                        {formatPaise(item.originalSnapshot.amountPaise)}
+                        {item.originalSnapshot.documentDate
+                          ? ` · Dated ${item.originalSnapshot.documentDate}`
+                          : ''}
+                      </Typography>
+
+                      <Box sx={{ bgcolor: 'background.default', p: 1.5, borderRadius: 1 }}>
+                        <Stack spacing={0.75}>
+                          <Typography variant="body2">
+                            <strong>Reason:</strong> {item.reason}
+                          </Typography>
+                          <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                            <strong>Requested changes:</strong> {item.requestedChanges}
+                          </Typography>
+                          {item.originalSnapshot.narration && (
+                            <Typography variant="caption" color="text.secondary">
+                              Original narration: {item.originalSnapshot.narration}
+                            </Typography>
+                          )}
+                        </Stack>
+                      </Box>
+
+                      {item.decidedAt && (
+                        <Typography variant="body2" color="text.secondary">
+                          {item.status === 'rejected' ? 'Rejected' : 'Approved'} by{' '}
+                          {item.decidedByName ?? 'Owner'} on{' '}
+                          {dateTimeFmt.format(new Date(item.decidedAt))}
+                          {item.decisionComment ? ` — "${item.decisionComment}"` : ''}
+                          {item.completedAt
+                            ? ` · Completed on ${dateTimeFmt.format(new Date(item.completedAt))}`
+                            : ''}
+                        </Typography>
+                      )}
+
+                      {item.status === 'pending' && canApprove && (
+                        <Stack direction="row" spacing={1}>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="success"
+                            onClick={() => {
+                              setEditDecisionTarget({ request: item, decision: 'approve' });
+                              setEditComment('');
+                              setEditDecisionError(null);
+                            }}
+                          >
+                            Approve edit request
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="error"
+                            onClick={() => {
+                              setEditDecisionTarget({ request: item, decision: 'reject' });
+                              setEditComment('');
+                              setEditDecisionError(null);
+                            }}
+                          >
+                            Reject edit request
+                          </Button>
+                        </Stack>
+                      )}
+                    </Stack>
+                  </Paper>
+                );
+              })
+            )}
+          </Stack>
+        )}
       </Stack>
 
       <Drawer
@@ -707,7 +1084,24 @@ export function ApprovalsPage() {
                     color="primary"
                     label={approvalDocumentLabel(activeRequest.documentType)}
                   />
-                  <Chip size="small" variant="outlined" label={approvalStepLabel(activeRequest)} />
+                  <Chip
+                    size="small"
+                    color={
+                      activeRequest.status === 'approved'
+                        ? 'success'
+                        : activeRequest.status === 'rejected' || activeRequest.status === 'returned'
+                          ? 'error'
+                          : 'warning'
+                    }
+                    label={APPROVAL_STATUS_LABELS[activeRequest.status]}
+                  />
+                  {activeRequest.status === 'pending' && (
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={approvalStepLabel(activeRequest)}
+                    />
+                  )}
                 </Stack>
                 <Typography variant="h6" component="h2" sx={{ wordBreak: 'break-word' }}>
                   {activeRequest.title}
@@ -753,7 +1147,10 @@ export function ApprovalsPage() {
                 </Paper>
 
                 {(activeRequest.policyFlags?.length ?? 0) > 0 && (
-                  <PolicyFlagsAlert flags={activeRequest.policyFlags} ariaLabel="Drawer policy flags" />
+                  <PolicyFlagsAlert
+                    flags={activeRequest.policyFlags}
+                    ariaLabel="Drawer policy flags"
+                  />
                 )}
 
                 {activeBlocker && (
@@ -787,7 +1184,10 @@ export function ApprovalsPage() {
                               <Typography variant="body2" color="text.secondary">
                                 {entry.label}
                               </Typography>
-                              <Typography variant="body2" sx={{ fontWeight: 500, textAlign: 'right' }}>
+                              <Typography
+                                variant="body2"
+                                sx={{ fontWeight: 500, textAlign: 'right' }}
+                              >
                                 {entry.value}
                               </Typography>
                             </Stack>
@@ -839,8 +1239,8 @@ export function ApprovalsPage() {
                         <Alert
                           severity={
                             activeRequest.documentType === 'bill' ||
-                              activeRequest.documentType === 'expense' ||
-                              activeRequest.documentType === 'claim'
+                            activeRequest.documentType === 'expense' ||
+                            activeRequest.documentType === 'claim'
                               ? 'warning'
                               : 'info'
                           }
@@ -887,46 +1287,90 @@ export function ApprovalsPage() {
                     </Box>
                   </>
                 )}
+
+                {activeRequest.events.length > 0 && (
+                  <Box>
+                    <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
+                      Approval timeline
+                    </Typography>
+                    <Paper variant="outlined" sx={{ px: 2, py: 1 }}>
+                      <List dense disablePadding aria-label="Approval timeline">
+                        {activeRequest.events.map((ev, idx) => (
+                          <ListItem key={idx} disableGutters>
+                            <ListItemText
+                              primary={`${APPROVAL_ACTION_LABELS[ev.action]} by ${ev.actorName}${ev.stepName ? ` (${ev.stepName})` : ''}`}
+                              secondary={
+                                <>
+                                  {dateTimeFmt.format(new Date(ev.at))}
+                                  {ev.comment ? ` — "${ev.comment}"` : ''}
+                                </>
+                              }
+                            />
+                          </ListItem>
+                        ))}
+                      </List>
+                    </Paper>
+                  </Box>
+                )}
               </Stack>
             </Box>
 
-            <Divider />
-            <Stack spacing={1.5} sx={{ p: 2.5, bgcolor: 'background.paper' }}>
-              {decisionError && <Alert severity="error">{decisionError}</Alert>}
-              <TextField
-                label="Review comment"
-                size="small"
-                multiline
-                minRows={2}
-                value={comment}
-                disabled={deciding}
-                onChange={(event) => {
-                  setComment(event.target.value);
-                  setDecisionError(null);
-                }}
-                helperText="Optional when approving; required when returning for correction."
-              />
-              <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'space-between' }}>
-                <Button
-                  variant="outlined"
-                  color="warning"
-                  startIcon={<ReplayIcon />}
-                  disabled={deciding}
-                  onClick={() => void handleDrawerDecision('return')}
-                >
-                  Return for correction
-                </Button>
-                <Button
-                  variant="contained"
-                  color="success"
-                  startIcon={<CheckIcon />}
-                  disabled={deciding}
-                  onClick={() => void handleDrawerDecision('approve')}
-                >
-                  Approve
-                </Button>
-              </Stack>
-            </Stack>
+            {activeRequest.status === 'pending' && canApprove && (
+              <>
+                <Divider />
+                <Stack spacing={1.5} sx={{ p: 2.5, bgcolor: 'background.paper' }}>
+                  {decisionError && <Alert severity="error">{decisionError}</Alert>}
+                  <TextField
+                    label="Review comment"
+                    size="small"
+                    multiline
+                    minRows={2}
+                    value={comment}
+                    disabled={deciding}
+                    onChange={(event) => {
+                      setComment(event.target.value);
+                      setDecisionError(null);
+                    }}
+                    helperText="Optional when approving; required when rejecting or returning for correction."
+                  />
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    useFlexGap
+                    sx={{ flexWrap: 'wrap', justifyContent: 'space-between' }}
+                  >
+                    <Stack direction="row" spacing={1}>
+                      <Button
+                        variant="outlined"
+                        color="error"
+                        disabled={deciding}
+                        onClick={() => void handleDrawerDecision('reject')}
+                      >
+                        Reject
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        color="warning"
+                        startIcon={<ReplayIcon />}
+                        disabled={deciding}
+                        onClick={() => void handleDrawerDecision('return')}
+                      >
+                        Return for correction
+                      </Button>
+                    </Stack>
+                    <Button
+                      variant="contained"
+                      color="success"
+                      startIcon={<CheckIcon />}
+                      disabled={deciding}
+                      onClick={() => void handleDrawerDecision('approve')}
+                    >
+                      Approve
+                    </Button>
+                  </Stack>
+                </Stack>
+              </>
+            )}
           </Box>
         )}
       </Drawer>
@@ -986,6 +1430,64 @@ export function ApprovalsPage() {
             onClick={() => void executeBulkApprove()}
           >
             {bulkBusy ? 'Approving…' : 'Confirm & Bulk Approve'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editDecisionTarget)}
+        onClose={() => !editDeciding && setEditDecisionTarget(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>
+          {editDecisionTarget?.decision === 'approve'
+            ? 'Approve edit request?'
+            : 'Reject edit request'}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 0.5 }}>
+            <DialogContentText>
+              {editDecisionTarget?.decision === 'approve'
+                ? 'Approving unlocks the approved entry to Draft (or enables single reversal for posted entries) so the Accountant can apply changes and resubmit.'
+                : 'Provide a clear reason for rejecting this edit request.'}
+            </DialogContentText>
+            <TextField
+              label={
+                editDecisionTarget?.decision === 'approve'
+                  ? 'Comment (optional)'
+                  : 'Rejection reason'
+              }
+              value={editComment}
+              onChange={(event) => {
+                setEditComment(event.target.value);
+                setEditDecisionError(null);
+              }}
+              required={editDecisionTarget?.decision === 'reject'}
+              multiline
+              minRows={2}
+              fullWidth
+              autoFocus
+              error={Boolean(editDecisionError)}
+              helperText={editDecisionError}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditDecisionTarget(null)} disabled={editDeciding}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            color={editDecisionTarget?.decision === 'approve' ? 'success' : 'error'}
+            disabled={editDeciding}
+            onClick={() => void submitEditRequestDecision()}
+          >
+            {editDeciding
+              ? 'Saving…'
+              : editDecisionTarget?.decision === 'approve'
+                ? 'Approve edit request'
+                : 'Reject edit request'}
           </Button>
         </DialogActions>
       </Dialog>

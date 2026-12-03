@@ -62,7 +62,7 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
 
     const ownerApi = await loginApi(playwright, owner);
     company = await createCompanyViaApi(ownerApi, 'FlowRecovery');
-    grantCompany(accountant.email, company.code, 'company_admin');
+    grantCompany(accountant.email, company.code, 'accountant');
 
     const acctApi = await loginApi(playwright, accountant);
     const today = todayInIndia();
@@ -252,9 +252,31 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     });
     expect(vouRes.status(), await vouRes.text()).toBe(201);
     postedVoucherId = ((await vouRes.json()) as { id: string }).id;
-    const postVou = await acctApi.post(`/api/c/${company.id}/vouchers/${postedVoucherId}/post`);
+    const postVou = await ownerApi.post(`/api/c/${company.id}/vouchers/${postedVoucherId}/post`);
     expect(postVou.status(), await postVou.text()).toBe(200);
     postedVoucherNumber = ((await postVou.json()) as { number: string }).number;
+
+    // Owner approves edit requests for postedInvoice, postedExpense, and postedVoucher so
+    // the Accountant can use Cancel & Fix Entry safely per the edit-approval workflow.
+    for (const target of [
+      { documentType: 'invoice', documentId: postedInvoiceId },
+      { documentType: 'expense', documentId: postedExpenseId },
+      { documentType: 'journal', documentId: postedVoucherId },
+    ] as const) {
+      const erRes = await acctApi.post(`/api/c/${company.id}/edit-requests`, {
+        data: {
+          ...target,
+          reason: 'Fixture correction required',
+          requestedChanges: 'Reverse and re-enter corrected document',
+        },
+      });
+      expect(erRes.status(), await erRes.text()).toBe(201);
+      const er = (await erRes.json()) as { id: string };
+      const decRes = await ownerApi.post(`/api/c/${company.id}/edit-requests/${er.id}/decisions`, {
+        data: { decision: 'approve', comment: 'Approved for fixture fix' },
+      });
+      expect(decRes.status(), await decRes.text()).toBe(200);
+    }
 
     await acctApi.dispose();
     await ownerApi.dispose();

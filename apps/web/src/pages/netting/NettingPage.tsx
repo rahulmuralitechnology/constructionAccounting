@@ -33,6 +33,7 @@ import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, postNetting, submitNetting } from '../../api';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface NettingData {
@@ -42,7 +43,8 @@ export interface NettingData {
   userId: string;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -155,7 +157,7 @@ export function NettingPage() {
                 Post netting
               </Button>
             )}
-            {netting.status === 'draft' && (
+            {(netting.status === 'draft' || netting.status === 'rejected') && (
               <Stack direction="row" spacing={1.5}>
                 {can(company.role, 'accounting', 'edit') && (
                   <Button
@@ -321,6 +323,15 @@ export function NettingPage() {
             onDecided={(message) => setNotice(message)}
           />
         )}
+
+        <EditRequestPanel
+          company={company}
+          documentType="netting"
+          documentId={netting.id}
+          documentTitle={`${netting.nettingNumber} — ${netting.partyName}`}
+          documentStatus={netting.status}
+          onChanged={() => void revalidator.revalidate()}
+        />
 
         <RecordHistory entries={history} />
       </Stack>

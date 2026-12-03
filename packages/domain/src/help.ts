@@ -1,23 +1,12 @@
 import type { CompanyRole } from './users';
 
-export const HELP_ROLES = [
-  'owner',
-  'accountant',
-  'cashier',
-  'project_manager',
-  'approver',
-  'auditor',
-] as const;
+export const HELP_ROLES = ['owner', 'accountant'] as const;
 
 export type HelpRole = (typeof HELP_ROLES)[number];
 
 export const HELP_ROLE_LABELS: Record<HelpRole, string> = {
   owner: 'Owner',
   accountant: 'Accountant',
-  cashier: 'Cashier',
-  project_manager: 'Project Manager',
-  approver: 'Approver',
-  auditor: 'Auditor',
 };
 
 export const isHelpRole = (value: unknown): value is HelpRole =>
@@ -211,7 +200,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     linkLabel: 'Petty cash guide',
     summary:
       'Manage site petty cash funds, record voucher disbursements with custodian checks, perform denomination reconciliations, and request replenishments.',
-    roles: ['cashier'],
+    roles: ['accountant'],
     contextPaths: ['/petty-cash', '/cash-position'],
     companyRouteSegment: 'petty-cash',
     sections: [
@@ -238,7 +227,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     linkLabel: 'Payouts & receipts guide',
     summary:
       'Execute approved employee claim reimbursements, supplier cheque payments, and customer receipts cleanly in the office or offline desktop app.',
-    roles: ['cashier'],
+    roles: ['accountant'],
     contextPaths: [
       '/reimbursements',
       '/payments',
@@ -272,7 +261,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     linkLabel: 'Projects & cost guide',
     summary:
       'Set up construction project budgets across categories, log site material consumption, labour attendance/bills, and equipment hire against WBS budgets.',
-    roles: ['project_manager'],
+    roles: ['accountant'],
     contextPaths: ['/projects', '/billable-costs', '/dimensions'],
     companyRouteSegment: 'projects',
     sections: [
@@ -299,7 +288,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     linkLabel: 'Client billing guide',
     summary:
       'Prepare progress RA invoices using milestone, exact-cost, cost-plus, or agreed-rate billing rules, track variations, and manage retention releases.',
-    roles: ['project_manager'],
+    roles: ['accountant'],
     contextPaths: ['/invoices'],
     companyRouteSegment: 'invoices',
     sections: [
@@ -320,38 +309,38 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
   },
   {
     id: 'approver-workflow-limits',
-    title: 'Approval Inbox & Sign-Off Thresholds',
-    shortTitle: 'Approvals & limits',
+    title: 'Approval Inbox & Edit Request Review',
+    shortTitle: 'Approvals & edit requests',
     linkLabel: 'Approvals guide',
     summary:
-      'Review pending vouchers, supplier bills, office expenses, and TA/DA claims routed to your monetary tier, inspect policy exceptions, and record approvals or rejections.',
-    roles: ['approver'],
-    contextPaths: ['/approvals', '/approval-workflows'],
+      'Review pending vouchers, supplier bills, client invoices, expenses, TA/DA claims, and edit requests submitted by Accountants, inspect policy exceptions, and record approvals or rejections.',
+    roles: ['owner'],
+    contextPaths: ['/approvals', '/approval-workflows', '/owner-approvals'],
     companyRouteSegment: 'approvals',
     sections: [
       {
         heading: 'Inspecting Pending Submissions',
         steps: [
-          'Open Approvals to view every draft submitted for your sign-off tier with attached supporting receipts and policy flags.',
-          'Verify amounts fall within your assigned per-company Approval Limit; items above your ceiling escalate automatically to Company Admin / Owner.',
+          'Open Owner approvals or company Approvals to view every entry or edit request submitted for Owner review with attached supporting documents and policy flags.',
+          'Review complete entry details, amounts, totals, creator details, and modification history before deciding.',
         ],
       },
       {
         heading: 'Approve or Reject with Audit Notes',
         steps: [
-          'Click Approve & Post (or Reject with a clear reason) — every decision writes an immutable entry in the item audit history.',
+          'Click Approve (or Reject with a clear reason) — every decision writes an immutable entry in the item audit history.',
         ],
       },
     ],
   },
   {
     id: 'auditor-inspection',
-    title: 'Read-Only Audit Inspection & Statutory Exports',
+    title: 'Audit Inspection & Statutory Exports',
     shortTitle: 'Audit inspection',
     linkLabel: 'Audit inspection guide',
     summary:
-      'Inspect company ledgers, financial reports, migration reconciliations, tax sign-offs, and chronological audit trails in read-only mode.',
-    roles: ['auditor'],
+      'Inspect company ledgers, financial reports, migration reconciliations, tax sign-offs, and chronological audit trails with full XLSX/CSV/PDF exports.',
+    roles: ['owner', 'accountant'],
     contextPaths: ['/ageing', '/expense-reports', '/project-reports'],
     companyRouteSegment: 'trial-balance',
     sections: [
@@ -371,7 +360,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     linkLabel: 'Claims guide',
     summary:
       'Prepare, validate, approve, and settle employee travel & daily allowance (TA/DA) claims using actual receipt lines or employee-grade fixed allowances.',
-    roles: ['cashier', 'project_manager', 'approver', 'accountant', 'owner'],
+    roles: ['accountant', 'owner'],
     contextPaths: ['/claims', '/tada-grades', '/expense-policies', '/employee-advances'],
     companyRouteSegment: 'claims',
     sections: [
@@ -392,7 +381,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
       {
         heading: '3. Submit, Approve, Post & Reimburse',
         steps: [
-          'Submit the claim for Approver review. Once approved and posted, Cashier settles the net payable via Employee reimbursements.',
+          'Submit the claim for Owner approval. Once approved and posted, settle the net payable via Employee reimbursements.',
         ],
       },
     ],
@@ -400,7 +389,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
 ];
 
 export function helpRoleForMember(isOwner: boolean, role: CompanyRole | null): HelpRole {
-  if (isOwner || role === null || role === 'company_admin') return 'owner';
+  if (isOwner || role === null) return 'owner';
   return role;
 }
 

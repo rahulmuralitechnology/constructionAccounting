@@ -56,23 +56,18 @@ const acceptBody = z.object({ token: z.string().min(20).max(200), password: z.st
 
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'User not found.' };
 const INVALID_INVITATION =
-  'This invitation link is invalid, has expired or has already been used. Ask your administrator to send a new one.';
+  'This invitation link is invalid, has expired or has already been used. Ask the Owner to send a new one.';
 
 function sendError(reply: FastifyReply, status: number, body: ApiErrorBody) {
   return reply.code(status).send(body);
 }
 
 /**
- * Companies whose users the viewer may manage: every company for the owner, otherwise the
- * companies where the viewer is a Company Administrator.
+ * Companies whose users the viewer may manage: every company for the owner, none for accountants.
  */
 async function managedCompanyIds(db: Database, viewer: AuthUser): Promise<string[] | 'all'> {
-  if (viewer.isOwner) return 'all';
-  const rows = await db
-    .select({ companyId: companyMembers.companyId })
-    .from(companyMembers)
-    .where(and(eq(companyMembers.userId, viewer.id), eq(companyMembers.role, 'company_admin')));
-  return rows.map((row) => row.companyId);
+  void db;
+  return viewer.isOwner ? 'all' : [];
 }
 
 const canManage = (scope: string[] | 'all', companyId: string) =>
@@ -146,7 +141,7 @@ export function registerUserRoutes(app: FastifyInstance, options: UserRouteOptio
     if (scope !== 'all' && scope.length === 0) {
       return sendError(reply, 403, {
         code: 'FORBIDDEN',
-        message: 'Only the owner and company administrators can manage users.',
+        message: 'Only the owner can manage users.',
       });
     }
     request.userScope = scope;

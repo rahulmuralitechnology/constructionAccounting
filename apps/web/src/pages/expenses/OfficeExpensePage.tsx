@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -67,6 +67,7 @@ import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from './PolicyFlagsAlert';
@@ -83,11 +84,19 @@ export interface OfficeExpenseData {
   reversedBy?: { id: string; number: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function OfficeExpensePage() {
-  const { company, expense, history, attachments, userId, ledgers, reversedBy = null } =
-    useLoaderData() as OfficeExpenseData;
+  const {
+    company,
+    expense,
+    history,
+    attachments,
+    userId,
+    ledgers,
+    reversedBy = null,
+  } = useLoaderData() as OfficeExpenseData;
   const { syncStatus, isOfflinePostingBlocked, isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -130,13 +139,18 @@ export function OfficeExpensePage() {
         : expense.status === 'approved'
           ? 2
           : 3;
+  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
+  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
+    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
+  }, []);
   const canCancelAndFix =
     !syncStatus?.offline &&
     !isOfflinePostingBlocked &&
     expense.status === 'posted' &&
     Boolean(expense.voucher) &&
     !reversedBy &&
-    can(company.role, 'accounting', 'post');
+    can(company.role, 'accounting', 'post') &&
+    (company.role === null || hasApprovedEditRequest);
   const expenseLinkedDocs: LinkedDocLink[] = [
     ...(expense.voucher
       ? [
@@ -250,16 +264,17 @@ export function OfficeExpensePage() {
               </Button>
             )}
 
-            {expense.status === 'draft' && can(company.role, 'accounting', 'edit') && (
-              <Button
-                variant="outlined"
-                startIcon={<EditIcon />}
-                disabled={isOfflineReadOnly}
-                onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
-              >
-                Edit expense
-              </Button>
-            )}
+            {(expense.status === 'draft' || expense.status === 'rejected') &&
+              can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={isOfflineReadOnly}
+                  onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
+                >
+                  Edit expense
+                </Button>
+              )}
           </Stack>
         </Box>
 
@@ -303,7 +318,8 @@ export function OfficeExpensePage() {
                       : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
           }
           nextAction={
-            reversedBy ? undefined : expense.status === 'draft' &&
+            reversedBy ? undefined : (expense.status === 'draft' ||
+                expense.status === 'rejected') &&
               can(company.role, 'accounting', 'create') ? (
               <Button
                 variant="contained"
@@ -435,7 +451,8 @@ export function OfficeExpensePage() {
                 <TableCell>{expense.expenseLedgerName}</TableCell>
                 <TableCell align="right">{formatPaise(expense.amountPaise)}</TableCell>
                 <TableCell align="right">
-                  {formatPaise(expense.taxPaise)} ({formatDocumentTaxLabel(expense.taxRate, expense.taxRateBp)})
+                  {formatPaise(expense.taxPaise)} (
+                  {formatDocumentTaxLabel(expense.taxRate, expense.taxRateBp)})
                   {(() => {
                     const split = resolveStoredGstSplit(
                       expense.taxPaise,
@@ -473,6 +490,16 @@ export function OfficeExpensePage() {
             onDecided={setNotice}
           />
         )}
+
+        <EditRequestPanel
+          company={company}
+          documentType="expense"
+          documentId={expense.id}
+          documentTitle={`${expense.expenseNumber} — ${payee}`}
+          documentStatus={expense.status}
+          onChanged={() => void revalidator.revalidate()}
+          onRequestsLoaded={handleEditRequestsLoaded}
+        />
 
         <AttachmentsSection
           title="Attachments"
