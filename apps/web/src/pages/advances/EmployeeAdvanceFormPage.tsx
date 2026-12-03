@@ -30,6 +30,7 @@ import {
   type Project,
 } from '@ledgerworks/domain';
 import { ApiError, createEmployeeAdvance } from '../../api';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface EmployeeAdvanceFormData {
   company: CompanySummary;
@@ -142,6 +143,7 @@ export function EmployeeAdvanceFormPage() {
             <Typography variant="h4" component="h1">
               Issue employee advance
             </Typography>
+            <PageHelpLine />
           </Box>
 
           {errors.form && <Alert severity="error">{errors.form}</Alert>}

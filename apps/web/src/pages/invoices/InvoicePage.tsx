@@ -84,6 +84,7 @@ import { InvoiceReceiptsSection } from '../receipts/InvoiceReceiptsSection';
 import { CreditNotesSection } from './CreditNotesSection';
 import { InvoiceTotals } from './InvoiceTotals';
 import { RetentionSection } from './RetentionSection';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface InvoiceData {
   company: CompanySummary;
@@ -291,6 +292,7 @@ export function InvoicePage() {
                   />
                 )}
               </Stack>
+              <PageHelpLine />
             </Box>
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
               <PrintDocumentDialog

@@ -63,6 +63,7 @@ import {
 import { parseSpreadsheetPaste } from '@ledgerworks/ui';
 import { ApiError, createInvoice, submitInvoice, updateInvoice } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
+import { PLAIN_HELP } from '../../help/plainHelp';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { QuickAddContactDialog, QuickAddProjectDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
@@ -483,9 +484,12 @@ export function InvoiceFormPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Typography variant="h4" component="h1">
-                {draft ? `Edit invoice ${draft.invoiceNumber}` : 'New client invoice'}
-              </Typography>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Typography variant="h4" component="h1">
+                  {draft ? `Edit invoice ${draft.invoiceNumber}` : 'New client invoice'}
+                </Typography>
+                <HelpTip label="About client invoices" title={PLAIN_HELP.invoicePage} />
+              </Stack>
             </Box>
             {!draft && lastInvoice && !isLockedSource && (
               <Button
@@ -632,7 +636,7 @@ export function InvoiceFormPage() {
                         label="Client"
                         required
                         error={Boolean(errors.partyId)}
-                        helperText={errors.partyId}
+                        helperText={errors.partyId ?? PLAIN_HELP.client}
                       />
                     )}
                   />
@@ -665,7 +669,7 @@ export function InvoiceFormPage() {
                     textField: {
                       required: true,
                       error: Boolean(errors.invoiceDate),
-                      helperText: errors.invoiceDate,
+                      helperText: errors.invoiceDate ?? PLAIN_HELP.invoiceDate,
                     },
                   }}
                 />
@@ -696,7 +700,7 @@ export function InvoiceFormPage() {
                   value={narration}
                   onChange={(event) => setNarration(event.target.value)}
                   error={Boolean(errors.narration)}
-                  helperText={errors.narration}
+                  helperText={errors.narration ?? PLAIN_HELP.narration}
                   sx={{ flexGrow: 1 }}
                 />
               </Stack>
@@ -970,7 +974,7 @@ export function InvoiceFormPage() {
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <HelpTip
                     label="Client GST and Place of supply"
-                    title="Auto-filled from the Client's state. Same-state invoices charge CGST + SGST; other states charge IGST."
+                    title={PLAIN_HELP.invoiceGstSection}
                   />
                   {(companyGstin || companyStateCode) && (
                     <Typography variant="caption" color="text.secondary">
@@ -1047,7 +1051,7 @@ export function InvoiceFormPage() {
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <HelpTip
                     label="Held-back retention"
-                    title="Optional percentage of pre-GST work held back by the client until the retention release date / defects liability period."
+                    title={PLAIN_HELP.invoiceRetentionSection}
                   />
                   <Typography variant="body2" color="text.secondary">
                     Hold back a percentage of work before GST until its release date, separate from

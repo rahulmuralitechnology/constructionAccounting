@@ -10,6 +10,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { resolveContextualHelpGuide, roleLabel, type CompanySummary } from '@ledgerworks/domain';
 import { findWorkspaceForPath } from '../../layout/navigation';
 import { HelpLink } from '../help/HelpLink';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 /** Title block for pages inside a company: company name, role, consolidated workspace tabs and page actions. */
 export function CompanyHeader({
@@ -81,6 +82,7 @@ export function CompanyHeader({
               {subtitle}
             </Typography>
           )}
+          <PageHelpLine />
         </Box>
         {(contextualGuide || actions) && (
           <Stack

@@ -34,6 +34,7 @@ import { RecordHistory } from '@ledgerworks/ui';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { BankAccountDialog } from './BankAccountDialog';
 import { TransferDialog } from './TransferDialog';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface BankAccountData {
   company: CompanySummary;
@@ -288,6 +289,7 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
               )}
             </Stack>
           </Stack>
+          <PageHelpLine />
         </Box>
 
         <UnsyncedReportBanner companyId={company.id} />

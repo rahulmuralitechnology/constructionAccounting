@@ -17,6 +17,7 @@ import {
   type RetentionReleaseDetail,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface RetentionReleaseData {
   company: CompanySummary;
@@ -68,6 +69,7 @@ export function RetentionReleasePage() {
                 label="Posted"
               />
             </Stack>
+            <PageHelpLine />
           </Box>
         </Box>
 

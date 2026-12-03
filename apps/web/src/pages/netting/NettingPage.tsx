@@ -33,6 +33,7 @@ import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, postNetting, submitNetting } from '../../api';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface NettingData {
   company: CompanySummary;
@@ -142,6 +143,7 @@ export function NettingPage() {
                   label={NETTING_STATUS_LABELS[netting.status]}
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
             {netting.status === 'approved' && can(company.role, 'accounting', 'post') && (
               <Button

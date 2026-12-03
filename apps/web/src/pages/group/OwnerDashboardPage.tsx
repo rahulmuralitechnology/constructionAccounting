@@ -45,6 +45,7 @@ import {
   type ProjectStatus,
 } from '@ledgerworks/domain';
 import { useSyncStatus } from '../../layout/AppLayout';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface OwnerDashboardPageData {
   dashboard: OwnerDashboardResponse;
@@ -507,6 +508,7 @@ export function OwnerDashboardPage() {
           <Typography variant="h4" component="h1">
             Owner dashboard
           </Typography>
+          <PageHelpLine />
           <Typography color="text.secondary">
             Live cash &amp; bank, receivables, payables, period P&amp;L, project profitability, and
             pending actions across selected companies.

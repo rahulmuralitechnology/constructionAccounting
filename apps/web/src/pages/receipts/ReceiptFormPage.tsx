@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
+import { HelpTip } from '../../components/HelpTip';
+import { PLAIN_HELP } from '../../help/plainHelp';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -217,9 +219,12 @@ export function ReceiptFormPage() {
             <Typography variant="overline" color="secondary" component="p">
               {company.legalName}
             </Typography>
-            <Typography variant="h4" component="h1">
-              New customer receipt
-            </Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Typography variant="h4" component="h1">
+                New customer receipt
+              </Typography>
+              <HelpTip label="About money received" title={PLAIN_HELP.receiptPage} />
+            </Stack>
           </Box>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <Paper variant="outlined" sx={{ p: 3 }}>
@@ -238,7 +243,7 @@ export function ReceiptFormPage() {
                       label="Client"
                       required
                       error={Boolean(errors.partyId)}
-                      helperText={errors.partyId}
+                      helperText={errors.partyId ?? PLAIN_HELP.client}
                     />
                   )}
                 />
@@ -251,7 +256,7 @@ export function ReceiptFormPage() {
                     textField: {
                       required: true,
                       error: Boolean(errors.receiptDate),
-                      helperText: errors.receiptDate,
+                      helperText: errors.receiptDate ?? PLAIN_HELP.receiptDate,
                     },
                   }}
                 />
@@ -285,7 +290,7 @@ export function ReceiptFormPage() {
                     }
                   }}
                   error={Boolean(errors.mode)}
-                  helperText={errors.mode}
+                  helperText={errors.mode ?? PLAIN_HELP.paymentMode}
                   sx={{ minWidth: 190 }}
                 >
                   {PAYMENT_MODES.map((option) => (
@@ -300,7 +305,7 @@ export function ReceiptFormPage() {
                   value={reference}
                   onChange={(event) => setReference(event.target.value)}
                   error={Boolean(errors.reference)}
-                  helperText={errors.reference}
+                  helperText={errors.reference ?? PLAIN_HELP.reference}
                   sx={{ minWidth: 210 }}
                 />
                 <Autocomplete

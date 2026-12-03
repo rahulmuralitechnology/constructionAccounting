@@ -31,6 +31,7 @@ import {
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { DeviceStatusChip } from './DeviceStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 const dateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -149,6 +150,7 @@ export function DevicesPage() {
           <Typography variant="h4" component="h1">
             Devices
           </Typography>
+          <PageHelpLine />
           <Typography color="text.secondary">
             Desktop installations that have asked to work offline. Each approved device numbers its
             offline documents with its own prefix so numbers never clash.

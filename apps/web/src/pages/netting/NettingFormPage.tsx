@@ -32,6 +32,7 @@ import {
   type Party,
 } from '@ledgerworks/domain';
 import { ApiError, createNetting, listNettingOpenItems, updateNetting } from '../../api';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface NettingFormData {
   company: CompanySummary;
@@ -214,6 +215,7 @@ export function NettingFormPage() {
             <Typography variant="h4" component="h1">
               {draft ? `Edit netting ${draft.nettingNumber}` : 'New payable/receivable netting'}
             </Typography>
+            <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               Links an open payable and an open receivable for the same party. Requires approval
               before posting.

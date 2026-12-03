@@ -90,6 +90,7 @@ import { readBase64 } from '../attachments/file-utils';
 import { PolicyFlagsAlert } from '../expenses/PolicyFlagsAlert';
 import { HelpLink } from '../help/HelpLink';
 import { claimStatusChipProps } from './claimStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ClaimFormData {
   company: CompanySummary;
@@ -670,6 +671,7 @@ export function ClaimFormPage() {
               )}
               <HelpLink guideId="claims-guide" label="Claims guide" companyId={company.id} />
             </Stack>
+            <PageHelpLine />
           </Box>
 
           {returnedEvent && (

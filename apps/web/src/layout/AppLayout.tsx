@@ -16,6 +16,8 @@ import {
   useParams,
 } from 'react-router';
 import Alert from '@mui/material/Alert';
+import Container from '@mui/material/Container';
+import { PageHelpFallback, PageHelpProvider } from '../components/PageHelpLine';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -955,7 +957,18 @@ export function AppLayout() {
               {offlineBanner.message}
             </Alert>
           )}
-          <Outlet />
+          <PageHelpProvider>
+            {(pageHasOwnLine) => (
+              <>
+                {!pageHasOwnLine && (
+                  <Container maxWidth="lg" sx={{ pt: 2 }}>
+                    <PageHelpFallback />
+                  </Container>
+                )}
+                <Outlet />
+              </>
+            )}
+          </PageHelpProvider>
         </Box>
         {!session.user.mfaSetupRequired && (
           <GlobalSearchDialog

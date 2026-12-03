@@ -39,6 +39,7 @@ import {
   formatCashAmount,
   numSx,
 } from './cash-flow-shared';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ConsolidatedCashFlowPageData {
   report: ConsolidatedCashFlowReport;
@@ -476,6 +477,7 @@ export function ConsolidatedCashFlowPage() {
               <Typography variant="h4" component="h1">
                 Consolidated cash flow statement
               </Typography>
+              <PageHelpLine />
               <Typography color="text.secondary">
                 Indirect-method operating, investing, and financing cash flows across selected
                 companies, reconciled to opening and closing cash &amp; bank balances.

@@ -71,6 +71,7 @@ import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { VoucherTotals } from './VoucherTotals';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface VoucherData {
   company: CompanySummary;
@@ -245,6 +246,7 @@ function VoucherView({
                   color={statusChipColor}
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
             <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
               <PrintDocumentDialog

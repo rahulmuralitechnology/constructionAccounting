@@ -32,6 +32,7 @@ import {
   syncNow,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface SyncIssuesData {
   issues: SyncIssue[];
@@ -168,6 +169,7 @@ export function SyncIssuesPage() {
             <Typography variant="h4" component="h1">
               Sync issues
             </Typography>
+            <PageHelpLine />
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
               Offline changes rejected when syncing with the server are listed below with the reason
               and available fix actions.

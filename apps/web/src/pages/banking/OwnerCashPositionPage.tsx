@@ -27,6 +27,7 @@ import {
   type ConsolidatedCashPosition,
   type ConsolidatedCompanyOption,
 } from '@ledgerworks/domain';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface OwnerCashPositionData {
   report: ConsolidatedCashPosition;
@@ -240,6 +241,7 @@ function OwnerCashPositionView({ report }: OwnerCashPositionData) {
           <Typography variant="h4" component="h1">
             Consolidated cash position
           </Typography>
+          <PageHelpLine />
           <Typography color="text.secondary">
             Live and historical cash, petty cash, and bank balances across your active companies.
           </Typography>

@@ -96,6 +96,7 @@ import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { readBase64 } from '../attachments/file-utils';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface PettyCashFundData {
   company: CompanySummary;
@@ -460,6 +461,7 @@ export function PettyCashFundPage() {
                   label={fund.active ? 'Active' : 'Inactive'}
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
 
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>

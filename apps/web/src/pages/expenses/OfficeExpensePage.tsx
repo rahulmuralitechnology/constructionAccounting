@@ -70,6 +70,7 @@ import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from './PolicyFlagsAlert';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface OfficeExpenseData {
   company: CompanySummary;
@@ -224,6 +225,7 @@ export function OfficeExpensePage() {
                   ariaLabel="Policy status"
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
 
             {expense.status === 'approved' && can(company.role, 'accounting', 'post') && (

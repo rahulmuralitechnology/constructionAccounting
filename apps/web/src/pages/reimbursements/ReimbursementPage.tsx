@@ -32,6 +32,7 @@ import {
   type LinkedDocLink,
 } from '../../components/DocumentFlowStepper';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ReimbursementData {
   company: CompanySummary;
@@ -112,6 +113,7 @@ export function ReimbursementPage() {
             </Typography>
             <Chip aria-label="Reimbursement status" color="success" label="Paid" />
           </Stack>
+          <PageHelpLine />
         </Box>
 
         <DocumentFlowStepper

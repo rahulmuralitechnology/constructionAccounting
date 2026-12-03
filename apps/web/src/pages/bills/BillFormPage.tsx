@@ -82,6 +82,7 @@ import {
   type TdsThresholdCheckResult,
 } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
+import { PLAIN_HELP } from '../../help/plainHelp';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { QuickAddContactDialog, QuickAddProjectDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
@@ -826,9 +827,12 @@ export function BillFormPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Typography variant="h4" component="h1">
-                {draft ? 'Edit bill' : 'New supplier bill'}
-              </Typography>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Typography variant="h4" component="h1">
+                  {draft ? 'Edit bill' : 'New supplier bill'}
+                </Typography>
+                <HelpTip label="About supplier bills" title={PLAIN_HELP.billPage} />
+              </Stack>
             </Box>
             {!draft && lastBill && (
               <Button
@@ -902,7 +906,7 @@ export function BillFormPage() {
                         label="Supplier"
                         required
                         error={Boolean(errors.partyId)}
-                        helperText={errors.partyId}
+                        helperText={errors.partyId ?? PLAIN_HELP.supplier}
                       />
                     )}
                   />
@@ -945,7 +949,7 @@ export function BillFormPage() {
                     textField: {
                       required: true,
                       error: Boolean(errors.invoiceDate),
-                      helperText: errors.invoiceDate,
+                      helperText: errors.invoiceDate ?? PLAIN_HELP.billDate,
                     },
                   }}
                 />
@@ -962,7 +966,7 @@ export function BillFormPage() {
                       required: true,
                       error: Boolean(errors.dueDate),
                       helperText:
-                        errors.dueDate ?? (dueDateEdited ? undefined : termsNote(supplier)),
+                        errors.dueDate ?? (dueDateEdited ? PLAIN_HELP.dueDate : termsNote(supplier)),
                     },
                   }}
                 />
@@ -1005,7 +1009,7 @@ export function BillFormPage() {
                 value={narration}
                 onChange={(event) => setNarration(event.target.value)}
                 error={Boolean(errors.narration)}
-                helperText={errors.narration}
+                helperText={errors.narration ?? PLAIN_HELP.narration}
               />
             </Stack>
           </Paper>
@@ -1456,7 +1460,7 @@ export function BillFormPage() {
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <HelpTip
                     label="Place of supply and ITC"
-                    title="Same-state bills split GST into CGST + SGST; other states use IGST. Uncheck Claimable GST (ITC) for blocked credits like personal use or ineligible food/motor expenses."
+                    title={PLAIN_HELP.gstSection}
                   />
                   {(companyGstin || companyStateCode) && (
                     <Typography variant="caption" color="text.secondary">
@@ -1560,7 +1564,7 @@ export function BillFormPage() {
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <HelpTip
                     label="TDS deduction"
-                    title="TDS (Tax Deducted at Source) is withheld from payments to contractors (194C), professionals (194J), or equipment rent (194I) on the pre-GST amount and remitted to the Government."
+                    title={PLAIN_HELP.tdsSection}
                   />
                   <Typography variant="body2" color="text.secondary">
                     Withheld on the pre-GST amount. Auto-filled when you pick a matching Category.
@@ -1650,7 +1654,7 @@ export function BillFormPage() {
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <HelpTip
                     label="Held-back retention and deductions"
-                    title="Subtract amounts held back under a contract (Retention) or recovered for advances/materials before calculating Net Payable to the supplier."
+                    title={PLAIN_HELP.retentionSection}
                   />
                   <Typography variant="body2" color="text.secondary">
                     Withheld from what is payable to the supplier; GST is still based on the gross

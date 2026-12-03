@@ -65,6 +65,7 @@ import { EmployeeAdvancesSection } from './EmployeeAdvancesSection';
 import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
 import { PartyNettingsSection } from './PartyNettingsSection';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
@@ -302,6 +303,7 @@ function PartyForm({
               />
             )}
           </Stack>
+          <PageHelpLine />
         </Box>
 
         {party && !party.active && (

@@ -41,6 +41,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, checkGroupConsolidation, saveGroupAccountMappings } from '../../api';
 import { GroupReportLineDialog } from './GroupReportLineDialog';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface GroupAccountMappingPageData {
   data: GroupAccountMappingsResponse;
@@ -360,6 +361,7 @@ export function GroupAccountMappingPage() {
               <Typography variant="h4" component="h1">
                 Group account mapping
               </Typography>
+              <PageHelpLine />
               <Typography color="text.secondary">
                 Map each company ledger to shared group report lines before running consolidated
                 statements.

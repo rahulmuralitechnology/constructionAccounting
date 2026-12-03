@@ -85,6 +85,7 @@ import { BillTotals } from './BillTotals';
 import { BillPaymentsSection } from '../payments/BillPaymentsSection';
 import { DebitNotesSection } from './DebitNotesSection';
 import { RetentionPayableSection } from './RetentionPayableSection';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface BillData {
   company: CompanySummary;
@@ -258,6 +259,7 @@ export function BillPage() {
                   />
                 )}
               </Stack>
+              <PageHelpLine />
             </Box>
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
               <PrintDocumentDialog

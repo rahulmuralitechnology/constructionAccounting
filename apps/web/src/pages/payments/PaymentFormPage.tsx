@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
+import { HelpTip } from '../../components/HelpTip';
+import { PLAIN_HELP } from '../../help/plainHelp';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -192,9 +194,12 @@ export function PaymentFormPage() {
             <Typography variant="overline" color="secondary" component="p">
               {company.legalName}
             </Typography>
-            <Typography variant="h4" component="h1">
-              New supplier payment
-            </Typography>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              <Typography variant="h4" component="h1">
+                New supplier payment
+              </Typography>
+              <HelpTip label="About supplier payments" title={PLAIN_HELP.paymentPage} />
+            </Stack>
           </Box>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <Paper variant="outlined" sx={{ p: 3 }}>
@@ -213,7 +218,7 @@ export function PaymentFormPage() {
                       label="Supplier"
                       required
                       error={Boolean(errors.partyId)}
-                      helperText={errors.partyId}
+                      helperText={errors.partyId ?? PLAIN_HELP.supplier}
                     />
                   )}
                 />
@@ -226,7 +231,7 @@ export function PaymentFormPage() {
                     textField: {
                       required: true,
                       error: Boolean(errors.paymentDate),
-                      helperText: errors.paymentDate,
+                      helperText: errors.paymentDate ?? PLAIN_HELP.paymentDate,
                     },
                   }}
                 />
@@ -245,7 +250,7 @@ export function PaymentFormPage() {
                     }
                   }}
                   error={Boolean(errors.mode)}
-                  helperText={errors.mode}
+                  helperText={errors.mode ?? PLAIN_HELP.paymentMode}
                   sx={{ minWidth: 200 }}
                 >
                   {PAYMENT_MODES.map((option) => (
@@ -260,7 +265,7 @@ export function PaymentFormPage() {
                   value={reference}
                   onChange={(event) => setReference(event.target.value)}
                   error={Boolean(errors.reference)}
-                  helperText={errors.reference}
+                  helperText={errors.reference ?? PLAIN_HELP.reference}
                   sx={{ minWidth: 220 }}
                 />
                 <Autocomplete

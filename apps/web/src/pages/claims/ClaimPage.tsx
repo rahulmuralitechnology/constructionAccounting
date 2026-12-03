@@ -114,6 +114,7 @@ import { readBase64, saveFile } from '../attachments/file-utils';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from '../expenses/PolicyFlagsAlert';
 import { claimStatusChipProps } from './claimStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ClaimData {
   company: CompanySummary;
@@ -313,6 +314,7 @@ export function ClaimPage() {
                   ariaLabel="Policy status"
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
 
             <Stack

@@ -102,6 +102,7 @@ import { MilestonesSection } from './MilestonesSection';
 import { ProfitabilitySection } from './ProfitabilitySection';
 import { formatProjectDate, ProjectFormDialog, ProjectStatusChip } from './ProjectFormDialog';
 import { VariationsSection } from './VariationsSection';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ProjectData {
   company: CompanySummary;
@@ -486,6 +487,7 @@ export function ProjectPage() {
                 </Typography>
                 <ProjectStatusChip status={project.status} ariaLabel="Project status" />
               </Stack>
+              <PageHelpLine />
               <Stack
                 direction="row"
                 spacing={3}

@@ -26,6 +26,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, inviteUser } from '../../api';
 import { UserStatusChip } from './UserStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface UsersData {
   users: ManagedUser[];
@@ -90,6 +91,7 @@ export function UsersPage() {
               <Typography variant="h4" component="h1">
                 Users
               </Typography>
+              <PageHelpLine />
               <Typography color="text.secondary">
                 Invite people and choose what they can do in each company.
               </Typography>

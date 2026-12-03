@@ -50,6 +50,7 @@ import {
   submitIntercompanyTransaction,
 } from '../../api';
 import { InterCompanyDialog } from './InterCompanyDialog';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface InterCompanyPageData {
   session: SessionInfo;
@@ -234,6 +235,7 @@ export function InterCompanyPage() {
               <Typography variant="h4" component="h1">
                 Inter-company transactions
               </Typography>
+              <PageHelpLine />
               <Typography color="text.secondary">
                 Shared expenses, loans, transfers, and cross-charges posted to both companies upon
                 approval.

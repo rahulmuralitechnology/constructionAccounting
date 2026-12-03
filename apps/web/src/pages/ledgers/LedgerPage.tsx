@@ -46,6 +46,7 @@ import { ApiError, deleteLedger, updateLedger } from '../../api';
 import { GroupSelect } from '../chart/GroupSelect';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { LedgerEntries } from './LedgerEntries';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface LedgerData {
   company: CompanySummary;
@@ -121,6 +122,7 @@ export function LedgerPage() {
               </Stack>
             )}
           </Stack>
+          <PageHelpLine />
         </Box>
         <UnsyncedReportBanner companyId={company.id} />
         <Paper variant="outlined" sx={{ p: 3 }}>

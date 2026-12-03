@@ -18,6 +18,7 @@ import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import type { MfaSetup, RemoteAccessConfigStatus, SessionInfo } from '@ledgerworks/core';
 import { ApiError, disableMfa, enableMfa, getRemoteAccessConfig, setupMfa } from '../api';
+import { PageHelpLine } from '../components/PageHelpLine';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -96,6 +97,7 @@ export function SecurityPage() {
           <Typography variant="h4" component="h1">
             Security
           </Typography>
+          <PageHelpLine />
           <Typography color="text.secondary">{session.user.email}</Typography>
         </Box>
 

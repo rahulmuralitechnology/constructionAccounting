@@ -63,6 +63,7 @@ import {
 } from '../../components/DocumentFlowStepper';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { advanceStatusChipProps } from './advanceStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface EmployeeAdvanceData {
   company: CompanySummary;
@@ -164,6 +165,7 @@ export function EmployeeAdvancePage() {
                   label={ADVANCE_STATUS_LABELS[advance.status]}
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
 
             {advance.outstandingPaise > 0 && can(company.role, 'accounting', 'post') && (

@@ -41,6 +41,7 @@ import {
   setUserActive,
 } from '../../api';
 import { UserStatusChip } from './UserStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface UserData {
   session: SessionInfo;
@@ -123,6 +124,7 @@ export function UserPage() {
             </Typography>
             <UserStatusChip status={user.status} />
           </Stack>
+          <PageHelpLine />
           <Typography color="text.secondary">{user.email}</Typography>
         </Box>
 

@@ -20,6 +20,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SystemUpdateAltIcon from '@mui/icons-material/SystemUpdateAlt';
 import type { DesktopAboutInfo, DesktopUpdateStatus } from '@ledgerworks/core';
 import { BrandLogo } from '@ledgerworks/ui';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface AboutPageData {
   desktopAbout: DesktopAboutInfo | null;
@@ -100,6 +101,7 @@ export function AboutPage() {
                 About
               </Typography>
             </Stack>
+            <PageHelpLine />
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
               Application version, Windows NSIS installer channel, and on-premise auto-update status.
             </Typography>

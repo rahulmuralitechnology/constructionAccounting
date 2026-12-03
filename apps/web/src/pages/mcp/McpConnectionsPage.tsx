@@ -38,6 +38,7 @@ import { ApiError, listMcpTokens, revokeMcpToken } from '../../api';
 import { McpCatalogSection } from './McpCatalogSection';
 import { McpCreateDialog } from './McpCreateDialog';
 import { McpSetupDialog } from './McpSetupDialog';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface McpConnectionsData {
   session: SessionInfo;
@@ -150,6 +151,7 @@ export function McpConnectionsPage() {
               </Typography>
               <Chip size="small" label="Read-only" color="info" variant="outlined" />
             </Stack>
+            <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               Connect any AI agent over Model Context Protocol (MCP) to query live SAAMS Accountings
               accounts, project budgets, bills, taxes, and workflow rules using your own

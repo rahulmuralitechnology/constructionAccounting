@@ -34,6 +34,7 @@ import {
   type HelpRole,
 } from '@ledgerworks/domain';
 import type { SessionInfo } from '@ledgerworks/core';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface HelpCentreData {
   session: SessionInfo;
@@ -118,6 +119,7 @@ export function HelpCentrePage() {
                 Help centre
               </Typography>
             </Stack>
+            <PageHelpLine />
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
               Role-based operational guides and step-by-step workflows for SAAMS Accountings teams.
             </Typography>

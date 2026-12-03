@@ -44,6 +44,7 @@ import {
 } from '../../api';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AllocateReceiptDialog } from './AllocateReceiptDialog';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ReceiptData {
   company: CompanySummary;
@@ -111,6 +112,7 @@ export function ReceiptPage() {
                   label={allocationLabel(receipt)}
                 />
               </Stack>
+              <PageHelpLine />
             </Box>
             {receipt.unallocatedPaise > 0 && can(company.role, 'accounting', 'post') && (
               <Button

@@ -62,6 +62,7 @@ import {
 } from '../../api';
 import { readBase64 } from '../attachments/file-utils';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ReconciliationData {
   company: CompanySummary;
@@ -987,6 +988,7 @@ function ReconciliationView({
               )}
             </Stack>
           </Stack>
+          <PageHelpLine />
         </Box>
 
         <UnsyncedReportBanner companyId={company.id} />

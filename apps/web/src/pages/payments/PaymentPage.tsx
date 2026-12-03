@@ -35,6 +35,7 @@ import {
   uploadPaymentAttachment,
 } from '../../api';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface PaymentData {
   company: CompanySummary;
@@ -81,6 +82,7 @@ export function PaymentPage() {
           <Typography variant="h4" component="h1">
             Payment {payment.voucher.number}
           </Typography>
+          <PageHelpLine />
         </Box>
         {warnings.length > 0 && (
           <Alert severity="warning" role="alert">

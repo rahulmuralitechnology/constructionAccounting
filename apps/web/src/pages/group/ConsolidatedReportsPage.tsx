@@ -46,6 +46,7 @@ import {
   type IntercompanyTransactionMismatchRow,
   type UnmappedGroupLedger,
 } from '@ledgerworks/domain';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ConsolidatedReportsPageData {
   report: ConsolidatedReportResponse | null;
@@ -623,6 +624,7 @@ export function ConsolidatedReportsPage() {
               <Typography variant="h4" component="h1">
                 Consolidated financial reports
               </Typography>
+              <PageHelpLine />
               <Typography color="text.secondary">
                 Line-by-line Profit &amp; Loss and Balance Sheet across selected companies with
                 automatic inter-company eliminations and mismatch diagnostics.

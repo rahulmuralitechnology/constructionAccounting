@@ -47,6 +47,7 @@ import {
 } from '../../api';
 import { useSyncStatus } from '../../layout/AppLayout';
 import { dispatchNotificationsUpdated } from './NotificationBell';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface NotificationsPageData {
   companies: CompanySummary[];
@@ -353,6 +354,7 @@ export function NotificationsPage() {
               <Typography variant="h4" component="h1">
                 Notifications & alerts
               </Typography>
+              <PageHelpLine />
               <Typography variant="body2" color="text.secondary">
                 Overdue balances, pending approvals, low petty cash funds, and project budget
                 overruns across your permitted companies.

@@ -81,6 +81,7 @@ import {
   uploadOfficeExpenseAttachment,
 } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
+import { PLAIN_HELP } from '../../help/plainHelp';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
@@ -782,9 +783,12 @@ export function OfficeExpenseFormPage() {
           <Typography variant="overline" color="secondary" component="p">
             {company.legalName}
           </Typography>
-          <Typography variant="h4" component="h1">
-            {draft ? `Edit office expense ${draft.expenseNumber}` : 'New office expense'}
-          </Typography>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Typography variant="h4" component="h1">
+              {draft ? `Edit office expense ${draft.expenseNumber}` : 'New office expense'}
+            </Typography>
+            <HelpTip label="About office expenses" title={PLAIN_HELP.expensePage} />
+          </Stack>
         </Box>
 
         {copyOfExpense && !draft && (
@@ -886,7 +890,7 @@ export function OfficeExpenseFormPage() {
                           fullWidth: true,
                           required: true,
                           error: Boolean(errors.expenseDate),
-                          helperText: errors.expenseDate,
+                          helperText: errors.expenseDate ?? PLAIN_HELP.expenseDate,
                         },
                       }}
                     />
@@ -911,7 +915,7 @@ export function OfficeExpenseFormPage() {
                             label="Category"
                             required
                             error={Boolean(errors.categoryId)}
-                            helperText={errors.categoryId}
+                            helperText={errors.categoryId ?? PLAIN_HELP.expenseCategory}
                           />
                         )}
                       />
@@ -946,7 +950,7 @@ export function OfficeExpenseFormPage() {
                           label="Expense ledger"
                           required
                           error={Boolean(errors.expenseLedgerId)}
-                          helperText={errors.expenseLedgerId}
+                          helperText={errors.expenseLedgerId ?? PLAIN_HELP.expenseLedger}
                         />
                       )}
                     />
@@ -1113,7 +1117,7 @@ export function OfficeExpenseFormPage() {
                         value={departmentId}
                         onChange={(event) => setDepartmentId(event.target.value)}
                         error={Boolean(errors.departmentId)}
-                        helperText={errors.departmentId}
+                        helperText={errors.departmentId ?? PLAIN_HELP.department}
                       >
                         <MenuItem value="">None</MenuItem>
                         {departments.map((dept) => (
@@ -1194,7 +1198,7 @@ export function OfficeExpenseFormPage() {
                         setCostCategory(event.target.value as ProjectCostCategory | '')
                       }
                       error={Boolean(errors.costCategory)}
-                      helperText={errors.costCategory}
+                      helperText={errors.costCategory ?? PLAIN_HELP.costCategory}
                     >
                       <MenuItem value="">Auto (category / ledger)</MenuItem>
                       {PROJECT_COST_CATEGORIES.map((option) => (
@@ -1214,7 +1218,7 @@ export function OfficeExpenseFormPage() {
                       value={narration}
                       onChange={(event) => setNarration(event.target.value)}
                       error={Boolean(errors.narration)}
-                      helperText={errors.narration}
+                      helperText={errors.narration ?? PLAIN_HELP.narration}
                     />
                   </Grid>
                 </Grid>
@@ -1328,7 +1332,7 @@ export function OfficeExpenseFormPage() {
                     </Typography>
                     <HelpTip
                       label="Expense GST and ITC"
-                      title="Enter vendor GSTIN and state when claiming GST input tax credit (ITC) on this office expense."
+                      title={PLAIN_HELP.expenseGstSection}
                     />
                   </Stack>
                 </AccordionSummary>

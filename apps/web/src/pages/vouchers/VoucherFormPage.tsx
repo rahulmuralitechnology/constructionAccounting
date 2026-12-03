@@ -56,6 +56,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createVoucher, postVoucher, updateVoucher } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
+import { PLAIN_HELP } from '../../help/plainHelp';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
@@ -418,7 +419,7 @@ export function VoucherFormPage() {
                 </Typography>
                 <HelpTip
                   label="Voucher entry"
-                  title="Payments, Receipts, and Transfers use a guided From -> To form that automatically prepares balanced Debit and Credit lines underneath. Switch to Debit / Credit view anytime or pick Journal for multi-line entries."
+                  title={PLAIN_HELP.voucherPage}
                 />
               </Stack>
             </Box>
@@ -455,6 +456,7 @@ export function VoucherFormPage() {
               <TextField
                 select
                 label="Voucher type"
+                helperText={PLAIN_HELP.voucherType}
                 value={guidedTransfer ? 'transfer' : type}
                 onChange={(event) => {
                   const raw = event.target.value;
@@ -482,7 +484,10 @@ export function VoucherFormPage() {
                 onChange={setDate}
                 format="DD/MM/YYYY"
                 slotProps={{
-                  textField: { error: Boolean(errors.voucherDate), helperText: errors.voucherDate },
+                  textField: {
+                    error: Boolean(errors.voucherDate),
+                    helperText: errors.voucherDate ?? PLAIN_HELP.voucherDate,
+                  },
                 }}
               />
               <TextField
@@ -490,7 +495,7 @@ export function VoucherFormPage() {
                 value={narration}
                 onChange={(event) => setNarration(event.target.value)}
                 error={Boolean(errors.narration)}
-                helperText={errors.narration}
+                helperText={errors.narration ?? PLAIN_HELP.narration}
                 sx={{ flexGrow: 1 }}
               />
             </Stack>

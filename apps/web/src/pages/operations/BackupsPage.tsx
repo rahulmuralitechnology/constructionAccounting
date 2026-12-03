@@ -23,6 +23,7 @@ import {
   type BackupTierHealthStatus,
 } from '@ledgerworks/domain';
 import { ApiError, getBackupStatus, verifyBackupStatus } from '../../api';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export type BackupsPageData = BackupStatusResponse;
 
@@ -218,6 +219,7 @@ export function BackupsPage() {
                 size="small"
               />
             </Stack>
+            <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               pgBackRest point-in-time recovery, nightly S3 / SeaweedFS mirror, encrypted restic offsite snapshots, and staging restore verification.
             </Typography>

@@ -15,6 +15,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, globalSearch } from '../../api';
 import { SearchControls, SearchResultList } from '../../components/SearchResultList';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface SearchPageData {
   companies: CompanySummary[];
@@ -132,6 +133,7 @@ export function SearchPage() {
             <Typography variant="h4" component="h1">
               Global search
             </Typography>
+            <PageHelpLine />
             <Typography variant="body2" color="text.secondary">
               Search invoices, bills, parties, vouchers, employees, projects and sites across your
               permitted companies.

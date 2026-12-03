@@ -35,6 +35,7 @@ import {
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, createCompany, setCompanyActive, updateCompany } from '../../api';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -204,6 +205,7 @@ function CompanyForm({
               </Button>
             )}
           </Stack>
+          <PageHelpLine />
         </Box>
 
         {notice === 'Company created.' && company && (

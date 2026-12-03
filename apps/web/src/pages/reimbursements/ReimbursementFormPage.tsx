@@ -41,6 +41,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createEmployeeReimbursement } from '../../api';
 import { claimStatusChipProps } from '../claims/claimStatusChip';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ReimbursementFormData {
   company: CompanySummary;
@@ -228,6 +229,7 @@ export function ReimbursementFormPage() {
             <Typography variant="h4" component="h1">
               Pay employee reimbursement
             </Typography>
+            <PageHelpLine />
           </Box>
 
           {errors.form && <Alert severity="error">{errors.form}</Alert>}

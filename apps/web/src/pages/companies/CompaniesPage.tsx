@@ -14,6 +14,7 @@ import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { MONTHS, stateName, type Company } from '@ledgerworks/domain';
+import { PageHelpLine } from '../../components/PageHelpLine';
 
 const columns: GridColDef<Company>[] = [
   { field: 'code', headerName: 'Code', width: 110 },
@@ -81,6 +82,7 @@ export function CompaniesPage() {
               <Typography variant="h4" component="h1">
                 Companies
               </Typography>
+              <PageHelpLine />
               <Typography color="text.secondary">
                 Each company keeps its own books, tax registrations and financial year.
               </Typography>
