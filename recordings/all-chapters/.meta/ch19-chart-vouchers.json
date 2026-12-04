@@ -1,0 +1,45 @@
+{
+  "id": "ch19-chart-vouchers",
+  "number": 19,
+  "title": "Chart of Accounts, Ledgers, Dimensions & Manual Vouchers",
+  "category": "Controls & GL",
+  "routes": [
+    "/c/:id/chart",
+    "/c/:id/ledgers",
+    "/c/:id/ledgers/:ledgerId",
+    "/c/:id/dimensions",
+    "/c/:id/vouchers",
+    "/c/:id/vouchers/new"
+  ],
+  "durationSec": 27.5,
+  "videoFile": "videos/ch19-chart-vouchers.mp4",
+  "vttFile": "subtitles/ch19-chart-vouchers.vtt",
+  "srtFile": "subtitles/ch19-chart-vouchers.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Browse Chart of Accounts, create custom Ledger & inspect Dimensions",
+      "narration": "Explore the pre-seeded Indian construction chart, add a custom ledger, and inspect Cost Dimensions.",
+      "status": "passed",
+      "startMs": 942,
+      "endMs": 8690
+    },
+    {
+      "kind": "negative",
+      "title": "Unbalanced Manual Voucher cannot be posted in UI or API (422)",
+      "narration": "When Total Debit does not equal Total Credit, Post voucher stays disabled and API refuses posting with 422.",
+      "status": "passed",
+      "startMs": 8691,
+      "endMs": 12889
+    },
+    {
+      "kind": "edge",
+      "title": "Balanced voucher posts cleanly with Plain-English Summary & Cancel & Fix recovery",
+      "narration": "Matching ₹5,000.50 Debit and Credit enables Balanced status and supports audited Cancel & Fix reversal.",
+      "status": "passed",
+      "startMs": 12890,
+      "endMs": 20722
+    }
+  ],
+  "recordedAt": "2026-12-04T01:19:36.104Z"
+}

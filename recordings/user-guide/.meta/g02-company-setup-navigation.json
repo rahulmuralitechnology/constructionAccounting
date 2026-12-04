@@ -1,0 +1,201 @@
+{
+  "id": "g02-company-setup-navigation",
+  "number": 2,
+  "title": "First-Time Company Setup, Overview & Simple Sidebar",
+  "category": "Getting Started",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/companies",
+    "/companies/new",
+    "/c/:id/overview",
+    "/help"
+  ],
+  "durationSec": 150,
+  "videoFile": "videos/g02-company-setup-navigation.mp4",
+  "vttFile": "subtitles/g02-company-setup-navigation.vtt",
+  "srtFile": "subtitles/g02-company-setup-navigation.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Open Companies & New Form",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Let us register our Indian construction company so GST slabs, TDS sections, and Chart of Accounts are seeded automatically.",
+      "status": "passed",
+      "startMs": 16714,
+      "endMs": 26744
+    },
+    {
+      "kind": "action",
+      "label": "Companies menu button",
+      "sampleValue": "",
+      "why": "Shows every construction company entity managed under your Owner group.",
+      "narration": "Click Companies to view or register your legal entities.",
+      "status": "passed",
+      "startMs": 27530,
+      "endMs": 32292
+    },
+    {
+      "kind": "action",
+      "label": "New company",
+      "sampleValue": "",
+      "why": "Starts a new company with pre-built Indian construction accounts, GST, TDS, and FY.",
+      "narration": "Click New company to open the company registration form.",
+      "status": "passed",
+      "startMs": 32888,
+      "endMs": 37754
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Fill Legal & Tax Details",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Now we fill each field carefully so bills, RA invoices, and GST returns print accurate legal details.",
+      "status": "passed",
+      "startMs": 37764,
+      "endMs": 46182
+    },
+    {
+      "kind": "field",
+      "label": "Company code",
+      "sampleValue": "KIP2284",
+      "why": "Short prefix printed on vouchers and invoice numbers, for example KIP0412/JV/0001.",
+      "narration": "Enter a short Company code. This prefix automatically stamps every voucher and invoice number.",
+      "status": "passed",
+      "startMs": 46767,
+      "endMs": 54364
+    },
+    {
+      "kind": "field",
+      "label": "Legal name",
+      "sampleValue": "Kaveri InfraBuild Projects Pvt. Ltd.",
+      "why": "Official registered name appearing at the top of tax invoices and Balance Sheet.",
+      "narration": "Enter the full registered Legal name, Kaveri InfraBuild Projects Private Limited, exactly as on PAN and GST certificates.",
+      "status": "passed",
+      "startMs": 54938,
+      "endMs": 64763
+    },
+    {
+      "kind": "field",
+      "label": "Address line 1",
+      "sampleValue": "402, Trade Centre, BKC",
+      "why": "Printed on all outward client RA bills and supplier purchase orders.",
+      "narration": "Enter the registered office street address for tax invoices.",
+      "status": "passed",
+      "startMs": 65338,
+      "endMs": 70235
+    },
+    {
+      "kind": "field",
+      "label": "City",
+      "sampleValue": "Mumbai",
+      "why": "Shown on letterheads and branch reports.",
+      "narration": "Enter the office city, Mumbai.",
+      "status": "passed",
+      "startMs": 70774,
+      "endMs": 74227
+    },
+    {
+      "kind": "select",
+      "label": "State (Place of Supply)",
+      "sampleValue": "27 - Maharashtra",
+      "why": "Determines CGST plus SGST vs IGST automatically on every purchase and sales bill.",
+      "narration": "Choose Maharashtra as your registered State. This home state code 27 decides CGST plus SGST versus IGST automatically.",
+      "status": "passed",
+      "startMs": 74805,
+      "endMs": 85897
+    },
+    {
+      "kind": "field",
+      "label": "PIN code",
+      "sampleValue": "400051",
+      "why": "Required 6-digit Indian postal code for statutory headers and e-invoice readiness.",
+      "narration": "Enter the six-digit PIN code 400051.",
+      "status": "passed",
+      "startMs": 86473,
+      "endMs": 91133
+    },
+    {
+      "kind": "field",
+      "label": "PAN",
+      "sampleValue": "PLNCQ7021W",
+      "why": "10-character Corporate PAN used to verify TDS filings and GSTIN middle digits.",
+      "narration": "Enter the company ten-character PAN for TDS and compliance checks.",
+      "status": "passed",
+      "startMs": 91670,
+      "endMs": 97350
+    },
+    {
+      "kind": "field",
+      "label": "GSTIN",
+      "sampleValue": "27PLNCQ7021W1ZB",
+      "why": "15-character GST number printed on RA invoices and matched against GST returns.",
+      "narration": "Enter the verified 15-character Maharashtra GSTIN so client invoices carry valid tax registration.",
+      "status": "passed",
+      "startMs": 97921,
+      "endMs": 106762
+    },
+    {
+      "kind": "action",
+      "label": "Create company",
+      "sampleValue": "",
+      "why": "Saves the company and seeds Chart of Accounts, GST slabs, TDS sections, and current FY.",
+      "narration": "Click Create company. SAAMS Accountings creates your starter Indian construction Chart of Accounts automatically.",
+      "status": "passed",
+      "startMs": 107338,
+      "endMs": 115893
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Overview, Simple Sidebar & Help",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Let us open Company Overview and see how beginners simplify the sidebar menu.",
+      "status": "passed",
+      "startMs": 115902,
+      "endMs": 121668
+    },
+    {
+      "kind": "action",
+      "label": "Open company overview",
+      "sampleValue": "",
+      "why": "Opens the main daily command centre showing cash, receivables, payables, and quick links.",
+      "narration": "Click Open company overview to enter the company workspace.",
+      "status": "passed",
+      "startMs": 122240,
+      "endMs": 127114
+    },
+    {
+      "kind": "action",
+      "label": "Simple sidebar toggle",
+      "sampleValue": "",
+      "why": "Hides advanced settings and multi-company items so beginners focus only on daily work.",
+      "narration": "Turn on Simple sidebar whenever you want a focused everyday menu with just Projects, Purchases, Sales, Banking, and Reports.",
+      "status": "passed",
+      "startMs": 127690,
+      "endMs": 137911
+    },
+    {
+      "kind": "field",
+      "label": "Filter menu search box",
+      "sampleValue": "Purchase",
+      "why": "Lets you jump straight to any screen without hunting through submenus.",
+      "narration": "Type any keyword into Filter menu—like Purchase—to find screens in one second.",
+      "status": "passed",
+      "startMs": 138489,
+      "endMs": 145482
+    },
+    {
+      "kind": "action",
+      "label": "Restore full sidebar",
+      "sampleValue": "",
+      "why": "Switches back to full view when Owner or Admin settings are needed.",
+      "narration": "Click Simple sidebar again to restore the complete menu.",
+      "status": "passed",
+      "startMs": 146070,
+      "endMs": 150722
+    }
+  ],
+  "recordedAt": "2026-12-04T02:39:43.931Z"
+}

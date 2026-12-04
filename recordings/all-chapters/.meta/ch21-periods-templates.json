@@ -1,0 +1,44 @@
+{
+  "id": "ch21-periods-templates",
+  "number": 21,
+  "title": "Financial Years, Period Close, Numbering, Opening Balances & Templates",
+  "category": "Tax & Compliance",
+  "routes": [
+    "/c/:id/financial-years",
+    "/c/:id/period-close",
+    "/c/:id/voucher-numbering",
+    "/c/:id/opening-balances",
+    "/c/:id/document-templates"
+  ],
+  "durationSec": 29.7,
+  "videoFile": "videos/ch21-periods-templates.mp4",
+  "vttFile": "subtitles/ch21-periods-templates.vtt",
+  "srtFile": "subtitles/ch21-periods-templates.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Checklist blocks Period Close, < 10-char reopen reason, unbalanced Opening Balances & > 512 KB Logo rejected",
+      "narration": "Validation enforces 10-character reopen reasons, balanced Opening Balances, 2,000 row caps, and 512 KB logo limits.",
+      "status": "passed",
+      "startMs": 1064,
+      "endMs": 7725
+    },
+    {
+      "kind": "positive",
+      "title": "Inspect Financial Years, Period Close, Voucher Numbering, Opening Balances & Templates",
+      "narration": "Owner reviews the Indian April-to-March financial year, period close checklist, voucher numbering series, and templates.",
+      "status": "passed",
+      "startMs": 7726,
+      "endMs": 18655
+    },
+    {
+      "kind": "edge",
+      "title": "Confirm Close month button stays guarded while checklist items remain unchecked",
+      "narration": "Even before drafts exist, unconfirmed checklist checkboxes keep Close month disabled safely.",
+      "status": "passed",
+      "startMs": 18657,
+      "endMs": 24375
+    }
+  ],
+  "recordedAt": "2026-12-04T01:57:12.770Z"
+}

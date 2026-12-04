@@ -1,0 +1,98 @@
+{
+  "id": "g17-bank-reconciliation",
+  "number": 17,
+  "title": "Bank Statement Import & Monthly Reconciliation",
+  "category": "Banking & Cash",
+  "role": "Accountant & Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/banking/:accountId/reconcile"
+  ],
+  "durationSec": 77.8,
+  "videoFile": "videos/g17-bank-reconciliation.mp4",
+  "vttFile": "subtitles/g17-bank-reconciliation.vtt",
+  "srtFile": "subtitles/g17-bank-reconciliation.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Import Monthly Bank Statement CSV",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Upload your HDFC, ICICI, or SBI statement CSV so SAAMS automatically pairs cheques and transfers against your books.",
+      "status": "passed",
+      "startMs": 17569,
+      "endMs": 28048
+    },
+    {
+      "kind": "action",
+      "label": "Import statement",
+      "sampleValue": "",
+      "why": "Opens the bank CSV upload dialog supporting Indian bank statement formats.",
+      "narration": "Click Import statement on the Reconciliation workspace.",
+      "status": "passed",
+      "startMs": 28641,
+      "endMs": 33526
+    },
+    {
+      "kind": "action",
+      "label": "Upload & parse CSV",
+      "sampleValue": "",
+      "why": "Reads every statement line and suggests exact cheque/UTR matches automatically.",
+      "narration": "Select HDFC-BKC-Apr2026 CSV and click Import statement.",
+      "status": "passed",
+      "startMs": 34106,
+      "endMs": 42004
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Match Cheque & Book Bank Charges to Reach Zero Difference",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Accept suggested matches for cheques and post minor bank fees right inside the reconciliation table until Difference is zero.",
+      "status": "passed",
+      "startMs": 42008,
+      "endMs": 50800
+    },
+    {
+      "kind": "action",
+      "label": "Accept match (CHQ-40821)",
+      "sampleValue": "",
+      "why": "Links bank clearing date directly to your ₹1,20,000 supplier cheque payment.",
+      "narration": "Look—cheque 40821 matched automatically! Click Accept match to reconcile the supplier payment.",
+      "status": "passed",
+      "startMs": 51392,
+      "endMs": 60850
+    },
+    {
+      "kind": "action",
+      "label": "Create adjustment (Bank fee)",
+      "sampleValue": "",
+      "why": "Posts ₹236 bank SMS charges directly to Office/Bank Expense without leaving the screen.",
+      "narration": "For unrecorded bank charges, click Create adjustment right on the row.",
+      "status": "passed",
+      "startMs": 61439,
+      "endMs": 67440
+    },
+    {
+      "kind": "select",
+      "label": "Expense ledger",
+      "sampleValue": "Equipment Hire Charges",
+      "why": "Records ₹236 bank charge properly under expenses.",
+      "narration": "Select Office Expenses as the contra ledger and post.",
+      "status": "passed",
+      "startMs": 68011,
+      "endMs": 72841
+    },
+    {
+      "kind": "action",
+      "label": "Post adjustment",
+      "sampleValue": "",
+      "why": "Posts the bank fee voucher and brings reconciliation difference cleanly to ₹0.00.",
+      "narration": "Click Post adjustment. Your bank difference is now zero.",
+      "status": "passed",
+      "startMs": 73392,
+      "endMs": 78478
+    }
+  ],
+  "recordedAt": "2026-12-04T03:25:36.341Z"
+}

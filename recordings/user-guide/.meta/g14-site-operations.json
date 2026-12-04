@@ -1,0 +1,308 @@
+{
+  "id": "g14-site-operations",
+  "number": 14,
+  "title": "Daily Site Operations: Labour Attendance, Material Stock & Equipment Hire",
+  "category": "Projects & Sites",
+  "role": "Site Supervisor & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/projects/:projectId?tab=operations"
+  ],
+  "durationSec": 162.3,
+  "videoFile": "videos/g14-site-operations.mp4",
+  "vttFile": "subtitles/g14-site-operations.vtt",
+  "srtFile": "subtitles/g14-site-operations.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Record Daily Labour Attendance",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Log contractor gang counts and hours every evening so labour actuals stay accurate.",
+      "status": "passed",
+      "startMs": 20620,
+      "endMs": 27166
+    },
+    {
+      "kind": "select",
+      "label": "Labour contractor",
+      "sampleValue": "Mahalaxmi Labour Contractors",
+      "why": "Links worker attendance hours cleanly to the labour contractor’s running account.",
+      "narration": "Pick Mahalaxmi Labour Contractors for row one.",
+      "status": "passed",
+      "startMs": 27751,
+      "endMs": 31889
+    },
+    {
+      "kind": "field",
+      "label": "Site activity",
+      "sampleValue": "Tower A Podium Slab Shuttering",
+      "why": "Tracks where workers spent the day for engineering productivity checks.",
+      "narration": "Enter the daily construction activity.",
+      "status": "passed",
+      "startMs": 32471,
+      "endMs": 35988
+    },
+    {
+      "kind": "field",
+      "label": "Workers count",
+      "sampleValue": "14",
+      "why": "Total masons and helpers on site for this activity.",
+      "narration": "Enter 14 workers.",
+      "status": "passed",
+      "startMs": 36569,
+      "endMs": 39264
+    },
+    {
+      "kind": "field",
+      "label": "Total man-hours",
+      "sampleValue": "112",
+      "why": "Drives labour cost comparison against budget.",
+      "narration": "Enter 112 total hours and save attendance.",
+      "status": "passed",
+      "startMs": 39857,
+      "endMs": 44956
+    },
+    {
+      "kind": "action",
+      "label": "Save attendance",
+      "sampleValue": "",
+      "why": "Appends the muster record to the project Attendance Register.",
+      "narration": "Click Save attendance.",
+      "status": "passed",
+      "startMs": 45502,
+      "endMs": 48178
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Add Material & Record GRN Stock Receipt",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Track cement bags arriving at the site gate (GRN) and issuing out to work blocks.",
+      "status": "passed",
+      "startMs": 48196,
+      "endMs": 54454
+    },
+    {
+      "kind": "action",
+      "label": "+ Quick add material",
+      "sampleValue": "",
+      "why": "Adds an inventory SKU with standard measurement unit (bag, MT, cum).",
+      "narration": "Click Quick add material to define OPC 53 Grade Cement bags.",
+      "status": "passed",
+      "startMs": 55047,
+      "endMs": 61007
+    },
+    {
+      "kind": "field",
+      "label": "Material code",
+      "sampleValue": "CEM-224",
+      "why": "Short SKU code preventing duplicate item names across sites.",
+      "narration": "Enter a unique material code.",
+      "status": "passed",
+      "startMs": 61576,
+      "endMs": 64726
+    },
+    {
+      "kind": "field",
+      "label": "Material name",
+      "sampleValue": "OPC 53 Cement 50kg Bag",
+      "why": "Clear SKU label used on Goods Receipt Notes and stock ledgers.",
+      "narration": "Enter OPC 53 Cement 50kg Bag.",
+      "status": "passed",
+      "startMs": 65268,
+      "endMs": 70006
+    },
+    {
+      "kind": "field",
+      "label": "Unit of measure",
+      "sampleValue": "bag",
+      "why": "Ensures consistent quantity counting across receipts and issues.",
+      "narration": "Enter bag as the unit and save.",
+      "status": "passed",
+      "startMs": 70551,
+      "endMs": 73881
+    },
+    {
+      "kind": "action",
+      "label": "Save material",
+      "sampleValue": "",
+      "why": "Saves the item into your site material catalog.",
+      "narration": "Click Save material.",
+      "status": "passed",
+      "startMs": 74451,
+      "endMs": 77003
+    },
+    {
+      "kind": "select",
+      "label": "Material received",
+      "sampleValue": "OPC 53 Cement 50kg Bag",
+      "why": "Selects which item arrived in the delivery truck.",
+      "narration": "Pick OPC 53 Cement from the receipt dropdown.",
+      "status": "passed",
+      "startMs": 77571,
+      "endMs": 82274
+    },
+    {
+      "kind": "field",
+      "label": "Receipt quantity",
+      "sampleValue": "250",
+      "why": "Actual physical bag count verified at site gate.",
+      "narration": "Enter 250 bags received.",
+      "status": "passed",
+      "startMs": 82869,
+      "endMs": 86728
+    },
+    {
+      "kind": "field",
+      "label": "Unit rate (₹)",
+      "sampleValue": "410",
+      "why": "Values inventory cleanly at ₹410 per bag.",
+      "narration": "Enter four hundred ten rupees per bag.",
+      "status": "passed",
+      "startMs": 87320,
+      "endMs": 90923
+    },
+    {
+      "kind": "field",
+      "label": "GRN slip number",
+      "sampleValue": "GRN-BKC-089",
+      "why": "Paper Goods Receipt Note reference matching supplier challans.",
+      "narration": "Enter gate GRN number GRN-BKC-089.",
+      "status": "passed",
+      "startMs": 91485,
+      "endMs": 96644
+    },
+    {
+      "kind": "select",
+      "label": "Supplier",
+      "sampleValue": "Ultratech ReadyMix & Cement Agencies",
+      "why": "Links stock intake to supplier deliveries.",
+      "narration": "Select Ultratech Agencies as the supplier and save receipts.",
+      "status": "passed",
+      "startMs": 97234,
+      "endMs": 102553
+    },
+    {
+      "kind": "action",
+      "label": "Save receipts",
+      "sampleValue": "",
+      "why": "Adds 250 bags into live Site Stock balance.",
+      "narration": "Click Save receipts. Live site stock now shows 250 bags.",
+      "status": "passed",
+      "startMs": 103122,
+      "endMs": 109271
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Issue Material to Site & Log Equipment Hire",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Issue 60 cement bags for column casting and record JCB excavator hours.",
+      "status": "passed",
+      "startMs": 109276,
+      "endMs": 115799
+    },
+    {
+      "kind": "action",
+      "label": "Issue to site tab",
+      "sampleValue": "",
+      "why": "Switches from Receiving to Site Consumption tracking.",
+      "narration": "Switch to Issue to site to draw 60 bags from store.",
+      "status": "passed",
+      "startMs": 116371,
+      "endMs": 121048
+    },
+    {
+      "kind": "select",
+      "label": "Material to issue",
+      "sampleValue": "OPC 53 Cement 50kg Bag",
+      "why": "Verifies sufficient available stock before charging cost.",
+      "narration": "Pick OPC 53 Cement.",
+      "status": "passed",
+      "startMs": 121619,
+      "endMs": 124897
+    },
+    {
+      "kind": "field",
+      "label": "Issue quantity",
+      "sampleValue": "60",
+      "why": "Deducts 60 bags leaving 190 bags remaining.",
+      "narration": "Enter 60 bags issued.",
+      "status": "passed",
+      "startMs": 125469,
+      "endMs": 128439
+    },
+    {
+      "kind": "field",
+      "label": "Consumption activity",
+      "sampleValue": "Ground Floor Columns C1-C12",
+      "why": "Records exact structural work consuming the cement.",
+      "narration": "Enter Ground Floor Columns and click Save issues.",
+      "status": "passed",
+      "startMs": 128984,
+      "endMs": 133297
+    },
+    {
+      "kind": "action",
+      "label": "Save issues",
+      "sampleValue": "",
+      "why": "Updates stock balance to 190 bags and charges material cost to project.",
+      "narration": "Click Save issues.",
+      "status": "passed",
+      "startMs": 133853,
+      "endMs": 136404
+    },
+    {
+      "kind": "field",
+      "label": "Equipment / Machinery",
+      "sampleValue": "JCB 3DX Backhoe Loader",
+      "why": "Tracks heavy equipment rentals separately from material costs.",
+      "narration": "Under Equipment hire, enter JCB 3DX Backhoe Loader.",
+      "status": "passed",
+      "startMs": 136970,
+      "endMs": 142373
+    },
+    {
+      "kind": "select",
+      "label": "Equipment vendor",
+      "sampleValue": "Ultratech ReadyMix & Cement Agencies",
+      "why": "Links machinery hours to vendor hire billing.",
+      "narration": "Pick the vendor, enter rate four thousand five hundred per day for three days.",
+      "status": "passed",
+      "startMs": 142917,
+      "endMs": 148652
+    },
+    {
+      "kind": "field",
+      "label": "Daily hire rate (₹)",
+      "sampleValue": "4500",
+      "why": "Agreed machine rent per day or shift.",
+      "narration": "Enter four thousand five hundred.",
+      "status": "passed",
+      "startMs": 149218,
+      "endMs": 152537
+    },
+    {
+      "kind": "field",
+      "label": "Duration (days/shifts)",
+      "sampleValue": "3",
+      "why": "Total ₹13,500 hire charge posted into Equipment Cost.",
+      "narration": "Enter 3 days and click Save hires.",
+      "status": "passed",
+      "startMs": 153120,
+      "endMs": 156746
+    },
+    {
+      "kind": "action",
+      "label": "Save hires",
+      "sampleValue": "",
+      "why": "Updates Equipment Hire register and project actual cost.",
+      "narration": "Click Save hires. Daily site operations are now logged cleanly.",
+      "status": "passed",
+      "startMs": 157321,
+      "endMs": 162988
+    }
+  ],
+  "recordedAt": "2026-12-04T03:14:09.478Z"
+}

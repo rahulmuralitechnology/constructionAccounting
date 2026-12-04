@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:01.225 --> 00:00:05.532
+Chapter 8: Customer Receipts, Unallocated Advances & Netting.
+
+00:00:05.683 --> 00:00:11.233
+Entering a receipt amount greater than the remaining invoice balance shows an inline error before submit.
+
+00:00:11.385 --> 00:00:17.934
+Clicking Receive all open invoices in full allocates both open invoices and explains the entry in plain English.
+
+00:00:18.086 --> 00:00:25.284
+Recording extra unallocated money keeps an advance balance on account, and New netting explains non-cash offset clearly.

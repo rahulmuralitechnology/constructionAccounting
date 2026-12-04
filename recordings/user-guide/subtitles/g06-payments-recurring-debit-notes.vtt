@@ -1,0 +1,70 @@
+WEBVTT
+
+00:00:01.058 --> 00:00:15.721
+Welcome to Guide 6: Paying a Supplier, Recurring Bills & Raising a Debit Note. Today we are working as Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+00:00:17.651 --> 00:00:24.125
+Pay posted supplier bills cleanly through Record Payment so bank balances and bill ageing update together.
+
+00:00:25.595 --> 00:00:29.863
+Pick the supplier you are paying. Their open bills appear right below.
+
+00:00:31.529 --> 00:00:35.356
+Select Bank transfer for NEFT or RTGS settlement.
+
+00:00:37.047 --> 00:00:43.141
+Enter the bank UTR reference number so Bank Reconciliation matches this payment automatically.
+
+00:00:44.880 --> 00:00:49.021
+Click Use recommended account to pick HDFC Current Account.
+
+00:00:50.913 --> 00:00:57.543
+Enter one lakh rupees against this invoice—you can pay partially or click Pay all open bills in full.
+
+00:00:59.142 --> 00:01:02.837
+Confirm the plain-English accounting summary, then post.
+
+00:01:04.622 --> 00:01:08.241
+Click Record payment to save and post the bank payout.
+
+00:01:09.557 --> 00:01:14.905
+Set up fixed monthly site bills like generator rental or site office lease once.
+
+00:01:16.542 --> 00:01:19.470
+On Recurring Bills, click New recurring bill.
+
+00:01:21.288 --> 00:01:24.455
+Name this monthly schedule Site DG Set Rent.
+
+00:01:26.160 --> 00:01:28.526
+Choose the vendor providing the generator.
+
+00:01:30.185 --> 00:01:33.016
+Choose the expense ledger to debit each month.
+
+00:01:34.676 --> 00:01:36.869
+Enter a clear monthly description.
+
+00:01:38.589 --> 00:01:42.512
+Enter thirty-five thousand rupees per month and save the schedule.
+
+00:01:44.204 --> 00:01:45.919
+Click Create recurring bill.
+
+00:01:47.246 --> 00:01:54.979
+Whenever materials arrive short or damaged, raise a Debit Note against the posted bill instead of editing past vouchers.
+
+00:01:56.560 --> 00:01:59.557
+Open the posted bill and click Raise debit note.
+
+00:02:01.397 --> 00:02:03.588
+Explain the site return clearly.
+
+00:02:05.293 --> 00:02:08.682
+Enter fourteen thousand rupees taxable shortage value.
+
+00:02:10.371 --> 00:02:14.530
+Confirm Input GST ledger for proportional GST reversal.
+
+00:02:16.191 --> 00:02:20.425
+Click Raise debit note to adjust the supplier balance immediately.

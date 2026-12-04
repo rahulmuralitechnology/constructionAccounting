@@ -1,0 +1,40 @@
+{
+  "id": "ch14-site-operations",
+  "number": 14,
+  "title": "Site Operations: Labour Attendance, Materials & Equipment Hire",
+  "category": "Projects & Sites",
+  "routes": [
+    "/c/:id/projects/:projectId?tab=operations"
+  ],
+  "durationSec": 26.2,
+  "videoFile": "videos/ch14-site-operations.mp4",
+  "vttFile": "subtitles/ch14-site-operations.vtt",
+  "srtFile": "subtitles/ch14-site-operations.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Record daily Labour Attendance & add Material Master + GRN Stock Receipt",
+      "narration": "On Site Operations, log daily contractor workers and receive cement bags into project stock.",
+      "status": "passed",
+      "startMs": 967,
+      "endMs": 12381
+    },
+    {
+      "kind": "negative",
+      "title": "Over-issuing material stock (> 50 bags available) blocked inline",
+      "narration": "Issuing more bags than currently available in site stock is prevented before updating project cost.",
+      "status": "passed",
+      "startMs": 12383,
+      "endMs": 14505
+    },
+    {
+      "kind": "edge",
+      "title": "Issue valid 20 bags & record Equipment Hire to update project costs",
+      "narration": "Issuing 20 bags and logging JCB excavator hire immediately flows exact material and equipment costs into the project.",
+      "status": "passed",
+      "startMs": 14506,
+      "endMs": 20024
+    }
+  ],
+  "recordedAt": "2026-12-04T01:09:12.365Z"
+}

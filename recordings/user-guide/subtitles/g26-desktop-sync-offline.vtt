@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:01.123 --> 00:00:18.097
+Welcome to Guide 26: Desktop Server Connection, Sync Issues & Working Offline at Remote Sites. Today we are working as Site User & Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+00:00:20.007 --> 00:00:28.146
+When working on the Desktop app at remote highway or concrete batching sites, verify your server URL on Server Connection.
+
+00:00:30.389 --> 00:00:37.090
+On Server Connection, verify the host server address so background sync pushes offline vouchers cleanly.
+
+00:00:38.413 --> 00:00:45.725
+If two accountants edit the same record while offline, Sync Issues surfaces conflicts clearly without losing work.
+
+00:00:47.194 --> 00:00:53.717
+Any sync conflict shows up clearly in Sync Issues so nothing entered offline is ever silently lost.
+
+00:00:56.308 --> 00:01:03.562
+Device Registration verifies your laptop is approved for synced work—completing all 26 guides.

@@ -1,0 +1,41 @@
+{
+  "id": "ch22-import-migration",
+  "number": 22,
+  "title": "Bulk CSV/Excel Import & Tally/Legacy Data Migration",
+  "category": "Operations & Setup",
+  "routes": [
+    "/c/:id/import",
+    "/c/:id/migration"
+  ],
+  "durationSec": 23.7,
+  "videoFile": "videos/ch22-import-migration.mp4",
+  "vttFile": "subtitles/ch22-import-migration.vtt",
+  "srtFile": "subtitles/ch22-import-migration.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Review Parties, Ledgers, Opening Balances & Projects templates on Bulk Import & open Migration",
+      "narration": "Explore downloadable CSV templates on Bulk Import and open Legacy Data Migration for Tally or Excel onboarding.",
+      "status": "passed",
+      "startMs": 948,
+      "endMs": 7787
+    },
+    {
+      "kind": "negative",
+      "title": "Malformed CSV / missing headers & > 2,000 rows caught cleanly in Bulk Import",
+      "narration": "Missing headers or exceeding 2,000 rows returns clear row-level errors before importing.",
+      "status": "passed",
+      "startMs": 7788,
+      "endMs": 13583
+    },
+    {
+      "kind": "edge",
+      "title": "Valid CSV dry-run validates party rows cleanly before commit",
+      "narration": "Dry-run validation checks every GSTIN and duplicate code before touching company records.",
+      "status": "passed",
+      "startMs": 13584,
+      "endMs": 18486
+    }
+  ],
+  "recordedAt": "2026-12-04T01:51:24.982Z"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "ch03-users-roles-devices",
+  "number": 3,
+  "title": "Users, Two-Role Access & Devices",
+  "category": "Foundation",
+  "routes": [
+    "/users",
+    "/users/:id",
+    "/devices",
+    "/register-device"
+  ],
+  "durationSec": 26.6,
+  "videoFile": "videos/ch03-users-roles-devices.mp4",
+  "vttFile": "subtitles/ch03-users-roles-devices.vtt",
+  "srtFile": "subtitles/ch03-users-roles-devices.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Owner invites Accountant via UI & invitee accepts link",
+      "narration": "Owner opens Users, invites a new Accountant, and the Accountant sets their password through the invite link.",
+      "status": "passed",
+      "startMs": 996,
+      "endMs": 8380
+    },
+    {
+      "kind": "negative",
+      "title": "Accountant cannot access admin endpoints or offline limits > 90 days",
+      "narration": "Signing in as Accountant confirms Owner-only routes and device admin APIs reject with 403, and invalid offline limits fail validation.",
+      "status": "passed",
+      "startMs": 8381,
+      "endMs": 11671
+    },
+    {
+      "kind": "edge",
+      "title": "Owner inspects Devices screen & User detail access safely",
+      "narration": "Owner opens Devices and User detail screens to review registered terminals and protect against self-removal.",
+      "status": "passed",
+      "startMs": 11672,
+      "endMs": 22753
+    }
+  ],
+  "recordedAt": "2026-12-04T00:52:27.623Z"
+}

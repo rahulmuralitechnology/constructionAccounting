@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.912 --> 00:00:04.964
+Chapter 11: Travel & Site Claims (TA/DA Grades & Claims).
+
+00:00:05.116 --> 00:00:12.498
+Selecting a fixed-rate-only employee disables the Actual bills method, and distances over 1,00,000 km fail validation.
+
+00:00:12.650 --> 00:00:19.848
+Entering 12.5 km and 1 daily allowance computes exact paise and displays the plain-English summary before saving.
+
+00:00:20.000 --> 00:00:26.165
+The saved claim preserves exact decimal distance calculation and shows Not required for fixed-rate receipts.

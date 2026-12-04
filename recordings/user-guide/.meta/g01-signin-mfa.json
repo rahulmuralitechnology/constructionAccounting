@@ -1,0 +1,130 @@
+{
+  "id": "g01-signin-mfa",
+  "number": 1,
+  "title": "Signing In & Securing Your Account with Two-Step Verification",
+  "category": "Getting Started",
+  "role": "Owner / Team Member",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/",
+    "/home",
+    "/security"
+  ],
+  "durationSec": 101.4,
+  "videoFile": "videos/g01-signin-mfa.mp4",
+  "vttFile": "subtitles/g01-signin-mfa.vtt",
+  "srtFile": "subtitles/g01-signin-mfa.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Sign In",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Every SAAMS Accountings session begins with your registered company email and password.",
+      "status": "passed",
+      "startMs": 16724,
+      "endMs": 23142
+    },
+    {
+      "kind": "field",
+      "label": "Email",
+      "sampleValue": "g01.owner.35521lpz@kaveriinfra.in",
+      "why": "Your unique company login email identifies your role, permissions, and audit trail.",
+      "narration": "Click the Email box and enter your work email. Every voucher or bill you create is stamped with this identity in the audit log.",
+      "status": "passed",
+      "startMs": 23733,
+      "endMs": 32999
+    },
+    {
+      "kind": "field",
+      "label": "Password",
+      "sampleValue": "Kaveri@2026#Secure",
+      "why": "Keep at least 12 characters so construction financials and approvals stay protected.",
+      "narration": "Next, type your account password carefully. Keep passwords strong because financial ledgers and approvals depend on them.",
+      "status": "passed",
+      "startMs": 33566,
+      "endMs": 42854
+    },
+    {
+      "kind": "action",
+      "label": "Sign in",
+      "sampleValue": "",
+      "why": "Authenticates your browser session with an encrypted cookie.",
+      "narration": "Now click Sign in to open your personalized Home dashboard.",
+      "status": "passed",
+      "startMs": 43433,
+      "endMs": 48477
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Security Settings",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Owners and Accountants should turn on two-step verification so a password alone is never enough.",
+      "status": "passed",
+      "startMs": 48512,
+      "endMs": 55298
+    },
+    {
+      "kind": "action",
+      "label": "Security settings",
+      "sampleValue": "",
+      "why": "Opens password management, authenticator MFA, and recovery backup codes.",
+      "narration": "Click Security settings from your Home screen to set up authenticator protection.",
+      "status": "passed",
+      "startMs": 56058,
+      "endMs": 62315
+    },
+    {
+      "kind": "action",
+      "label": "Set up two-step verification",
+      "sampleValue": "",
+      "why": "Generates a unique 32-character QR secret for Google Authenticator or Authy.",
+      "narration": "Click Set up two-step verification. Scan the QR code with your phone authenticator app, or copy the setup key.",
+      "status": "passed",
+      "startMs": 62901,
+      "endMs": 71471
+    },
+    {
+      "kind": "field",
+      "label": "6-digit verification code",
+      "sampleValue": "301227",
+      "why": "Confirms your phone authenticator clock matches the server before locking MFA on.",
+      "narration": "Enter the current six-digit code shown inside your authenticator app to verify pairing.",
+      "status": "passed",
+      "startMs": 72034,
+      "endMs": 78660
+    },
+    {
+      "kind": "action",
+      "label": "Turn on two-step verification",
+      "sampleValue": "",
+      "why": "Activates MFA and issues 10 single-use recovery codes for emergencies.",
+      "narration": "Click Turn on. The system now generates ten single-use recovery codes.",
+      "status": "passed",
+      "startMs": 79200,
+      "endMs": 85183
+    },
+    {
+      "kind": "review",
+      "label": "10 Emergency Recovery Codes",
+      "sampleValue": "",
+      "why": "Store these offline in a safe place in case you lose or replace your phone.",
+      "narration": "Save all ten recovery codes in a safe folder. Each code works once if your phone is ever unavailable.",
+      "status": "passed",
+      "startMs": 85634,
+      "endMs": 93596
+    },
+    {
+      "kind": "action",
+      "label": "I have saved my recovery codes",
+      "sampleValue": "",
+      "why": "Completes MFA activation and returns your Security status badge to On.",
+      "narration": "Once stored safely, click I have saved my recovery codes. Two-step verification is now active.",
+      "status": "passed",
+      "startMs": 94170,
+      "endMs": 102115
+    }
+  ],
+  "recordedAt": "2026-12-04T02:25:44.071Z"
+}

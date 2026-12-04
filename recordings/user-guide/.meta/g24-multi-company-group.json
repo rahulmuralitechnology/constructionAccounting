@@ -1,0 +1,82 @@
+{
+  "id": "g24-multi-company-group",
+  "number": 24,
+  "title": "Multi-Company Owner Dashboard, Inter-Company & Consolidated Reports",
+  "category": "Owner Group",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/owner-dashboard",
+    "/group/account-mapping",
+    "/inter-company",
+    "/group/consolidation",
+    "/group/cash-flow"
+  ],
+  "durationSec": 67.3,
+  "videoFile": "videos/g24-multi-company-group.mp4",
+  "vttFile": "subtitles/g24-multi-company-group.vtt",
+  "srtFile": "subtitles/g24-multi-company-group.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Group Command Screens for Multi-Company Owners",
+      "sampleValue": "",
+      "why": "",
+      "narration": "When managing Kaveri InfraBuild alongside sister SPVs like Sahyadri Civilcon, Owner Group screens unify cash, approvals, and consolidated books.",
+      "status": "passed",
+      "startMs": 17962,
+      "endMs": 29553
+    },
+    {
+      "kind": "review",
+      "label": "Owner Group Dashboard",
+      "sampleValue": "",
+      "why": "Side-by-side KPIs across every company owned by Rajesh Kulkarni.",
+      "narration": "Owner Dashboard shows live receivables, payables, and cash for both companies together.",
+      "status": "passed",
+      "startMs": 30908,
+      "endMs": 38081
+    },
+    {
+      "kind": "review",
+      "label": "Group Account Mapping",
+      "sampleValue": "",
+      "why": "Aligns ledger names across group companies before consolidated reporting.",
+      "narration": "Group Account Mapping standardizes accounts cleanly across entities.",
+      "status": "passed",
+      "startMs": 39374,
+      "endMs": 45174
+    },
+    {
+      "kind": "review",
+      "label": "Inter-Company Register",
+      "sampleValue": "",
+      "why": "Records equipment sharing or working-capital transfers cleanly between sister companies.",
+      "narration": "Use Inter-Company whenever funds or materials move between Kaveri and Sahyadri.",
+      "status": "passed",
+      "startMs": 45756,
+      "endMs": 52247
+    },
+    {
+      "kind": "review",
+      "label": "Consolidated Financial Reports",
+      "sampleValue": "",
+      "why": "Combines Trial Balance and P&L across the entire construction group.",
+      "narration": "Consolidated Reports merges company statements cleanly with zero manual spreadsheets.",
+      "status": "passed",
+      "startMs": 54078,
+      "endMs": 60882
+    },
+    {
+      "kind": "review",
+      "label": "Consolidated Group Cash Flow",
+      "sampleValue": "",
+      "why": "Shows total cash inflows and outflows across all group bank accounts.",
+      "narration": "Consolidated Cash Flow shows combined group bank liquidity in one screen.",
+      "status": "passed",
+      "startMs": 61874,
+      "endMs": 67991
+    }
+  ],
+  "recordedAt": "2026-12-04T03:38:39.912Z"
+}

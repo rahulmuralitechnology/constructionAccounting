@@ -1,0 +1,15 @@
+1
+00:00:00,950 --> 00:00:05,745
+Chapter 16: Banking, Transfers, Cheque Register & Cash Position.
+
+2
+00:00:05,898 --> 00:00:11,367
+A zero-balance Cash Box can be created cleanly without choosing an opening balance contra account.
+
+3
+00:00:11,518 --> 00:00:18,099
+Submitting Transfer funds empty highlights required fields, and selecting the source account removes it from Destination.
+
+4
+00:00:18,251 --> 00:00:25,444
+Transferring ₹20,000 updates both account balances, while Cheque Register and Cash Position reflect live balances.

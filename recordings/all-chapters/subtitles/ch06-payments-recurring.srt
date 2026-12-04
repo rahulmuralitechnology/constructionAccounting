@@ -1,0 +1,19 @@
+1
+00:00:00,957 --> 00:00:05,125
+Chapter 6: Recurring Bills, Supplier Payments & Payables.
+
+2
+00:00:05,276 --> 00:00:09,505
+Owner schedules a monthly office rent recurring bill and checks Payables tracking.
+
+3
+00:00:09,657 --> 00:00:14,095
+Allocating more than a bill outstanding balance is blocked inline before saving.
+
+4
+00:00:14,248 --> 00:00:18,928
+Clicking Pay all open bills in full settles both supplier bills in one guided payment.
+
+5
+00:00:19,079 --> 00:00:24,605
+Recording a duplicate cheque number warns clearly, and checking the second bill confirms settled state.

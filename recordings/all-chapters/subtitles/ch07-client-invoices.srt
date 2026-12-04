@@ -1,0 +1,15 @@
+1
+00:00:00,972 --> 00:00:06,196
+Chapter 7: Client Invoices, Retention, Credit Notes & 1-Step Receive.
+
+2
+00:00:06,348 --> 00:00:11,664
+Setting retention above 50 percent is rejected both in form validation and domain rules.
+
+3
+00:00:11,816 --> 00:00:18,077
+Owner creates an invoice with Client already paid switched on, posting and marking it Received in one step.
+
+4
+00:00:18,228 --> 00:00:24,765
+A posted unpaid invoice with 10% retention verifies pre-GST retention math and Credit Note reduction.

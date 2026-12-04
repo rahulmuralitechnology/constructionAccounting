@@ -1,0 +1,69 @@
+{
+  "id": "ch01-auth-mfa-reset",
+  "number": 1,
+  "title": "Auth, MFA, Password Reset & Invitations",
+  "category": "Foundation",
+  "routes": [
+    "/",
+    "/forgot-password",
+    "/reset-password",
+    "/accept-invite",
+    "/security",
+    "/status"
+  ],
+  "durationSec": 45.2,
+  "videoFile": "videos/ch01-auth-mfa-reset.mp4",
+  "vttFile": "subtitles/ch01-auth-mfa-reset.vtt",
+  "srtFile": "subtitles/ch01-auth-mfa-reset.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Invalid password & email normalization protection",
+      "narration": "First, let us verify a wrong password is rejected generically without revealing account existence.",
+      "status": "passed",
+      "startMs": 1004,
+      "endMs": 5896
+    },
+    {
+      "kind": "edge",
+      "title": "Padded uppercase email normalizes on sign-in",
+      "narration": "Now we sign in with spaces and uppercase letters in the email address to confirm clean normalization.",
+      "status": "passed",
+      "startMs": 5897,
+      "endMs": 12450
+    },
+    {
+      "kind": "positive",
+      "title": "Enable TOTP two-step verification on Security settings",
+      "narration": "Next, open Security settings, enable two-step verification with an authenticator code, and save recovery codes.",
+      "status": "passed",
+      "startMs": 12453,
+      "endMs": 17907
+    },
+    {
+      "kind": "negative",
+      "title": "Wrong 6-digit MFA code rejected cleanly",
+      "narration": "After signing out, submitting an invalid 6-digit OTP must fail cleanly without creating a session.",
+      "status": "passed",
+      "startMs": 17908,
+      "endMs": 26069
+    },
+    {
+      "kind": "positive",
+      "title": "Valid TOTP and single-use recovery code sign-in",
+      "narration": "Entering a valid TOTP code signs in, and already authenticated users opening root redirect back inside.",
+      "status": "passed",
+      "startMs": 26070,
+      "endMs": 33469
+    },
+    {
+      "kind": "positive",
+      "title": "Password reset via email link & one-time token consumption",
+      "narration": "Finally, request a forgotten-password reset email, set a new password via the token link, and confirm reuse is blocked.",
+      "status": "passed",
+      "startMs": 33472,
+      "endMs": 38491
+    }
+  ],
+  "recordedAt": "2026-12-04T00:45:21.747Z"
+}

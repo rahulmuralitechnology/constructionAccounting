@@ -1,0 +1,43 @@
+1
+00:00:01,059 --> 00:00:18,359
+Welcome to Guide 25: Backups & Recovery, Global Search, Notifications & AI (MCP) Connections. Today we are working as Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:20,298 --> 00:00:27,997
+Owners check database backups from Backups & Recovery and locate any invoice number across companies using Global Search.
+
+3
+00:00:29,537 --> 00:00:34,968
+Check Backups & recovery anytime to verify encrypted offsite backups are green.
+
+4
+00:00:36,897 --> 00:00:43,670
+Type any invoice number like INV/ULT/SEARCH-904 into Global Search to jump right to it.
+
+5
+00:00:45,482 --> 00:00:50,623
+Notifications gathers all pending approvals and overdue alerts in one inbox.
+
+6
+00:00:52,000 --> 00:00:59,898
+Connect Claude or Cursor safely with a read-only MCP token so AI can answer ledger questions without ever altering your books.
+
+7
+00:01:01,538 --> 00:01:05,487
+Open AI & MCP and click Create MCP connection.
+
+8
+00:01:07,347 --> 00:01:10,596
+Name your AI connection Cursor Construction Analyst.
+
+9
+00:01:12,323 --> 00:01:16,232
+Click Create token to generate your read-only MCP key.
+
+10
+00:01:17,987 --> 00:01:22,883
+Copy your read-only token and setup command, then close the setup box.
+
+11
+00:01:24,692 --> 00:01:26,650
+Click I have saved my token.

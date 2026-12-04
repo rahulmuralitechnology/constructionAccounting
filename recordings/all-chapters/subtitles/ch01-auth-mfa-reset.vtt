@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00:00.994 --> 00:00:05.324
+Chapter 1: Auth, MFA, Password Reset & Invitations.
+
+00:00:05.477 --> 00:00:11.222
+First, let us verify a wrong password is rejected generically without revealing account existence.
+
+00:00:11.374 --> 00:00:17.097
+Now we sign in with spaces and uppercase letters in the email address to confirm clean normalization.
+
+00:00:17.252 --> 00:00:24.508
+Next, open Security settings, enable two-step verification with an authenticator code, and save recovery codes.
+
+00:00:24.660 --> 00:00:30.782
+After signing out, submitting an invalid 6-digit OTP must fail cleanly without creating a session.
+
+00:00:30.933 --> 00:00:37.505
+Entering a valid TOTP code signs in, and already authenticated users opening root redirect back inside.
+
+00:00:37.657 --> 00:00:45.189
+Finally, request a forgotten-password reset email, set a new password via the token link, and confirm reuse is blocked.

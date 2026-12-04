@@ -1,0 +1,43 @@
+{
+  "id": "ch07-client-invoices",
+  "number": 7,
+  "title": "Client Invoices, Retention, Credit Notes & 1-Step Receive",
+  "category": "Receivables & Billing",
+  "routes": [
+    "/c/:id/invoices",
+    "/c/:id/invoices/new",
+    "/c/:id/invoices/:invoiceId",
+    "/c/:id/retention-releases/:releaseId"
+  ],
+  "durationSec": 24.8,
+  "videoFile": "videos/ch07-client-invoices.mp4",
+  "vttFile": "subtitles/ch07-client-invoices.vtt",
+  "srtFile": "subtitles/ch07-client-invoices.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Retention > 50% rejected by validation & domain rules",
+      "narration": "Setting retention above 50 percent is rejected both in form validation and domain rules.",
+      "status": "passed",
+      "startMs": 986,
+      "endMs": 7758
+    },
+    {
+      "kind": "positive",
+      "title": "Create 1-Step Received Client Invoice and inspect Retention + Credit Note",
+      "narration": "Owner creates an invoice with Client already paid switched on, posting and marking it Received in one step.",
+      "status": "passed",
+      "startMs": 7759,
+      "endMs": 14284
+    },
+    {
+      "kind": "edge",
+      "title": "Retention held on pre-GST base & partial Credit Note flow",
+      "narration": "A posted unpaid invoice with 10% retention verifies pre-GST retention math and Credit Note reduction.",
+      "status": "passed",
+      "startMs": 14285,
+      "endMs": 18933
+    }
+  ],
+  "recordedAt": "2026-12-04T00:59:35.213Z"
+}

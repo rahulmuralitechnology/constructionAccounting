@@ -1,0 +1,250 @@
+{
+  "id": "g05-purchase-bills",
+  "number": 5,
+  "title": "Recording a Supplier Purchase Bill with GST, TDS 194C & Approval",
+  "category": "Purchases & Payables",
+  "role": "Accountant & Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/bills",
+    "/c/:id/bills/new",
+    "/c/:id/bills/:billId"
+  ],
+  "durationSec": 176.9,
+  "videoFile": "videos/g05-purchase-bills.mp4",
+  "vttFile": "subtitles/g05-purchase-bills.vtt",
+  "srtFile": "subtitles/g05-purchase-bills.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Open Purchase Bills",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Every cement, steel, aggregate, or contractor invoice enters through Purchase Bills so GST input credit and project costs stay linked.",
+      "status": "passed",
+      "startMs": 20693,
+      "endMs": 31161
+    },
+    {
+      "kind": "action",
+      "label": "New purchase bill",
+      "sampleValue": "",
+      "why": "Opens the step-by-step supplier bill entry screen.",
+      "narration": "Click New purchase bill to record an incoming supplier invoice.",
+      "status": "passed",
+      "startMs": 31767,
+      "endMs": 37290
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Supplier & Invoice Header",
+      "sampleValue": "",
+      "why": "",
+      "narration": "First choose who billed you and copy their exact tax invoice number and dates.",
+      "status": "passed",
+      "startMs": 37297,
+      "endMs": 43143
+    },
+    {
+      "kind": "select",
+      "label": "Supplier",
+      "sampleValue": "Ultratech ReadyMix & Cement Agencies",
+      "why": "Pulls the supplier’s GSTIN, 30-day payment terms, and default TDS 194C automatically.",
+      "narration": "Select Ultratech ReadyMix and Cement Agencies. Their GST state, due days, and default TDS section come along automatically.",
+      "status": "passed",
+      "startMs": 43715,
+      "endMs": 54250
+    },
+    {
+      "kind": "field",
+      "label": "Supplier invoice number",
+      "sampleValue": "INV/ULT/26-27/6055",
+      "why": "Printed tax bill number—required to prevent duplicate entry and match GSTR-2B.",
+      "narration": "Enter the exact invoice number printed on the supplier paper bill so duplicates are caught automatically.",
+      "status": "passed",
+      "startMs": 54813,
+      "endMs": 62656
+    },
+    {
+      "kind": "field",
+      "label": "Narration",
+      "sampleValue": "M30 Ready-Mix Concrete for Tower A podium casting",
+      "why": "Plain-English note visible in Party Ledger, Audit Log, and Search.",
+      "narration": "Add a short narration describing the site delivery.",
+      "status": "passed",
+      "startMs": 63196,
+      "endMs": 67430
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Line Item, GST & Project Costing",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Now describe the material supplied, pick the expense ledger, enter quantity and rate, choose GST 18%, and tag the construction project.",
+      "status": "passed",
+      "startMs": 67439,
+      "endMs": 78208
+    },
+    {
+      "kind": "field",
+      "label": "Line description",
+      "sampleValue": "M30 Ready-Mix Concrete (Tower A Podium)",
+      "why": "Shows on project cost reports and helps engineers verify site quantities later.",
+      "narration": "Describe the item supplied: M30 Ready-Mix Concrete for Tower A Podium.",
+      "status": "passed",
+      "startMs": 78780,
+      "endMs": 85325
+    },
+    {
+      "kind": "select",
+      "label": "Expense ledger",
+      "sampleValue": "Materials Consumed",
+      "why": "Maps the cost cleanly into Direct Material Cost inside Profit & Loss.",
+      "narration": "Select Materials Consumed so project material budgets update properly.",
+      "status": "passed",
+      "startMs": 85881,
+      "endMs": 91820
+    },
+    {
+      "kind": "field",
+      "label": "Quantity",
+      "sampleValue": "45",
+      "why": "Cubic meters or units billed; multiplied by Rate to verify supplier math.",
+      "narration": "Enter quantity 45 cubic meters from the delivery challan.",
+      "status": "passed",
+      "startMs": 92382,
+      "endMs": 97540
+    },
+    {
+      "kind": "field",
+      "label": "Unit rate (₹)",
+      "sampleValue": "5800",
+      "why": "Pre-GST price per unit.",
+      "narration": "Enter the agreed unit rate of five thousand eight hundred rupees.",
+      "status": "passed",
+      "startMs": 98098,
+      "endMs": 103546
+    },
+    {
+      "kind": "select",
+      "label": "Tax code (GST slab)",
+      "sampleValue": "GST 18%",
+      "why": "Splits 9% CGST + 9% SGST (same state) cleanly into Claimable Input GST.",
+      "narration": "Select GST 18% so Input CGST and SGST calculate automatically.",
+      "status": "passed",
+      "startMs": 104098,
+      "endMs": 111793
+    },
+    {
+      "kind": "select",
+      "label": "Project tag",
+      "sampleValue": "PRJ-BKC-01 — BKC Commercial Tower",
+      "why": "Charges this concrete cost directly to BKC Commercial Tower Budget vs Actual.",
+      "narration": "Tag Project BKC Commercial Tower so this expense updates live project margins.",
+      "status": "passed",
+      "startMs": 112380,
+      "endMs": 118901
+    },
+    {
+      "kind": "section",
+      "label": "Step 4 · Save, Approve & Post to Ledger",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Review the live Summary and TDS calculation, save the draft, submit for approval, and confirm the posting.",
+      "status": "passed",
+      "startMs": 118910,
+      "endMs": 127551
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Confirms supplier total, GST split, TDS payable, and net payable before saving.",
+      "narration": "Check the Plain-English summary panel. When every rupee looks accurate, save the bill.",
+      "status": "passed",
+      "startMs": 128011,
+      "endMs": 134504
+    },
+    {
+      "kind": "action",
+      "label": "Save bill (Draft)",
+      "sampleValue": "",
+      "why": "Stores the draft safely before approval and General Ledger posting.",
+      "narration": "Click Save bill to store the draft.",
+      "status": "passed",
+      "startMs": 135099,
+      "endMs": 138485
+    },
+    {
+      "kind": "action",
+      "label": "Submit for approval",
+      "sampleValue": "",
+      "why": "Sends the bill to Owner or Approver review according to company workflow.",
+      "narration": "Click Submit for approval so the Owner reviews and approves it.",
+      "status": "passed",
+      "startMs": 139080,
+      "endMs": 144123
+    },
+    {
+      "kind": "action",
+      "label": "Approve bill",
+      "sampleValue": "",
+      "why": "Marks the supplier bill verified and ready to post into General Ledger.",
+      "narration": "Click Approve and enter a brief confirmation note.",
+      "status": "passed",
+      "startMs": 144699,
+      "endMs": 149075
+    },
+    {
+      "kind": "field",
+      "label": "Approval note",
+      "sampleValue": "Verified weighbridge slips",
+      "why": "Recorded permanently in Audit Log next to Owner name.",
+      "narration": "Enter a quick approval remark and confirm.",
+      "status": "passed",
+      "startMs": 149649,
+      "endMs": 153549
+    },
+    {
+      "kind": "action",
+      "label": "Confirm approval",
+      "sampleValue": "",
+      "why": "Moves status to Approved.",
+      "narration": "Confirm Approve.",
+      "status": "passed",
+      "startMs": 154133,
+      "endMs": 156526
+    },
+    {
+      "kind": "action",
+      "label": "Post bill",
+      "sampleValue": "",
+      "why": "Creates the official Purchase Voucher and updates Supplier Payable & Project Actuals.",
+      "narration": "Click Post bill to finalize accounting impact.",
+      "status": "passed",
+      "startMs": 157115,
+      "endMs": 161495
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended accounts",
+      "sampleValue": "",
+      "why": "Auto-fills Sundry Creditors, Input GST, and TDS Payable in one click.",
+      "narration": "Click Use recommended accounts so Payables, Input GST, and TDS Payable ledgers fill accurately in one click.",
+      "status": "passed",
+      "startMs": 162066,
+      "endMs": 171201
+    },
+    {
+      "kind": "action",
+      "label": "Post accounting voucher",
+      "sampleValue": "",
+      "why": "Locks the posted bill and generates its voucher number.",
+      "narration": "Click Post. Your supplier bill is now Confirmed in the General Ledger.",
+      "status": "passed",
+      "startMs": 171782,
+      "endMs": 177616
+    }
+  ],
+  "recordedAt": "2026-12-04T02:55:21.967Z"
+}

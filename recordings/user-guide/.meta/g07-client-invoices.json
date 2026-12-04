@@ -1,0 +1,299 @@
+{
+  "id": "g07-client-invoices",
+  "number": 7,
+  "title": "Creating a Client RA Invoice with GST, 5% Retention & Credit Note",
+  "category": "Receivables & Billing",
+  "role": "Accountant & Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/invoices/new",
+    "/c/:id/invoices/:invoiceId"
+  ],
+  "durationSec": 183,
+  "videoFile": "videos/g07-client-invoices.mp4",
+  "vttFile": "subtitles/g07-client-invoices.vtt",
+  "srtFile": "subtitles/g07-client-invoices.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Select Project & Client",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Tagging the Project first automatically fills your registered Client and tracks billing against contract value.",
+      "status": "passed",
+      "startMs": 19703,
+      "endMs": 27449
+    },
+    {
+      "kind": "select",
+      "label": "Project",
+      "sampleValue": "PRJ-BKC-01 — BKC Commercial Tower",
+      "why": "Links revenue, GST, and contract retention directly to BKC Commercial Tower.",
+      "narration": "Select BKC Commercial Tower as the Project. Notice the client Pune Metro Corridor fills automatically.",
+      "status": "passed",
+      "startMs": 28028,
+      "endMs": 36148
+    },
+    {
+      "kind": "field",
+      "label": "Narration",
+      "sampleValue": "Running Account Bill 01 — Plinth & Podium Slabs completed",
+      "why": "Printed summary describing the certified work stage.",
+      "narration": "Enter a clear RA bill description for the client engineering team.",
+      "status": "passed",
+      "startMs": 36712,
+      "endMs": 41897
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Add RA Work Line, Rate & GST 18%",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Enter the certified work description, Contract Revenue ledger, quantity, rate, and GST slab.",
+      "status": "passed",
+      "startMs": 41904,
+      "endMs": 49711
+    },
+    {
+      "kind": "field",
+      "label": "Line description",
+      "sampleValue": "RA Bill 01 — Plinth Beams & Podium Slab RCC",
+      "why": "Appears on the tax invoice PDF sent to the client.",
+      "narration": "Enter the milestone work description on Line 1.",
+      "status": "passed",
+      "startMs": 50262,
+      "endMs": 54621
+    },
+    {
+      "kind": "select",
+      "label": "Income ledger",
+      "sampleValue": "Contract Revenue",
+      "why": "Credits construction operating revenue cleanly in Profit & Loss.",
+      "narration": "Select Contract Revenue so P&L reflects project turnover.",
+      "status": "passed",
+      "startMs": 55210,
+      "endMs": 60622
+    },
+    {
+      "kind": "field",
+      "label": "Quantity / Lot",
+      "sampleValue": "1",
+      "why": "Unit count or lot multiplier for this RA bill line.",
+      "narration": "Enter quantity 1 lot for this certified RA slab.",
+      "status": "passed",
+      "startMs": 61194,
+      "endMs": 65800
+    },
+    {
+      "kind": "field",
+      "label": "Certified bill value (₹)",
+      "sampleValue": "1250000",
+      "why": "Pre-GST base work value of twelve lakh fifty thousand rupees.",
+      "narration": "Enter twelve lakh fifty thousand rupees as the certified taxable value.",
+      "status": "passed",
+      "startMs": 66363,
+      "endMs": 72151
+    },
+    {
+      "kind": "select",
+      "label": "Tax code",
+      "sampleValue": "GST 18%",
+      "why": "Calculates 18% Output GST payable to the government.",
+      "narration": "Choose GST 18% to compute 9% CGST and 9% SGST automatically.",
+      "status": "passed",
+      "startMs": 72693,
+      "endMs": 80939
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Configure 5% Defect-Liability Retention",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Indian construction contracts commonly hold back 5% retention until defect liability finishes. Retention calculates cleanly on pre-GST value.",
+      "status": "passed",
+      "startMs": 80946,
+      "endMs": 92256
+    },
+    {
+      "kind": "action",
+      "label": "Expand Held-back retention",
+      "sampleValue": "",
+      "why": "Separates immediate receivable from long-term Retention Receivable.",
+      "narration": "Expand Held-back Retention to record client security holdback.",
+      "status": "passed",
+      "startMs": 92844,
+      "endMs": 98514
+    },
+    {
+      "kind": "field",
+      "label": "Retention (%)",
+      "sampleValue": "5",
+      "why": "Calculates 5% on taxable value (₹62,500) so follow-up ageing tracks real net due.",
+      "narration": "Enter 5 percent retention. Notice Retention calculates on the pre-GST amount.",
+      "status": "passed",
+      "startMs": 99078,
+      "endMs": 106155
+    },
+    {
+      "kind": "field",
+      "label": "Retention release date",
+      "sampleValue": "04/12/2026",
+      "why": "Tracks when held-back retention becomes due back from the client.",
+      "narration": "Set the scheduled Retention release date for future follow-up.",
+      "status": "passed",
+      "startMs": 106727,
+      "endMs": 111669
+    },
+    {
+      "kind": "section",
+      "label": "Step 4 · Save, Confirm & Issue Credit Note",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Review the Plain-English summary, save, approve, post to ledger, and optionally issue a measurement Credit Note.",
+      "status": "passed",
+      "startMs": 111677,
+      "endMs": 119851
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Confirms Client Receivable, Retention Held Back, and Output GST split.",
+      "narration": "Review the plain-English accounting summary and save the invoice.",
+      "status": "passed",
+      "startMs": 120311,
+      "endMs": 125544
+    },
+    {
+      "kind": "action",
+      "label": "Save invoice",
+      "sampleValue": "",
+      "why": "Saves the RA invoice as a draft ready for approval.",
+      "narration": "Click Save invoice.",
+      "status": "passed",
+      "startMs": 126114,
+      "endMs": 128721
+    },
+    {
+      "kind": "action",
+      "label": "Submit for approval",
+      "sampleValue": "",
+      "why": "Routes the RA bill through Owner approval.",
+      "narration": "Click Submit for approval.",
+      "status": "passed",
+      "startMs": 129311,
+      "endMs": 132324
+    },
+    {
+      "kind": "action",
+      "label": "Approve invoice",
+      "sampleValue": "",
+      "why": "Authorizes posting to client receivable.",
+      "narration": "Approve the RA bill.",
+      "status": "passed",
+      "startMs": 132911,
+      "endMs": 135411
+    },
+    {
+      "kind": "field",
+      "label": "Approval note",
+      "sampleValue": "Certified by client engineer",
+      "why": "Permanent approval remark.",
+      "narration": "Enter a confirmation note and approve.",
+      "status": "passed",
+      "startMs": 135996,
+      "endMs": 139612
+    },
+    {
+      "kind": "action",
+      "label": "Confirm approve",
+      "sampleValue": "",
+      "why": "Marks invoice Approved.",
+      "narration": "Confirm Approve.",
+      "status": "passed",
+      "startMs": 140161,
+      "endMs": 142028
+    },
+    {
+      "kind": "action",
+      "label": "Post invoice",
+      "sampleValue": "",
+      "why": "Posts receivable, retention receivable, and Output GST to the General Ledger.",
+      "narration": "Click Post invoice and apply recommended accounts.",
+      "status": "passed",
+      "startMs": 142609,
+      "endMs": 147284
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended accounts",
+      "sampleValue": "",
+      "why": "Fills Sundry Debtors, Retention Receivable, and Output GST automatically.",
+      "narration": "Use recommended accounts, then click Post.",
+      "status": "passed",
+      "startMs": 147862,
+      "endMs": 152284
+    },
+    {
+      "kind": "action",
+      "label": "Post invoice voucher",
+      "sampleValue": "",
+      "why": "Locks the RA invoice as Confirmed.",
+      "narration": "Post to confirm the client invoice.",
+      "status": "passed",
+      "startMs": 152847,
+      "endMs": 156644
+    },
+    {
+      "kind": "action",
+      "label": "Raise credit note",
+      "sampleValue": "",
+      "why": "Records agreed rate adjustments cleanly after invoice posting.",
+      "narration": "If client measurements change slightly later, click Raise credit note cleanly instead of altering posted history.",
+      "status": "passed",
+      "startMs": 157212,
+      "endMs": 165748
+    },
+    {
+      "kind": "field",
+      "label": "Reason",
+      "sampleValue": "Revised reinforcement weight",
+      "why": "Documents the reduction cause for GST credit note compliance.",
+      "narration": "Enter the measurement reduction reason.",
+      "status": "passed",
+      "startMs": 166311,
+      "endMs": 169688
+    },
+    {
+      "kind": "field",
+      "label": "Credit note base value (₹)",
+      "sampleValue": "15000",
+      "why": "Reduces client receivable cleanly along with Output GST.",
+      "narration": "Enter fifteen thousand rupees and select Output GST.",
+      "status": "passed",
+      "startMs": 170247,
+      "endMs": 175166
+    },
+    {
+      "kind": "select",
+      "label": "Output GST ledger",
+      "sampleValue": "Client Advances",
+      "why": "Reduces Output GST liability cleanly.",
+      "narration": "Confirm Output GST ledger and raise the credit note.",
+      "status": "passed",
+      "startMs": 175731,
+      "endMs": 180401
+    },
+    {
+      "kind": "action",
+      "label": "Post credit note",
+      "sampleValue": "",
+      "why": "Updates client receivable immediately.",
+      "narration": "Click Raise credit note.",
+      "status": "passed",
+      "startMs": 180977,
+      "endMs": 183745
+    }
+  ],
+  "recordedAt": "2026-12-04T03:01:02.508Z"
+}

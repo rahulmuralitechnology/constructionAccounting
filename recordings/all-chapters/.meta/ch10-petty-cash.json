@@ -1,0 +1,41 @@
+{
+  "id": "ch10-petty-cash",
+  "number": 10,
+  "title": "Petty Cash Funds & Site Imprest",
+  "category": "Expenses & Staff",
+  "routes": [
+    "/c/:id/petty-cash",
+    "/c/:id/petty-cash/:fundId"
+  ],
+  "durationSec": 24.4,
+  "videoFile": "videos/ch10-petty-cash.mp4",
+  "vttFile": "subtitles/ch10-petty-cash.vtt",
+  "srtFile": "subtitles/ch10-petty-cash.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Non-employee custodian rejected cleanly by domain & API rules",
+      "narration": "Assigning a supplier instead of an employee as petty cash custodian is blocked immediately.",
+      "status": "passed",
+      "startMs": 1003,
+      "endMs": 4520
+    },
+    {
+      "kind": "positive",
+      "title": "Create Petty Cash Fund, issue float & post Petty Cash Voucher",
+      "narration": "Owner creates an imprest box for the site employee, issues initial float from Bank, and records a site payout voucher.",
+      "status": "passed",
+      "startMs": 4521,
+      "endMs": 12086
+    },
+    {
+      "kind": "edge",
+      "title": "Verify expected cash math & over-balance voucher protection",
+      "narration": "Attempting a payout larger than available cash is blocked while the valid voucher leaves ₹8,500.00 expected.",
+      "status": "passed",
+      "startMs": 12088,
+      "endMs": 17493
+    }
+  ],
+  "recordedAt": "2026-12-04T01:03:32.959Z"
+}

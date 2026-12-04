@@ -1,0 +1,1186 @@
+{
+  "generatedAt": "2026-12-04T01:57:20.690Z",
+  "totalChapters": 26,
+  "totalDurationSec": 710.9,
+  "counts": {
+    "positive": 31,
+    "negative": 27,
+    "edge": 27,
+    "totalCases": 85
+  },
+  "chapters": [
+    {
+      "id": "ch01-auth-mfa-reset",
+      "number": 1,
+      "title": "Auth, MFA, Password Reset & Invitations",
+      "category": "Foundation",
+      "routes": [
+        "/",
+        "/forgot-password",
+        "/reset-password",
+        "/accept-invite",
+        "/security",
+        "/status"
+      ],
+      "durationSec": 45.2,
+      "videoFile": "videos/ch01-auth-mfa-reset.mp4",
+      "vttFile": "subtitles/ch01-auth-mfa-reset.vtt",
+      "srtFile": "subtitles/ch01-auth-mfa-reset.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Invalid password & email normalization protection",
+          "narration": "First, let us verify a wrong password is rejected generically without revealing account existence.",
+          "status": "passed",
+          "startMs": 1004,
+          "endMs": 5896
+        },
+        {
+          "kind": "edge",
+          "title": "Padded uppercase email normalizes on sign-in",
+          "narration": "Now we sign in with spaces and uppercase letters in the email address to confirm clean normalization.",
+          "status": "passed",
+          "startMs": 5897,
+          "endMs": 12450
+        },
+        {
+          "kind": "positive",
+          "title": "Enable TOTP two-step verification on Security settings",
+          "narration": "Next, open Security settings, enable two-step verification with an authenticator code, and save recovery codes.",
+          "status": "passed",
+          "startMs": 12453,
+          "endMs": 17907
+        },
+        {
+          "kind": "negative",
+          "title": "Wrong 6-digit MFA code rejected cleanly",
+          "narration": "After signing out, submitting an invalid 6-digit OTP must fail cleanly without creating a session.",
+          "status": "passed",
+          "startMs": 17908,
+          "endMs": 26069
+        },
+        {
+          "kind": "positive",
+          "title": "Valid TOTP and single-use recovery code sign-in",
+          "narration": "Entering a valid TOTP code signs in, and already authenticated users opening root redirect back inside.",
+          "status": "passed",
+          "startMs": 26070,
+          "endMs": 33469
+        },
+        {
+          "kind": "positive",
+          "title": "Password reset via email link & one-time token consumption",
+          "narration": "Finally, request a forgotten-password reset email, set a new password via the token link, and confirm reuse is blocked.",
+          "status": "passed",
+          "startMs": 33472,
+          "endMs": 38491
+        }
+      ],
+      "recordedAt": "2026-12-04T00:45:21.747Z"
+    },
+    {
+      "id": "ch02-onboarding-navigation",
+      "number": 2,
+      "title": "Onboarding, Beginner Tour & Workspace Navigation",
+      "category": "Onboarding & UX",
+      "routes": [
+        "/home",
+        "/companies",
+        "/companies/new",
+        "/companies/:id",
+        "/c/:id/overview",
+        "/help",
+        "/about"
+      ],
+      "durationSec": 39.9,
+      "videoFile": "videos/ch02-onboarding-navigation.mp4",
+      "vttFile": "subtitles/ch02-onboarding-navigation.vtt",
+      "srtFile": "subtitles/ch02-onboarding-navigation.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Invalid GSTIN and state mismatch caught on New company form",
+          "narration": "On New company, invalid GSTIN formats or state mismatches are caught immediately before creation.",
+          "status": "passed",
+          "startMs": 2272,
+          "endMs": 8586
+        },
+        {
+          "kind": "positive",
+          "title": "Create company with automatic construction defaults",
+          "narration": "Matching Maharashtra with the GSTIN creates the company cleanly along with starter accounts, GST slabs, and TDS defaults.",
+          "status": "passed",
+          "startMs": 8588,
+          "endMs": 14741
+        },
+        {
+          "kind": "positive",
+          "title": "Launch 2-min tour, Task Chooser, Daily Workflow Guide & Help Centre",
+          "narration": "Beginners can launch the 2-minute interactive tour or open the searchable What happened today chooser.",
+          "status": "passed",
+          "startMs": 14743,
+          "endMs": 22525
+        },
+        {
+          "kind": "edge",
+          "title": "Simple sidebar hides specialist items while keeping search discovery",
+          "narration": "Turning on Simple sidebar hides advanced CA sections, yet typing Trial Balance in search reveals them immediately.",
+          "status": "passed",
+          "startMs": 22526,
+          "endMs": 27255
+        },
+        {
+          "kind": "edge",
+          "title": "Single-company Accountant auto-lands in Overview and is blocked from New company",
+          "narration": "A single-company Accountant lands straight inside their Overview and is denied access to create new companies.",
+          "status": "passed",
+          "startMs": 27257,
+          "endMs": 35693
+        }
+      ],
+      "recordedAt": "2026-12-04T00:46:05.756Z"
+    },
+    {
+      "id": "ch03-users-roles-devices",
+      "number": 3,
+      "title": "Users, Two-Role Access & Devices",
+      "category": "Foundation",
+      "routes": [
+        "/users",
+        "/users/:id",
+        "/devices",
+        "/register-device"
+      ],
+      "durationSec": 26.6,
+      "videoFile": "videos/ch03-users-roles-devices.mp4",
+      "vttFile": "subtitles/ch03-users-roles-devices.vtt",
+      "srtFile": "subtitles/ch03-users-roles-devices.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Owner invites Accountant via UI & invitee accepts link",
+          "narration": "Owner opens Users, invites a new Accountant, and the Accountant sets their password through the invite link.",
+          "status": "passed",
+          "startMs": 996,
+          "endMs": 8380
+        },
+        {
+          "kind": "negative",
+          "title": "Accountant cannot access admin endpoints or offline limits > 90 days",
+          "narration": "Signing in as Accountant confirms Owner-only routes and device admin APIs reject with 403, and invalid offline limits fail validation.",
+          "status": "passed",
+          "startMs": 8381,
+          "endMs": 11671
+        },
+        {
+          "kind": "edge",
+          "title": "Owner inspects Devices screen & User detail access safely",
+          "narration": "Owner opens Devices and User detail screens to review registered terminals and protect against self-removal.",
+          "status": "passed",
+          "startMs": 11672,
+          "endMs": 22753
+        }
+      ],
+      "recordedAt": "2026-12-04T00:52:27.623Z"
+    },
+    {
+      "id": "ch04-party-master",
+      "number": 4,
+      "title": "Contacts / Party Master & Duplicate Checks",
+      "category": "Master Data",
+      "routes": [
+        "/parties",
+        "/parties/new",
+        "/parties/:partyId"
+      ],
+      "durationSec": 23.2,
+      "videoFile": "videos/ch04-party-master.mp4",
+      "vttFile": "subtitles/ch04-party-master.vtt",
+      "srtFile": "subtitles/ch04-party-master.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Quick Step-1 contact creation using Suggest code",
+          "narration": "On New contact, beginners click Suggest code, enter a contact name, and save immediately with optional steps skipped.",
+          "status": "passed",
+          "startMs": 937,
+          "endMs": 6009
+        },
+        {
+          "kind": "negative",
+          "title": "Invalid GSTIN check digit & duplicate code blocked cleanly",
+          "narration": "Entering an invalid GSTIN or reusing an existing supplier code is blocked with clear alerts.",
+          "status": "passed",
+          "startMs": 6010,
+          "endMs": 12168
+        },
+        {
+          "kind": "edge",
+          "title": "Deactivating a party blocks API voucher selection and reactivation restores it",
+          "narration": "Deactivating a supplier preserves history while blocking new API vouchers until reactivated.",
+          "status": "passed",
+          "startMs": 12168,
+          "endMs": 17988
+        }
+      ],
+      "recordedAt": "2026-12-04T00:53:45.819Z"
+    },
+    {
+      "id": "ch05-purchase-bills",
+      "number": 5,
+      "title": "Purchase Bills, GST/TDS, Debit Notes & 1-Step Pay",
+      "category": "Payables & Purchases",
+      "routes": [
+        "/c/:id/bills",
+        "/c/:id/bills/new",
+        "/c/:id/bills/:billId",
+        "/c/:id/retention-payable"
+      ],
+      "durationSec": 35.2,
+      "videoFile": "videos/ch05-purchase-bills.mp4",
+      "vttFile": "subtitles/ch05-purchase-bills.vtt",
+      "srtFile": "subtitles/ch05-purchase-bills.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Empty bill validation & Draft post 409 guard",
+          "narration": "Submitting an empty bill catches required supplier, invoice number, and line fields before posting.",
+          "status": "passed",
+          "startMs": 998,
+          "endMs": 7328
+        },
+        {
+          "kind": "positive",
+          "title": "Accountant creates GST18 + TDS 194C bill with live Plain-English Summary",
+          "narration": "Accountant picks Supplier, enters Material Purchases with GST18 and TDS 194C, and reviews the live summary.",
+          "status": "passed",
+          "startMs": 7329,
+          "endMs": 15149
+        },
+        {
+          "kind": "positive",
+          "title": "Owner approves & posts via Use recommended accounts + Debit Note & Cancel & Fix",
+          "narration": "Owner approves the bill, clicks Use recommended accounts to post, raises a Debit Note, and checks Retention Payable.",
+          "status": "passed",
+          "startMs": 15158,
+          "endMs": 23898
+        },
+        {
+          "kind": "edge",
+          "title": "Owner 1-step Already paid this bill today + Cancel & Fix Entry on unpaid bill",
+          "narration": "Owner pays a new bill in one step from the entry form and verifies Cancel & Fix Entry reverses an unpaid posted bill.",
+          "status": "passed",
+          "startMs": 23899,
+          "endMs": 30234
+        }
+      ],
+      "recordedAt": "2026-12-04T00:57:42.410Z"
+    },
+    {
+      "id": "ch06-payments-recurring",
+      "number": 6,
+      "title": "Recurring Bills, Supplier Payments & Payables",
+      "category": "Payables & Purchases",
+      "routes": [
+        "/c/:id/recurring-bills",
+        "/c/:id/payments",
+        "/c/:id/payments/new",
+        "/c/:id/payments/:paymentId",
+        "/c/:id/payables"
+      ],
+      "durationSec": 24.6,
+      "videoFile": "videos/ch06-payments-recurring.mp4",
+      "vttFile": "subtitles/ch06-payments-recurring.vtt",
+      "srtFile": "subtitles/ch06-payments-recurring.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Create a monthly Recurring Bill schedule and inspect Payables",
+          "narration": "Owner schedules a monthly office rent recurring bill and checks Payables tracking.",
+          "status": "passed",
+          "startMs": 963,
+          "endMs": 7060
+        },
+        {
+          "kind": "negative",
+          "title": "Overpayment above outstanding bill & excessive reminder days rejected",
+          "narration": "Allocating more than a bill outstanding balance is blocked inline before saving.",
+          "status": "passed",
+          "startMs": 7063,
+          "endMs": 10161
+        },
+        {
+          "kind": "positive",
+          "title": "Pay all open bills in full using Plain-English Summary",
+          "narration": "Clicking Pay all open bills in full settles both supplier bills in one guided payment.",
+          "status": "passed",
+          "startMs": 10162,
+          "endMs": 14666
+        },
+        {
+          "kind": "edge",
+          "title": "Duplicate cheque warning and payment reversal reopens bill",
+          "narration": "Recording a duplicate cheque number warns clearly, and checking the second bill confirms settled state.",
+          "status": "passed",
+          "startMs": 14666,
+          "endMs": 19437
+        }
+      ],
+      "recordedAt": "2026-12-04T00:58:11.055Z"
+    },
+    {
+      "id": "ch07-client-invoices",
+      "number": 7,
+      "title": "Client Invoices, Retention, Credit Notes & 1-Step Receive",
+      "category": "Receivables & Billing",
+      "routes": [
+        "/c/:id/invoices",
+        "/c/:id/invoices/new",
+        "/c/:id/invoices/:invoiceId",
+        "/c/:id/retention-releases/:releaseId"
+      ],
+      "durationSec": 24.8,
+      "videoFile": "videos/ch07-client-invoices.mp4",
+      "vttFile": "subtitles/ch07-client-invoices.vtt",
+      "srtFile": "subtitles/ch07-client-invoices.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Retention > 50% rejected by validation & domain rules",
+          "narration": "Setting retention above 50 percent is rejected both in form validation and domain rules.",
+          "status": "passed",
+          "startMs": 986,
+          "endMs": 7758
+        },
+        {
+          "kind": "positive",
+          "title": "Create 1-Step Received Client Invoice and inspect Retention + Credit Note",
+          "narration": "Owner creates an invoice with Client already paid switched on, posting and marking it Received in one step.",
+          "status": "passed",
+          "startMs": 7759,
+          "endMs": 14284
+        },
+        {
+          "kind": "edge",
+          "title": "Retention held on pre-GST base & partial Credit Note flow",
+          "narration": "A posted unpaid invoice with 10% retention verifies pre-GST retention math and Credit Note reduction.",
+          "status": "passed",
+          "startMs": 14285,
+          "endMs": 18933
+        }
+      ],
+      "recordedAt": "2026-12-04T00:59:35.213Z"
+    },
+    {
+      "id": "ch08-receipts-netting",
+      "number": 8,
+      "title": "Customer Receipts, Unallocated Advances & Netting",
+      "category": "Receivables & Billing",
+      "routes": [
+        "/c/:id/receipts",
+        "/c/:id/receipts/new",
+        "/c/:id/receipts/:receiptId",
+        "/c/:id/netting",
+        "/c/:id/netting/new"
+      ],
+      "durationSec": 25.3,
+      "videoFile": "videos/ch08-receipts-netting.mp4",
+      "vttFile": "subtitles/ch08-receipts-netting.vtt",
+      "srtFile": "subtitles/ch08-receipts-netting.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Over-allocating more than invoice outstanding balance is refused",
+          "narration": "Entering a receipt amount greater than the remaining invoice balance shows an inline error before submit.",
+          "status": "passed",
+          "startMs": 1230,
+          "endMs": 7104
+        },
+        {
+          "kind": "positive",
+          "title": "Receive all open invoices in full with Plain-English Summary",
+          "narration": "Clicking Receive all open invoices in full allocates both open invoices and explains the entry in plain English.",
+          "status": "passed",
+          "startMs": 7105,
+          "endMs": 11792
+        },
+        {
+          "kind": "edge",
+          "title": "Unallocated advance receipt & What is netting explainer",
+          "narration": "Recording extra unallocated money keeps an advance balance on account, and New netting explains non-cash offset clearly.",
+          "status": "passed",
+          "startMs": 11793,
+          "endMs": 18767
+        }
+      ],
+      "recordedAt": "2026-12-04T01:00:04.819Z"
+    },
+    {
+      "id": "ch09-office-expenses",
+      "number": 9,
+      "title": "Office Expenses, Categories & Spending Policies",
+      "category": "Expenses & Staff",
+      "routes": [
+        "/c/:id/expenses",
+        "/c/:id/expenses/new",
+        "/c/:id/expense-categories",
+        "/c/:id/expense-policies"
+      ],
+      "durationSec": 24.8,
+      "videoFile": "videos/ch09-office-expenses.mp4",
+      "vttFile": "subtitles/ch09-office-expenses.vtt",
+      "srtFile": "subtitles/ch09-office-expenses.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Spending screen guide & configure Policy rule for Electricity",
+          "narration": "Beginners can switch spending screens with one click, and Owners configure policy thresholds and receipt rules.",
+          "status": "passed",
+          "startMs": 934,
+          "endMs": 8295
+        },
+        {
+          "kind": "negative",
+          "title": "Invalid zero/empty expense fails & missing required receipt blocks submission",
+          "narration": "Empty expense submission shows required errors, and policy limits flag over-limit spend without receipts.",
+          "status": "passed",
+          "startMs": 8297,
+          "endMs": 12066
+        },
+        {
+          "kind": "edge",
+          "title": "Soft-warning over-limit Office Expense with Plain-English Summary & Posting",
+          "narration": "Attaching evidence lets an over-limit Electricity expense save, approve, and post cleanly while logging the policy alert.",
+          "status": "passed",
+          "startMs": 12067,
+          "endMs": 18289
+        }
+      ],
+      "recordedAt": "2026-12-04T01:00:33.442Z"
+    },
+    {
+      "id": "ch10-petty-cash",
+      "number": 10,
+      "title": "Petty Cash Funds & Site Imprest",
+      "category": "Expenses & Staff",
+      "routes": [
+        "/c/:id/petty-cash",
+        "/c/:id/petty-cash/:fundId"
+      ],
+      "durationSec": 24.4,
+      "videoFile": "videos/ch10-petty-cash.mp4",
+      "vttFile": "subtitles/ch10-petty-cash.vtt",
+      "srtFile": "subtitles/ch10-petty-cash.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Non-employee custodian rejected cleanly by domain & API rules",
+          "narration": "Assigning a supplier instead of an employee as petty cash custodian is blocked immediately.",
+          "status": "passed",
+          "startMs": 1003,
+          "endMs": 4520
+        },
+        {
+          "kind": "positive",
+          "title": "Create Petty Cash Fund, issue float & post Petty Cash Voucher",
+          "narration": "Owner creates an imprest box for the site employee, issues initial float from Bank, and records a site payout voucher.",
+          "status": "passed",
+          "startMs": 4521,
+          "endMs": 12086
+        },
+        {
+          "kind": "edge",
+          "title": "Verify expected cash math & over-balance voucher protection",
+          "narration": "Attempting a payout larger than available cash is blocked while the valid voucher leaves ₹8,500.00 expected.",
+          "status": "passed",
+          "startMs": 12088,
+          "endMs": 17493
+        }
+      ],
+      "recordedAt": "2026-12-04T01:03:32.959Z"
+    },
+    {
+      "id": "ch11-tada-claims",
+      "number": 11,
+      "title": "Travel & Site Claims (TA/DA Grades & Claims)",
+      "category": "Expenses & Staff",
+      "routes": [
+        "/c/:id/tada-grades",
+        "/c/:id/claims",
+        "/c/:id/claims/new",
+        "/c/:id/claims/:claimId"
+      ],
+      "durationSec": 26.2,
+      "videoFile": "videos/ch11-tada-claims.mp4",
+      "vttFile": "subtitles/ch11-tada-claims.vtt",
+      "srtFile": "subtitles/ch11-tada-claims.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Grade restriction disables disallowed travel method & domain rejects excess distance",
+          "narration": "Selecting a fixed-rate-only employee disables the Actual bills method, and distances over 1,00,000 km fail validation.",
+          "status": "passed",
+          "startMs": 919,
+          "endMs": 6568
+        },
+        {
+          "kind": "positive",
+          "title": "Save fractional km + daily allowance Claim with live Plain-English Summary",
+          "narration": "Entering 12.5 km and 1 daily allowance computes exact paise and displays the plain-English summary before saving.",
+          "status": "passed",
+          "startMs": 6569,
+          "endMs": 13230
+        },
+        {
+          "kind": "edge",
+          "title": "Fixed-rate rounding accuracy (12.5 km x ₹12 = ₹150 + ₹800 DA = ₹950)",
+          "narration": "The saved claim preserves exact decimal distance calculation and shows Not required for fixed-rate receipts.",
+          "status": "passed",
+          "startMs": 13231,
+          "endMs": 20244
+        }
+      ],
+      "recordedAt": "2026-12-04T01:04:03.625Z"
+    },
+    {
+      "id": "ch12-advances-reimbursements",
+      "number": 12,
+      "title": "Employee Advances & Expense Reimbursements",
+      "category": "Expenses & Staff",
+      "routes": [
+        "/c/:id/employee-advances",
+        "/c/:id/employee-advances/new",
+        "/c/:id/reimbursements",
+        "/c/:id/reimbursements/new"
+      ],
+      "durationSec": 23.4,
+      "videoFile": "videos/ch12-advances-reimbursements.mp4",
+      "vttFile": "subtitles/ch12-advances-reimbursements.vtt",
+      "srtFile": "subtitles/ch12-advances-reimbursements.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Non-employee advance blocked by API & missing purpose caught in UI",
+          "narration": "Issuing an advance requires an employee party and clear purpose before posting.",
+          "status": "passed",
+          "startMs": 1012,
+          "endMs": 6620
+        },
+        {
+          "kind": "positive",
+          "title": "Issue Employee Advance with 1-click account & Plain-English Summary",
+          "narration": "Using recommended account, entering ₹3,000, and checking the plain-English summary issues the advance.",
+          "status": "passed",
+          "startMs": 6621,
+          "endMs": 10674
+        },
+        {
+          "kind": "edge",
+          "title": "Pay approved-but-unposted claim via Pay employee reimbursement in one step",
+          "narration": "Opening Reimbursements and clicking Use recommended accounts auto-fills bank, payable, and travel ledgers cleanly.",
+          "status": "passed",
+          "startMs": 10685,
+          "endMs": 17407
+        }
+      ],
+      "recordedAt": "2026-12-04T01:11:19.407Z"
+    },
+    {
+      "id": "ch13-projects-overview",
+      "number": 13,
+      "title": "Projects Overview, Budgets, Sub-Sites & Workspace Guide",
+      "category": "Projects & Sites",
+      "routes": [
+        "/c/:id/projects",
+        "/c/:id/projects/:projectId"
+      ],
+      "durationSec": 24.1,
+      "videoFile": "videos/ch13-projects-overview.mp4",
+      "vttFile": "subtitles/ch13-projects-overview.vtt",
+      "srtFile": "subtitles/ch13-projects-overview.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Create project via modal & navigate via Project workspace guide",
+          "narration": "Beginners can create a project in one dialog and jump straight to any section using the Project workspace guide.",
+          "status": "passed",
+          "startMs": 917,
+          "endMs": 7869
+        },
+        {
+          "kind": "negative",
+          "title": "Duplicate project code blocked & Closing project blocks new cost postings",
+          "narration": "Closing a completed project preserves existing history while blocking any new bill postings against it.",
+          "status": "passed",
+          "startMs": 7871,
+          "endMs": 13082
+        },
+        {
+          "kind": "edge",
+          "title": "Reopen project cleanly & verify URL tab state persists across reload",
+          "narration": "Reopening the project restores posting access, and reloading the browser preserves the active workspace tab.",
+          "status": "passed",
+          "startMs": 13083,
+          "endMs": 18911
+        }
+      ],
+      "recordedAt": "2026-12-04T01:08:42.376Z"
+    },
+    {
+      "id": "ch14-site-operations",
+      "number": 14,
+      "title": "Site Operations: Labour Attendance, Materials & Equipment Hire",
+      "category": "Projects & Sites",
+      "routes": [
+        "/c/:id/projects/:projectId?tab=operations"
+      ],
+      "durationSec": 26.2,
+      "videoFile": "videos/ch14-site-operations.mp4",
+      "vttFile": "subtitles/ch14-site-operations.vtt",
+      "srtFile": "subtitles/ch14-site-operations.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Record daily Labour Attendance & add Material Master + GRN Stock Receipt",
+          "narration": "On Site Operations, log daily contractor workers and receive cement bags into project stock.",
+          "status": "passed",
+          "startMs": 967,
+          "endMs": 12381
+        },
+        {
+          "kind": "negative",
+          "title": "Over-issuing material stock (> 50 bags available) blocked inline",
+          "narration": "Issuing more bags than currently available in site stock is prevented before updating project cost.",
+          "status": "passed",
+          "startMs": 12383,
+          "endMs": 14505
+        },
+        {
+          "kind": "edge",
+          "title": "Issue valid 20 bags & record Equipment Hire to update project costs",
+          "narration": "Issuing 20 bags and logging JCB excavator hire immediately flows exact material and equipment costs into the project.",
+          "status": "passed",
+          "startMs": 14506,
+          "endMs": 20024
+        }
+      ],
+      "recordedAt": "2026-12-04T01:09:12.365Z"
+    },
+    {
+      "id": "ch15-project-billing",
+      "number": 15,
+      "title": "Project Billing: Milestones, Variations & Billable Costs",
+      "category": "Projects & Sites",
+      "routes": [
+        "/c/:id/projects/:projectId?tab=billing",
+        "/c/:id/billable-costs"
+      ],
+      "durationSec": 24.4,
+      "videoFile": "videos/ch15-project-billing.mp4",
+      "vttFile": "subtitles/ch15-project-billing.vtt",
+      "srtFile": "subtitles/ch15-project-billing.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Add 40% Project Milestone & approve Variation order",
+          "narration": "Schedule a 40% foundation milestone and submit and approve a ₹2,00,000 change order variation.",
+          "status": "passed",
+          "startMs": 891,
+          "endMs": 8500
+        },
+        {
+          "kind": "negative",
+          "title": "Milestones > 100% total rejected in UI & domain + negative variation guard",
+          "narration": "Adding another milestone that exceeds 100 percent of contract value is blocked immediately.",
+          "status": "passed",
+          "startMs": 8502,
+          "endMs": 12888
+        },
+        {
+          "kind": "edge",
+          "title": "Billable costs queue shows Ready-to-bill items cleanly",
+          "narration": "Opening Billable costs displays posted billable project expenses ready for Exact-Cost or Cost-Plus recovery.",
+          "status": "passed",
+          "startMs": 12889,
+          "endMs": 18444
+        }
+      ],
+      "recordedAt": "2026-12-04T01:11:48.022Z"
+    },
+    {
+      "id": "ch16-banking-transfers",
+      "number": 16,
+      "title": "Banking, Transfers, Cheque Register & Cash Position",
+      "category": "Banking & Cash",
+      "routes": [
+        "/c/:id/banking",
+        "/c/:id/banking/:accountId",
+        "/c/:id/banking/cheques",
+        "/c/:id/cash-position"
+      ],
+      "durationSec": 25.4,
+      "videoFile": "videos/ch16-banking-transfers.mp4",
+      "vttFile": "subtitles/ch16-banking-transfers.vtt",
+      "srtFile": "subtitles/ch16-banking-transfers.srt",
+      "steps": [
+        {
+          "kind": "edge",
+          "title": "Create zero-opening-balance Cash Box without requiring opening contra ledger",
+          "narration": "A zero-balance Cash Box can be created cleanly without choosing an opening balance contra account.",
+          "status": "passed",
+          "startMs": 959,
+          "endMs": 6155
+        },
+        {
+          "kind": "negative",
+          "title": "Empty Transfer form validation & same-account transfer prevention",
+          "narration": "Submitting Transfer funds empty highlights required fields, and selecting the source account removes it from Destination.",
+          "status": "passed",
+          "startMs": 6156,
+          "endMs": 13788
+        },
+        {
+          "kind": "positive",
+          "title": "Post Contra transfer & inspect Cheque Register + Cash Position",
+          "narration": "Transferring ₹20,000 updates both account balances, while Cheque Register and Cash Position reflect live balances.",
+          "status": "passed",
+          "startMs": 13789,
+          "endMs": 18995
+        }
+      ],
+      "recordedAt": "2026-12-04T01:15:43.079Z"
+    },
+    {
+      "id": "ch17-bank-reconciliation",
+      "number": 17,
+      "title": "Bank Statement Import & Reconciliation",
+      "category": "Banking & Cash",
+      "routes": [
+        "/c/:id/banking/:accountId/reconcile"
+      ],
+      "durationSec": 25.6,
+      "videoFile": "videos/ch17-bank-reconciliation.mp4",
+      "vttFile": "subtitles/ch17-bank-reconciliation.vtt",
+      "srtFile": "subtitles/ch17-bank-reconciliation.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Malformed statement CSV upload rejected cleanly inside Import dialog",
+          "narration": "Uploading an empty or malformed CSV statement shows a helpful format error without breaking reconciliation.",
+          "status": "passed",
+          "startMs": 946,
+          "endMs": 6367
+        },
+        {
+          "kind": "positive",
+          "title": "Import HDFC CSV, Accept match & Create adjustment to reach ₹0.00 Difference",
+          "narration": "Uploading a valid HDFC CSV auto-suggests CHQ-7001 and creates a bank charge adjustment until Difference hits ₹0.00.",
+          "status": "passed",
+          "startMs": 6369,
+          "endMs": 12186
+        },
+        {
+          "kind": "edge",
+          "title": "Dismiss guide strip persists cleanly",
+          "narration": "Dismissing the beginner reconciliation guide remembers your preference cleanly.",
+          "status": "passed",
+          "startMs": 12187,
+          "endMs": 21738
+        }
+      ],
+      "recordedAt": "2026-12-04T01:16:12.687Z"
+    },
+    {
+      "id": "ch18-approvals-edit-requests",
+      "number": 18,
+      "title": "Approvals, Workflows & Locked-Entry Edit Requests",
+      "category": "Controls & GL",
+      "routes": [
+        "/c/:id/approvals",
+        "/c/:id/approval-workflows",
+        "/owner-approvals"
+      ],
+      "durationSec": 26.9,
+      "videoFile": "videos/ch18-approvals-edit-requests.mp4",
+      "vttFile": "subtitles/ch18-approvals-edit-requests.vtt",
+      "srtFile": "subtitles/ch18-approvals-edit-requests.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Accountant 403 on approve, blank return comment blocked & > 5 workflow steps rejected",
+          "narration": "Accountants receive 403 on approval decisions, blank return comments are refused, and workflows allow at most 5 steps.",
+          "status": "passed",
+          "startMs": 1027,
+          "endMs": 7888
+        },
+        {
+          "kind": "positive",
+          "title": "Accountant resubmits, Owner approves & posts, then Accountant raises Edit Request",
+          "narration": "After fixing and resubmitting, Owner posts the bill; Accountant sees why it is locked and submits an Edit Request.",
+          "status": "passed",
+          "startMs": 7889,
+          "endMs": 16055
+        },
+        {
+          "kind": "edge",
+          "title": "Owner approves Edit Request cleanly inside Edit Requests panel",
+          "narration": "Owner reviews and approves the Edit Request, enabling a single audited Cancel & Fix amendment cycle.",
+          "status": "passed",
+          "startMs": 16057,
+          "endMs": 22737
+        }
+      ],
+      "recordedAt": "2026-12-04T01:19:04.283Z"
+    },
+    {
+      "id": "ch19-chart-vouchers",
+      "number": 19,
+      "title": "Chart of Accounts, Ledgers, Dimensions & Manual Vouchers",
+      "category": "Controls & GL",
+      "routes": [
+        "/c/:id/chart",
+        "/c/:id/ledgers",
+        "/c/:id/ledgers/:ledgerId",
+        "/c/:id/dimensions",
+        "/c/:id/vouchers",
+        "/c/:id/vouchers/new"
+      ],
+      "durationSec": 27.5,
+      "videoFile": "videos/ch19-chart-vouchers.mp4",
+      "vttFile": "subtitles/ch19-chart-vouchers.vtt",
+      "srtFile": "subtitles/ch19-chart-vouchers.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Browse Chart of Accounts, create custom Ledger & inspect Dimensions",
+          "narration": "Explore the pre-seeded Indian construction chart, add a custom ledger, and inspect Cost Dimensions.",
+          "status": "passed",
+          "startMs": 942,
+          "endMs": 8690
+        },
+        {
+          "kind": "negative",
+          "title": "Unbalanced Manual Voucher cannot be posted in UI or API (422)",
+          "narration": "When Total Debit does not equal Total Credit, Post voucher stays disabled and API refuses posting with 422.",
+          "status": "passed",
+          "startMs": 8691,
+          "endMs": 12889
+        },
+        {
+          "kind": "edge",
+          "title": "Balanced voucher posts cleanly with Plain-English Summary & Cancel & Fix recovery",
+          "narration": "Matching ₹5,000.50 Debit and Credit enables Balanced status and supports audited Cancel & Fix reversal.",
+          "status": "passed",
+          "startMs": 12890,
+          "endMs": 20722
+        }
+      ],
+      "recordedAt": "2026-12-04T01:19:36.104Z"
+    },
+    {
+      "id": "ch20-tax-signoff",
+      "number": 20,
+      "title": "GST Tax Codes, TDS Sections, Tax Signoff & Tax Reports",
+      "category": "Tax & Compliance",
+      "routes": [
+        "/c/:id/tax-codes",
+        "/c/:id/tds",
+        "/c/:id/tax-reports"
+      ],
+      "durationSec": 28.2,
+      "videoFile": "videos/ch20-tax-signoff.mp4",
+      "vttFile": "subtitles/ch20-tax-signoff.vtt",
+      "srtFile": "subtitles/ch20-tax-signoff.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Excess GST/TDS rates & blank CA Sign-off blocked by validation (400)",
+          "narration": "Domain and API validation reject GST rates above 100%, TDS above 30%, and incomplete CA tax sign-off details.",
+          "status": "passed",
+          "startMs": 986,
+          "endMs": 7119
+        },
+        {
+          "kind": "positive",
+          "title": "Review Tax Codes, TDS Summaries & Tax Reports and record Owner CA Sign-off",
+          "narration": "Owner inspects GST codes, TDS deductions, Tax Reports, and completes Chartered Accountant sign-off.",
+          "status": "passed",
+          "startMs": 7119,
+          "endMs": 18264
+        },
+        {
+          "kind": "edge",
+          "title": "Verify Signed-off status badge clears pending warning cleanly",
+          "narration": "Once signed off, pending tax signoff warnings clear immediately across tax screens.",
+          "status": "passed",
+          "startMs": 18265,
+          "endMs": 23412
+        }
+      ],
+      "recordedAt": "2026-12-04T01:55:25.994Z"
+    },
+    {
+      "id": "ch21-periods-templates",
+      "number": 21,
+      "title": "Financial Years, Period Close, Numbering, Opening Balances & Templates",
+      "category": "Tax & Compliance",
+      "routes": [
+        "/c/:id/financial-years",
+        "/c/:id/period-close",
+        "/c/:id/voucher-numbering",
+        "/c/:id/opening-balances",
+        "/c/:id/document-templates"
+      ],
+      "durationSec": 29.7,
+      "videoFile": "videos/ch21-periods-templates.mp4",
+      "vttFile": "subtitles/ch21-periods-templates.vtt",
+      "srtFile": "subtitles/ch21-periods-templates.srt",
+      "steps": [
+        {
+          "kind": "negative",
+          "title": "Checklist blocks Period Close, < 10-char reopen reason, unbalanced Opening Balances & > 512 KB Logo rejected",
+          "narration": "Validation enforces 10-character reopen reasons, balanced Opening Balances, 2,000 row caps, and 512 KB logo limits.",
+          "status": "passed",
+          "startMs": 1064,
+          "endMs": 7725
+        },
+        {
+          "kind": "positive",
+          "title": "Inspect Financial Years, Period Close, Voucher Numbering, Opening Balances & Templates",
+          "narration": "Owner reviews the Indian April-to-March financial year, period close checklist, voucher numbering series, and templates.",
+          "status": "passed",
+          "startMs": 7726,
+          "endMs": 18655
+        },
+        {
+          "kind": "edge",
+          "title": "Confirm Close month button stays guarded while checklist items remain unchecked",
+          "narration": "Even before drafts exist, unconfirmed checklist checkboxes keep Close month disabled safely.",
+          "status": "passed",
+          "startMs": 18657,
+          "endMs": 24375
+        }
+      ],
+      "recordedAt": "2026-12-04T01:57:12.770Z"
+    },
+    {
+      "id": "ch22-import-migration",
+      "number": 22,
+      "title": "Bulk CSV/Excel Import & Tally/Legacy Data Migration",
+      "category": "Operations & Setup",
+      "routes": [
+        "/c/:id/import",
+        "/c/:id/migration"
+      ],
+      "durationSec": 23.7,
+      "videoFile": "videos/ch22-import-migration.mp4",
+      "vttFile": "subtitles/ch22-import-migration.vtt",
+      "srtFile": "subtitles/ch22-import-migration.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Review Parties, Ledgers, Opening Balances & Projects templates on Bulk Import & open Migration",
+          "narration": "Explore downloadable CSV templates on Bulk Import and open Legacy Data Migration for Tally or Excel onboarding.",
+          "status": "passed",
+          "startMs": 948,
+          "endMs": 7787
+        },
+        {
+          "kind": "negative",
+          "title": "Malformed CSV / missing headers & > 2,000 rows caught cleanly in Bulk Import",
+          "narration": "Missing headers or exceeding 2,000 rows returns clear row-level errors before importing.",
+          "status": "passed",
+          "startMs": 7788,
+          "endMs": 13583
+        },
+        {
+          "kind": "edge",
+          "title": "Valid CSV dry-run validates party rows cleanly before commit",
+          "narration": "Dry-run validation checks every GSTIN and duplicate code before touching company records.",
+          "status": "passed",
+          "startMs": 13584,
+          "endMs": 18486
+        }
+      ],
+      "recordedAt": "2026-12-04T01:51:24.982Z"
+    },
+    {
+      "id": "ch23-financial-reports",
+      "number": 23,
+      "title": "Core Financial & Operational Reports",
+      "category": "Reports & Analytics",
+      "routes": [
+        "/c/:id/trial-balance",
+        "/c/:id/profit-and-loss",
+        "/c/:id/balance-sheet",
+        "/c/:id/cash-flow",
+        "/c/:id/general-ledger",
+        "/c/:id/ageing",
+        "/c/:id/expense-reports",
+        "/c/:id/project-reports"
+      ],
+      "durationSec": 24.8,
+      "videoFile": "videos/ch23-financial-reports.mp4",
+      "vttFile": "subtitles/ch23-financial-reports.vtt",
+      "srtFile": "subtitles/ch23-financial-reports.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Verify all 8 Financial & Operational reports (Trial Balance Dr=Cr, P&L, Balance Sheet, Cash Flow, Ageing, Expenses & Projects)",
+          "narration": "Every statutory statement and operational report reconciles live posted transactions from the general ledger.",
+          "status": "passed",
+          "startMs": 860,
+          "endMs": 6904
+        },
+        {
+          "kind": "negative",
+          "title": "Cross-company unauthorized report request blocked (403/404)",
+          "narration": "Attempting to fetch another company report directly from an unassigned company returns 403 or 404.",
+          "status": "passed",
+          "startMs": 6906,
+          "endMs": 11061
+        },
+        {
+          "kind": "edge",
+          "title": "Brand-new empty company displays clean ₹0.00 reports without NaN",
+          "narration": "Opening Trial Balance on a fresh zero-transaction company displays ₹0.00 cleanly with zero division errors.",
+          "status": "passed",
+          "startMs": 11062,
+          "endMs": 18041
+        }
+      ],
+      "recordedAt": "2026-12-04T01:51:54.193Z"
+    },
+    {
+      "id": "ch24-multi-company-group",
+      "number": 24,
+      "title": "Multi-Company Owner Group, Inter-Company & Consolidation",
+      "category": "Owner Group",
+      "routes": [
+        "/owner-dashboard",
+        "/cash-position",
+        "/group/account-mapping",
+        "/inter-company",
+        "/group/consolidation",
+        "/group/cash-flow"
+      ],
+      "durationSec": 25.4,
+      "videoFile": "videos/ch24-multi-company-group.mp4",
+      "vttFile": "subtitles/ch24-multi-company-group.vtt",
+      "srtFile": "subtitles/ch24-multi-company-group.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Explore Owner Dashboard, Group Cash, Account Mapping, Inter-Company & Consolidation",
+          "narration": "Owners monitor every company in one dashboard, map accounts, post inter-company entries, and run consolidated reports.",
+          "status": "passed",
+          "startMs": 924,
+          "endMs": 10397
+        },
+        {
+          "kind": "negative",
+          "title": "Accountant receives 403 on Owner Dashboard / Consolidation & same-company transfer blocked",
+          "narration": "Accountants are blocked from Owner Group analytics, and inter-company entries refuse selecting the same company twice.",
+          "status": "passed",
+          "startMs": 10398,
+          "endMs": 13858
+        },
+        {
+          "kind": "edge",
+          "title": "Consolidated cash flow cleanly scopes exclusively to Owner companies",
+          "narration": "Multi-company group endpoints strictly aggregate companies owned by the signed-in Owner.",
+          "status": "passed",
+          "startMs": 13859,
+          "endMs": 21597
+        }
+      ],
+      "recordedAt": "2026-12-04T01:52:23.504Z"
+    },
+    {
+      "id": "ch25-operations-mcp-search",
+      "number": 25,
+      "title": "Backups, MCP AI Connections, Global Search & Notifications",
+      "category": "Operations & Setup",
+      "routes": [
+        "/backups",
+        "/mcp",
+        "/search",
+        "/notifications",
+        "/c/:id/notifications"
+      ],
+      "durationSec": 28,
+      "videoFile": "videos/ch25-operations-mcp-search.mp4",
+      "vttFile": "subtitles/ch25-operations-mcp-search.vtt",
+      "srtFile": "subtitles/ch25-operations-mcp-search.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Inspect Backups, create & test scoped MCP AI token & run Global Search",
+          "narration": "Create a read-only MCP token for AI assistants, verify live /api/mcp access, and run cross-company Global Search.",
+          "status": "passed",
+          "startMs": 934,
+          "endMs": 8624
+        },
+        {
+          "kind": "negative",
+          "title": "Unauthenticated MCP returns 401, Accountant 403 on Backups/MCP & invalid alert % rejected",
+          "narration": "Missing bearer tokens return 401, Accountants are blocked from Backups and MCP, and invalid alert percentages fail.",
+          "status": "passed",
+          "startMs": 8626,
+          "endMs": 14961
+        },
+        {
+          "kind": "edge",
+          "title": "Verify Global Search 2-character minimum & 100-result upper bound",
+          "narration": "Global Search enforces the 2-character minimum query length and 100-result performance cap.",
+          "status": "passed",
+          "startMs": 14962,
+          "endMs": 23691
+        }
+      ],
+      "recordedAt": "2026-12-04T01:56:19.471Z"
+    },
+    {
+      "id": "ch26-desktop-offline-sync",
+      "number": 26,
+      "title": "Desktop Server Setup, Sync Issues, Offline Limits & Auditor Tunnel",
+      "category": "Desktop & Sync",
+      "routes": [
+        "/server",
+        "/sync-issues",
+        "/register-device"
+      ],
+      "durationSec": 27.4,
+      "videoFile": "videos/ch26-desktop-offline-sync.mp4",
+      "vttFile": "subtitles/ch26-desktop-offline-sync.vtt",
+      "srtFile": "subtitles/ch26-desktop-offline-sync.srt",
+      "steps": [
+        {
+          "kind": "positive",
+          "title": "Inspect Server Connection & Sync Issues UI cleanly",
+          "narration": "Desktop and web users configure server addresses on Server Connection and resolve offline conflicts in Sync Issues.",
+          "status": "passed",
+          "startMs": 972,
+          "endMs": 9904
+        },
+        {
+          "kind": "negative",
+          "title": "Offline posting blocked past Day 7 & revoked/unauthenticated sync returns 401/403",
+          "narration": "After 7 days without syncing, posting is blocked cleanly until the Desktop app reconnects and syncs.",
+          "status": "passed",
+          "startMs": 9908,
+          "endMs": 14122
+        },
+        {
+          "kind": "edge",
+          "title": "Verify full Offline Escalation Ladder (Day 3 Warning -> Day 7 Block -> Day 14 Read-Only)",
+          "narration": "As offline duration passes 3, 7, and 14 days, the system transitions from warning to posting block to full read-only.",
+          "status": "passed",
+          "startMs": 14124,
+          "endMs": 20044
+        }
+      ],
+      "recordedAt": "2026-12-04T01:53:23.489Z"
+    }
+  ]
+}

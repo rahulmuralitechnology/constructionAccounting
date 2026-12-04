@@ -1,0 +1,40 @@
+{
+  "id": "ch17-bank-reconciliation",
+  "number": 17,
+  "title": "Bank Statement Import & Reconciliation",
+  "category": "Banking & Cash",
+  "routes": [
+    "/c/:id/banking/:accountId/reconcile"
+  ],
+  "durationSec": 25.6,
+  "videoFile": "videos/ch17-bank-reconciliation.mp4",
+  "vttFile": "subtitles/ch17-bank-reconciliation.vtt",
+  "srtFile": "subtitles/ch17-bank-reconciliation.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Malformed statement CSV upload rejected cleanly inside Import dialog",
+      "narration": "Uploading an empty or malformed CSV statement shows a helpful format error without breaking reconciliation.",
+      "status": "passed",
+      "startMs": 946,
+      "endMs": 6367
+    },
+    {
+      "kind": "positive",
+      "title": "Import HDFC CSV, Accept match & Create adjustment to reach ₹0.00 Difference",
+      "narration": "Uploading a valid HDFC CSV auto-suggests CHQ-7001 and creates a bank charge adjustment until Difference hits ₹0.00.",
+      "status": "passed",
+      "startMs": 6369,
+      "endMs": 12186
+    },
+    {
+      "kind": "edge",
+      "title": "Dismiss guide strip persists cleanly",
+      "narration": "Dismissing the beginner reconciliation guide remembers your preference cleanly.",
+      "status": "passed",
+      "startMs": 12187,
+      "endMs": 21738
+    }
+  ],
+  "recordedAt": "2026-12-04T01:16:12.687Z"
+}

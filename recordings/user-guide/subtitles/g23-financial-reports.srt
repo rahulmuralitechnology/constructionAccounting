@@ -1,0 +1,31 @@
+1
+00:00:01,089 --> 00:00:16,008
+Welcome to Guide 23: Reading Core Financial & Operational Reports. Today we are working as Owner & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:17,943 --> 00:00:26,870
+Every posted bill, RA invoice, and voucher flows automatically into statutory statements—zero manual Excel totals needed.
+
+3
+00:00:28,466 --> 00:00:33,477
+First, Trial Balance proves Debits match Credits across all company ledgers.
+
+4
+00:00:35,385 --> 00:00:40,389
+Profit and Loss summarizes RA billing turnover versus materials and overheads.
+
+5
+00:00:42,291 --> 00:00:48,407
+Balance Sheet tracks assets, cash, retention held back, and supplier payables.
+
+6
+00:00:50,582 --> 00:00:55,199
+Cash Flow tracks real cash inflows from clients and payouts to vendors.
+
+7
+00:00:57,109 --> 00:01:02,167
+Party Ageing highlights overdue receivables and supplier payment priorities.
+
+8
+00:01:04,138 --> 00:01:09,189
+Project Reports tracks BKC Commercial Tower spend against your tender budget.

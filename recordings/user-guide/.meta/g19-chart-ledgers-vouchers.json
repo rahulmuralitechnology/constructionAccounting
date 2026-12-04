@@ -1,0 +1,150 @@
+{
+  "id": "g19-chart-ledgers-vouchers",
+  "number": 19,
+  "title": "Chart of Accounts, Custom Ledgers & Balanced Manual Vouchers",
+  "category": "Controls & GL",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/chart",
+    "/c/:id/vouchers/new",
+    "/c/:id/vouchers/:voucherId"
+  ],
+  "durationSec": 93.7,
+  "videoFile": "videos/g19-chart-ledgers-vouchers.mp4",
+  "vttFile": "subtitles/g19-chart-ledgers-vouchers.vtt",
+  "srtFile": "subtitles/g19-chart-ledgers-vouchers.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Chart of Accounts & Add Custom Ledger",
+      "sampleValue": "",
+      "why": "",
+      "narration": "SAAMS starts with Indian construction accounts ready. Whenever you need an extra expense head, add a Ledger in two clicks.",
+      "status": "passed",
+      "startMs": 18401,
+      "endMs": 27077
+    },
+    {
+      "kind": "action",
+      "label": "New ledger",
+      "sampleValue": "",
+      "why": "Adds a new General Ledger account mapped under Assets, Liabilities, Income, or Expenses.",
+      "narration": "On Chart of Accounts, click New ledger.",
+      "status": "passed",
+      "startMs": 27816,
+      "endMs": 31910
+    },
+    {
+      "kind": "field",
+      "label": "Ledger name",
+      "sampleValue": "Site Watchman & Security 657",
+      "why": "Clear accounting head appearing cleanly in Expense and P&L schedules.",
+      "narration": "Name this new ledger Site Watchman and Security.",
+      "status": "passed",
+      "startMs": 32453,
+      "endMs": 36949
+    },
+    {
+      "kind": "select",
+      "label": "Account group",
+      "sampleValue": "Indirect Expenses",
+      "why": "Places this ledger cleanly inside Overhead Expenses on the Profit & Loss report.",
+      "narration": "Place it under Indirect Expenses and create the ledger.",
+      "status": "passed",
+      "startMs": 37520,
+      "endMs": 42210
+    },
+    {
+      "kind": "action",
+      "label": "Create ledger",
+      "sampleValue": "",
+      "why": "Saves the ledger immediately for vouchers and bills.",
+      "narration": "Click Create ledger.",
+      "status": "passed",
+      "startMs": 42786,
+      "endMs": 45309
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Post a Balanced Manual Journal Voucher",
+      "sampleValue": "",
+      "why": "",
+      "narration": "For year-end accruals or internal adjustments, use Manual Vouchers where Total Debit must always match Total Credit.",
+      "status": "passed",
+      "startMs": 45324,
+      "endMs": 54025
+    },
+    {
+      "kind": "field",
+      "label": "Voucher narration",
+      "sampleValue": "Monthly site security agency expense entry — April",
+      "why": "Explains why this manual journal entry was recorded.",
+      "narration": "Enter a clear narration explaining the security payment entry.",
+      "status": "passed",
+      "startMs": 54801,
+      "endMs": 59838
+    },
+    {
+      "kind": "select",
+      "label": "Line 1 Debit ledger",
+      "sampleValue": "Site Watchman & Security 657",
+      "why": "Debits (increases) your new Site Watchman & Security expense account.",
+      "narration": "On Line 1, pick your newly created Site Watchman ledger.",
+      "status": "passed",
+      "startMs": 60385,
+      "endMs": 65674
+    },
+    {
+      "kind": "field",
+      "label": "Debit amount (₹)",
+      "sampleValue": "18500",
+      "why": "Expense charge of ₹18,500.",
+      "narration": "Enter eighteen thousand five hundred rupees in Debit.",
+      "status": "passed",
+      "startMs": 66218,
+      "endMs": 70615
+    },
+    {
+      "kind": "select",
+      "label": "Line 2 Credit ledger",
+      "sampleValue": "Input GST (Claimable)",
+      "why": "Credits (reduces) Cash in Hand by the matching amount.",
+      "narration": "On Line 2, select Cash in Hand as the Credit ledger.",
+      "status": "passed",
+      "startMs": 71202,
+      "endMs": 76051
+    },
+    {
+      "kind": "field",
+      "label": "Credit amount (₹)",
+      "sampleValue": "18500",
+      "why": "Matches ₹18,500 Debit so double-entry totals balance to zero difference.",
+      "narration": "Enter eighteen thousand five hundred rupees in Credit so the voucher balances.",
+      "status": "passed",
+      "startMs": 76601,
+      "endMs": 82432
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Confirms Total Debit = Total Credit and translates Debit/Credit into clear English.",
+      "narration": "Review the plain-English summary verifying both sides balance.",
+      "status": "passed",
+      "startMs": 82891,
+      "endMs": 88094
+    },
+    {
+      "kind": "action",
+      "label": "Post voucher",
+      "sampleValue": "",
+      "why": "Confirms the double-entry journal immediately into Trial Balance and P&L.",
+      "narration": "Click Post voucher. The voucher confirms immediately in the General Ledger.",
+      "status": "passed",
+      "startMs": 88650,
+      "endMs": 94366
+    }
+  ],
+  "recordedAt": "2026-12-04T03:29:13.332Z"
+}

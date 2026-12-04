@@ -1,0 +1,43 @@
+1
+00:00:01,067 --> 00:00:17,821
+Welcome to Guide 13: Creating a Construction Project, Budgets & Navigating Workspace Guide. Today we are working as Owner & Project Manager for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:19,767 --> 00:00:28,002
+Track contract value, material budgets, site labour, and RA billing separately per site by creating each project first.
+
+3
+00:00:29,650 --> 00:00:32,247
+Click New project from the Projects list.
+
+4
+00:00:34,067 --> 00:00:38,640
+Enter a clear short code like PRJ-THN for easy site tagging.
+
+5
+00:00:40,376 --> 00:00:44,113
+Enter the full project name, Thane Flyover Approach Pier.
+
+6
+00:00:45,861 --> 00:00:50,389
+Enter the total agreed contract value: one crore eighty lakh rupees.
+
+7
+00:00:52,076 --> 00:00:54,069
+Click Create project to save.
+
+8
+00:00:55,377 --> 00:01:02,979
+Now open our active BKC Commercial Tower project to see the beginner-friendly Project Workspace Guide and cost tabs.
+
+9
+00:01:04,568 --> 00:01:12,036
+At the top of every project, the Workspace Guide shows exact next actions—attendance, stock, or billing.
+
+10
+00:01:13,880 --> 00:01:18,033
+Click Log labour attendance to jump straight into Site Operations.
+
+11
+00:01:19,874 --> 00:01:23,771
+Click Billing & Revenue to inspect contract billing progress.

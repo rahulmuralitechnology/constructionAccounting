@@ -1,0 +1,240 @@
+{
+  "id": "g06-payments-recurring-debit-notes",
+  "number": 6,
+  "title": "Paying a Supplier, Recurring Bills & Raising a Debit Note",
+  "category": "Purchases & Payables",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/payments/new",
+    "/c/:id/recurring-bills",
+    "/c/:id/bills/:billId"
+  ],
+  "durationSec": 140.4,
+  "videoFile": "videos/g06-payments-recurring-debit-notes.mp4",
+  "vttFile": "subtitles/g06-payments-recurring-debit-notes.vtt",
+  "srtFile": "subtitles/g06-payments-recurring-debit-notes.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Record a Supplier Payment",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Pay posted supplier bills cleanly through Record Payment so bank balances and bill ageing update together.",
+      "status": "passed",
+      "startMs": 16989,
+      "endMs": 24411
+    },
+    {
+      "kind": "select",
+      "label": "Supplier",
+      "sampleValue": "Ultratech ReadyMix & Cement Agencies",
+      "why": "Loads all unpaid confirmed bills for this supplier below.",
+      "narration": "Pick the supplier you are paying. Their open bills appear right below.",
+      "status": "passed",
+      "startMs": 25025,
+      "endMs": 30424
+    },
+    {
+      "kind": "select",
+      "label": "Payment mode",
+      "sampleValue": "Bank transfer (NEFT / RTGS)",
+      "why": "Records bank transfer type and enables UTR reconciliation matching.",
+      "narration": "Select Bank transfer for NEFT or RTGS settlement.",
+      "status": "passed",
+      "startMs": 30975,
+      "endMs": 35919
+    },
+    {
+      "kind": "field",
+      "label": "UTR / Reference number",
+      "sampleValue": "HDFCN2604189021",
+      "why": "Matches this payout automatically when importing monthly bank statements.",
+      "narration": "Enter the bank UTR reference number so Bank Reconciliation matches this payment automatically.",
+      "status": "passed",
+      "startMs": 36481,
+      "endMs": 43744
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended account",
+      "sampleValue": "",
+      "why": "Selects your primary HDFC Current Account in one click.",
+      "narration": "Click Use recommended account to pick HDFC Current Account.",
+      "status": "passed",
+      "startMs": 44326,
+      "endMs": 49724
+    },
+    {
+      "kind": "field",
+      "label": "Amount allocated to bill (₹)",
+      "sampleValue": "100000",
+      "why": "Supports partial or full settlement against the exact supplier invoice.",
+      "narration": "Enter one lakh rupees against this invoice—you can pay partially or click Pay all open bills in full.",
+      "status": "passed",
+      "startMs": 50312,
+      "endMs": 58147
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Shows exact Debit to supplier and Credit from HDFC bank before posting.",
+      "narration": "Confirm the plain-English accounting summary, then post.",
+      "status": "passed",
+      "startMs": 58594,
+      "endMs": 63526
+    },
+    {
+      "kind": "action",
+      "label": "Record payment",
+      "sampleValue": "",
+      "why": "Posts the Payment Voucher and marks the supplier invoice Partially paid.",
+      "narration": "Click Record payment to save and post the bank payout.",
+      "status": "passed",
+      "startMs": 64076,
+      "endMs": 68944
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Schedule a Monthly Recurring Bill",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Set up fixed monthly site bills like generator rental or site office lease once.",
+      "status": "passed",
+      "startMs": 68960,
+      "endMs": 75189
+    },
+    {
+      "kind": "action",
+      "label": "New recurring bill",
+      "sampleValue": "",
+      "why": "Creates an automatic monthly draft schedule with renewal reminders.",
+      "narration": "On Recurring Bills, click New recurring bill.",
+      "status": "passed",
+      "startMs": 75994,
+      "endMs": 80173
+    },
+    {
+      "kind": "field",
+      "label": "Schedule name",
+      "sampleValue": "Site DG Set 125kVA Monthly Rent",
+      "why": "Appears in your Upcoming Bills reminders list each month.",
+      "narration": "Name this monthly schedule Site DG Set Rent.",
+      "status": "passed",
+      "startMs": 80748,
+      "endMs": 85059
+    },
+    {
+      "kind": "select",
+      "label": "Supplier",
+      "sampleValue": "Ultratech ReadyMix & Cement Agencies",
+      "why": "Links generated monthly drafts to the vendor account.",
+      "narration": "Choose the vendor providing the generator.",
+      "status": "passed",
+      "startMs": 85612,
+      "endMs": 89089
+    },
+    {
+      "kind": "select",
+      "label": "Expense ledger",
+      "sampleValue": "Equipment Hire Charges",
+      "why": "Pre-fills the expense ledger on every generated monthly bill.",
+      "narration": "Choose the expense ledger to debit each month.",
+      "status": "passed",
+      "startMs": 89646,
+      "endMs": 93579
+    },
+    {
+      "kind": "field",
+      "label": "Description",
+      "sampleValue": "Monthly 125kVA DG hire",
+      "why": "Line description copied into each generated monthly bill.",
+      "narration": "Enter a clear monthly description.",
+      "status": "passed",
+      "startMs": 94130,
+      "endMs": 97470
+    },
+    {
+      "kind": "field",
+      "label": "Monthly amount before GST (₹)",
+      "sampleValue": "35000",
+      "why": "Fixed monthly taxable amount.",
+      "narration": "Enter thirty-five thousand rupees per month and save the schedule.",
+      "status": "passed",
+      "startMs": 98027,
+      "endMs": 103115
+    },
+    {
+      "kind": "action",
+      "label": "Create recurring bill",
+      "sampleValue": "",
+      "why": "Activates the recurring schedule and reminder notifications.",
+      "narration": "Click Create recurring bill.",
+      "status": "passed",
+      "startMs": 103663,
+      "endMs": 106621
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Raise a Debit Note for Damaged Goods",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Whenever materials arrive short or damaged, raise a Debit Note against the posted bill instead of editing past vouchers.",
+      "status": "passed",
+      "startMs": 106649,
+      "endMs": 115265
+    },
+    {
+      "kind": "action",
+      "label": "Raise debit note",
+      "sampleValue": "",
+      "why": "Reduces payable balance and adjusts Input GST cleanly via audit trail.",
+      "narration": "Open the posted bill and click Raise debit note.",
+      "status": "passed",
+      "startMs": 116002,
+      "endMs": 120261
+    },
+    {
+      "kind": "field",
+      "label": "Reason",
+      "sampleValue": "Returned 40 damaged cement bags at site gate",
+      "why": "Explains why supplier payable is reduced for GST & audit records.",
+      "narration": "Explain the site return clearly.",
+      "status": "passed",
+      "startMs": 120846,
+      "endMs": 124190
+    },
+    {
+      "kind": "field",
+      "label": "Taxable debit value (₹)",
+      "sampleValue": "14000",
+      "why": "Matches credit note / shortage value excluding GST.",
+      "narration": "Enter fourteen thousand rupees taxable shortage value.",
+      "status": "passed",
+      "startMs": 124744,
+      "endMs": 129285
+    },
+    {
+      "kind": "select",
+      "label": "Input GST ledger",
+      "sampleValue": "Input GST (Claimable)",
+      "why": "Reverses claimable Input GST proportionally on returned items.",
+      "narration": "Confirm Input GST ledger for proportional GST reversal.",
+      "status": "passed",
+      "startMs": 129828,
+      "endMs": 135092
+    },
+    {
+      "kind": "action",
+      "label": "Post debit note",
+      "sampleValue": "",
+      "why": "Cuts supplier payable and records a clean reversal voucher.",
+      "narration": "Click Raise debit note to adjust the supplier balance immediately.",
+      "status": "passed",
+      "startMs": 135644,
+      "endMs": 141126
+    }
+  ],
+  "recordedAt": "2026-12-04T02:57:50.467Z"
+}

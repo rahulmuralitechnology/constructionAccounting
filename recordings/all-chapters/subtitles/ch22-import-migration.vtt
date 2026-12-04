@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.943 --> 00:00:05.935
+Chapter 22: Bulk CSV/Excel Import & Tally/Legacy Data Migration.
+
+00:00:06.087 --> 00:00:13.203
+Explore downloadable CSV templates on Bulk Import and open Legacy Data Migration for Tally or Excel onboarding.
+
+00:00:13.356 --> 00:00:18.104
+Missing headers or exceeding 2,000 rows returns clear row-level errors before importing.
+
+00:00:18.256 --> 00:00:23.712
+Dry-run validation checks every GSTIN and duplicate code before touching company records.

@@ -1,0 +1,15 @@
+1
+00:00:00,927 --> 00:00:04,398
+Chapter 4: Contacts / Party Master & Duplicate Checks.
+
+2
+00:00:04,549 --> 00:00:11,506
+On New contact, beginners click Suggest code, enter a contact name, and save immediately with optional steps skipped.
+
+3
+00:00:11,660 --> 00:00:17,454
+Entering an invalid GSTIN or reusing an existing supplier code is blocked with clear alerts.
+
+4
+00:00:17,607 --> 00:00:23,203
+Deactivating a supplier preserves history while blocking new API vouchers until reactivated.

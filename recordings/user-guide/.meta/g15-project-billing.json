@@ -1,0 +1,159 @@
+{
+  "id": "g15-project-billing",
+  "number": 15,
+  "title": "Project Billing: Milestones, Change-Order Variations & Billable Costs",
+  "category": "Projects & Sites",
+  "role": "Owner & Billing Engineer",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/projects/:projectId?tab=billing",
+    "/c/:id/billable-costs"
+  ],
+  "durationSec": 99.2,
+  "videoFile": "videos/g15-project-billing.mp4",
+  "vttFile": "subtitles/g15-project-billing.vtt",
+  "srtFile": "subtitles/g15-project-billing.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Schedule a 40% Contract Milestone",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Break your project contract into clear billing stages—like Excavation, Plinth, and Terrace—so you never miss a progress invoice.",
+      "status": "passed",
+      "startMs": 19412,
+      "endMs": 29680
+    },
+    {
+      "kind": "action",
+      "label": "Add milestone",
+      "sampleValue": "",
+      "why": "Defines a percentage tranche of contract value ready to invoice on completion.",
+      "narration": "Click Add milestone under Milestones & progress claims.",
+      "status": "passed",
+      "startMs": 30278,
+      "endMs": 35253
+    },
+    {
+      "kind": "field",
+      "label": "Milestone title",
+      "sampleValue": "Plinth & Podium Slab",
+      "why": "Printed on stage completion trackers and RA bill drafts.",
+      "narration": "Enter Plinth & Podium Slab.",
+      "status": "passed",
+      "startMs": 35792,
+      "endMs": 39046
+    },
+    {
+      "kind": "field",
+      "label": "Contract percentage (%)",
+      "sampleValue": "40",
+      "why": "Calculates 40% of contract value (₹1.00 Cr) automatically.",
+      "narration": "Enter 40 percent.",
+      "status": "passed",
+      "startMs": 39591,
+      "endMs": 42299
+    },
+    {
+      "kind": "field",
+      "label": "Scope description",
+      "sampleValue": "Completion of raft foundation and podium parking deck",
+      "why": "Defines exact work needed before raising this milestone RA bill.",
+      "narration": "Describe the milestone deliverables and save.",
+      "status": "passed",
+      "startMs": 42876,
+      "endMs": 47045
+    },
+    {
+      "kind": "action",
+      "label": "Save milestone",
+      "sampleValue": "",
+      "why": "Schedules the 40% milestone on this project.",
+      "narration": "Click Add milestone to save.",
+      "status": "passed",
+      "startMs": 47626,
+      "endMs": 50721
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Record a Client Change-Order Variation",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Whenever a client requests extra scope outside the tender—like extra waterproofing—log an official Variation so contract value updates cleanly.",
+      "status": "passed",
+      "startMs": 50737,
+      "endMs": 61570
+    },
+    {
+      "kind": "action",
+      "label": "Request variation",
+      "sampleValue": "",
+      "why": "Documents scope additions without overwriting the base tender value.",
+      "narration": "Click Request variation.",
+      "status": "passed",
+      "startMs": 62161,
+      "endMs": 65187
+    },
+    {
+      "kind": "field",
+      "label": "Variation title",
+      "sampleValue": "Extra Podium Crystalline Waterproofing",
+      "why": "Clear extra-work heading for Owner and Client approval.",
+      "narration": "Enter the extra work title.",
+      "status": "passed",
+      "startMs": 65724,
+      "endMs": 68877
+    },
+    {
+      "kind": "field",
+      "label": "Variation amount (₹)",
+      "sampleValue": "250000",
+      "why": "Adds two lakh fifty thousand rupees to adjusted contract value once approved.",
+      "narration": "Enter two lakh fifty thousand rupees.",
+      "status": "passed",
+      "startMs": 69425,
+      "endMs": 73001
+    },
+    {
+      "kind": "field",
+      "label": "Client instruction reference",
+      "sampleValue": "Client instruction CO-04 for extra waterproofing coat",
+      "why": "Captures email/instruction reference proving client sign-off.",
+      "narration": "Enter the client change-order instruction reference and submit.",
+      "status": "passed",
+      "startMs": 73542,
+      "endMs": 78441
+    },
+    {
+      "kind": "action",
+      "label": "Submit variation request",
+      "sampleValue": "",
+      "why": "Logs the change order cleanly in the project Variations register.",
+      "narration": "Click Submit variation request.",
+      "status": "passed",
+      "startMs": 78991,
+      "endMs": 82463
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Review Billable Costs Queue",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Open Billable Costs to see supplier expenses marked recoverable from Pune Metro Corridor so nothing gets forgotten.",
+      "status": "passed",
+      "startMs": 82477,
+      "endMs": 90695
+    },
+    {
+      "kind": "review",
+      "label": "Ready-to-Bill Project Expenses",
+      "sampleValue": "",
+      "why": "Highlights reimbursable lab reports or third-party costs waiting to be added to client RA bills.",
+      "narration": "On Billable Costs, your Special Soil Testing Lab Report appears ready to invoice directly back to the client.",
+      "status": "passed",
+      "startMs": 91355,
+      "endMs": 99931
+    }
+  ],
+  "recordedAt": "2026-12-04T03:15:55.126Z"
+}

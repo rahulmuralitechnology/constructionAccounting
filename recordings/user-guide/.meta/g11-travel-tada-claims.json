@@ -1,0 +1,130 @@
+{
+  "id": "g11-travel-tada-claims",
+  "number": 11,
+  "title": "Setting Up TA/DA Grades & Filing Travel / Site Claims",
+  "category": "Expenses & Staff",
+  "role": "Engineer & Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/tada-grades",
+    "/c/:id/claims/new",
+    "/c/:id/claims/:claimId"
+  ],
+  "durationSec": 86,
+  "videoFile": "videos/g11-travel-tada-claims.mp4",
+  "vttFile": "subtitles/g11-travel-tada-claims.vtt",
+  "srtFile": "subtitles/g11-travel-tada-claims.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Review TA/DA Grade Rules",
+      "sampleValue": "",
+      "why": "",
+      "narration": "TA/DA grades set standard ₹ per kilometer bike/car allowance and fixed daily site batta so engineers never guess rates.",
+      "status": "passed",
+      "startMs": 17646,
+      "endMs": 26184
+    },
+    {
+      "kind": "review",
+      "label": "TA/DA Grade Table",
+      "sampleValue": "",
+      "why": "Shows Grade S1 Site Engineer allows ₹12/km travel plus ₹800 daily allowance.",
+      "narration": "Grade S1 Site Engineer pays twelve rupees per kilometer plus eight hundred rupees daily allowance automatically.",
+      "status": "passed",
+      "startMs": 26811,
+      "endMs": 35022
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Submit a Site Travel Claim",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Now open New Travel Claim for Site Engineer Vikram Gokhale’s Mumbai-to-Pune pre-cast yard inspection.",
+      "status": "passed",
+      "startMs": 35028,
+      "endMs": 42578
+    },
+    {
+      "kind": "select",
+      "label": "Employee",
+      "sampleValue": "Vikram Gokhale",
+      "why": "Applies Grade S1 rates automatically based on Vikram’s staff profile.",
+      "narration": "Pick Vikram Gokhale. His fixed-rate Grade S1 rules load immediately.",
+      "status": "passed",
+      "startMs": 43398,
+      "endMs": 49324
+    },
+    {
+      "kind": "field",
+      "label": "Origin city / site",
+      "sampleValue": "BKC Site, Mumbai",
+      "why": "Documents the starting site location for travel audit.",
+      "narration": "Enter BKC Site Mumbai as the origin.",
+      "status": "passed",
+      "startMs": 49864,
+      "endMs": 53922
+    },
+    {
+      "kind": "field",
+      "label": "Destination city / site",
+      "sampleValue": "Pune Pre-cast Yard",
+      "why": "Documents the visited vendor or project yard.",
+      "narration": "Enter Pune Pre-cast Yard as the destination.",
+      "status": "passed",
+      "startMs": 54463,
+      "endMs": 58642
+    },
+    {
+      "kind": "field",
+      "label": "Visit purpose",
+      "sampleValue": "Inspect tower girder reinforcement & concrete cubes",
+      "why": "Clear engineering reason reviewed by Owner before approving payout.",
+      "narration": "Describe the purpose: pre-cast girder reinforcement inspection.",
+      "status": "passed",
+      "startMs": 59180,
+      "endMs": 64672
+    },
+    {
+      "kind": "field",
+      "label": "Distance travelled (km)",
+      "sampleValue": "210",
+      "why": "Multiplies 210 km by ₹12/km = ₹2,520 travel allowance.",
+      "narration": "Enter 210 kilometers round trip.",
+      "status": "passed",
+      "startMs": 65216,
+      "endMs": 69318
+    },
+    {
+      "kind": "select",
+      "label": "Travel expense ledger",
+      "sampleValue": "Equipment Hire Charges",
+      "why": "Routes travel claim cost into Travel & Conveyance ledger.",
+      "narration": "Select Travel & Conveyance as the expense ledger.",
+      "status": "passed",
+      "startMs": 69865,
+      "endMs": 74310
+    },
+    {
+      "kind": "review",
+      "label": "Calculated TA/DA Summary",
+      "sampleValue": "",
+      "why": "Verifies total payable (₹2,520 travel + ₹800 DA = ₹3,320) before saving.",
+      "narration": "Check the plain-English summary confirming exact kilometer plus daily allowance math.",
+      "status": "passed",
+      "startMs": 74764,
+      "endMs": 80989
+    },
+    {
+      "kind": "action",
+      "label": "Save claim",
+      "sampleValue": "",
+      "why": "Saves the claim draft ready for Owner approval and reimbursement payout.",
+      "narration": "Click Save claim to record Vikram’s site travel claim cleanly.",
+      "status": "passed",
+      "startMs": 81547,
+      "endMs": 86737
+    }
+  ],
+  "recordedAt": "2026-12-04T03:09:49.171Z"
+}

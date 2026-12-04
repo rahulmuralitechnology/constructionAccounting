@@ -1,0 +1,67 @@
+1
+00:00:01,176 --> 00:00:16,246
+Welcome to Guide 4: Adding Suppliers, Clients, Subcontractors & Employees. Today we are working as Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:17,565 --> 00:00:24,785
+Every vendor, client, subcontractor, and employee sits cleanly in one unified Contacts register.
+
+3
+00:00:26,239 --> 00:00:30,728
+Click New contact to add a new steel supplier to our company master.
+
+4
+00:00:32,061 --> 00:00:39,244
+Contact code, name, and type keep your supplier payables and client receivables properly organized.
+
+5
+00:00:40,693 --> 00:00:45,684
+Enter a clear Contact code like SUP-JSW for quick dropdown searching.
+
+6
+00:00:47,429 --> 00:00:52,735
+Enter the exact supplier name, JSW Neo Steel Suppliers LLP.
+
+7
+00:00:54,472 --> 00:00:59,066
+Keep Contact type set to Supplier so their bills track under Payables.
+
+8
+00:01:00,263 --> 00:01:06,330
+Filling state code and default TDS once saves data-entry effort on every single future bill.
+
+9
+00:01:07,803 --> 00:01:11,498
+Add the supplier’s billing coordinator, Mahesh Deshpande.
+
+10
+00:01:13,208 --> 00:01:15,412
+Enter their accounts phone number.
+
+11
+00:01:17,121 --> 00:01:22,957
+Select Maharashtra so the software picks CGST plus SGST automatically.
+
+12
+00:01:24,662 --> 00:01:29,641
+Enter the supplier’s PAN for accurate Form 26Q TDS reporting.
+
+13
+00:01:31,388 --> 00:01:36,704
+Enter the supplier GSTIN so Input GST credit is claimable cleanly.
+
+14
+00:01:38,443 --> 00:01:44,709
+Select Section 194C so TDS is suggested automatically on every bill.
+
+15
+00:01:46,408 --> 00:01:50,830
+Enter 30 payment days so bill due dates calculate automatically.
+
+16
+00:01:52,541 --> 00:01:58,273
+Click Create party to save JSW Neo Steel Suppliers LLP and open their ledger.
+
+17
+00:02:00,042 --> 00:02:07,136
+You now see the Party Ledger card. As bills and payments post, balances and documents appear right here.

@@ -1,0 +1,44 @@
+{
+  "id": "ch25-operations-mcp-search",
+  "number": 25,
+  "title": "Backups, MCP AI Connections, Global Search & Notifications",
+  "category": "Operations & Setup",
+  "routes": [
+    "/backups",
+    "/mcp",
+    "/search",
+    "/notifications",
+    "/c/:id/notifications"
+  ],
+  "durationSec": 28,
+  "videoFile": "videos/ch25-operations-mcp-search.mp4",
+  "vttFile": "subtitles/ch25-operations-mcp-search.vtt",
+  "srtFile": "subtitles/ch25-operations-mcp-search.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Inspect Backups, create & test scoped MCP AI token & run Global Search",
+      "narration": "Create a read-only MCP token for AI assistants, verify live /api/mcp access, and run cross-company Global Search.",
+      "status": "passed",
+      "startMs": 934,
+      "endMs": 8624
+    },
+    {
+      "kind": "negative",
+      "title": "Unauthenticated MCP returns 401, Accountant 403 on Backups/MCP & invalid alert % rejected",
+      "narration": "Missing bearer tokens return 401, Accountants are blocked from Backups and MCP, and invalid alert percentages fail.",
+      "status": "passed",
+      "startMs": 8626,
+      "endMs": 14961
+    },
+    {
+      "kind": "edge",
+      "title": "Verify Global Search 2-character minimum & 100-result upper bound",
+      "narration": "Global Search enforces the 2-character minimum query length and 100-result performance cap.",
+      "status": "passed",
+      "startMs": 14962,
+      "endMs": 23691
+    }
+  ],
+  "recordedAt": "2026-12-04T01:56:19.471Z"
+}

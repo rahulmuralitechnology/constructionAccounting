@@ -1,0 +1,15 @@
+1
+00:00:00,939 --> 00:00:06,163
+Chapter 19: Chart of Accounts, Ledgers, Dimensions & Manual Vouchers.
+
+2
+00:00:06,316 --> 00:00:12,098
+Explore the pre-seeded Indian construction chart, add a custom ledger, and inspect Cost Dimensions.
+
+3
+00:00:12,249 --> 00:00:19,949
+When Total Debit does not equal Total Credit, Post voucher stays disabled and API refuses posting with 422.
+
+4
+00:00:20,100 --> 00:00:27,472
+Matching ₹5,000.50 Debit and Credit enables Balanced status and supports audited Cancel & Fix reversal.

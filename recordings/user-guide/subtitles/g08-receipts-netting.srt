@@ -1,0 +1,55 @@
+1
+00:00:01,055 --> 00:00:15,962
+Welcome to Guide 8: Recording Client Receipts & Settling via Supplier-Client Netting. Today we are working as Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:17,972 --> 00:00:25,728
+Whenever NEFT or RTGS arrives from a client, allocate it against their open RA invoices under Record Receipt.
+
+3
+00:00:27,234 --> 00:00:31,154
+Select Pune Metro Corridor to see their open RA invoices.
+
+4
+00:00:32,827 --> 00:00:36,657
+Enter the client UTR reference number for bank matching.
+
+5
+00:00:38,357 --> 00:00:43,334
+Click Use recommended accounts to select your receiving bank and receivable ledger.
+
+6
+00:00:45,206 --> 00:00:50,891
+Click Receive all open invoices in full to match the entire open RA invoice balance.
+
+7
+00:00:52,650 --> 00:00:56,633
+Verify the plain-English summary, then click Record receipt.
+
+8
+00:00:58,446 --> 00:01:01,113
+Click Record receipt to confirm settlement.
+
+9
+00:01:02,448 --> 00:01:13,861
+When a subcontractor owes you ₹25,000 for cement issued from stores while you owe them ₹80,000 for shuttering, Netting settles both cleanly without cash moving.
+
+10
+00:01:15,464 --> 00:01:20,162
+Select Shivneri Shuttering to view both their bill and recoverable balance.
+
+11
+00:01:21,816 --> 00:01:24,645
+Select the open subcontractor payable bill.
+
+12
+00:01:26,303 --> 00:01:30,305
+Select the ₹25,000 cement recovery item.
+
+13
+00:01:32,002 --> 00:01:37,088
+Enter twenty-five thousand rupees—the exact recoverable cement amount.
+
+14
+00:01:38,807 --> 00:01:42,414
+Click Save draft to create the mutual settlement entry.

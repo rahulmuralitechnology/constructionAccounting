@@ -1,0 +1,70 @@
+{
+  "id": "g26-desktop-sync-offline",
+  "number": 26,
+  "title": "Desktop Server Connection, Sync Issues & Working Offline at Remote Sites",
+  "category": "Desktop & Sync",
+  "role": "Site User & Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/server",
+    "/sync-issues",
+    "/register-device"
+  ],
+  "durationSec": 63.6,
+  "videoFile": "videos/g26-desktop-sync-offline.mp4",
+  "vttFile": "subtitles/g26-desktop-sync-offline.vtt",
+  "srtFile": "subtitles/g26-desktop-sync-offline.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Server Connection Setup for Site Laptops",
+      "sampleValue": "",
+      "why": "",
+      "narration": "When working on the Desktop app at remote highway or concrete batching sites, verify your server URL on Server Connection.",
+      "status": "passed",
+      "startMs": 19362,
+      "endMs": 28434
+    },
+    {
+      "kind": "review",
+      "label": "Server Connection Configuration",
+      "sampleValue": "",
+      "why": "Points your local Desktop app cleanly to Kaveri’s main office or cloud server URL.",
+      "narration": "On Server Connection, verify the host server address so background sync pushes offline vouchers cleanly.",
+      "status": "passed",
+      "startMs": 29740,
+      "endMs": 37782
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Sync Issues Queue & Offline Safeguards",
+      "sampleValue": "",
+      "why": "",
+      "narration": "If two accountants edit the same record while offline, Sync Issues surfaces conflicts clearly without losing work.",
+      "status": "passed",
+      "startMs": 37792,
+      "endMs": 46012
+    },
+    {
+      "kind": "review",
+      "label": "Sync Issues Resolution Queue",
+      "sampleValue": "",
+      "why": "Lists any conflicted offline voucher awaiting simple click-to-resolve review.",
+      "narration": "Any sync conflict shows up clearly in Sync Issues so nothing entered offline is ever silently lost.",
+      "status": "passed",
+      "startMs": 46588,
+      "endMs": 54409
+    },
+    {
+      "kind": "review",
+      "label": "Device Registration Status",
+      "sampleValue": "",
+      "why": "Confirms this workstation is registered under Owner-approved desktop sync policy.",
+      "narration": "Device Registration verifies your laptop is approved for synced work—completing all 26 guides.",
+      "status": "passed",
+      "startMs": 55707,
+      "endMs": 64252
+    }
+  ],
+  "recordedAt": "2026-12-04T03:41:22.203Z"
+}

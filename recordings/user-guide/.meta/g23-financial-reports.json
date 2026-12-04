@@ -1,0 +1,93 @@
+{
+  "id": "g23-financial-reports",
+  "number": 23,
+  "title": "Reading Core Financial & Operational Reports",
+  "category": "Reports & Analytics",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/trial-balance",
+    "/c/:id/profit-and-loss",
+    "/c/:id/balance-sheet",
+    "/c/:id/cash-flow",
+    "/c/:id/ageing",
+    "/c/:id/project-reports"
+  ],
+  "durationSec": 69.2,
+  "videoFile": "videos/g23-financial-reports.mp4",
+  "vttFile": "subtitles/g23-financial-reports.vtt",
+  "srtFile": "subtitles/g23-financial-reports.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Walk Through Core Financial Statements",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Every posted bill, RA invoice, and voucher flows automatically into statutory statements—zero manual Excel totals needed.",
+      "status": "passed",
+      "startMs": 17281,
+      "endMs": 27155
+    },
+    {
+      "kind": "review",
+      "label": "Trial Balance",
+      "sampleValue": "",
+      "why": "Confirms Total Debits equal Total Credits across every single ledger in real time.",
+      "narration": "First, Trial Balance proves Debits match Credits across all company ledgers.",
+      "status": "passed",
+      "startMs": 27829,
+      "endMs": 34188
+    },
+    {
+      "kind": "review",
+      "label": "Profit & Loss Statement",
+      "sampleValue": "",
+      "why": "Shows contract revenue minus direct materials, site labour, and office overheads.",
+      "narration": "Profit and Loss summarizes RA billing turnover versus materials and overheads.",
+      "status": "passed",
+      "startMs": 34806,
+      "endMs": 41078
+    },
+    {
+      "kind": "review",
+      "label": "Balance Sheet",
+      "sampleValue": "",
+      "why": "Lists bank balances, receivables, retention assets, and supplier or tax liabilities.",
+      "narration": "Balance Sheet tracks assets, cash, retention held back, and supplier payables.",
+      "status": "passed",
+      "startMs": 41706,
+      "endMs": 49096
+    },
+    {
+      "kind": "review",
+      "label": "Cash Flow Statement",
+      "sampleValue": "",
+      "why": "Reconciles real bank and cash movement separate from accrual billing.",
+      "narration": "Cash Flow tracks real cash inflows from clients and payouts to vendors.",
+      "status": "passed",
+      "startMs": 49767,
+      "endMs": 55889
+    },
+    {
+      "kind": "review",
+      "label": "Party Ageing (AR / AP)",
+      "sampleValue": "",
+      "why": "Highlights overdue client invoices and upcoming supplier bills in 0–30–60–90 day buckets.",
+      "narration": "Party Ageing highlights overdue receivables and supplier payment priorities.",
+      "status": "passed",
+      "startMs": 56525,
+      "endMs": 62855
+    },
+    {
+      "kind": "review",
+      "label": "Project Budget vs Actual Report",
+      "sampleValue": "",
+      "why": "Shows BKC Commercial Tower live spend compared against budget per cost head.",
+      "narration": "Project Reports tracks BKC Commercial Tower spend against your tender budget.",
+      "status": "passed",
+      "startMs": 63572,
+      "endMs": 69878
+    }
+  ],
+  "recordedAt": "2026-12-04T03:44:19.564Z"
+}

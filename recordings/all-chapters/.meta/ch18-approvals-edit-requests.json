@@ -1,0 +1,42 @@
+{
+  "id": "ch18-approvals-edit-requests",
+  "number": 18,
+  "title": "Approvals, Workflows & Locked-Entry Edit Requests",
+  "category": "Controls & GL",
+  "routes": [
+    "/c/:id/approvals",
+    "/c/:id/approval-workflows",
+    "/owner-approvals"
+  ],
+  "durationSec": 26.9,
+  "videoFile": "videos/ch18-approvals-edit-requests.mp4",
+  "vttFile": "subtitles/ch18-approvals-edit-requests.vtt",
+  "srtFile": "subtitles/ch18-approvals-edit-requests.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Accountant 403 on approve, blank return comment blocked & > 5 workflow steps rejected",
+      "narration": "Accountants receive 403 on approval decisions, blank return comments are refused, and workflows allow at most 5 steps.",
+      "status": "passed",
+      "startMs": 1027,
+      "endMs": 7888
+    },
+    {
+      "kind": "positive",
+      "title": "Accountant resubmits, Owner approves & posts, then Accountant raises Edit Request",
+      "narration": "After fixing and resubmitting, Owner posts the bill; Accountant sees why it is locked and submits an Edit Request.",
+      "status": "passed",
+      "startMs": 7889,
+      "endMs": 16055
+    },
+    {
+      "kind": "edge",
+      "title": "Owner approves Edit Request cleanly inside Edit Requests panel",
+      "narration": "Owner reviews and approves the Edit Request, enabling a single audited Cancel & Fix amendment cycle.",
+      "status": "passed",
+      "startMs": 16057,
+      "endMs": 22737
+    }
+  ],
+  "recordedAt": "2026-12-04T01:19:04.283Z"
+}

@@ -1,0 +1,45 @@
+{
+  "id": "ch24-multi-company-group",
+  "number": 24,
+  "title": "Multi-Company Owner Group, Inter-Company & Consolidation",
+  "category": "Owner Group",
+  "routes": [
+    "/owner-dashboard",
+    "/cash-position",
+    "/group/account-mapping",
+    "/inter-company",
+    "/group/consolidation",
+    "/group/cash-flow"
+  ],
+  "durationSec": 25.4,
+  "videoFile": "videos/ch24-multi-company-group.mp4",
+  "vttFile": "subtitles/ch24-multi-company-group.vtt",
+  "srtFile": "subtitles/ch24-multi-company-group.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Explore Owner Dashboard, Group Cash, Account Mapping, Inter-Company & Consolidation",
+      "narration": "Owners monitor every company in one dashboard, map accounts, post inter-company entries, and run consolidated reports.",
+      "status": "passed",
+      "startMs": 924,
+      "endMs": 10397
+    },
+    {
+      "kind": "negative",
+      "title": "Accountant receives 403 on Owner Dashboard / Consolidation & same-company transfer blocked",
+      "narration": "Accountants are blocked from Owner Group analytics, and inter-company entries refuse selecting the same company twice.",
+      "status": "passed",
+      "startMs": 10398,
+      "endMs": 13858
+    },
+    {
+      "kind": "edge",
+      "title": "Consolidated cash flow cleanly scopes exclusively to Owner companies",
+      "narration": "Multi-company group endpoints strictly aggregate companies owned by the signed-in Owner.",
+      "status": "passed",
+      "startMs": 13859,
+      "endMs": 21597
+    }
+  ],
+  "recordedAt": "2026-12-04T01:52:23.504Z"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "ch26-desktop-offline-sync",
+  "number": 26,
+  "title": "Desktop Server Setup, Sync Issues, Offline Limits & Auditor Tunnel",
+  "category": "Desktop & Sync",
+  "routes": [
+    "/server",
+    "/sync-issues",
+    "/register-device"
+  ],
+  "durationSec": 27.4,
+  "videoFile": "videos/ch26-desktop-offline-sync.mp4",
+  "vttFile": "subtitles/ch26-desktop-offline-sync.vtt",
+  "srtFile": "subtitles/ch26-desktop-offline-sync.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Inspect Server Connection & Sync Issues UI cleanly",
+      "narration": "Desktop and web users configure server addresses on Server Connection and resolve offline conflicts in Sync Issues.",
+      "status": "passed",
+      "startMs": 972,
+      "endMs": 9904
+    },
+    {
+      "kind": "negative",
+      "title": "Offline posting blocked past Day 7 & revoked/unauthenticated sync returns 401/403",
+      "narration": "After 7 days without syncing, posting is blocked cleanly until the Desktop app reconnects and syncs.",
+      "status": "passed",
+      "startMs": 9908,
+      "endMs": 14122
+    },
+    {
+      "kind": "edge",
+      "title": "Verify full Offline Escalation Ladder (Day 3 Warning -> Day 7 Block -> Day 14 Read-Only)",
+      "narration": "As offline duration passes 3, 7, and 14 days, the system transitions from warning to posting block to full read-only.",
+      "status": "passed",
+      "startMs": 14124,
+      "endMs": 20044
+    }
+  ],
+  "recordedAt": "2026-12-04T01:53:23.489Z"
+}

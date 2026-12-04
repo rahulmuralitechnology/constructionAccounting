@@ -1,0 +1,44 @@
+{
+  "id": "ch08-receipts-netting",
+  "number": 8,
+  "title": "Customer Receipts, Unallocated Advances & Netting",
+  "category": "Receivables & Billing",
+  "routes": [
+    "/c/:id/receipts",
+    "/c/:id/receipts/new",
+    "/c/:id/receipts/:receiptId",
+    "/c/:id/netting",
+    "/c/:id/netting/new"
+  ],
+  "durationSec": 25.3,
+  "videoFile": "videos/ch08-receipts-netting.mp4",
+  "vttFile": "subtitles/ch08-receipts-netting.vtt",
+  "srtFile": "subtitles/ch08-receipts-netting.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Over-allocating more than invoice outstanding balance is refused",
+      "narration": "Entering a receipt amount greater than the remaining invoice balance shows an inline error before submit.",
+      "status": "passed",
+      "startMs": 1230,
+      "endMs": 7104
+    },
+    {
+      "kind": "positive",
+      "title": "Receive all open invoices in full with Plain-English Summary",
+      "narration": "Clicking Receive all open invoices in full allocates both open invoices and explains the entry in plain English.",
+      "status": "passed",
+      "startMs": 7105,
+      "endMs": 11792
+    },
+    {
+      "kind": "edge",
+      "title": "Unallocated advance receipt & What is netting explainer",
+      "narration": "Recording extra unallocated money keeps an advance balance on account, and New netting explains non-cash offset clearly.",
+      "status": "passed",
+      "startMs": 11793,
+      "endMs": 18767
+    }
+  ],
+  "recordedAt": "2026-12-04T01:00:04.819Z"
+}

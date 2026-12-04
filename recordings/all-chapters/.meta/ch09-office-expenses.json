@@ -1,0 +1,43 @@
+{
+  "id": "ch09-office-expenses",
+  "number": 9,
+  "title": "Office Expenses, Categories & Spending Policies",
+  "category": "Expenses & Staff",
+  "routes": [
+    "/c/:id/expenses",
+    "/c/:id/expenses/new",
+    "/c/:id/expense-categories",
+    "/c/:id/expense-policies"
+  ],
+  "durationSec": 24.8,
+  "videoFile": "videos/ch09-office-expenses.mp4",
+  "vttFile": "subtitles/ch09-office-expenses.vtt",
+  "srtFile": "subtitles/ch09-office-expenses.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Spending screen guide & configure Policy rule for Electricity",
+      "narration": "Beginners can switch spending screens with one click, and Owners configure policy thresholds and receipt rules.",
+      "status": "passed",
+      "startMs": 934,
+      "endMs": 8295
+    },
+    {
+      "kind": "negative",
+      "title": "Invalid zero/empty expense fails & missing required receipt blocks submission",
+      "narration": "Empty expense submission shows required errors, and policy limits flag over-limit spend without receipts.",
+      "status": "passed",
+      "startMs": 8297,
+      "endMs": 12066
+    },
+    {
+      "kind": "edge",
+      "title": "Soft-warning over-limit Office Expense with Plain-English Summary & Posting",
+      "narration": "Attaching evidence lets an over-limit Electricity expense save, approve, and post cleanly while logging the policy alert.",
+      "status": "passed",
+      "startMs": 12067,
+      "endMs": 18289
+    }
+  ],
+  "recordedAt": "2026-12-04T01:00:33.442Z"
+}

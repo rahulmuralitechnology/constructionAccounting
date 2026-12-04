@@ -1,0 +1,73 @@
+WEBVTT
+
+00:00:01.224 --> 00:00:19.336
+Welcome to Guide 5: Recording a Supplier Purchase Bill with GST, TDS 194C & Approval. Today we are working as Accountant & Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+00:00:21.414 --> 00:00:30.875
+Every cement, steel, aggregate, or contractor invoice enters through Purchase Bills so GST input credit and project costs stay linked.
+
+00:00:32.376 --> 00:00:36.587
+Click New purchase bill to record an incoming supplier invoice.
+
+00:00:37.882 --> 00:00:42.846
+First choose who billed you and copy their exact tax invoice number and dates.
+
+00:00:44.308 --> 00:00:53.685
+Select Ultratech ReadyMix and Cement Agencies. Their GST state, due days, and default TDS section come along automatically.
+
+00:00:55.438 --> 00:01:02.054
+Enter the exact invoice number printed on the supplier paper bill so duplicates are caught automatically.
+
+00:01:03.738 --> 00:01:06.828
+Add a short narration describing the site delivery.
+
+00:01:08.056 --> 00:01:17.925
+Now describe the material supplied, pick the expense ledger, enter quantity and rate, choose GST 18%, and tag the construction project.
+
+00:01:19.373 --> 00:01:24.723
+Describe the item supplied: M30 Ready-Mix Concrete for Tower A Podium.
+
+00:01:26.443 --> 00:01:31.257
+Select Materials Consumed so project material budgets update properly.
+
+00:01:32.946 --> 00:01:36.938
+Enter quantity 45 cubic meters from the delivery challan.
+
+00:01:38.976 --> 00:01:42.945
+Enter the agreed unit rate of five thousand eight hundred rupees.
+
+00:01:44.722 --> 00:01:51.231
+Select GST 18% so Input CGST and SGST calculate automatically.
+
+00:01:52.959 --> 00:01:58.339
+Tag Project BKC Commercial Tower so this expense updates live project margins.
+
+00:01:59.513 --> 00:02:07.266
+Review the live Summary and TDS calculation, save the draft, submit for approval, and confirm the posting.
+
+00:02:08.605 --> 00:02:13.816
+Check the Plain-English summary panel. When every rupee looks accurate, save the bill.
+
+00:02:15.638 --> 00:02:17.782
+Click Save bill to store the draft.
+
+00:02:19.626 --> 00:02:23.419
+Click Submit for approval so the Owner reviews and approves it.
+
+00:02:25.263 --> 00:02:28.371
+Click Approve and enter a brief confirmation note.
+
+00:02:30.206 --> 00:02:32.945
+Enter a quick approval remark and confirm.
+
+00:02:34.658 --> 00:02:35.822
+Confirm Approve.
+
+00:02:37.674 --> 00:02:40.793
+Click Post bill to finalize accounting impact.
+
+00:02:42.676 --> 00:02:50.497
+Click Use recommended accounts so Payables, Input GST, and TDS Payable ledgers fill accurately in one click.
+
+00:02:52.400 --> 00:02:56.913
+Click Post. Your supplier bill is now Confirmed in the General Ledger.

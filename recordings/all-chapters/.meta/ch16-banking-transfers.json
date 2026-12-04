@@ -1,0 +1,43 @@
+{
+  "id": "ch16-banking-transfers",
+  "number": 16,
+  "title": "Banking, Transfers, Cheque Register & Cash Position",
+  "category": "Banking & Cash",
+  "routes": [
+    "/c/:id/banking",
+    "/c/:id/banking/:accountId",
+    "/c/:id/banking/cheques",
+    "/c/:id/cash-position"
+  ],
+  "durationSec": 25.4,
+  "videoFile": "videos/ch16-banking-transfers.mp4",
+  "vttFile": "subtitles/ch16-banking-transfers.vtt",
+  "srtFile": "subtitles/ch16-banking-transfers.srt",
+  "steps": [
+    {
+      "kind": "edge",
+      "title": "Create zero-opening-balance Cash Box without requiring opening contra ledger",
+      "narration": "A zero-balance Cash Box can be created cleanly without choosing an opening balance contra account.",
+      "status": "passed",
+      "startMs": 959,
+      "endMs": 6155
+    },
+    {
+      "kind": "negative",
+      "title": "Empty Transfer form validation & same-account transfer prevention",
+      "narration": "Submitting Transfer funds empty highlights required fields, and selecting the source account removes it from Destination.",
+      "status": "passed",
+      "startMs": 6156,
+      "endMs": 13788
+    },
+    {
+      "kind": "positive",
+      "title": "Post Contra transfer & inspect Cheque Register + Cash Position",
+      "narration": "Transferring ₹20,000 updates both account balances, while Cheque Register and Cash Position reflect live balances.",
+      "status": "passed",
+      "startMs": 13789,
+      "endMs": 18995
+    }
+  ],
+  "recordedAt": "2026-12-04T01:15:43.079Z"
+}

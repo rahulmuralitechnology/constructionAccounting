@@ -1,0 +1,55 @@
+1
+00:00:01,125 --> 00:00:16,648
+Welcome to Guide 12: Issuing Employee Site Advances & Paying Reimbursements. Today we are working as Owner & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,577 --> 00:00:26,899
+Before a long outstation trip or site deployment, issue a tracked Employee Advance instead of mixing company cash with expenses.
+
+3
+00:00:28,549 --> 00:00:32,852
+Select Arjun Nair as the staff member receiving the site advance.
+
+4
+00:00:34,505 --> 00:00:37,290
+Enter a clear purpose for the cash advance.
+
+5
+00:00:38,974 --> 00:00:41,016
+Enter fifteen thousand rupees.
+
+6
+00:00:42,747 --> 00:00:47,817
+Click Use recommended account so Cash and Employee Advances ledgers auto-fill.
+
+7
+00:00:49,569 --> 00:00:53,236
+Review the plain-English summary, then issue the advance.
+
+8
+00:00:55,029 --> 00:00:56,477
+Click Issue advance.
+
+9
+00:00:57,802 --> 00:01:04,920
+When an employee pays out of pocket and their TA/DA claim is approved, settle it cleanly through Reimbursements.
+
+10
+00:01:06,471 --> 00:01:11,796
+Select Arjun Nair. Notice his approved travel claim selects automatically.
+
+11
+00:01:13,427 --> 00:01:15,608
+Enter the NEFT UTR reference.
+
+12
+00:01:17,310 --> 00:01:21,869
+Click Use recommended accounts so all three accounting ledgers fill cleanly.
+
+13
+00:01:23,602 --> 00:01:26,786
+Confirm the reimbursement summary and pay cleanly.
+
+14
+00:01:28,603 --> 00:01:32,965
+Click Pay reimbursement. The travel claim is now completely settled.

@@ -1,0 +1,51 @@
+{
+  "id": "ch05-purchase-bills",
+  "number": 5,
+  "title": "Purchase Bills, GST/TDS, Debit Notes & 1-Step Pay",
+  "category": "Payables & Purchases",
+  "routes": [
+    "/c/:id/bills",
+    "/c/:id/bills/new",
+    "/c/:id/bills/:billId",
+    "/c/:id/retention-payable"
+  ],
+  "durationSec": 35.2,
+  "videoFile": "videos/ch05-purchase-bills.mp4",
+  "vttFile": "subtitles/ch05-purchase-bills.vtt",
+  "srtFile": "subtitles/ch05-purchase-bills.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Empty bill validation & Draft post 409 guard",
+      "narration": "Submitting an empty bill catches required supplier, invoice number, and line fields before posting.",
+      "status": "passed",
+      "startMs": 998,
+      "endMs": 7328
+    },
+    {
+      "kind": "positive",
+      "title": "Accountant creates GST18 + TDS 194C bill with live Plain-English Summary",
+      "narration": "Accountant picks Supplier, enters Material Purchases with GST18 and TDS 194C, and reviews the live summary.",
+      "status": "passed",
+      "startMs": 7329,
+      "endMs": 15149
+    },
+    {
+      "kind": "positive",
+      "title": "Owner approves & posts via Use recommended accounts + Debit Note & Cancel & Fix",
+      "narration": "Owner approves the bill, clicks Use recommended accounts to post, raises a Debit Note, and checks Retention Payable.",
+      "status": "passed",
+      "startMs": 15158,
+      "endMs": 23898
+    },
+    {
+      "kind": "edge",
+      "title": "Owner 1-step Already paid this bill today + Cancel & Fix Entry on unpaid bill",
+      "narration": "Owner pays a new bill in one step from the entry form and verifies Cancel & Fix Entry reverses an unpaid posted bill.",
+      "status": "passed",
+      "startMs": 23899,
+      "endMs": 30234
+    }
+  ],
+  "recordedAt": "2026-12-04T00:57:42.410Z"
+}

@@ -1,0 +1,110 @@
+{
+  "id": "g20-gst-tds-ca-signoff",
+  "number": 20,
+  "title": "GST Tax Codes, TDS Summaries, Tax Reports & CA Sign-Off",
+  "category": "Tax & Compliance",
+  "role": "Owner & Chartered Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/tax-codes",
+    "/c/:id/tds",
+    "/c/:id/tax-reports"
+  ],
+  "durationSec": 91.2,
+  "videoFile": "videos/g20-gst-tds-ca-signoff.mp4",
+  "vttFile": "subtitles/g20-gst-tds-ca-signoff.vtt",
+  "srtFile": "subtitles/g20-gst-tds-ca-signoff.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Review GST Slabs & TDS Section Summaries",
+      "sampleValue": "",
+      "why": "",
+      "narration": "SAAMS comes pre-configured with standard GST slabs (0% to 28%) and statutory TDS sections like 194C and 194J.",
+      "status": "passed",
+      "startMs": 21028,
+      "endMs": 34511
+    },
+    {
+      "kind": "review",
+      "label": "GST Tax Slabs",
+      "sampleValue": "",
+      "why": "Shows active CGST, SGST, and IGST rates applied across bills and client RA invoices.",
+      "narration": "Verify all standard Indian GST slabs on the Tax Codes screen.",
+      "status": "passed",
+      "startMs": 35197,
+      "endMs": 41065
+    },
+    {
+      "kind": "review",
+      "label": "TDS Section Deductions",
+      "sampleValue": "",
+      "why": "Summarizes party-wise Section 194C and 194J deductions ready for challan deposit.",
+      "narration": "On TDS & Summaries, review total Section 194C deductions payable before the 7th of next month.",
+      "status": "passed",
+      "startMs": 41747,
+      "endMs": 51157
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Check Tax Reports & Record CA Sign-Off",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Review consolidated GST Input vs Output liability on Tax Reports and capture your Chartered Accountant’s sign-off.",
+      "status": "passed",
+      "startMs": 51165,
+      "endMs": 60126
+    },
+    {
+      "kind": "review",
+      "label": "GST Input vs Output Summary",
+      "sampleValue": "",
+      "why": "Shows Net GST Payable and downloadable GSTR CSV/Excel workbooks.",
+      "narration": "Tax Reports compares Output GST collected against claimable Input GST from vendor bills.",
+      "status": "passed",
+      "startMs": 60780,
+      "endMs": 68286
+    },
+    {
+      "kind": "action",
+      "label": "Record CA sign-off",
+      "sampleValue": "",
+      "why": "Documents your Chartered Accountant review and clears pending tax warnings.",
+      "narration": "Click Record CA sign-off after your CA confirms GST and TDS settings.",
+      "status": "passed",
+      "startMs": 68867,
+      "endMs": 75694
+    },
+    {
+      "kind": "field",
+      "label": "CA name",
+      "sampleValue": "CA Meera Gokhale",
+      "why": "Recorded permanently in the Statutory Tax Sign-off audit log.",
+      "narration": "Enter your Chartered Accountant’s full name.",
+      "status": "passed",
+      "startMs": 76284,
+      "endMs": 79915
+    },
+    {
+      "kind": "field",
+      "label": "ICAI membership number",
+      "sampleValue": "142857",
+      "why": "Identifies the certifying ICAI practitioner cleanly.",
+      "narration": "Enter the six-digit ICAI membership number and record sign-off.",
+      "status": "passed",
+      "startMs": 80482,
+      "endMs": 85832
+    },
+    {
+      "kind": "action",
+      "label": "Record sign-off",
+      "sampleValue": "",
+      "why": "Updates tax status badge immediately to Signed off.",
+      "narration": "Click Record sign-off. The compliance status turns Signed off.",
+      "status": "passed",
+      "startMs": 86399,
+      "endMs": 91938
+    }
+  ],
+  "recordedAt": "2026-12-04T03:33:17.674Z"
+}

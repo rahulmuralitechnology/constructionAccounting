@@ -1,0 +1,47 @@
+{
+  "id": "ch23-financial-reports",
+  "number": 23,
+  "title": "Core Financial & Operational Reports",
+  "category": "Reports & Analytics",
+  "routes": [
+    "/c/:id/trial-balance",
+    "/c/:id/profit-and-loss",
+    "/c/:id/balance-sheet",
+    "/c/:id/cash-flow",
+    "/c/:id/general-ledger",
+    "/c/:id/ageing",
+    "/c/:id/expense-reports",
+    "/c/:id/project-reports"
+  ],
+  "durationSec": 24.8,
+  "videoFile": "videos/ch23-financial-reports.mp4",
+  "vttFile": "subtitles/ch23-financial-reports.vtt",
+  "srtFile": "subtitles/ch23-financial-reports.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Verify all 8 Financial & Operational reports (Trial Balance Dr=Cr, P&L, Balance Sheet, Cash Flow, Ageing, Expenses & Projects)",
+      "narration": "Every statutory statement and operational report reconciles live posted transactions from the general ledger.",
+      "status": "passed",
+      "startMs": 860,
+      "endMs": 6904
+    },
+    {
+      "kind": "negative",
+      "title": "Cross-company unauthorized report request blocked (403/404)",
+      "narration": "Attempting to fetch another company report directly from an unassigned company returns 403 or 404.",
+      "status": "passed",
+      "startMs": 6906,
+      "endMs": 11061
+    },
+    {
+      "kind": "edge",
+      "title": "Brand-new empty company displays clean ₹0.00 reports without NaN",
+      "narration": "Opening Trial Balance on a fresh zero-transaction company displays ₹0.00 cleanly with zero division errors.",
+      "status": "passed",
+      "startMs": 11062,
+      "endMs": 18041
+    }
+  ],
+  "recordedAt": "2026-12-04T01:51:54.193Z"
+}

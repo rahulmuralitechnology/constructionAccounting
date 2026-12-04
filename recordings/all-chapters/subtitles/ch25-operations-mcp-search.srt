@@ -1,0 +1,15 @@
+1
+00:00:00,929 --> 00:00:06,583
+Chapter 25: Backups, MCP AI Connections, Global Search & Notifications.
+
+2
+00:00:06,736 --> 00:00:14,562
+Create a read-only MCP token for AI assistants, verify live /api/mcp access, and run cross-company Global Search.
+
+3
+00:00:14,715 --> 00:00:22,459
+Missing bearer tokens return 401, Accountants are blocked from Backups and MCP, and invalid alert percentages fail.
+
+4
+00:00:22,611 --> 00:00:27,986
+Global Search enforces the 2-character minimum query length and 100-result performance cap.

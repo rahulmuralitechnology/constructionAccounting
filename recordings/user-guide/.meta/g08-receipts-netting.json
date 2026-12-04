@@ -1,0 +1,149 @@
+{
+  "id": "g08-receipts-netting",
+  "number": 8,
+  "title": "Recording Client Receipts & Settling via Supplier-Client Netting",
+  "category": "Receivables & Billing",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/receipts/new",
+    "/c/:id/netting/new"
+  ],
+  "durationSec": 102.4,
+  "videoFile": "videos/g08-receipts-netting.mp4",
+  "vttFile": "subtitles/g08-receipts-netting.vtt",
+  "srtFile": "subtitles/g08-receipts-netting.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Record Incoming Client Receipt",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Whenever NEFT or RTGS arrives from a client, allocate it against their open RA invoices under Record Receipt.",
+      "status": "passed",
+      "startMs": 17255,
+      "endMs": 26015
+    },
+    {
+      "kind": "select",
+      "label": "Client",
+      "sampleValue": "Pune Metro Corridor Development Ltd.",
+      "why": "Displays all open unpaid RA bills waiting for settlement.",
+      "narration": "Select Pune Metro Corridor to see their open RA invoices.",
+      "status": "passed",
+      "startMs": 26608,
+      "endMs": 31717
+    },
+    {
+      "kind": "field",
+      "label": "UTR / Bank reference",
+      "sampleValue": "MAHB2604185540",
+      "why": "Matches incoming NEFT cleanly during monthly HDFC Bank Reconciliation.",
+      "narration": "Enter the client UTR reference number for bank matching.",
+      "status": "passed",
+      "startMs": 32294,
+      "endMs": 37258
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended accounts",
+      "sampleValue": "",
+      "why": "Fills HDFC Current Account and Sundry Debtors automatically.",
+      "narration": "Click Use recommended accounts to select your receiving bank and receivable ledger.",
+      "status": "passed",
+      "startMs": 37809,
+      "endMs": 44036
+    },
+    {
+      "kind": "action",
+      "label": "Receive all open invoices in full",
+      "sampleValue": "",
+      "why": "Fills exact remaining invoice balance so zero rupees remain unallocated.",
+      "narration": "Click Receive all open invoices in full to match the entire open RA invoice balance.",
+      "status": "passed",
+      "startMs": 44608,
+      "endMs": 51594
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Verifies money arriving in HDFC bank and closing client receivable.",
+      "narration": "Verify the plain-English summary, then click Record receipt.",
+      "status": "passed",
+      "startMs": 52064,
+      "endMs": 57319
+    },
+    {
+      "kind": "action",
+      "label": "Record receipt",
+      "sampleValue": "",
+      "why": "Posts the Receipt Voucher and marks the RA bill Received.",
+      "narration": "Click Record receipt to confirm settlement.",
+      "status": "passed",
+      "startMs": 57891,
+      "endMs": 61815
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Supplier-Client Contra Netting",
+      "sampleValue": "",
+      "why": "",
+      "narration": "When a subcontractor owes you ₹25,000 for cement issued from stores while you owe them ₹80,000 for shuttering, Netting settles both cleanly without cash moving.",
+      "status": "passed",
+      "startMs": 61830,
+      "endMs": 74146
+    },
+    {
+      "kind": "select",
+      "label": "Party",
+      "sampleValue": "Shivneri Shuttering & Bar-Bending Works",
+      "why": "Loads both open payables and open store-material recoverables for this contractor.",
+      "narration": "Select Shivneri Shuttering to view both their bill and recoverable balance.",
+      "status": "passed",
+      "startMs": 74856,
+      "endMs": 80724
+    },
+    {
+      "kind": "select",
+      "label": "Payable to settle",
+      "sampleValue": "Subcontractor bill",
+      "why": "Selects the ₹80,000 labour bill to reduce.",
+      "narration": "Select the open subcontractor payable bill.",
+      "status": "passed",
+      "startMs": 81273,
+      "endMs": 85207
+    },
+    {
+      "kind": "select",
+      "label": "Receivable to settle",
+      "sampleValue": "Cement stores recovery",
+      "why": "Selects the ₹25,000 cement issue recoverable to cancel against the bill.",
+      "narration": "Select the ₹25,000 cement recovery item.",
+      "status": "passed",
+      "startMs": 85758,
+      "endMs": 90888
+    },
+    {
+      "kind": "field",
+      "label": "Netting amount (₹)",
+      "sampleValue": "25000",
+      "why": "Knocks off ₹25,000 mutually, leaving exactly ₹55,000 net payable.",
+      "narration": "Enter twenty-five thousand rupees—the exact recoverable cement amount.",
+      "status": "passed",
+      "startMs": 91442,
+      "endMs": 97690
+    },
+    {
+      "kind": "action",
+      "label": "Save draft",
+      "sampleValue": "",
+      "why": "Saves an auditable contra settlement draft linking both documents.",
+      "narration": "Click Save draft to create the mutual settlement entry.",
+      "status": "passed",
+      "startMs": 98258,
+      "endMs": 103116
+    }
+  ],
+  "recordedAt": "2026-12-04T02:51:12.842Z"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "ch11-tada-claims",
+  "number": 11,
+  "title": "Travel & Site Claims (TA/DA Grades & Claims)",
+  "category": "Expenses & Staff",
+  "routes": [
+    "/c/:id/tada-grades",
+    "/c/:id/claims",
+    "/c/:id/claims/new",
+    "/c/:id/claims/:claimId"
+  ],
+  "durationSec": 26.2,
+  "videoFile": "videos/ch11-tada-claims.mp4",
+  "vttFile": "subtitles/ch11-tada-claims.vtt",
+  "srtFile": "subtitles/ch11-tada-claims.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Grade restriction disables disallowed travel method & domain rejects excess distance",
+      "narration": "Selecting a fixed-rate-only employee disables the Actual bills method, and distances over 1,00,000 km fail validation.",
+      "status": "passed",
+      "startMs": 919,
+      "endMs": 6568
+    },
+    {
+      "kind": "positive",
+      "title": "Save fractional km + daily allowance Claim with live Plain-English Summary",
+      "narration": "Entering 12.5 km and 1 daily allowance computes exact paise and displays the plain-English summary before saving.",
+      "status": "passed",
+      "startMs": 6569,
+      "endMs": 13230
+    },
+    {
+      "kind": "edge",
+      "title": "Fixed-rate rounding accuracy (12.5 km x ₹12 = ₹150 + ₹800 DA = ₹950)",
+      "narration": "The saved claim preserves exact decimal distance calculation and shows Not required for fixed-rate receipts.",
+      "status": "passed",
+      "startMs": 13231,
+      "endMs": 20244
+    }
+  ],
+  "recordedAt": "2026-12-04T01:04:03.625Z"
+}

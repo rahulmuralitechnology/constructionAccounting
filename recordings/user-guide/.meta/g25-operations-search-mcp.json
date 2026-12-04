@@ -1,0 +1,121 @@
+{
+  "id": "g25-operations-search-mcp",
+  "number": 25,
+  "title": "Backups & Recovery, Global Search, Notifications & AI (MCP) Connections",
+  "category": "Operations & Setup",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/backups",
+    "/search",
+    "/c/:id/notifications",
+    "/mcp"
+  ],
+  "durationSec": 86.7,
+  "videoFile": "videos/g25-operations-search-mcp.mp4",
+  "vttFile": "subtitles/g25-operations-search-mcp.vtt",
+  "srtFile": "subtitles/g25-operations-search-mcp.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Backups Status & Global Search",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Owners check database backups from Backups & Recovery and locate any invoice number across companies using Global Search.",
+      "status": "passed",
+      "startMs": 19637,
+      "endMs": 28284
+    },
+    {
+      "kind": "review",
+      "label": "Backups & Disaster Recovery",
+      "sampleValue": "",
+      "why": "Displays live PostgreSQL PITR, S3, and encrypted restic backup health.",
+      "narration": "Check Backups & recovery anytime to verify encrypted offsite backups are green.",
+      "status": "passed",
+      "startMs": 28891,
+      "endMs": 35660
+    },
+    {
+      "kind": "field",
+      "label": "Global search query",
+      "sampleValue": "INV/ULT/SEARCH-904",
+      "why": "Finds any invoice number, voucher, supplier, or project across all your companies instantly.",
+      "narration": "Type any invoice number like INV/ULT/SEARCH-904 into Global Search to jump right to it.",
+      "status": "passed",
+      "startMs": 36327,
+      "endMs": 44274
+    },
+    {
+      "kind": "review",
+      "label": "Notifications & Alerts",
+      "sampleValue": "",
+      "why": "Surfaces overdue client bills, pending approvals, and recurring reminders.",
+      "narration": "Notifications gathers all pending approvals and overdue alerts in one inbox.",
+      "status": "passed",
+      "startMs": 44891,
+      "endMs": 51314
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Create Read-Only AI Assistant (MCP) Connection",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Connect Claude or Cursor safely with a read-only MCP token so AI can answer ledger questions without ever altering your books.",
+      "status": "passed",
+      "startMs": 51320,
+      "endMs": 60184
+    },
+    {
+      "kind": "action",
+      "label": "Create MCP connection",
+      "sampleValue": "",
+      "why": "Generates a scoped read-only bearer token for AI assistants.",
+      "narration": "Open AI & MCP and click Create MCP connection.",
+      "status": "passed",
+      "startMs": 60911,
+      "endMs": 66190
+    },
+    {
+      "kind": "field",
+      "label": "Connection name",
+      "sampleValue": "Cursor Construction Analyst",
+      "why": "Identifies which AI assistant holds this token if you ever revoke it later.",
+      "narration": "Name your AI connection Cursor Construction Analyst.",
+      "status": "passed",
+      "startMs": 66746,
+      "endMs": 71199
+    },
+    {
+      "kind": "action",
+      "label": "Create read-only token",
+      "sampleValue": "",
+      "why": "Issues a one-time secret prefix lwmcp_ with read-only permissions.",
+      "narration": "Click Create token to generate your read-only MCP key.",
+      "status": "passed",
+      "startMs": 71778,
+      "endMs": 76935
+    },
+    {
+      "kind": "review",
+      "label": "One-Time Setup Instructions",
+      "sampleValue": "",
+      "why": "Gives ready-to-paste Claude and Cursor configuration snippets.",
+      "narration": "Copy your read-only token and setup command, then close the setup box.",
+      "status": "passed",
+      "startMs": 77412,
+      "endMs": 83570
+    },
+    {
+      "kind": "action",
+      "label": "Finish MCP setup",
+      "sampleValue": "",
+      "why": "Activates the AI connection in your Connections list.",
+      "narration": "Click I have saved my token.",
+      "status": "passed",
+      "startMs": 84130,
+      "endMs": 87354
+    }
+  ],
+  "recordedAt": "2026-12-04T03:40:12.814Z"
+}

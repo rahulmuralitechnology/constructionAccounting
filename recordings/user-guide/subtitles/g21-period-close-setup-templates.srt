@@ -1,0 +1,31 @@
+1
+00:00:01,055 --> 00:00:18,355
+Welcome to Guide 21: Financial Years, Month-End Period Close, Numbering & Document Templates. Today we are working as Owner & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:20,274 --> 00:00:27,143
+SAAMS follows the Indian April-to-March financial year and guides you through a safe month-end closing checklist.
+
+3
+00:00:28,652 --> 00:00:32,481
+Review your active April-to-March Financial Year schedule.
+
+4
+00:00:34,383 --> 00:00:40,788
+Period Close ensures drafts are cleared and bank statements reconciled before locking a closed month.
+
+5
+00:00:42,162 --> 00:00:48,580
+Inspect automatic voucher series, balanced opening balances, and printable company letterheads.
+
+6
+00:00:50,090 --> 00:00:53,954
+Voucher Numbering guarantees gap-free fiscal sequence numbers.
+
+7
+00:00:55,847 --> 00:01:00,108
+Use Opening Balances whenever bringing forward Trial Balance figures.
+
+8
+00:01:01,996 --> 00:01:08,789
+Under Document Templates, upload your company logo and letterhead details for client PDFs.

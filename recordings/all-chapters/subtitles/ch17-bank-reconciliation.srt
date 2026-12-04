@@ -1,0 +1,15 @@
+1
+00:00:00,942 --> 00:00:04,796
+Chapter 17: Bank Statement Import & Reconciliation.
+
+2
+00:00:04,948 --> 00:00:11,311
+Uploading an empty or malformed CSV statement shows a helpful format error without breaking reconciliation.
+
+3
+00:00:11,463 --> 00:00:21,297
+Uploading a valid HDFC CSV auto-suggests CHQ-7001 and creates a bank charge adjustment until Difference hits ₹0.00.
+
+4
+00:00:21,449 --> 00:00:25,605
+Dismissing the beginner reconciliation guide remembers your preference cleanly.

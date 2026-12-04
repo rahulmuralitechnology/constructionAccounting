@@ -1,0 +1,63 @@
+1
+00:00:01,238 --> 00:00:16,981
+Welcome to Guide 9: Recording Office Expenses, Categories & Spending Policies. Today we are working as Owner & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,971 --> 00:00:26,434
+Before recording day-to-day site office bills, Owners can set monthly or per-bill receipt limits under Expense Policies.
+
+3
+00:00:28,119 --> 00:00:32,771
+Click New policy rule to create a clear guard for site office expenses.
+
+4
+00:00:34,622 --> 00:00:37,648
+Select Office expense category as the scope.
+
+5
+00:00:39,336 --> 00:00:43,409
+Choose Electricity so site trailer utility bills follow this rule.
+
+6
+00:00:45,088 --> 00:00:48,570
+Enter ten thousand rupees as the comfort spending limit.
+
+7
+00:00:50,260 --> 00:00:53,613
+Check Require receipt so proof is attached for audit.
+
+8
+00:00:55,458 --> 00:00:59,670
+Require receipts above one thousand rupees, then create the rule.
+
+9
+00:01:01,406 --> 00:01:03,957
+Click Create rule to save your policy.
+
+10
+00:01:05,271 --> 00:01:11,561
+Now open Record Office Expense to book a real BKC site cabin electricity and broadband bill.
+
+11
+00:01:13,150 --> 00:01:15,932
+Pick Electricity as the expense category.
+
+12
+00:01:17,577 --> 00:01:20,570
+Choose Office Expenses as the accounting ledger.
+
+13
+00:01:22,265 --> 00:01:25,770
+Enter the full utility bill description including the month.
+
+14
+00:01:27,443 --> 00:01:29,984
+Enter six thousand eight hundred rupees.
+
+15
+00:01:31,589 --> 00:01:34,721
+Check the plain-English accounting summary on screen.
+
+16
+00:01:36,504 --> 00:01:40,657
+Click Save expense to record the BKC site cabin bill cleanly.

@@ -1,0 +1,35 @@
+1
+00:00:01,125 --> 00:00:16,277
+Welcome to Guide 17: Bank Statement Import & Monthly Reconciliation. Today we are working as Accountant & Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,276 --> 00:00:27,763
+Upload your HDFC, ICICI, or SBI statement CSV so SAAMS automatically pairs cheques and transfers against your books.
+
+3
+00:00:29,252 --> 00:00:32,824
+Click Import statement on the Reconciliation workspace.
+
+4
+00:00:34,678 --> 00:00:41,303
+Select HDFC-BKC-Apr2026 CSV and click Import statement.
+
+5
+00:00:42,618 --> 00:00:50,514
+Accept suggested matches for cheques and post minor bank fees right inside the reconciliation table until Difference is zero.
+
+6
+00:00:52,008 --> 00:01:00,147
+Look—cheque 40821 matched automatically! Click Accept match to reconcile the supplier payment.
+
+7
+00:01:02,016 --> 00:01:06,738
+For unrecorded bank charges, click Create adjustment right on the row.
+
+8
+00:01:08,568 --> 00:01:12,279
+Select Office Expenses as the contra ledger and post.
+
+9
+00:01:13,924 --> 00:01:17,775
+Click Post adjustment. Your bank difference is now zero.

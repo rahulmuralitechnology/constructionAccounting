@@ -1,0 +1,120 @@
+{
+  "id": "g16-banking-transfers-cheques",
+  "number": 16,
+  "title": "Banking: Bank Accounts, Transfers, Cheques & Group Cash Position",
+  "category": "Banking & Cash",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/banking",
+    "/c/:id/banking/cheques",
+    "/c/:id/cash-position"
+  ],
+  "durationSec": 75.5,
+  "videoFile": "videos/g16-banking-transfers-cheques.mp4",
+  "vttFile": "subtitles/g16-banking-transfers-cheques.vtt",
+  "srtFile": "subtitles/g16-banking-transfers-cheques.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Transfer Cash Between Bank & Site Safe",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Whenever cash is withdrawn for a site office or shifted between bank accounts, use Transfer Funds (Contra) so net company cash stays unchanged.",
+      "status": "passed",
+      "startMs": 18409,
+      "endMs": 29051
+    },
+    {
+      "kind": "action",
+      "label": "Transfer funds",
+      "sampleValue": "",
+      "why": "Posts a clean Contra Voucher reducing HDFC Bank and funding Site Cash Safe.",
+      "narration": "Click Transfer funds on the Banking overview screen.",
+      "status": "passed",
+      "startMs": 29657,
+      "endMs": 34173
+    },
+    {
+      "kind": "select",
+      "label": "From account",
+      "sampleValue": "HDFC Current Account — BKC",
+      "why": "Credits (reduces) our main HDFC Current Account.",
+      "narration": "Select HDFC Current Account as the source bank.",
+      "status": "passed",
+      "startMs": 34763,
+      "endMs": 39510
+    },
+    {
+      "kind": "select",
+      "label": "To account",
+      "sampleValue": "BKC Site Cash Safe",
+      "why": "Debits (increases) physical site cash safe balance automatically.",
+      "narration": "Choose BKC Site Cash Safe as the destination account.",
+      "status": "passed",
+      "startMs": 40079,
+      "endMs": 44921
+    },
+    {
+      "kind": "field",
+      "label": "Transfer amount (₹)",
+      "sampleValue": "50000",
+      "why": "Exact rupees transferred from HDFC into site safe.",
+      "narration": "Enter fifty thousand rupees.",
+      "status": "passed",
+      "startMs": 45494,
+      "endMs": 48552
+    },
+    {
+      "kind": "field",
+      "label": "Cheque / Withdrawal ref",
+      "sampleValue": "CHQ-SAFE-50K",
+      "why": "Appears on HDFC statement matching to clear this self-withdrawal cleanly.",
+      "narration": "Enter the cheque or ATM reference and record transfer.",
+      "status": "passed",
+      "startMs": 49092,
+      "endMs": 53889
+    },
+    {
+      "kind": "action",
+      "label": "Record transfer",
+      "sampleValue": "",
+      "why": "Updates both bank and cash balances instantaneously.",
+      "narration": "Click Record transfer.",
+      "status": "passed",
+      "startMs": 54443,
+      "endMs": 57229
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Check Cheque Register & Group Cash Position",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Track issued cheques and inspect real-time company liquidity across all accounts.",
+      "status": "passed",
+      "startMs": 57236,
+      "endMs": 63218
+    },
+    {
+      "kind": "review",
+      "label": "Cheque Register",
+      "sampleValue": "",
+      "why": "Shows every supplier or self cheque issued, cleared status, and cheque date.",
+      "narration": "The Cheque Register lists every issued cheque and its clearance status.",
+      "status": "passed",
+      "startMs": 63957,
+      "endMs": 69476
+    },
+    {
+      "kind": "review",
+      "label": "Group Cash Position",
+      "sampleValue": "",
+      "why": "Live cash-on-hand plus bank balances across all accounts and companies.",
+      "narration": "Group Cash Position gives the Owner real-time cash visibility in one glance.",
+      "status": "passed",
+      "startMs": 70064,
+      "endMs": 76208
+    }
+  ],
+  "recordedAt": "2026-12-04T03:24:12.712Z"
+}

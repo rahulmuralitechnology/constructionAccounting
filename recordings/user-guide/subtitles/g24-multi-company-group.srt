@@ -1,0 +1,27 @@
+1
+00:00:01,023 --> 00:00:16,685
+Welcome to Guide 24: Multi-Company Owner Dashboard, Inter-Company & Consolidated Reports. Today we are working as Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,643 --> 00:00:29,267
+When managing Kaveri InfraBuild alongside sister SPVs like Sahyadri Civilcon, Owner Group screens unify cash, approvals, and consolidated books.
+
+3
+00:00:31,560 --> 00:00:37,390
+Owner Dashboard shows live receivables, payables, and cash for both companies together.
+
+4
+00:00:39,979 --> 00:00:44,481
+Group Account Mapping standardizes accounts cleanly across entities.
+
+5
+00:00:46,356 --> 00:00:51,557
+Use Inter-Company whenever funds or materials move between Kaveri and Sahyadri.
+
+6
+00:00:54,660 --> 00:01:00,189
+Consolidated Reports merges company statements cleanly with zero manual spreadsheets.
+
+7
+00:01:02,462 --> 00:01:07,295
+Consolidated Cash Flow shows combined group bank liquidity in one screen.

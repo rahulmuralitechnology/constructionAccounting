@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.920 --> 00:00:05.842
+Chapter 24: Multi-Company Owner Group, Inter-Company & Consolidation.
+
+00:00:05.994 --> 00:00:13.439
+Owners monitor every company in one dashboard, map accounts, post inter-company entries, and run consolidated reports.
+
+00:00:13.591 --> 00:00:20.337
+Accountants are blocked from Owner Group analytics, and inter-company entries refuse selecting the same company twice.
+
+00:00:20.489 --> 00:00:25.434
+Multi-company group endpoints strictly aggregate companies owned by the signed-in Owner.

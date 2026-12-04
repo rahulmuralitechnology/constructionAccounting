@@ -1,0 +1,190 @@
+{
+  "id": "g18-approvals-edit-requests",
+  "number": 18,
+  "title": "Approvals, Workflows & Requesting Edits on Posted Entries",
+  "category": "Controls & GL",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/approval-workflows",
+    "/c/:id/approvals",
+    "/c/:id/bills/:billId"
+  ],
+  "durationSec": 110.3,
+  "videoFile": "videos/g18-approvals-edit-requests.mp4",
+  "vttFile": "subtitles/g18-approvals-edit-requests.vtt",
+  "srtFile": "subtitles/g18-approvals-edit-requests.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Review Approval Workflows & Queue",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Owners control who must approve bills before they hit the ledger, and review all pending items in Approvals.",
+      "status": "passed",
+      "startMs": 18325,
+      "endMs": 25667
+    },
+    {
+      "kind": "review",
+      "label": "Approval Workflow Rules",
+      "sampleValue": "",
+      "why": "Configure multi-step approval tiers by amount or project.",
+      "narration": "On Approval Workflows you define approval steps by amount threshold or project.",
+      "status": "passed",
+      "startMs": 26281,
+      "endMs": 32858
+    },
+    {
+      "kind": "action",
+      "label": "Approve supplier bill",
+      "sampleValue": "",
+      "why": "Authorizes the bill to post into Payables.",
+      "narration": "Open a pending bill from Approvals and click Approve.",
+      "status": "passed",
+      "startMs": 33568,
+      "endMs": 38079
+    },
+    {
+      "kind": "field",
+      "label": "Approval note",
+      "sampleValue": "Approved river sand challan",
+      "why": "Audit trail records who approved and why.",
+      "narration": "Add an approval comment and confirm.",
+      "status": "passed",
+      "startMs": 38652,
+      "endMs": 42226
+    },
+    {
+      "kind": "action",
+      "label": "Confirm approve",
+      "sampleValue": "",
+      "why": "Marks bill Approved.",
+      "narration": "Click Approve.",
+      "status": "passed",
+      "startMs": 42767,
+      "endMs": 44928
+    },
+    {
+      "kind": "action",
+      "label": "Post bill",
+      "sampleValue": "",
+      "why": "Locks the bill with an official Purchase Voucher.",
+      "narration": "Click Post bill and apply recommended accounts.",
+      "status": "passed",
+      "startMs": 45501,
+      "endMs": 49859
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended accounts",
+      "sampleValue": "",
+      "why": "Auto-populates Sundry Creditors ledger.",
+      "narration": "Use recommended accounts and click Post.",
+      "status": "passed",
+      "startMs": 50420,
+      "endMs": 54481
+    },
+    {
+      "kind": "action",
+      "label": "Post bill",
+      "sampleValue": "",
+      "why": "Locks bill in General Ledger.",
+      "narration": "Click Post.",
+      "status": "passed",
+      "startMs": 55051,
+      "endMs": 57213
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Accountant Raises an Edit Request on Locked Entry",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Once posted, accountants cannot quietly change past figures. Instead they submit a transparent Edit Request to the Owner.",
+      "status": "passed",
+      "startMs": 57220,
+      "endMs": 66347
+    },
+    {
+      "kind": "action",
+      "label": "Request edit",
+      "sampleValue": "",
+      "why": "Sends a formal amendment request without altering posted accounting until approved.",
+      "narration": "Signed in as Accountant Priya Deshmukh, click Request edit on the locked bill.",
+      "status": "passed",
+      "startMs": 68332,
+      "endMs": 74769
+    },
+    {
+      "kind": "field",
+      "label": "Reason for edit",
+      "sampleValue": "Site challan revised from 25 to 23 brass",
+      "why": "Explains clearly why an already-posted figure needs revision.",
+      "narration": "State the reason clearly: site challan quantity correction.",
+      "status": "passed",
+      "startMs": 75318,
+      "endMs": 80335
+    },
+    {
+      "kind": "field",
+      "label": "Exact requested changes",
+      "sampleValue": "Reduce line 1 quantity from 25 to 23 units as per weighbridge slip #884.",
+      "why": "Gives Owner exact before-and-after clarity before unlocking.",
+      "narration": "Detail the exact change requested and click Submit edit request.",
+      "status": "passed",
+      "startMs": 80885,
+      "endMs": 86389
+    },
+    {
+      "kind": "action",
+      "label": "Submit edit request",
+      "sampleValue": "",
+      "why": "Notifies Owner in their Approvals queue.",
+      "narration": "Click Submit edit request.",
+      "status": "passed",
+      "startMs": 86937,
+      "endMs": 90049
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Owner Approves Edit Request",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Owner reviews the request and unlocks a single audited Cancel & Fix amendment cycle.",
+      "status": "passed",
+      "startMs": 90066,
+      "endMs": 96330
+    },
+    {
+      "kind": "action",
+      "label": "Approve edit request",
+      "sampleValue": "",
+      "why": "Unlocks safe Cancel & Fix reversal while keeping full original history.",
+      "narration": "As Owner, review Priya’s reason and click Approve edit request.",
+      "status": "passed",
+      "startMs": 98101,
+      "endMs": 103675
+    },
+    {
+      "kind": "field",
+      "label": "Approval note",
+      "sampleValue": "Approved — attach slip #884 after correction",
+      "why": "Recorded alongside Owner signature.",
+      "narration": "Add a quick note and confirm.",
+      "status": "passed",
+      "startMs": 104218,
+      "endMs": 107374
+    },
+    {
+      "kind": "action",
+      "label": "Confirm approve edit request",
+      "sampleValue": "",
+      "why": "Completes the controlled edit authorization cleanly.",
+      "narration": "Click Approve edit request.",
+      "status": "passed",
+      "startMs": 107937,
+      "endMs": 110995
+    }
+  ],
+  "recordedAt": "2026-12-04T03:27:33.408Z"
+}

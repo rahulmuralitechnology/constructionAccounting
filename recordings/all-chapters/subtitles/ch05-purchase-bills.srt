@@ -1,0 +1,19 @@
+1
+00:00:00,990 --> 00:00:06,365
+Chapter 5: Purchase Bills, GST/TDS, Debit Notes & 1-Step Pay.
+
+2
+00:00:06,517 --> 00:00:12,692
+Submitting an empty bill catches required supplier, invoice number, and line fields before posting.
+
+3
+00:00:12,845 --> 00:00:21,346
+Accountant picks Supplier, enters Material Purchases with GST18 and TDS 194C, and reviews the live summary.
+
+4
+00:00:21,500 --> 00:00:28,249
+Owner approves the bill, clicks Use recommended accounts to post, raises a Debit Note, and checks Retention Payable.
+
+5
+00:00:28,401 --> 00:00:35,242
+Owner pays a new bill in one step from the entry form and verifies Cancel & Fix Entry reverses an unpaid posted bill.

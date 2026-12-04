@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.978 --> 00:00:06.725
+Chapter 20: GST Tax Codes, TDS Sections, Tax Signoff & Tax Reports.
+
+00:00:06.877 --> 00:00:16.025
+Domain and API validation reject GST rates above 100%, TDS above 30%, and incomplete CA tax sign-off details.
+
+00:00:16.179 --> 00:00:23.021
+Owner inspects GST codes, TDS deductions, Tax Reports, and completes Chartered Accountant sign-off.
+
+00:00:23.173 --> 00:00:28.167
+Once signed off, pending tax signoff warnings clear immediately across tax screens.

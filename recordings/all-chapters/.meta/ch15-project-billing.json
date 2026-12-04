@@ -1,0 +1,41 @@
+{
+  "id": "ch15-project-billing",
+  "number": 15,
+  "title": "Project Billing: Milestones, Variations & Billable Costs",
+  "category": "Projects & Sites",
+  "routes": [
+    "/c/:id/projects/:projectId?tab=billing",
+    "/c/:id/billable-costs"
+  ],
+  "durationSec": 24.4,
+  "videoFile": "videos/ch15-project-billing.mp4",
+  "vttFile": "subtitles/ch15-project-billing.vtt",
+  "srtFile": "subtitles/ch15-project-billing.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Add 40% Project Milestone & approve Variation order",
+      "narration": "Schedule a 40% foundation milestone and submit and approve a ₹2,00,000 change order variation.",
+      "status": "passed",
+      "startMs": 891,
+      "endMs": 8500
+    },
+    {
+      "kind": "negative",
+      "title": "Milestones > 100% total rejected in UI & domain + negative variation guard",
+      "narration": "Adding another milestone that exceeds 100 percent of contract value is blocked immediately.",
+      "status": "passed",
+      "startMs": 8502,
+      "endMs": 12888
+    },
+    {
+      "kind": "edge",
+      "title": "Billable costs queue shows Ready-to-bill items cleanly",
+      "narration": "Opening Billable costs displays posted billable project expenses ready for Exact-Cost or Cost-Plus recovery.",
+      "status": "passed",
+      "startMs": 12889,
+      "endMs": 18444
+    }
+  ],
+  "recordedAt": "2026-12-04T01:11:48.022Z"
+}

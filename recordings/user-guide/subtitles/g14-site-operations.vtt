@@ -1,0 +1,91 @@
+WEBVTT
+
+00:00:01.171 --> 00:00:19.318
+Welcome to Guide 14: Daily Site Operations: Labour Attendance, Material Stock & Equipment Hire. Today we are working as Site Supervisor & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+00:00:21.286 --> 00:00:26.880
+Log contractor gang counts and hours every evening so labour actuals stay accurate.
+
+00:00:28.510 --> 00:00:31.327
+Pick Mahalaxmi Labour Contractors for row one.
+
+00:00:32.996 --> 00:00:35.386
+Enter the daily construction activity.
+
+00:00:37.084 --> 00:00:38.662
+Enter 14 workers.
+
+00:00:40.454 --> 00:00:44.354
+Enter 112 total hours and save attendance.
+
+00:00:46.017 --> 00:00:47.476
+Click Save attendance.
+
+00:00:48.778 --> 00:00:54.169
+Track cement bags arriving at the site gate (GRN) and issuing out to work blocks.
+
+00:00:55.630 --> 00:01:00.305
+Click Quick add material to define OPC 53 Grade Cement bags.
+
+00:01:02.152 --> 00:01:04.124
+Enter a unique material code.
+
+00:01:05.796 --> 00:01:09.405
+Enter OPC 53 Cement 50kg Bag.
+
+00:01:11.086 --> 00:01:13.279
+Enter bag as the unit and save.
+
+00:01:14.980 --> 00:01:16.300
+Click Save material.
+
+00:01:18.105 --> 00:01:21.712
+Pick OPC 53 Cement from the receipt dropdown.
+
+00:01:23.399 --> 00:01:26.126
+Enter 250 bags received.
+
+00:01:27.861 --> 00:01:30.321
+Enter four hundred ten rupees per bag.
+
+00:01:32.014 --> 00:01:36.041
+Enter gate GRN number GRN-BKC-089.
+
+00:01:37.769 --> 00:01:41.991
+Select Ultratech Agencies as the supplier and save receipts.
+
+00:01:43.719 --> 00:01:48.568
+Click Save receipts. Live site stock now shows 250 bags.
+
+00:01:49.885 --> 00:01:55.513
+Issue 60 cement bags for column casting and record JCB excavator hours.
+
+00:01:56.925 --> 00:02:00.346
+Switch to Issue to site to draw 60 bags from store.
+
+00:02:02.134 --> 00:02:04.335
+Pick OPC 53 Cement.
+
+00:02:06.017 --> 00:02:07.838
+Enter 60 bags issued.
+
+00:02:09.515 --> 00:02:12.695
+Enter Ground Floor Columns and click Save issues.
+
+00:02:14.381 --> 00:02:15.701
+Click Save issues.
+
+00:02:17.521 --> 00:02:21.771
+Under Equipment hire, enter JCB 3DX Backhoe Loader.
+
+00:02:23.474 --> 00:02:28.090
+Pick the vendor, enter rate four thousand five hundred per day for three days.
+
+00:02:29.754 --> 00:02:31.935
+Enter four thousand five hundred.
+
+00:02:33.662 --> 00:02:36.145
+Enter 3 days and click Save hires.
+
+00:02:37.866 --> 00:02:42.286
+Click Save hires. Daily site operations are now logged cleanly.

@@ -1,0 +1,71 @@
+1
+00:00:01,047 --> 00:00:17,046
+Welcome to Guide 18: Approvals, Workflows & Requesting Edits on Posted Entries. Today we are working as Owner & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,970 --> 00:00:25,381
+Owners control who must approve bills before they hit the ledger, and review all pending items in Approvals.
+
+3
+00:00:26,885 --> 00:00:32,169
+On Approval Workflows you define approval steps by amount threshold or project.
+
+4
+00:00:34,124 --> 00:00:37,377
+Open a pending bill from Approvals and click Approve.
+
+5
+00:00:39,197 --> 00:00:41,625
+Add an approval comment and confirm.
+
+6
+00:00:43,289 --> 00:00:44,226
+Click Approve.
+
+7
+00:00:46,061 --> 00:00:49,157
+Click Post bill and apply recommended accounts.
+
+8
+00:00:50,993 --> 00:00:53,779
+Use recommended accounts and click Post.
+
+9
+00:00:55,563 --> 00:00:56,511
+Click Post.
+
+10
+00:00:57,824 --> 00:01:06,044
+Once posted, accountants cannot quietly change past figures. Instead they submit a transparent Edit Request to the Owner.
+
+11
+00:01:08,951 --> 00:01:14,068
+Signed in as Accountant Priya Deshmukh, click Request edit on the locked bill.
+
+12
+00:01:15,857 --> 00:01:19,732
+State the reason clearly: site challan quantity correction.
+
+13
+00:01:21,435 --> 00:01:25,787
+Detail the exact change requested and click Submit edit request.
+
+14
+00:01:27,506 --> 00:01:29,348
+Click Submit edit request.
+
+15
+00:01:30,647 --> 00:01:36,047
+Owner reviews the request and unlocks a single audited Cancel & Fix amendment cycle.
+
+16
+00:01:38,664 --> 00:01:42,973
+As Owner, review Priya’s reason and click Approve edit request.
+
+17
+00:01:44,747 --> 00:01:46,618
+Add a quick note and confirm.
+
+18
+00:01:48,463 --> 00:01:50,294
+Click Approve edit request.

@@ -1,0 +1,170 @@
+{
+  "id": "g09-office-expenses",
+  "number": 9,
+  "title": "Recording Office Expenses, Categories & Spending Policies",
+  "category": "Expenses & Staff",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/expense-policies",
+    "/c/:id/expenses/new",
+    "/c/:id/expenses/:expenseId"
+  ],
+  "durationSec": 100.7,
+  "videoFile": "videos/g09-office-expenses.mp4",
+  "vttFile": "subtitles/g09-office-expenses.vtt",
+  "srtFile": "subtitles/g09-office-expenses.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Set Up Spending Policy Control",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Before recording day-to-day site office bills, Owners can set monthly or per-bill receipt limits under Expense Policies.",
+      "status": "passed",
+      "startMs": 18326,
+      "endMs": 26720
+    },
+    {
+      "kind": "action",
+      "label": "New policy rule",
+      "sampleValue": "",
+      "why": "Defines spending limits and mandatory receipt thresholds per category.",
+      "narration": "Click New policy rule to create a clear guard for site office expenses.",
+      "status": "passed",
+      "startMs": 27515,
+      "endMs": 33474
+    },
+    {
+      "kind": "select",
+      "label": "Policy scope",
+      "sampleValue": "Office expense category",
+      "why": "Applies this spending limit across all site and head-office expenses.",
+      "narration": "Select Office expense category as the scope.",
+      "status": "passed",
+      "startMs": 34051,
+      "endMs": 38212
+    },
+    {
+      "kind": "select",
+      "label": "Expense category",
+      "sampleValue": "Electricity",
+      "why": "Targets electricity and power-connection bills specifically.",
+      "narration": "Choose Electricity so site trailer utility bills follow this rule.",
+      "status": "passed",
+      "startMs": 38801,
+      "endMs": 43975
+    },
+    {
+      "kind": "field",
+      "label": "Spending limit (₹)",
+      "sampleValue": "10000",
+      "why": "Flags bills above ₹10,000 for Owner awareness before approval.",
+      "narration": "Enter ten thousand rupees as the comfort spending limit.",
+      "status": "passed",
+      "startMs": 44551,
+      "endMs": 49172
+    },
+    {
+      "kind": "action",
+      "label": "Require receipt toggle",
+      "sampleValue": "",
+      "why": "Reminds site staff to attach utility slips above the threshold.",
+      "narration": "Check Require receipt so proof is attached for audit.",
+      "status": "passed",
+      "startMs": 49716,
+      "endMs": 54315
+    },
+    {
+      "kind": "field",
+      "label": "Receipt required from (₹)",
+      "sampleValue": "1000",
+      "why": "Minor bills under ₹1,000 stay fast while larger spend collects paper proof.",
+      "narration": "Require receipts above one thousand rupees, then create the rule.",
+      "status": "passed",
+      "startMs": 54900,
+      "endMs": 60272
+    },
+    {
+      "kind": "action",
+      "label": "Create rule",
+      "sampleValue": "",
+      "why": "Activates this spending policy across future office expense entries.",
+      "narration": "Click Create rule to save your policy.",
+      "status": "passed",
+      "startMs": 60848,
+      "endMs": 64660
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Record an Office Expense",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Now open Record Office Expense to book a real BKC site cabin electricity and broadband bill.",
+      "status": "passed",
+      "startMs": 64678,
+      "endMs": 71847
+    },
+    {
+      "kind": "select",
+      "label": "Category",
+      "sampleValue": "Electricity",
+      "why": "Tags the expense category and applies your Electricity policy limit.",
+      "narration": "Pick Electricity as the expense category.",
+      "status": "passed",
+      "startMs": 72600,
+      "endMs": 76494
+    },
+    {
+      "kind": "select",
+      "label": "Expense ledger",
+      "sampleValue": "Equipment Hire Charges",
+      "why": "Routes the cost cleanly into Administrative & Site Office Overheads.",
+      "narration": "Choose Office Expenses as the accounting ledger.",
+      "status": "passed",
+      "startMs": 77048,
+      "endMs": 81131
+    },
+    {
+      "kind": "field",
+      "label": "Description",
+      "sampleValue": "BKC Site Office Adani Electricity Bill — April",
+      "why": "Identifies the exact meter, month, and site office for auditors.",
+      "narration": "Enter the full utility bill description including the month.",
+      "status": "passed",
+      "startMs": 81724,
+      "endMs": 86371
+    },
+    {
+      "kind": "field",
+      "label": "Amount (₹)",
+      "sampleValue": "6800",
+      "why": "Total bill value paid or payable for site office electricity.",
+      "narration": "Enter six thousand eight hundred rupees.",
+      "status": "passed",
+      "startMs": 86913,
+      "endMs": 90586
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Confirms which ledger is debited and verifies compliance status before saving.",
+      "narration": "Check the plain-English accounting summary on screen.",
+      "status": "passed",
+      "startMs": 91033,
+      "endMs": 95408
+    },
+    {
+      "kind": "action",
+      "label": "Save expense",
+      "sampleValue": "",
+      "why": "Saves the expense ready for approval and posting.",
+      "narration": "Click Save expense to record the BKC site cabin bill cleanly.",
+      "status": "passed",
+      "startMs": 95967,
+      "endMs": 101360
+    }
+  ],
+  "recordedAt": "2026-12-04T03:03:29.149Z"
+}

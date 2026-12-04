@@ -1,0 +1,149 @@
+{
+  "id": "g12-advances-reimbursements",
+  "number": 12,
+  "title": "Issuing Employee Site Advances & Paying Reimbursements",
+  "category": "Expenses & Staff",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/employee-advances/new",
+    "/c/:id/reimbursements/new"
+  ],
+  "durationSec": 93,
+  "videoFile": "videos/g12-advances-reimbursements.mp4",
+  "vttFile": "subtitles/g12-advances-reimbursements.vtt",
+  "srtFile": "subtitles/g12-advances-reimbursements.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Issue a Site Advance to Staff",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Before a long outstation trip or site deployment, issue a tracked Employee Advance instead of mixing company cash with expenses.",
+      "status": "passed",
+      "startMs": 17929,
+      "endMs": 27185
+    },
+    {
+      "kind": "select",
+      "label": "Employee",
+      "sampleValue": "Arjun Nair",
+      "why": "Links outstanding advance balance directly to Arjun Nair’s personal account.",
+      "narration": "Select Arjun Nair as the staff member receiving the site advance.",
+      "status": "passed",
+      "startMs": 27889,
+      "endMs": 33413
+    },
+    {
+      "kind": "field",
+      "label": "Advance purpose",
+      "sampleValue": "Emergency diesel & hydraulic hose purchase advance",
+      "why": "Reminds Owner and Accountant what receipts are expected back.",
+      "narration": "Enter a clear purpose for the cash advance.",
+      "status": "passed",
+      "startMs": 33955,
+      "endMs": 37892
+    },
+    {
+      "kind": "field",
+      "label": "Advance amount (₹)",
+      "sampleValue": "15000",
+      "why": "Held in Employee Advances Asset until Arjun submits final bills.",
+      "narration": "Enter fifteen thousand rupees.",
+      "status": "passed",
+      "startMs": 38438,
+      "endMs": 41618
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended account",
+      "sampleValue": "",
+      "why": "Picks Cash/Bank source and Employee Advances Asset ledger automatically.",
+      "narration": "Click Use recommended account so Cash and Employee Advances ledgers auto-fill.",
+      "status": "passed",
+      "startMs": 42171,
+      "endMs": 48519
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Confirms this is a recoverable Asset advance, not an immediate expense.",
+      "narration": "Review the plain-English summary, then issue the advance.",
+      "status": "passed",
+      "startMs": 48991,
+      "endMs": 53926
+    },
+    {
+      "kind": "action",
+      "label": "Issue advance",
+      "sampleValue": "",
+      "why": "Posts the advance voucher and updates Arjun’s outstanding advance balance.",
+      "narration": "Click Issue advance.",
+      "status": "passed",
+      "startMs": 54506,
+      "endMs": 57179
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Pay Approved Employee Reimbursement",
+      "sampleValue": "",
+      "why": "",
+      "narration": "When an employee pays out of pocket and their TA/DA claim is approved, settle it cleanly through Reimbursements.",
+      "status": "passed",
+      "startMs": 57188,
+      "endMs": 65206
+    },
+    {
+      "kind": "select",
+      "label": "Employee",
+      "sampleValue": "Arjun Nair",
+      "why": "Automatically selects Arjun’s approved unpaid Nashik trip claim (₹3,200).",
+      "narration": "Select Arjun Nair. Notice his approved travel claim selects automatically.",
+      "status": "passed",
+      "startMs": 65919,
+      "endMs": 72358
+    },
+    {
+      "kind": "field",
+      "label": "UTR / Transfer reference",
+      "sampleValue": "HDFCRMB26041801",
+      "why": "Records the NEFT payout reference for bank reconciliation.",
+      "narration": "Enter the NEFT UTR reference.",
+      "status": "passed",
+      "startMs": 72905,
+      "endMs": 76209
+    },
+    {
+      "kind": "action",
+      "label": "Use recommended accounts",
+      "sampleValue": "",
+      "why": "Selects HDFC Current Account, Employee Payable, and Travel ledger in one click.",
+      "narration": "Click Use recommended accounts so all three accounting ledgers fill cleanly.",
+      "status": "passed",
+      "startMs": 76773,
+      "endMs": 82570
+    },
+    {
+      "kind": "review",
+      "label": "Plain-English Summary",
+      "sampleValue": "",
+      "why": "Verifies total bank payout of ₹3,200 settles Arjun’s Nashik claim.",
+      "narration": "Confirm the reimbursement summary and pay cleanly.",
+      "status": "passed",
+      "startMs": 83043,
+      "endMs": 87476
+    },
+    {
+      "kind": "action",
+      "label": "Pay reimbursement",
+      "sampleValue": "",
+      "why": "Posts payout voucher and marks the claim Settled.",
+      "narration": "Click Pay reimbursement. The travel claim is now completely settled.",
+      "status": "passed",
+      "startMs": 88059,
+      "endMs": 93665
+    }
+  ],
+  "recordedAt": "2026-12-04T03:07:24.036Z"
+}

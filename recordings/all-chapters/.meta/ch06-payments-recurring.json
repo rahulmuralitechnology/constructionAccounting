@@ -1,0 +1,52 @@
+{
+  "id": "ch06-payments-recurring",
+  "number": 6,
+  "title": "Recurring Bills, Supplier Payments & Payables",
+  "category": "Payables & Purchases",
+  "routes": [
+    "/c/:id/recurring-bills",
+    "/c/:id/payments",
+    "/c/:id/payments/new",
+    "/c/:id/payments/:paymentId",
+    "/c/:id/payables"
+  ],
+  "durationSec": 24.6,
+  "videoFile": "videos/ch06-payments-recurring.mp4",
+  "vttFile": "subtitles/ch06-payments-recurring.vtt",
+  "srtFile": "subtitles/ch06-payments-recurring.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Create a monthly Recurring Bill schedule and inspect Payables",
+      "narration": "Owner schedules a monthly office rent recurring bill and checks Payables tracking.",
+      "status": "passed",
+      "startMs": 963,
+      "endMs": 7060
+    },
+    {
+      "kind": "negative",
+      "title": "Overpayment above outstanding bill & excessive reminder days rejected",
+      "narration": "Allocating more than a bill outstanding balance is blocked inline before saving.",
+      "status": "passed",
+      "startMs": 7063,
+      "endMs": 10161
+    },
+    {
+      "kind": "positive",
+      "title": "Pay all open bills in full using Plain-English Summary",
+      "narration": "Clicking Pay all open bills in full settles both supplier bills in one guided payment.",
+      "status": "passed",
+      "startMs": 10162,
+      "endMs": 14666
+    },
+    {
+      "kind": "edge",
+      "title": "Duplicate cheque warning and payment reversal reopens bill",
+      "narration": "Recording a duplicate cheque number warns clearly, and checking the second bill confirms settled state.",
+      "status": "passed",
+      "startMs": 14666,
+      "endMs": 19437
+    }
+  ],
+  "recordedAt": "2026-12-04T00:58:11.055Z"
+}

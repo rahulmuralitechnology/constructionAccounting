@@ -1,0 +1,119 @@
+{
+  "id": "g13-projects-budgets-sites",
+  "number": 13,
+  "title": "Creating a Construction Project, Budgets & Navigating Workspace Guide",
+  "category": "Projects & Sites",
+  "role": "Owner & Project Manager",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/projects",
+    "/c/:id/projects/:projectId"
+  ],
+  "durationSec": 83.8,
+  "videoFile": "videos/g13-projects-budgets-sites.mp4",
+  "vttFile": "subtitles/g13-projects-budgets-sites.vtt",
+  "srtFile": "subtitles/g13-projects-budgets-sites.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Create a Construction Project",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Track contract value, material budgets, site labour, and RA billing separately per site by creating each project first.",
+      "status": "passed",
+      "startMs": 19091,
+      "endMs": 28290
+    },
+    {
+      "kind": "action",
+      "label": "New project",
+      "sampleValue": "",
+      "why": "Opens the quick project setup modal with contract value and client link.",
+      "narration": "Click New project from the Projects list.",
+      "status": "passed",
+      "startMs": 28883,
+      "endMs": 32950
+    },
+    {
+      "kind": "field",
+      "label": "Project code",
+      "sampleValue": "PRJ-THN-271",
+      "why": "Short site identifier shown beside every expense, muster, and bill dropdown.",
+      "narration": "Enter a clear short code like PRJ-THN for easy site tagging.",
+      "status": "passed",
+      "startMs": 33517,
+      "endMs": 39242
+    },
+    {
+      "kind": "field",
+      "label": "Project name",
+      "sampleValue": "Thane Flyover Approach Pier",
+      "why": "Official project title printed on Budget vs Actual and Milestone schedules.",
+      "narration": "Enter the full project name, Thane Flyover Approach Pier.",
+      "status": "passed",
+      "startMs": 39833,
+      "endMs": 44716
+    },
+    {
+      "kind": "field",
+      "label": "Total contract value (₹)",
+      "sampleValue": "18000000",
+      "why": "Anchors milestone percentages (for example 40% plinth) and total billing cap.",
+      "narration": "Enter the total agreed contract value: one crore eighty lakh rupees.",
+      "status": "passed",
+      "startMs": 45300,
+      "endMs": 50990
+    },
+    {
+      "kind": "action",
+      "label": "Create project",
+      "sampleValue": "",
+      "why": "Creates the project workspace ready for budgets, sub-sites, and cost postings.",
+      "narration": "Click Create project to save.",
+      "status": "passed",
+      "startMs": 51535,
+      "endMs": 54771
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Tour BKC Tower Workspace Guide",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Now open our active BKC Commercial Tower project to see the beginner-friendly Project Workspace Guide and cost tabs.",
+      "status": "passed",
+      "startMs": 54800,
+      "endMs": 63263
+    },
+    {
+      "kind": "review",
+      "label": "Project Workspace Guide",
+      "sampleValue": "",
+      "why": "One-click shortcuts take beginners directly to Site Operations, Budgets, or Billing.",
+      "narration": "At the top of every project, the Workspace Guide shows exact next actions—attendance, stock, or billing.",
+      "status": "passed",
+      "startMs": 63962,
+      "endMs": 72725
+    },
+    {
+      "kind": "action",
+      "label": "Log labour attendance shortcut",
+      "sampleValue": "",
+      "why": "Jumps cleanly to Site Operations tab and remembers tab selection in the URL.",
+      "narration": "Click Log labour attendance to jump straight into Site Operations.",
+      "status": "passed",
+      "startMs": 73301,
+      "endMs": 78734
+    },
+    {
+      "kind": "action",
+      "label": "Billing & Revenue tab",
+      "sampleValue": "",
+      "why": "Opens contract milestones, change-order variations, and project RA billing.",
+      "narration": "Click Billing & Revenue to inspect contract billing progress.",
+      "status": "passed",
+      "startMs": 79318,
+      "endMs": 84473
+    }
+  ],
+  "recordedAt": "2026-12-04T03:11:19.057Z"
+}

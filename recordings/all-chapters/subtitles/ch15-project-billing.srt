@@ -1,0 +1,15 @@
+1
+00:00:00,887 --> 00:00:06,216
+Chapter 15: Project Billing: Milestones, Variations & Billable Costs.
+
+2
+00:00:06,369 --> 00:00:12,393
+Schedule a 40% foundation milestone and submit and approve a ₹2,00,000 change order variation.
+
+3
+00:00:12,546 --> 00:00:17,902
+Adding another milestone that exceeds 100 percent of contract value is blocked immediately.
+
+4
+00:00:18,055 --> 00:00:24,443
+Opening Billable costs displays posted billable project expenses ready for Exact-Cost or Cost-Plus recovery.

@@ -1,0 +1,15 @@
+1
+00:00:00,988 --> 00:00:04,506
+Chapter 3: Users, Two-Role Access & Devices.
+
+2
+00:00:04,658 --> 00:00:11,047
+Owner opens Users, invites a new Accountant, and the Accountant sets their password through the invite link.
+
+3
+00:00:11,199 --> 00:00:20,137
+Signing in as Accountant confirms Owner-only routes and device admin APIs reject with 403, and invalid offline limits fail validation.
+
+4
+00:00:20,289 --> 00:00:26,584
+Owner opens Devices and User detail screens to review registered terminals and protect against self-removal.

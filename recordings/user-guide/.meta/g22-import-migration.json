@@ -1,0 +1,79 @@
+{
+  "id": "g22-import-migration",
+  "number": 22,
+  "title": "Bulk CSV/Excel Import & Tally / Legacy Data Migration",
+  "category": "Operations & Setup",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/import",
+    "/c/:id/migration"
+  ],
+  "durationSec": 64.2,
+  "videoFile": "videos/g22-import-migration.mp4",
+  "vttFile": "subtitles/g22-import-migration.vtt",
+  "srtFile": "subtitles/g22-import-migration.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Download Templates & Switch Bulk Import Tabs",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Onboard hundreds of suppliers, ledgers, projects, or opening balances in minutes with built-in dry-run validation.",
+      "status": "passed",
+      "startMs": 18422,
+      "endMs": 27156
+    },
+    {
+      "kind": "review",
+      "label": "Download CSV / Excel Template",
+      "sampleValue": "",
+      "why": "Gives exact column headings expected so zero rows fail formatting checks.",
+      "narration": "Always start by clicking Download CSV template so column headings match accurately.",
+      "status": "passed",
+      "startMs": 27637,
+      "endMs": 34607
+    },
+    {
+      "kind": "action",
+      "label": "Ledgers import tab",
+      "sampleValue": "",
+      "why": "Switches bulk upload validation to Chart of Accounts ledgers.",
+      "narration": "Switch tabs between Parties, Ledgers, Opening Balances, and Projects.",
+      "status": "passed",
+      "startMs": 35190,
+      "endMs": 41821
+    },
+    {
+      "kind": "action",
+      "label": "Projects import tab",
+      "sampleValue": "",
+      "why": "Lets you import multiple construction sites and contract budgets at once.",
+      "narration": "Switch to Projects to upload site codes, client mappings, and budgets in bulk.",
+      "status": "passed",
+      "startMs": 42409,
+      "endMs": 49303
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Tally & Legacy Accounting Data Migration",
+      "sampleValue": "",
+      "why": "",
+      "narration": "If moving from Tally Prime or another spreadsheet, use Legacy Data Migration for guided mapping.",
+      "status": "passed",
+      "startMs": 49309,
+      "endMs": 56589
+    },
+    {
+      "kind": "review",
+      "label": "Tally / Legacy Migration Wizard",
+      "sampleValue": "",
+      "why": "Safely previews and maps legacy ledger names into Kaveri InfraBuild without double posting.",
+      "narration": "The Data Migration screen guides you through importing Tally masters and historic vouchers step by step.",
+      "status": "passed",
+      "startMs": 57236,
+      "endMs": 64848
+    }
+  ],
+  "recordedAt": "2026-12-04T03:43:04.696Z"
+}

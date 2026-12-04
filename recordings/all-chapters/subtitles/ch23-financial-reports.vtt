@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.856 --> 00:00:04.559
+Chapter 23: Core Financial & Operational Reports.
+
+00:00:04.711 --> 00:00:10.644
+Every statutory statement and operational report reconciles live posted transactions from the general ledger.
+
+00:00:10.795 --> 00:00:17.552
+Attempting to fetch another company report directly from an unassigned company returns 403 or 404.
+
+00:00:17.703 --> 00:00:24.753
+Opening Trial Balance on a fresh zero-transaction company displays ₹0.00 cleanly with zero division errors.

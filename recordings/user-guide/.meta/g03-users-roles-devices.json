@@ -1,0 +1,129 @@
+{
+  "id": "g03-users-roles-devices",
+  "number": 3,
+  "title": "Inviting Team Members, Managing Roles & Checking Registered Devices",
+  "category": "Getting Started",
+  "role": "Owner",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/users",
+    "/devices"
+  ],
+  "durationSec": 88.8,
+  "videoFile": "videos/g03-users-roles-devices.mp4",
+  "vttFile": "subtitles/g03-users-roles-devices.vtt",
+  "srtFile": "subtitles/g03-users-roles-devices.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Open Team & Users",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Keep every accountant on their own login instead of sharing one password so approvals and audit logs stay trustworthy.",
+      "status": "passed",
+      "startMs": 17575,
+      "endMs": 25979
+    },
+    {
+      "kind": "action",
+      "label": "Users menu link",
+      "sampleValue": "",
+      "why": "Lists all invited staff, their roles per company, and invite status.",
+      "narration": "Click Users in the Group sidebar section.",
+      "status": "passed",
+      "startMs": 26606,
+      "endMs": 30484
+    },
+    {
+      "kind": "action",
+      "label": "Invite user",
+      "sampleValue": "",
+      "why": "Sends an email invitation link so the staff member sets their own password.",
+      "narration": "Click Invite user to add our site accountant.",
+      "status": "passed",
+      "startMs": 31061,
+      "endMs": 35459
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Assign Company & Role",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Choose the exact company and role so duties like data entry and final approval stay separated.",
+      "status": "passed",
+      "startMs": 35466,
+      "endMs": 42787
+    },
+    {
+      "kind": "field",
+      "label": "Full name",
+      "sampleValue": "Sneha Kulkarni",
+      "why": "Displayed in audit trails, approval logs, and petty cash custodians.",
+      "narration": "Enter the staff member’s full name, Sneha Kulkarni.",
+      "status": "passed",
+      "startMs": 43383,
+      "endMs": 48047
+    },
+    {
+      "kind": "field",
+      "label": "Work email",
+      "sampleValue": "sneha.acct.0776@kaveriinfra.in",
+      "why": "Receives the secure password-setup invitation link.",
+      "narration": "Enter Sneha’s official work email address.",
+      "status": "passed",
+      "startMs": 48629,
+      "endMs": 52636
+    },
+    {
+      "kind": "select",
+      "label": "Company assignment",
+      "sampleValue": "Kaveri InfraBuild Projects Pvt. Ltd.",
+      "why": "Restricts this staff member strictly to the selected construction company.",
+      "narration": "Select Kaveri InfraBuild so this user only sees this company’s books.",
+      "status": "passed",
+      "startMs": 53212,
+      "endMs": 58995
+    },
+    {
+      "kind": "select",
+      "label": "Role",
+      "sampleValue": "Accountant",
+      "why": "Accountants can enter and post vouchers but cannot approve their own bills above Owner policy.",
+      "narration": "Choose Accountant. Accountants manage daily billing and books while Owner approvals remain protected.",
+      "status": "passed",
+      "startMs": 59544,
+      "endMs": 66921
+    },
+    {
+      "kind": "action",
+      "label": "Send invitation",
+      "sampleValue": "",
+      "why": "Queues the one-time invite link valid for 48 hours.",
+      "narration": "Click Send invitation to invite Sneha onto the team.",
+      "status": "passed",
+      "startMs": 67512,
+      "endMs": 72334
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Review Registered Devices",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Owners monitor desktop and site devices from the Devices screen and can revoke lost laptops immediately.",
+      "status": "passed",
+      "startMs": 72361,
+      "endMs": 80179
+    },
+    {
+      "kind": "review",
+      "label": "Registered Devices Console",
+      "sampleValue": "",
+      "why": "Lets the Owner approve or revoke any Desktop app installation syncing offline.",
+      "narration": "On the Devices screen, you can approve new site computers or immediately revoke access if a laptop is lost.",
+      "status": "passed",
+      "startMs": 80773,
+      "endMs": 89513
+    }
+  ],
+  "recordedAt": "2026-12-04T02:31:00.754Z"
+}

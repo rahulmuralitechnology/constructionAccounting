@@ -1,0 +1,42 @@
+{
+  "id": "ch20-tax-signoff",
+  "number": 20,
+  "title": "GST Tax Codes, TDS Sections, Tax Signoff & Tax Reports",
+  "category": "Tax & Compliance",
+  "routes": [
+    "/c/:id/tax-codes",
+    "/c/:id/tds",
+    "/c/:id/tax-reports"
+  ],
+  "durationSec": 28.2,
+  "videoFile": "videos/ch20-tax-signoff.mp4",
+  "vttFile": "subtitles/ch20-tax-signoff.vtt",
+  "srtFile": "subtitles/ch20-tax-signoff.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Excess GST/TDS rates & blank CA Sign-off blocked by validation (400)",
+      "narration": "Domain and API validation reject GST rates above 100%, TDS above 30%, and incomplete CA tax sign-off details.",
+      "status": "passed",
+      "startMs": 986,
+      "endMs": 7119
+    },
+    {
+      "kind": "positive",
+      "title": "Review Tax Codes, TDS Summaries & Tax Reports and record Owner CA Sign-off",
+      "narration": "Owner inspects GST codes, TDS deductions, Tax Reports, and completes Chartered Accountant sign-off.",
+      "status": "passed",
+      "startMs": 7119,
+      "endMs": 18264
+    },
+    {
+      "kind": "edge",
+      "title": "Verify Signed-off status badge clears pending warning cleanly",
+      "narration": "Once signed off, pending tax signoff warnings clear immediately across tax screens.",
+      "status": "passed",
+      "startMs": 18265,
+      "endMs": 23412
+    }
+  ],
+  "recordedAt": "2026-12-04T01:55:25.994Z"
+}

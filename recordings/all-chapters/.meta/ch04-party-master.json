@@ -1,0 +1,42 @@
+{
+  "id": "ch04-party-master",
+  "number": 4,
+  "title": "Contacts / Party Master & Duplicate Checks",
+  "category": "Master Data",
+  "routes": [
+    "/parties",
+    "/parties/new",
+    "/parties/:partyId"
+  ],
+  "durationSec": 23.2,
+  "videoFile": "videos/ch04-party-master.mp4",
+  "vttFile": "subtitles/ch04-party-master.vtt",
+  "srtFile": "subtitles/ch04-party-master.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Quick Step-1 contact creation using Suggest code",
+      "narration": "On New contact, beginners click Suggest code, enter a contact name, and save immediately with optional steps skipped.",
+      "status": "passed",
+      "startMs": 937,
+      "endMs": 6009
+    },
+    {
+      "kind": "negative",
+      "title": "Invalid GSTIN check digit & duplicate code blocked cleanly",
+      "narration": "Entering an invalid GSTIN or reusing an existing supplier code is blocked with clear alerts.",
+      "status": "passed",
+      "startMs": 6010,
+      "endMs": 12168
+    },
+    {
+      "kind": "edge",
+      "title": "Deactivating a party blocks API voucher selection and reactivation restores it",
+      "narration": "Deactivating a supplier preserves history while blocking new API vouchers until reactivated.",
+      "status": "passed",
+      "startMs": 12168,
+      "endMs": 17988
+    }
+  ],
+  "recordedAt": "2026-12-04T00:53:45.819Z"
+}

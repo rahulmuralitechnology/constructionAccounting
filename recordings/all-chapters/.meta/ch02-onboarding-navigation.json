@@ -1,0 +1,62 @@
+{
+  "id": "ch02-onboarding-navigation",
+  "number": 2,
+  "title": "Onboarding, Beginner Tour & Workspace Navigation",
+  "category": "Onboarding & UX",
+  "routes": [
+    "/home",
+    "/companies",
+    "/companies/new",
+    "/companies/:id",
+    "/c/:id/overview",
+    "/help",
+    "/about"
+  ],
+  "durationSec": 39.9,
+  "videoFile": "videos/ch02-onboarding-navigation.mp4",
+  "vttFile": "subtitles/ch02-onboarding-navigation.vtt",
+  "srtFile": "subtitles/ch02-onboarding-navigation.srt",
+  "steps": [
+    {
+      "kind": "negative",
+      "title": "Invalid GSTIN and state mismatch caught on New company form",
+      "narration": "On New company, invalid GSTIN formats or state mismatches are caught immediately before creation.",
+      "status": "passed",
+      "startMs": 2272,
+      "endMs": 8586
+    },
+    {
+      "kind": "positive",
+      "title": "Create company with automatic construction defaults",
+      "narration": "Matching Maharashtra with the GSTIN creates the company cleanly along with starter accounts, GST slabs, and TDS defaults.",
+      "status": "passed",
+      "startMs": 8588,
+      "endMs": 14741
+    },
+    {
+      "kind": "positive",
+      "title": "Launch 2-min tour, Task Chooser, Daily Workflow Guide & Help Centre",
+      "narration": "Beginners can launch the 2-minute interactive tour or open the searchable What happened today chooser.",
+      "status": "passed",
+      "startMs": 14743,
+      "endMs": 22525
+    },
+    {
+      "kind": "edge",
+      "title": "Simple sidebar hides specialist items while keeping search discovery",
+      "narration": "Turning on Simple sidebar hides advanced CA sections, yet typing Trial Balance in search reveals them immediately.",
+      "status": "passed",
+      "startMs": 22526,
+      "endMs": 27255
+    },
+    {
+      "kind": "edge",
+      "title": "Single-company Accountant auto-lands in Overview and is blocked from New company",
+      "narration": "A single-company Accountant lands straight inside their Overview and is denied access to create new companies.",
+      "status": "passed",
+      "startMs": 27257,
+      "endMs": 35693
+    }
+  ],
+  "recordedAt": "2026-12-04T00:46:05.756Z"
+}

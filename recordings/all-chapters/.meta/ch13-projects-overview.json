@@ -1,0 +1,41 @@
+{
+  "id": "ch13-projects-overview",
+  "number": 13,
+  "title": "Projects Overview, Budgets, Sub-Sites & Workspace Guide",
+  "category": "Projects & Sites",
+  "routes": [
+    "/c/:id/projects",
+    "/c/:id/projects/:projectId"
+  ],
+  "durationSec": 24.1,
+  "videoFile": "videos/ch13-projects-overview.mp4",
+  "vttFile": "subtitles/ch13-projects-overview.vtt",
+  "srtFile": "subtitles/ch13-projects-overview.srt",
+  "steps": [
+    {
+      "kind": "positive",
+      "title": "Create project via modal & navigate via Project workspace guide",
+      "narration": "Beginners can create a project in one dialog and jump straight to any section using the Project workspace guide.",
+      "status": "passed",
+      "startMs": 917,
+      "endMs": 7869
+    },
+    {
+      "kind": "negative",
+      "title": "Duplicate project code blocked & Closing project blocks new cost postings",
+      "narration": "Closing a completed project preserves existing history while blocking any new bill postings against it.",
+      "status": "passed",
+      "startMs": 7871,
+      "endMs": 13082
+    },
+    {
+      "kind": "edge",
+      "title": "Reopen project cleanly & verify URL tab state persists across reload",
+      "narration": "Reopening the project restores posting access, and reloading the browser preserves the active workspace tab.",
+      "status": "passed",
+      "startMs": 13083,
+      "endMs": 18911
+    }
+  ],
+  "recordedAt": "2026-12-04T01:08:42.376Z"
+}

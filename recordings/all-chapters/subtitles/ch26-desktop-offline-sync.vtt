@@ -1,0 +1,13 @@
+WEBVTT
+
+00:00:00.963 --> 00:00:06.837
+Chapter 26: Desktop Server Setup, Sync Issues, Offline Limits & Auditor Tunnel.
+
+00:00:06.990 --> 00:00:13.526
+Desktop and web users configure server addresses on Server Connection and resolve offline conflicts in Sync Issues.
+
+00:00:13.679 --> 00:00:19.662
+After 7 days without syncing, posting is blocked cleanly until the Desktop app reconnects and syncs.
+
+00:00:19.814 --> 00:00:27.399
+As offline duration passes 3, 7, and 14 days, the system transitions from warning to posting block to full read-only.

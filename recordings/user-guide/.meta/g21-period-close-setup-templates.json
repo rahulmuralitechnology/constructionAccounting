@@ -1,0 +1,92 @@
+{
+  "id": "g21-period-close-setup-templates",
+  "number": 21,
+  "title": "Financial Years, Month-End Period Close, Numbering & Document Templates",
+  "category": "Tax & Compliance",
+  "role": "Owner & Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/financial-years",
+    "/c/:id/period-close",
+    "/c/:id/voucher-numbering",
+    "/c/:id/opening-balances",
+    "/c/:id/document-templates"
+  ],
+  "durationSec": 68.8,
+  "videoFile": "videos/g21-period-close-setup-templates.mp4",
+  "vttFile": "subtitles/g21-period-close-setup-templates.vtt",
+  "srtFile": "subtitles/g21-period-close-setup-templates.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Financial Years & Month-End Period Close",
+      "sampleValue": "",
+      "why": "",
+      "narration": "SAAMS follows the Indian April-to-March financial year and guides you through a safe month-end closing checklist.",
+      "status": "passed",
+      "startMs": 19613,
+      "endMs": 27431
+    },
+    {
+      "kind": "review",
+      "label": "Indian Financial Year (Apr–Mar)",
+      "sampleValue": "",
+      "why": "Displays open months and fiscal year boundaries cleanly.",
+      "narration": "Review your active April-to-March Financial Year schedule.",
+      "status": "passed",
+      "startMs": 28053,
+      "endMs": 33171
+    },
+    {
+      "kind": "review",
+      "label": "Month-End Close Checklist",
+      "sampleValue": "",
+      "why": "Ensures draft bills, bank reconciliation, and approvals are complete before locking a month.",
+      "narration": "Period Close ensures drafts are cleared and bank statements reconciled before locking a closed month.",
+      "status": "passed",
+      "startMs": 33779,
+      "endMs": 41480
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Voucher Numbering, Opening Balances & Invoice Templates",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Inspect automatic voucher series, balanced opening balances, and printable company letterheads.",
+      "status": "passed",
+      "startMs": 41487,
+      "endMs": 48866
+    },
+    {
+      "kind": "review",
+      "label": "Automatic Voucher Series",
+      "sampleValue": "",
+      "why": "Keeps sequential numbering across JV, PV, RV, and RA invoices.",
+      "narration": "Voucher Numbering guarantees gap-free fiscal sequence numbers.",
+      "status": "passed",
+      "startMs": 49476,
+      "endMs": 54644
+    },
+    {
+      "kind": "review",
+      "label": "Opening Balances Entry",
+      "sampleValue": "",
+      "why": "Lets you carry forward closing balances from an earlier accounting system.",
+      "narration": "Use Opening Balances whenever bringing forward Trial Balance figures.",
+      "status": "passed",
+      "startMs": 55267,
+      "endMs": 60799
+    },
+    {
+      "kind": "review",
+      "label": "Company Logo & PDF Templates",
+      "sampleValue": "",
+      "why": "Customize company logo and legal footer shown on printed tax invoices.",
+      "narration": "Under Document Templates, upload your company logo and letterhead details for client PDFs.",
+      "status": "passed",
+      "startMs": 61395,
+      "endMs": 69477
+    }
+  ],
+  "recordedAt": "2026-12-04T03:34:32.194Z"
+}

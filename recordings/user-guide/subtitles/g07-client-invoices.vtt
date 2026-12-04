@@ -1,0 +1,88 @@
+WEBVTT
+
+00:00:01.047 --> 00:00:18.428
+Welcome to Guide 7: Creating a Client RA Invoice with GST, 5% Retention & Credit Note. Today we are working as Accountant & Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+00:00:20.364 --> 00:00:27.161
+Tagging the Project first automatically fills your registered Client and tracks billing against contract value.
+
+00:00:28.624 --> 00:00:35.586
+Select BKC Commercial Tower as the Project. Notice the client Pune Metro Corridor fills automatically.
+
+00:00:37.290 --> 00:00:41.294
+Enter a clear RA bill description for the client engineering team.
+
+00:00:42.504 --> 00:00:49.423
+Enter the certified work description, Contract Revenue ledger, quantity, rate, and GST slab.
+
+00:00:50.815 --> 00:00:54.018
+Enter the milestone work description on Line 1.
+
+00:00:55.756 --> 00:01:00.059
+Select Contract Revenue so P&L reflects project turnover.
+
+00:01:01.741 --> 00:01:05.199
+Enter quantity 1 lot for this certified RA slab.
+
+00:01:06.906 --> 00:01:11.549
+Enter twelve lakh fifty thousand rupees as the certified taxable value.
+
+00:01:13.271 --> 00:01:20.374
+Choose GST 18% to compute 9% CGST and 9% SGST automatically.
+
+00:01:21.595 --> 00:01:31.971
+Indian construction contracts commonly hold back 5% retention until defect liability finishes. Retention calculates cleanly on pre-GST value.
+
+00:01:33.460 --> 00:01:37.811
+Expand Held-back Retention to record client security holdback.
+
+00:01:39.644 --> 00:01:45.552
+Enter 5 percent retention. Notice Retention calculates on the pre-GST amount.
+
+00:01:47.267 --> 00:01:51.106
+Set the scheduled Retention release date for future follow-up.
+
+00:01:52.277 --> 00:01:59.566
+Review the Plain-English summary, save, approve, post to ledger, and optionally issue a measurement Credit Note.
+
+00:02:00.895 --> 00:02:04.852
+Review the plain-English accounting summary and save the invoice.
+
+00:02:06.639 --> 00:02:08.017
+Click Save invoice.
+
+00:02:09.860 --> 00:02:11.621
+Click Submit for approval.
+
+00:02:13.456 --> 00:02:14.708
+Approve the RA bill.
+
+00:02:16.549 --> 00:02:19.009
+Enter a confirmation note and approve.
+
+00:02:20.162 --> 00:02:21.326
+Confirm Approve.
+
+00:02:23.160 --> 00:02:26.581
+Click Post invoice and apply recommended accounts.
+
+00:02:28.434 --> 00:02:31.581
+Use recommended accounts, then click Post.
+
+00:02:33.380 --> 00:02:35.941
+Post to confirm the client invoice.
+
+00:02:37.793 --> 00:02:45.047
+If client measurements change slightly later, click Raise credit note cleanly instead of altering posted history.
+
+00:02:46.883 --> 00:02:49.087
+Enter the measurement reduction reason.
+
+00:02:50.791 --> 00:02:54.563
+Enter fifteen thousand rupees and select Output GST.
+
+00:02:56.293 --> 00:02:59.837
+Confirm Output GST ledger and raise the credit note.
+
+00:03:01.502 --> 00:03:03.042
+Click Raise credit note.

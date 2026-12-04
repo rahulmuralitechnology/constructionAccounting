@@ -1,0 +1,15 @@
+1
+00:00:00,963 --> 00:00:06,477
+Chapter 14: Site Operations: Labour Attendance, Materials & Equipment Hire.
+
+2
+00:00:06,629 --> 00:00:12,379
+On Site Operations, log daily contractor workers and receive cement bags into project stock.
+
+3
+00:00:12,997 --> 00:00:18,580
+Issuing more bags than currently available in site stock is prevented before updating project cost.
+
+4
+00:00:18,733 --> 00:00:26,151
+Issuing 20 bags and logging JCB excavator hire immediately flows exact material and equipment costs into the project.

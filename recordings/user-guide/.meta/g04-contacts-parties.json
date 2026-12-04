@@ -1,0 +1,180 @@
+{
+  "id": "g04-contacts-parties",
+  "number": 4,
+  "title": "Adding Suppliers, Clients, Subcontractors & Employees",
+  "category": "Getting Started",
+  "role": "Accountant",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/parties",
+    "/c/:id/parties/new",
+    "/c/:id/parties/:partyId"
+  ],
+  "durationSec": 127.1,
+  "videoFile": "videos/g04-contacts-parties.mp4",
+  "vttFile": "subtitles/g04-contacts-parties.vtt",
+  "srtFile": "subtitles/g04-contacts-parties.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Open Contacts Register",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Every vendor, client, subcontractor, and employee sits cleanly in one unified Contacts register.",
+      "status": "passed",
+      "startMs": 16907,
+      "endMs": 25071
+    },
+    {
+      "kind": "action",
+      "label": "New contact",
+      "sampleValue": "",
+      "why": "Creates a supplier, customer, subcontractor, or employee master record.",
+      "narration": "Click New contact to add a new steel supplier to our company master.",
+      "status": "passed",
+      "startMs": 25678,
+      "endMs": 31430
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Fill Identity & Type",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Contact code, name, and type keep your supplier payables and client receivables properly organized.",
+      "status": "passed",
+      "startMs": 31456,
+      "endMs": 39529
+    },
+    {
+      "kind": "field",
+      "label": "Contact code",
+      "sampleValue": "SUP-JSW-200",
+      "why": "Short lookup code shown before names in dropdowns and ageing tables.",
+      "narration": "Enter a clear Contact code like SUP-JSW for quick dropdown searching.",
+      "status": "passed",
+      "startMs": 40113,
+      "endMs": 46287
+    },
+    {
+      "kind": "field",
+      "label": "Contact name",
+      "sampleValue": "JSW Neo Steel Suppliers LLP",
+      "why": "Full business name printed on cheques, payment advices, and TDS certificates.",
+      "narration": "Enter the exact supplier name, JSW Neo Steel Suppliers LLP.",
+      "status": "passed",
+      "startMs": 46867,
+      "endMs": 53338
+    },
+    {
+      "kind": "select",
+      "label": "Contact type",
+      "sampleValue": "Supplier",
+      "why": "Places this party under Purchase Bills, Supplier Payments, and Accounts Payable ageing.",
+      "narration": "Keep Contact type set to Supplier so their bills track under Payables.",
+      "status": "passed",
+      "startMs": 53930,
+      "endMs": 59628
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Contact, State, GST & TDS",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Filling state code and default TDS once saves data-entry effort on every single future bill.",
+      "status": "passed",
+      "startMs": 59635,
+      "endMs": 66613
+    },
+    {
+      "kind": "field",
+      "label": "Contact person",
+      "sampleValue": "Mahesh Deshpande",
+      "why": "Direct billing point of contact for payment follow-ups.",
+      "narration": "Add the supplier’s billing coordinator, Mahesh Deshpande.",
+      "status": "passed",
+      "startMs": 67194,
+      "endMs": 72101
+    },
+    {
+      "kind": "field",
+      "label": "Phone",
+      "sampleValue": "9820554433",
+      "why": "Allows accounts staff to call quickly about invoice mismatches.",
+      "narration": "Enter their accounts phone number.",
+      "status": "passed",
+      "startMs": 72679,
+      "endMs": 76014
+    },
+    {
+      "kind": "select",
+      "label": "State (Place of Supply)",
+      "sampleValue": "27 - Maharashtra",
+      "why": "Auto-calculates intra-state CGST/SGST vs inter-state IGST on every bill.",
+      "narration": "Select Maharashtra so the software picks CGST plus SGST automatically.",
+      "status": "passed",
+      "startMs": 76562,
+      "endMs": 83520
+    },
+    {
+      "kind": "field",
+      "label": "PAN",
+      "sampleValue": "VVFCC3066C",
+      "why": "Used to check TDS rate compliance under Section 194C/194J.",
+      "narration": "Enter the supplier’s PAN for accurate Form 26Q TDS reporting.",
+      "status": "passed",
+      "startMs": 84080,
+      "endMs": 90243
+    },
+    {
+      "kind": "field",
+      "label": "GSTIN",
+      "sampleValue": "27VVFCC3066C1Z7",
+      "why": "Matches supplier invoices with GSTR-2B input tax credit.",
+      "narration": "Enter the supplier GSTIN so Input GST credit is claimable cleanly.",
+      "status": "passed",
+      "startMs": 90828,
+      "endMs": 97307
+    },
+    {
+      "kind": "select",
+      "label": "Default TDS section",
+      "sampleValue": "194C (Contractors)",
+      "why": "Pre-selects the statutory TDS deduction section whenever a bill is entered for this vendor.",
+      "narration": "Select Section 194C so TDS is suggested automatically on every bill.",
+      "status": "passed",
+      "startMs": 97860,
+      "endMs": 105271
+    },
+    {
+      "kind": "field",
+      "label": "Payment terms (days)",
+      "sampleValue": "30",
+      "why": "Auto-calculates invoice Due Dates and overdue ageing buckets.",
+      "narration": "Enter 30 payment days so bill due dates calculate automatically.",
+      "status": "passed",
+      "startMs": 105832,
+      "endMs": 111432
+    },
+    {
+      "kind": "action",
+      "label": "Create party",
+      "sampleValue": "",
+      "why": "Saves the supplier and opens their dedicated Party Ledger view.",
+      "narration": "Click Create party to save JSW Neo Steel Suppliers LLP and open their ledger.",
+      "status": "passed",
+      "startMs": 111995,
+      "endMs": 118975
+    },
+    {
+      "kind": "review",
+      "label": "Live Party Ledger Summary",
+      "sampleValue": "",
+      "why": "Tracks Total Payable, Total Receivable, Advances, and every linked voucher on one page.",
+      "narration": "You now see the Party Ledger card. As bills and payments post, balances and documents appear right here.",
+      "status": "passed",
+      "startMs": 119446,
+      "endMs": 127823
+    }
+  ],
+  "recordedAt": "2026-12-04T02:41:59.262Z"
+}

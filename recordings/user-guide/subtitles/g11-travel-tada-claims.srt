@@ -1,0 +1,47 @@
+1
+00:00:01,121 --> 00:00:16,284
+Welcome to Guide 11: Setting Up TA/DA Grades & Filing Travel / Site Claims. Today we are working as Engineer & Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,300 --> 00:00:25,898
+TA/DA grades set standard ₹ per kilometer bike/car allowance and fixed daily site batta so engineers never guess rates.
+
+3
+00:00:27,414 --> 00:00:34,331
+Grade S1 Site Engineer pays twelve rupees per kilometer plus eight hundred rupees daily allowance automatically.
+
+4
+00:00:35,654 --> 00:00:42,293
+Now open New Travel Claim for Site Engineer Vikram Gokhale’s Mumbai-to-Pune pre-cast yard inspection.
+
+5
+00:00:43,971 --> 00:00:48,762
+Pick Vikram Gokhale. His fixed-rate Grade S1 rules load immediately.
+
+6
+00:00:50,397 --> 00:00:53,321
+Enter BKC Site Mumbai as the origin.
+
+7
+00:00:55,000 --> 00:00:58,040
+Enter Pune Pre-cast Yard as the destination.
+
+8
+00:00:59,730 --> 00:01:04,070
+Describe the purpose: pre-cast girder reinforcement inspection.
+
+9
+00:01:05,744 --> 00:01:08,715
+Enter 210 kilometers round trip.
+
+10
+00:01:10,396 --> 00:01:13,747
+Select Travel & Conveyance as the expense ledger.
+
+11
+00:01:15,326 --> 00:01:20,304
+Check the plain-English summary confirming exact kilometer plus daily allowance math.
+
+12
+00:01:22,138 --> 00:01:26,035
+Click Save claim to record Vikram’s site travel claim cleanly.

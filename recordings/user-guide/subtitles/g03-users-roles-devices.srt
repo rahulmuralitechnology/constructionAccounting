@@ -1,0 +1,47 @@
+1
+00:00:01,106 --> 00:00:16,315
+Welcome to Guide 3: Inviting Team Members, Managing Roles & Checking Registered Devices. Today we are working as Owner for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:18,230 --> 00:00:25,692
+Keep every accountant on their own login instead of sharing one password so approvals and audit logs stay trustworthy.
+
+3
+00:00:27,229 --> 00:00:29,780
+Click Users in the Group sidebar section.
+
+4
+00:00:31,603 --> 00:00:34,757
+Click Invite user to add our site accountant.
+
+5
+00:00:36,074 --> 00:00:42,504
+Choose the exact company and role so duties like data entry and final approval stay separated.
+
+6
+00:00:43,938 --> 00:00:47,445
+Enter the staff member’s full name, Sneha Kulkarni.
+
+7
+00:00:49,168 --> 00:00:52,034
+Enter Sneha’s official work email address.
+
+8
+00:00:53,759 --> 00:00:58,434
+Select Kaveri InfraBuild so this user only sees this company’s books.
+
+9
+00:01:00,115 --> 00:01:06,359
+Choose Accountant. Accountants manage daily billing and books while Owner approvals remain protected.
+
+10
+00:01:08,117 --> 00:01:11,631
+Click Send invitation to invite Sneha onto the team.
+
+11
+00:01:12,952 --> 00:01:19,896
+Owners monitor desktop and site devices from the Devices screen and can revoke lost laptops immediately.
+
+12
+00:01:21,394 --> 00:01:28,826
+On the Devices screen, you can approve new site computers or immediately revoke access if a laptop is lost.

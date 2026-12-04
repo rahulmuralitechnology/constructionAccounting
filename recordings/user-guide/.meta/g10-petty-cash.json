@@ -1,0 +1,209 @@
+{
+  "id": "g10-petty-cash",
+  "number": 10,
+  "title": "Setting Up Site Petty Cash (Imprest Fund) & Recording Vouchers",
+  "category": "Expenses & Staff",
+  "role": "Owner & Custodian",
+  "companyName": "Kaveri InfraBuild Projects Pvt. Ltd.",
+  "routes": [
+    "/c/:id/petty-cash",
+    "/c/:id/petty-cash/:fundId"
+  ],
+  "durationSec": 126.8,
+  "videoFile": "videos/g10-petty-cash.mp4",
+  "vttFile": "subtitles/g10-petty-cash.vtt",
+  "srtFile": "subtitles/g10-petty-cash.srt",
+  "steps": [
+    {
+      "kind": "section",
+      "label": "Step 1 · Create Site Imprest Fund",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Construction sites need quick cash for binding wire, chalk, or gate tea. Imprest Petty Cash lets you give a site supervisor a fixed cash box and track every rupee.",
+      "status": "passed",
+      "startMs": 17711,
+      "endMs": 29736
+    },
+    {
+      "kind": "action",
+      "label": "Create petty cash fund",
+      "sampleValue": "",
+      "why": "Links a custodian employee and an asset ledger to track cash in box.",
+      "narration": "Click Create your first petty cash fund.",
+      "status": "passed",
+      "startMs": 30335,
+      "endMs": 34455
+    },
+    {
+      "kind": "field",
+      "label": "Fund name",
+      "sampleValue": "BKC Site Imprest Box",
+      "why": "Identifies which site cash box holds this money.",
+      "narration": "Name this fund BKC Site Imprest Box.",
+      "status": "passed",
+      "startMs": 35020,
+      "endMs": 39152
+    },
+    {
+      "kind": "select",
+      "label": "Custodian (Employee)",
+      "sampleValue": "Arjun Nair",
+      "why": "Makes site engineer Arjun Nair accountable for receipts and physical cash count.",
+      "narration": "Assign Arjun Nair as custodian responsible for keeping site bills.",
+      "status": "passed",
+      "startMs": 39702,
+      "endMs": 45406
+    },
+    {
+      "kind": "field",
+      "label": "Authorized float (₹)",
+      "sampleValue": "25000",
+      "why": "Sets maximum imprest cash limit allowed inside this site box.",
+      "narration": "Set twenty-five thousand rupees as the authorized site float.",
+      "status": "passed",
+      "startMs": 45953,
+      "endMs": 51141
+    },
+    {
+      "kind": "action",
+      "label": "Save petty cash fund",
+      "sampleValue": "",
+      "why": "Creates the imprest fund account ready to receive its opening cash.",
+      "narration": "Click Create petty cash fund.",
+      "status": "passed",
+      "startMs": 51689,
+      "endMs": 54972
+    },
+    {
+      "kind": "section",
+      "label": "Step 2 · Issue Opening Float from Bank",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Transfer ₹25,000 from HDFC Current Account into the site box.",
+      "status": "passed",
+      "startMs": 54989,
+      "endMs": 61423
+    },
+    {
+      "kind": "action",
+      "label": "Issue float / Replenish",
+      "sampleValue": "",
+      "why": "Records the official cash withdrawal or transfer topping up the imprest box.",
+      "narration": "Click Issue float to fund the cash box from HDFC bank.",
+      "status": "passed",
+      "startMs": 61989,
+      "endMs": 67202
+    },
+    {
+      "kind": "select",
+      "label": "Paid from account",
+      "sampleValue": "HDFC Current Account — BKC",
+      "why": "Reduces HDFC Current Account balance cleanly when cash is withdrawn.",
+      "narration": "Select HDFC Current Account as the source bank account.",
+      "status": "passed",
+      "startMs": 67798,
+      "endMs": 73021
+    },
+    {
+      "kind": "field",
+      "label": "Reference / Cheque number",
+      "sampleValue": "CHQ-BKC-25000",
+      "why": "Links the bank statement withdrawal directly to this float issue.",
+      "narration": "Enter the cheque or ATM withdrawal reference.",
+      "status": "passed",
+      "startMs": 73570,
+      "endMs": 77645
+    },
+    {
+      "kind": "action",
+      "label": "Issue float",
+      "sampleValue": "",
+      "why": "Adds ₹25,000 immediately to Expected Cash Balance.",
+      "narration": "Click Issue float. Expected cash now displays twenty-five thousand rupees.",
+      "status": "passed",
+      "startMs": 78188,
+      "endMs": 84392
+    },
+    {
+      "kind": "section",
+      "label": "Step 3 · Post a Site Petty Cash Voucher",
+      "sampleValue": "",
+      "why": "",
+      "narration": "Record a small cash purchase at site and watch expected cash in the box update immediately.",
+      "status": "passed",
+      "startMs": 84417,
+      "endMs": 91132
+    },
+    {
+      "kind": "action",
+      "label": "New petty cash voucher",
+      "sampleValue": "",
+      "why": "Deducts spent cash from the site box and posts the site expense.",
+      "narration": "Click New petty cash voucher to record a cash hardware spend.",
+      "status": "passed",
+      "startMs": 91704,
+      "endMs": 96860
+    },
+    {
+      "kind": "field",
+      "label": "Amount (₹)",
+      "sampleValue": "2450",
+      "why": "Exact cash paid per local hardware slip.",
+      "narration": "Enter two thousand four hundred fifty rupees.",
+      "status": "passed",
+      "startMs": 97436,
+      "endMs": 101421
+    },
+    {
+      "kind": "select",
+      "label": "Expense category",
+      "sampleValue": "Supplies",
+      "why": "Groups site consumables cleanly and suggests its expense ledger.",
+      "narration": "Select Supplies as the category.",
+      "status": "passed",
+      "startMs": 101968,
+      "endMs": 105342
+    },
+    {
+      "kind": "select",
+      "label": "Expense ledger",
+      "sampleValue": "Equipment Hire Charges",
+      "why": "Posts the expense cost in the General Ledger.",
+      "narration": "Confirm the expense ledger.",
+      "status": "passed",
+      "startMs": 105887,
+      "endMs": 108702
+    },
+    {
+      "kind": "field",
+      "label": "Description",
+      "sampleValue": "Binding wire, mason chalk & safety caution tape",
+      "why": "Clear item detail so cash count reconciliation stays transparent.",
+      "narration": "Enter Binding wire, mason chalk, and caution tape.",
+      "status": "passed",
+      "startMs": 109252,
+      "endMs": 114375
+    },
+    {
+      "kind": "action",
+      "label": "Post petty cash voucher",
+      "sampleValue": "",
+      "why": "Reduces expected cash from ₹25,000 to ₹22,550 immediately.",
+      "narration": "Click Post petty cash voucher to record the spend.",
+      "status": "passed",
+      "startMs": 114920,
+      "endMs": 119469
+    },
+    {
+      "kind": "review",
+      "label": "Expected Cash Balance (₹22,550.00)",
+      "sampleValue": "",
+      "why": "Tells Arjun and Owner exactly how much physical cash must remain in the cash box.",
+      "narration": "Notice Expected Cash Balance dropped to twenty-two thousand five hundred fifty rupees automatically.",
+      "status": "passed",
+      "startMs": 119916,
+      "endMs": 127439
+    }
+  ],
+  "recordedAt": "2026-12-04T03:05:43.347Z"
+}

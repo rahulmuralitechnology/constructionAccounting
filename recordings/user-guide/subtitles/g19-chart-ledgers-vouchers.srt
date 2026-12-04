@@ -1,0 +1,55 @@
+1
+00:00:01,045 --> 00:00:17,125
+Welcome to Guide 19: Chart of Accounts, Custom Ledgers & Balanced Manual Vouchers. Today we are working as Owner & Accountant for Kaveri InfraBuild Projects Pvt. Ltd.. Let us walk through each screen slowly, step by step.
+
+2
+00:00:19,041 --> 00:00:26,793
+SAAMS starts with Indian construction accounts ready. Whenever you need an extra expense head, add a Ledger in two clicks.
+
+3
+00:00:28,396 --> 00:00:31,208
+On Chart of Accounts, click New ledger.
+
+4
+00:00:33,029 --> 00:00:36,347
+Name this new ledger Site Watchman and Security.
+
+5
+00:00:38,145 --> 00:00:41,647
+Place it under Indirect Expenses and create the ledger.
+
+6
+00:00:43,346 --> 00:00:44,608
+Click Create ledger.
+
+7
+00:00:45,943 --> 00:00:53,741
+For year-end accruals or internal adjustments, use Manual Vouchers where Total Debit must always match Total Credit.
+
+8
+00:00:55,360 --> 00:00:59,236
+Enter a clear narration explaining the security payment entry.
+
+9
+00:01:00,978 --> 00:01:05,113
+On Line 1, pick your newly created Site Watchman ledger.
+
+10
+00:01:06,752 --> 00:01:10,013
+Enter eighteen thousand five hundred rupees in Debit.
+
+11
+00:01:11,749 --> 00:01:15,489
+On Line 2, select Cash in Hand as the Credit ledger.
+
+12
+00:01:17,165 --> 00:01:21,831
+Enter eighteen thousand five hundred rupees in Credit so the voucher balances.
+
+13
+00:01:23,452 --> 00:01:27,409
+Review the plain-English summary verifying both sides balance.
+
+14
+00:01:29,199 --> 00:01:33,665
+Click Post voucher. The voucher confirms immediately in the General Ledger.
