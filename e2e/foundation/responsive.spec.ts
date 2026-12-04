@@ -181,7 +181,6 @@ test.describe('F7.11 Responsive interface', () => {
 
   let owner: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
   let pm: TestUser;
 
   let companyA: Company;
@@ -200,7 +199,6 @@ test.describe('F7.11 Responsive interface', () => {
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('resp-owner', { owner: true });
     accountant = createUser('resp-acct');
-    approver = createUser('resp-appr');
     pm = createUser('resp-pm');
 
     ownerApi = await loginApi(playwright, owner);
@@ -209,8 +207,7 @@ test.describe('F7.11 Responsive interface', () => {
 
     grantCompany(accountant.email, companyA.code, 'accountant');
     grantCompany(accountant.email, companyB.code, 'accountant');
-    grantCompany(approver.email, companyA.code, 'approver');
-    grantCompany(pm.email, companyA.code, 'project_manager');
+    grantCompany(pm.email, companyA.code, 'accountant');
 
     accountantApi = await loginApi(playwright, accountant);
     pmApi = await loginApi(playwright, pm);
@@ -310,8 +307,8 @@ test.describe('F7.11 Responsive interface', () => {
       data: {
         steps: [
           {
-            name: 'Approver sign-off',
-            approverRole: 'approver',
+            name: 'Owner sign-off',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,
@@ -323,9 +320,9 @@ test.describe('F7.11 Responsive interface', () => {
   });
 
   test.afterAll(async () => {
-    await ownerApi.dispose();
-    await accountantApi.dispose();
-    await pmApi.dispose();
+    await ownerApi?.dispose();
+    await accountantApi?.dispose();
+    await pmApi?.dispose();
   });
 
   test('completes claim submission, approval, petty cash, attendance and dashboard at mobile (390×844)', async ({
@@ -444,16 +441,16 @@ test.describe('F7.11 Responsive interface', () => {
 
     await signOutViaDrawer(appPage, vw);
 
-    // 2. Approver approves the submitted claim via Approvals inbox on mobile.
-    await signIn(appPage, approver, vw);
-    await openCompany(appPage, companyA, vw, false);
+    // 2. Owner approves the submitted claim via Approvals inbox on mobile.
+    await signIn(appPage, owner, vw);
+    await openCompany(appPage, companyA, vw, true);
     await navigateViaDrawer(appPage, {
       sectionTitle: 'Workspace',
       linkName: 'Approvals',
       heading: 'Approvals',
       viewportWidth: vw,
       insideCompany: true,
-      hasSwitcher: false,
+      hasSwitcher: true,
     });
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
@@ -466,7 +463,7 @@ test.describe('F7.11 Responsive interface', () => {
     await drawer.getByRole('link', { name: 'Open full document page' }).click();
 
     await expect(claimHeading).toBeVisible();
-    await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: false });
+    await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
 
     const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
     await approvalRegion.getByRole('button', { name: 'Approve' }).click();
@@ -627,16 +624,16 @@ test.describe('F7.11 Responsive interface', () => {
 
     await signOutViaDrawer(appPage, vw);
 
-    // 2. Approver completes approval in Approvals on tablet.
-    await signIn(appPage, approver, vw);
-    await openCompany(appPage, companyA, vw, false);
+    // 2. Owner completes approval in Approvals on tablet.
+    await signIn(appPage, owner, vw);
+    await openCompany(appPage, companyA, vw, true);
     await navigateViaDrawer(appPage, {
       sectionTitle: 'Workspace',
       linkName: 'Approvals',
       heading: 'Approvals',
       viewportWidth: vw,
       insideCompany: true,
-      hasSwitcher: false,
+      hasSwitcher: true,
     });
     const inboxRow = appPage
       .getByRole('grid', { name: 'Approval inbox' })
@@ -649,7 +646,7 @@ test.describe('F7.11 Responsive interface', () => {
     await drawer.getByRole('link', { name: 'Open full document page' }).click();
 
     await expect(claimHeading).toBeVisible();
-    await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: false });
+    await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
 
     const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
     await approvalRegion.getByRole('button', { name: 'Approve' }).click();

@@ -79,7 +79,9 @@ import {
   updateExpenseClaim,
   uploadClaimLineReceipt,
 } from '../../api';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
 import { isTrackingTagEnabled } from '../../components/trackingTags';
@@ -686,6 +688,13 @@ export function ClaimFormPage() {
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
           <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+            <Box sx={{ mb: 2.5 }}>
+              <FormStepBadge
+                step={1}
+                title="Who travelled & claim method"
+                subtitle="Pick the employee, trip dates, route, and claim method."
+              />
+            </Box>
             <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, md: 6 }}>
                 <Autocomplete
@@ -808,6 +817,7 @@ export function ClaimFormPage() {
                   fullWidth
                   label="Purpose"
                   required
+                  placeholder="e.g. Site inspection at Kochi"
                   value={purpose}
                   onChange={(event) => setPurpose(event.target.value)}
                   error={Boolean(errors.purpose)}
@@ -969,6 +979,12 @@ export function ClaimFormPage() {
               </Grid>
             </Grid>
           </Paper>
+
+          <FormStepBadge
+            step={2}
+            title="Trip expenses & review"
+            subtitle="Enter allowances or actual bills with receipts, then save or submit."
+          />
 
           {method === 'rate' ? (
             <Paper
@@ -1438,6 +1454,15 @@ export function ClaimFormPage() {
               </Stack>
             </Stack>
           </Paper>
+
+          {effectiveTotalPaise > 0 && (
+            <PlainMoneySummary hint="Once approved and confirmed, this claim can be reimbursed to the employee or adjusted against an advance.">
+              Claim total for <strong>{employee?.name || 'this employee'}</strong>:{' '}
+              <strong>{formatPaise(effectiveTotalPaise)}</strong> (
+              {method === 'rate' ? 'fixed daily / km allowance' : `${lines.length} actual expense line(s)`}
+              ).
+            </PlainMoneySummary>
+          )}
 
           <StickyActionBar
             summary={

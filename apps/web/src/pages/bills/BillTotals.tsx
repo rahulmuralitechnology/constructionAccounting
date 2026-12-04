@@ -54,7 +54,12 @@ export function BillTotals({
       direction={{ xs: 'column', sm: 'row' }}
       spacing={{ xs: 1, sm: 4 }}
       useFlexGap
-      sx={{ justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', textAlign: 'right' }}
+      sx={{
+        justifyContent: 'flex-end',
+        alignItems: { xs: 'flex-end', sm: 'center' },
+        flexWrap: 'wrap',
+        textAlign: 'right',
+      }}
     >
       {!inputTaxEligible && totals.taxPaise > 0 && (
         <Chip size="small" color="warning" aria-label="Input tax status" label="Ineligible ITC" />

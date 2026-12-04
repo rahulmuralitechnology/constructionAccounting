@@ -13,6 +13,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -41,7 +42,10 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createEmployeeReimbursement } from '../../api';
 import { claimStatusChipProps } from '../claims/claimStatusChip';
+import { findBankOrCashLedger, findTravelExpenseLedger } from '../../components/defaultLedgers';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
 export interface ReimbursementFormData {
   company: CompanySummary;
@@ -124,6 +128,30 @@ export function ReimbursementFormPage() {
   const needsDefaultExpenseLedger = selectedClaims.some(
     (claim) => claim.status === 'approved' && claim.anyLineMissingLedger,
   );
+  const recommendedBank = findBankOrCashLedger(assetLedgers, mode);
+  const recommendedPayable = hasApprovedSelected
+    ? defaultEmployeePayableLedger(liabilityLedgers)
+    : null;
+  const recommendedExpense = needsDefaultExpenseLedger
+    ? findTravelExpenseLedger(expenseLedgers)
+    : null;
+  const canApplyRecommendedAccounts = Boolean(
+    (recommendedBank && !paidFromLedger) ||
+      (recommendedPayable && !payableLedger) ||
+      (recommendedExpense && !defaultExpenseLedger),
+  );
+
+  function applyRecommendedAccounts() {
+    if (recommendedBank && !paidFromLedger) setPaidFromLedger(recommendedBank);
+    if (recommendedPayable && !payableLedger) setPayableLedger(recommendedPayable);
+    if (recommendedExpense && !defaultExpenseLedger) setDefaultExpenseLedger(recommendedExpense);
+    setErrors((prev) => ({
+      ...prev,
+      paidFromLedgerId: '',
+      payableLedgerId: '',
+      defaultExpenseLedgerId: '',
+    }));
+  }
 
   function toggleClaim(claimId: string, checked: boolean) {
     setSelectedClaimIds((current) => {
@@ -236,9 +264,11 @@ export function ReimbursementFormPage() {
 
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Stack spacing={2.5}>
-              <Typography variant="h6" component="h2">
-                Payment details
-              </Typography>
+              <FormStepBadge
+                step={1}
+                title="Payment details"
+                subtitle="Pick the employee, payout date, and the bank or cash account paying them."
+              />
 
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
@@ -261,7 +291,7 @@ export function ReimbursementFormPage() {
                   }}
                   getOptionLabel={(option) => partyLabel(option)}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 260 }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 260 } }}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -301,7 +331,7 @@ export function ReimbursementFormPage() {
                   }}
                   error={Boolean(errors.mode)}
                   helperText={errors.mode}
-                  sx={{ minWidth: 200 }}
+                  sx={{ minWidth: { xs: 0, sm: 200 } }}
                 >
                   {PAYMENT_MODES.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -324,30 +354,38 @@ export function ReimbursementFormPage() {
               </Stack>
 
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <Autocomplete
-                  options={assetLedgers}
-                  value={paidFromLedger}
-                  onChange={(_, next) => {
-                    setPaidFromLedger(next);
-                    setErrors((prev) => ({
-                      ...prev,
-                      paidFromLedgerId: '',
-                      payableLedgerId: '',
-                    }));
-                  }}
-                  getOptionLabel={(option) => option.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flex: 1 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Paid from ledger"
-                      required
-                      error={Boolean(errors.paidFromLedgerId)}
-                      helperText={errors.paidFromLedgerId || 'Cash or bank account'}
-                    />
+                <Box sx={{ flex: 1 }}>
+                  <Autocomplete
+                    options={assetLedgers}
+                    value={paidFromLedger}
+                    onChange={(_, next) => {
+                      setPaidFromLedger(next);
+                      setErrors((prev) => ({
+                        ...prev,
+                        paidFromLedgerId: '',
+                        payableLedgerId: '',
+                      }));
+                    }}
+                    getOptionLabel={(option) => option.name}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Paid from ledger"
+                        required
+                        error={Boolean(errors.paidFromLedgerId)}
+                        helperText={errors.paidFromLedgerId || 'Cash or bank account'}
+                      />
+                    )}
+                  />
+                  {canApplyRecommendedAccounts && (
+                    <Box sx={{ mt: 0.75 }}>
+                      <Button size="small" variant="outlined" onClick={applyRecommendedAccounts}>
+                        Use recommended accounts
+                      </Button>
+                    </Box>
                   )}
-                />
+                </Box>
                 {hasApprovedSelected && (
                   <Autocomplete
                     options={liabilityLedgers}
@@ -421,14 +459,11 @@ export function ReimbursementFormPage() {
                 spacing={1}
                 sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
               >
-                <Box>
-                  <Typography variant="h6" component="h2">
-                    Payable TA/DA claims
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Select one or more out-of-pocket claims to settle in this payment
-                  </Typography>
-                </Box>
+                <FormStepBadge
+                  step={2}
+                  title="Select claims to reimburse"
+                  subtitle="Tick the approved expense claims included in this payout."
+                />
                 <Box sx={{ textAlign: { sm: 'right' } }}>
                   <Typography variant="caption" color="text.secondary">
                     Total reimbursement
@@ -458,79 +493,87 @@ export function ReimbursementFormPage() {
                 </Typography>
               </Box>
             ) : (
-              <Table aria-label="Payable claims for employee">
-                <TableHead>
-                  <TableRow>
-                    <TableCell padding="checkbox">
-                      <Checkbox
-                        checked={allSelected}
-                        indeterminate={someSelected}
-                        onChange={(event) => toggleAllClaims(event.target.checked)}
-                        inputProps={{ 'aria-label': 'Select all payable claims' }}
-                      />
-                    </TableCell>
-                    <TableCell>Claim</TableCell>
-                    <TableCell>Travel dates</TableCell>
-                    <TableCell>Purpose</TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell align="right">Claim total</TableCell>
-                    <TableCell align="right">Advance applied</TableCell>
-                    <TableCell align="right">Payable</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {employeeClaims.map((claim) => {
-                    const checked = selectedClaimIds.includes(claim.claimId);
-                    return (
-                      <TableRow key={claim.claimId} hover selected={checked}>
-                        <TableCell padding="checkbox">
-                          <Checkbox
-                            checked={checked}
-                            onChange={(event) => toggleClaim(claim.claimId, event.target.checked)}
-                            inputProps={{ 'aria-label': `Select ${claim.claimNumber}` }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Link
-                            component={RouterLink}
-                            to={`/c/${company.id}/claims/${claim.claimId}`}
-                          >
-                            {claim.claimNumber}
-                          </Link>
-                        </TableCell>
-                        <TableCell>
-                          {formatIsoDate(claim.fromDate)} – {formatIsoDate(claim.toDate)}
-                        </TableCell>
-                        <TableCell>{claim.purpose}</TableCell>
-                        <TableCell>
-                          <Chip
-                            size="small"
-                            {...claimStatusChipProps(claim.status)}
-                            label={CLAIM_STATUS_LABELS[claim.status]}
-                          />
-                        </TableCell>
-                        <TableCell align="right">{formatPaise(claim.totalPaise)}</TableCell>
-                        <TableCell align="right">
-                          {formatPaise(claim.advanceAppliedPaise)}
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: 600 }}>
-                          {formatPaise(claim.payablePaise)}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                  <TableRow>
-                    <TableCell colSpan={7} align="right" sx={{ fontWeight: 700 }}>
-                      Total reimbursement
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700 }}>
-                      {formatPaise(selectedTotalPaise)}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+              <TableContainer>
+                <Table aria-label="Payable claims for employee" sx={{ minWidth: 680 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell padding="checkbox">
+                        <Checkbox
+                          checked={allSelected}
+                          indeterminate={someSelected}
+                          onChange={(event) => toggleAllClaims(event.target.checked)}
+                          inputProps={{ 'aria-label': 'Select all payable claims' }}
+                        />
+                      </TableCell>
+                      <TableCell>Claim</TableCell>
+                      <TableCell>Travel dates</TableCell>
+                      <TableCell>Purpose</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell align="right">Claim total</TableCell>
+                      <TableCell align="right">Advance applied</TableCell>
+                      <TableCell align="right">Payable</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {employeeClaims.map((claim) => {
+                      const checked = selectedClaimIds.includes(claim.claimId);
+                      return (
+                        <TableRow key={claim.claimId} hover selected={checked}>
+                          <TableCell padding="checkbox">
+                            <Checkbox
+                              checked={checked}
+                              onChange={(event) => toggleClaim(claim.claimId, event.target.checked)}
+                              inputProps={{ 'aria-label': `Select ${claim.claimNumber}` }}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Link
+                              component={RouterLink}
+                              to={`/c/${company.id}/claims/${claim.claimId}`}
+                            >
+                              {claim.claimNumber}
+                            </Link>
+                          </TableCell>
+                          <TableCell>
+                            {formatIsoDate(claim.fromDate)} – {formatIsoDate(claim.toDate)}
+                          </TableCell>
+                          <TableCell>{claim.purpose}</TableCell>
+                          <TableCell>
+                            <Chip
+                              size="small"
+                              {...claimStatusChipProps(claim.status)}
+                              label={CLAIM_STATUS_LABELS[claim.status]}
+                            />
+                          </TableCell>
+                          <TableCell align="right">{formatPaise(claim.totalPaise)}</TableCell>
+                          <TableCell align="right">
+                            {formatPaise(claim.advanceAppliedPaise)}
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 600 }}>
+                            {formatPaise(claim.payablePaise)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                    <TableRow>
+                      <TableCell colSpan={7} align="right" sx={{ fontWeight: 700 }}>
+                        Total reimbursement
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>
+                        {formatPaise(selectedTotalPaise)}
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
           </Paper>
+
+          <PlainMoneySummary>
+            {selectedClaims.length > 0
+              ? `You are reimbursing ${formatPaise(selectedTotalPaise)} to ${employee ? partyLabel(employee) : 'the selected employee'} across ${selectedClaims.length} claim${selectedClaims.length === 1 ? '' : 's'} from ${paidFromLedger ? paidFromLedger.name : 'your chosen account'}.`
+              : 'Pick an employee and tick one or more payable claims above to see a plain-English summary.'}
+          </PlainMoneySummary>
 
           <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end' }}>
             <Button

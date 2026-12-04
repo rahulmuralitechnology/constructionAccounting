@@ -16,6 +16,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -324,7 +325,7 @@ export function PayablesPage() {
               label="Show"
               value={status}
               onChange={(event) => setStatus(event.target.value as PayableStatus | 'all')}
-              sx={{ minWidth: 200 }}
+              sx={{ minWidth: { xs: 0, sm: 200 } }}
             >
               <MenuItem value="all">All outstanding</MenuItem>
               {(Object.keys(PAYABLE_STATUS_LABELS) as PayableStatus[]).map((key) => (
@@ -339,7 +340,7 @@ export function PayablesPage() {
               onChange={(_, next) => setPartyId(next?.id ?? null)}
               getOptionLabel={(party) => party.name}
               isOptionEqualToValue={(a, b) => a.id === b.id}
-              sx={{ flexGrow: 1, minWidth: 260 }}
+              sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 260 } }}
               renderInput={(params) => (
                 <TextField {...params} label="Supplier" placeholder="All suppliers" />
               )}
@@ -349,7 +350,7 @@ export function PayablesPage() {
               label="Party type"
               value={partyType}
               onChange={(event) => setPartyType(event.target.value as PartyType | 'all')}
-              sx={{ minWidth: 190 }}
+              sx={{ minWidth: { xs: 0, sm: 190 } }}
             >
               <MenuItem value="all">All types</MenuItem>
               {PAYABLE_PARTY_TYPES.map((type) => (
@@ -455,7 +456,7 @@ export function PayablesPage() {
                   onChange={(_, next) => setPaidFromLedger(next)}
                   getOptionLabel={(ledger) => ledger.name}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 220 }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
                   renderInput={(params) => (
                     <TextField {...params} required label="Paid from account" />
                   )}
@@ -474,7 +475,7 @@ export function PayablesPage() {
                   label="Payment mode"
                   value={mode}
                   onChange={(event) => setMode(event.target.value as PaymentMode)}
-                  sx={{ minWidth: 190 }}
+                  sx={{ minWidth: { xs: 0, sm: 190 } }}
                 >
                   {PAYMENT_MODES.map((opt) => (
                     <MenuItem key={opt.value} value={opt.value}>
@@ -497,35 +498,37 @@ export function PayablesPage() {
                 />
               </Stack>
 
-              <Table size="small" aria-label="Selected bills summary">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Supplier</TableCell>
-                    <TableCell>Invoice no.</TableCell>
-                    <TableCell align="right">Amount to pay</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {selectedBills.map((bill) => (
-                    <TableRow key={bill.billId}>
-                      <TableCell>{bill.partyName}</TableCell>
-                      <TableCell>{bill.supplierInvoiceNumber}</TableCell>
-                      <TableCell align="right">{formatPaise(bill.outstandingPaise)}</TableCell>
+              <TableContainer>
+                <Table size="small" aria-label="Selected bills summary">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Supplier</TableCell>
+                      <TableCell>Invoice no.</TableCell>
+                      <TableCell align="right">Amount to pay</TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={2} sx={{ fontWeight: 600 }}>
-                      Total payment ({selectedBills.length} bill
-                      {selectedBills.length === 1 ? '' : 's'})
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 600 }}>
-                      {formatPaise(selectedTotalPaise)}
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
+                  </TableHead>
+                  <TableBody>
+                    {selectedBills.map((bill) => (
+                      <TableRow key={bill.billId}>
+                        <TableCell>{bill.partyName}</TableCell>
+                        <TableCell>{bill.supplierInvoiceNumber}</TableCell>
+                        <TableCell align="right">{formatPaise(bill.outstandingPaise)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={2} sx={{ fontWeight: 600 }}>
+                        Total payment ({selectedBills.length} bill
+                        {selectedBills.length === 1 ? '' : 's'})
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600 }}>
+                        {formatPaise(selectedTotalPaise)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </TableContainer>
             </Stack>
           </DialogContent>
           <DialogActions>

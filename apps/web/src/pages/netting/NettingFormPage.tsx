@@ -32,7 +32,9 @@ import {
   type Party,
 } from '@ledgerworks/domain';
 import { ApiError, createNetting, listNettingOpenItems, updateNetting } from '../../api';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
 export interface NettingFormData {
   company: CompanySummary;
@@ -224,7 +226,27 @@ export function NettingFormPage() {
 
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
+          <Paper
+            variant="outlined"
+            role="region"
+            aria-label="What is netting?"
+            sx={{ p: 2, borderRadius: 1.5 }}
+          >
+            <Typography variant="body2">
+              <strong>What is netting?</strong> If the same contact is both your supplier and your
+              client, cancel out what you owe them against what they owe you — no cash or bank
+              money changes hands.
+            </Typography>
+          </Paper>
+
           <Paper variant="outlined" sx={{ p: 3 }}>
+            <Box sx={{ mb: 2.5 }}>
+              <FormStepBadge
+                step={1}
+                title="Choose the contact & open documents"
+                subtitle="Pick one open payable and one open receivable for the same contact."
+              />
+            </Box>
             <Grid container spacing={2.5}>
               <Grid size={{ xs: 12, sm: 8 }}>
                 <Autocomplete
@@ -388,6 +410,22 @@ export function NettingFormPage() {
               </Grid>
             </Grid>
           </Paper>
+
+          <PlainMoneySummary>
+            {(() => {
+              const parsedAmount = toPaise(amount);
+              if (
+                party &&
+                selectedPayable &&
+                selectedReceivable &&
+                Number.isSafeInteger(parsedAmount) &&
+                parsedAmount > 0
+              ) {
+                return `This cancels ${formatPaise(parsedAmount)} between ${selectedPayable.label} and ${selectedReceivable.label} for ${partyLabel(party)} — no bank or cash transfer happens.`;
+              }
+              return 'Choose a contact, one payable bill, and one receivable invoice above to see a plain-English summary.';
+            })()}
+          </PlainMoneySummary>
 
           <Stack direction="row" spacing={1.5}>
             <Button type="submit" variant="contained" disabled={saving}>

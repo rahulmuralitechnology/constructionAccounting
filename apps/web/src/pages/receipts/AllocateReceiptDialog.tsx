@@ -9,6 +9,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -153,106 +154,108 @@ export function AllocateReceiptDialog({
             {selected.voucher.number} for {selected.partyName}. Allocating updates invoice balances
             without posting a duplicate receipt voucher.
           </DialogContentText>
-          <Table aria-label="Allocate to invoices" size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Invoice no.</TableCell>
-                <TableCell>Due date</TableCell>
-                <TableCell align="right">Outstanding</TableCell>
-                <TableCell align="right" sx={{ width: 210 }}>
-                  Allocate now (₹)
-                </TableCell>
-                <TableCell aria-label="Actions" />
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {openInvoices.length === 0 && (
+          <TableContainer>
+            <Table aria-label="Allocate to invoices" size="small" sx={{ minWidth: 560 }}>
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={5}>
-                    <Typography color="text.secondary">
-                      {loading
-                        ? 'Loading invoices…'
-                        : 'This customer has no unpaid posted invoices.'}
-                    </Typography>
+                  <TableCell>Invoice no.</TableCell>
+                  <TableCell>Due date</TableCell>
+                  <TableCell align="right">Outstanding</TableCell>
+                  <TableCell align="right" sx={{ width: 210 }}>
+                    Allocate now (₹)
                   </TableCell>
+                  <TableCell aria-label="Actions" />
                 </TableRow>
-              )}
-              {openInvoices.map((invoice, index) => {
-                const error = errors[`allocations.${index}.amountPaise`];
-                const otherAllocated = allocations.reduce(
-                  (sum, item) =>
-                    item.invoiceId !== invoice.invoiceId &&
-                    Number.isSafeInteger(item.amountPaise) &&
-                    item.amountPaise > 0
-                      ? sum + item.amountPaise
-                      : sum,
-                  0,
-                );
-                const maxAvailable = Math.max(
-                  0,
-                  Math.min(invoice.outstandingPaise, selected.unallocatedPaise - otherAllocated),
-                );
-                return (
-                  <TableRow key={invoice.invoiceId}>
-                    <TableCell>{invoice.invoiceNumber}</TableCell>
-                    <TableCell>{formatIsoDate(invoice.dueDate)}</TableCell>
-                    <TableCell align="right">{formatPaise(invoice.outstandingPaise)}</TableCell>
-                    <TableCell align="right">
-                      <TextField
-                        label={`Allocate to ${invoice.invoiceNumber}`}
-                        size="small"
-                        value={amounts[invoice.invoiceId] ?? ''}
-                        onChange={(event) =>
-                          setAmounts((current) => ({
-                            ...current,
-                            [invoice.invoiceId]: event.target.value,
-                          }))
-                        }
-                        error={Boolean(error)}
-                        helperText={error}
-                        slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        size="small"
-                        disabled={maxAvailable <= 0}
-                        aria-label={`Allocate ${invoice.invoiceNumber} in full`}
-                        onClick={() =>
-                          setAmounts((current) => ({
-                            ...current,
-                            [invoice.invoiceId]: rupees(maxAvailable),
-                          }))
-                        }
-                      >
-                        Allocate max
-                      </Button>
+              </TableHead>
+              <TableBody>
+                {openInvoices.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      <Typography color="text.secondary">
+                        {loading
+                          ? 'Loading invoices…'
+                          : 'This customer has no unpaid posted invoices.'}
+                      </Typography>
                     </TableCell>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={3} align="right">
-                  Allocating now
-                </TableCell>
-                <TableCell align="right" aria-label="Allocating now">
-                  {formatPaise(allocatingNow)}
-                </TableCell>
-                <TableCell />
-              </TableRow>
-              <TableRow>
-                <TableCell colSpan={3} align="right">
-                  Remaining unallocated
-                </TableCell>
-                <TableCell align="right" aria-label="Remaining unallocated">
-                  {formatPaise(remainingUnallocated)}
-                </TableCell>
-                <TableCell />
-              </TableRow>
-            </TableFooter>
-          </Table>
+                )}
+                {openInvoices.map((invoice, index) => {
+                  const error = errors[`allocations.${index}.amountPaise`];
+                  const otherAllocated = allocations.reduce(
+                    (sum, item) =>
+                      item.invoiceId !== invoice.invoiceId &&
+                      Number.isSafeInteger(item.amountPaise) &&
+                      item.amountPaise > 0
+                        ? sum + item.amountPaise
+                        : sum,
+                    0,
+                  );
+                  const maxAvailable = Math.max(
+                    0,
+                    Math.min(invoice.outstandingPaise, selected.unallocatedPaise - otherAllocated),
+                  );
+                  return (
+                    <TableRow key={invoice.invoiceId}>
+                      <TableCell>{invoice.invoiceNumber}</TableCell>
+                      <TableCell>{formatIsoDate(invoice.dueDate)}</TableCell>
+                      <TableCell align="right">{formatPaise(invoice.outstandingPaise)}</TableCell>
+                      <TableCell align="right">
+                        <TextField
+                          label={`Allocate to ${invoice.invoiceNumber}`}
+                          size="small"
+                          value={amounts[invoice.invoiceId] ?? ''}
+                          onChange={(event) =>
+                            setAmounts((current) => ({
+                              ...current,
+                              [invoice.invoiceId]: event.target.value,
+                            }))
+                          }
+                          error={Boolean(error)}
+                          helperText={error}
+                          slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          size="small"
+                          disabled={maxAvailable <= 0}
+                          aria-label={`Allocate ${invoice.invoiceNumber} in full`}
+                          onClick={() =>
+                            setAmounts((current) => ({
+                              ...current,
+                              [invoice.invoiceId]: rupees(maxAvailable),
+                            }))
+                          }
+                        >
+                          Allocate max
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={3} align="right">
+                    Allocating now
+                  </TableCell>
+                  <TableCell align="right" aria-label="Allocating now">
+                    {formatPaise(allocatingNow)}
+                  </TableCell>
+                  <TableCell />
+                </TableRow>
+                <TableRow>
+                  <TableCell colSpan={3} align="right">
+                    Remaining unallocated
+                  </TableCell>
+                  <TableCell align="right" aria-label="Remaining unallocated">
+                    {formatPaise(remainingUnallocated)}
+                  </TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </TableContainer>
         </Stack>
       </DialogContent>
       <DialogActions>

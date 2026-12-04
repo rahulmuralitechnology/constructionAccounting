@@ -15,6 +15,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -331,36 +332,38 @@ export function TaxCodesPage() {
                     <Typography variant="subtitle2" sx={{ mb: 1 }}>
                       Rate schedule
                     </Typography>
-                    <Table size="small" aria-label={`Rate schedule for ${selected.code}`}>
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>Effective from</TableCell>
-                          <TableCell align="right">Rate</TableCell>
-                          <TableCell>Status</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {selected.rates.map((rate) => {
-                          const badge = rateStatus(rate, activeEffectiveId, today);
-                          return (
-                            <TableRow key={rate.id} selected={rate.id === activeEffectiveId}>
-                              <TableCell>{formatIsoDate(rate.effectiveFrom)}</TableCell>
-                              <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                                {formatTaxRateBp(rate.rateBp)}
-                              </TableCell>
-                              <TableCell>
-                                <Chip
-                                  size="small"
-                                  label={badge.label}
-                                  color={badge.color}
-                                  variant={badge.variant}
-                                />
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
+                    <TableContainer>
+                      <Table size="small" aria-label={`Rate schedule for ${selected.code}`}>
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Effective from</TableCell>
+                            <TableCell align="right">Rate</TableCell>
+                            <TableCell>Status</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {selected.rates.map((rate) => {
+                            const badge = rateStatus(rate, activeEffectiveId, today);
+                            return (
+                              <TableRow key={rate.id} selected={rate.id === activeEffectiveId}>
+                                <TableCell>{formatIsoDate(rate.effectiveFrom)}</TableCell>
+                                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                                  {formatTaxRateBp(rate.rateBp)}
+                                </TableCell>
+                                <TableCell>
+                                  <Chip
+                                    size="small"
+                                    label={badge.label}
+                                    color={badge.color}
+                                    variant={badge.variant}
+                                  />
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
                   </Box>
 
                   <RecordHistory entries={history} />

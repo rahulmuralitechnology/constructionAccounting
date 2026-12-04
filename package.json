@@ -29,7 +29,10 @@
     "e2e:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop",
     "e2e:headed:web": "pnpm deploy:up && playwright test --project=web --headed",
     "e2e:headed:desktop": "pnpm build && pnpm deploy:up && playwright test --project=desktop --headed",
-    "demo:record": "node demo/scripts/run-demo.mjs"
+    "demo:record": "node demo/scripts/run-demo.mjs",
+    "chapters:portal": "node scripts/build-recordings-portal.mjs",
+    "user-guide:portal": "node scripts/build-user-guide-portal.mjs",
+    "recordings:portal": "node scripts/build-all-recordings-index.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

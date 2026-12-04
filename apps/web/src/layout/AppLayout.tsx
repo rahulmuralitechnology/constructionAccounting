@@ -25,6 +25,7 @@ import Chip from '@mui/material/Chip';
 import Collapse from '@mui/material/Collapse';
 import Divider from '@mui/material/Divider';
 import Drawer from '@mui/material/Drawer';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import InputAdornment from '@mui/material/InputAdornment';
 import List from '@mui/material/List';
@@ -33,6 +34,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Toolbar from '@mui/material/Toolbar';
 import Tooltip from '@mui/material/Tooltip';
@@ -93,6 +95,7 @@ import {
 } from '@ledgerworks/domain';
 import { getNotifications } from '../api';
 import { GlobalSearchDialog } from '../components/GlobalSearchDialog';
+import { TaskChooserDialog } from '../components/TaskChooserDialog';
 import {
   NotificationBell,
   NOTIFICATIONS_UPDATED_EVENT,
@@ -143,6 +146,34 @@ interface NavItem {
 
 const DRAWER_WIDTH = 268;
 const NAV_STORAGE_KEY = 'ledgerworks.nav.expandedGroups';
+const SIMPLE_SIDEBAR_KEY = 'ledgerworks.nav.simpleSidebar';
+
+const SIMPLE_GROUP_PATHS = new Set([
+  '/home',
+  '/search',
+  '/notifications',
+  '/sync-issues',
+  '/owner-dashboard',
+  '/owner-approvals',
+  '/help',
+  '/security',
+]);
+
+function readSimpleSidebar(): boolean {
+  try {
+    return window.localStorage.getItem(SIMPLE_SIDEBAR_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSimpleSidebar(next: boolean) {
+  try {
+    window.localStorage.setItem(SIMPLE_SIDEBAR_KEY, next ? '1' : '0');
+  } catch {
+    // Ignore storage write errors.
+  }
+}
 
 function readStoredGroups(): Partial<Record<NavGroupId, boolean>> {
   try {
@@ -320,6 +351,7 @@ function groupItems(
 function CollapsibleNavGroup({
   id,
   title,
+  subtitle,
   expanded,
   onToggle,
   items,
@@ -327,33 +359,43 @@ function CollapsibleNavGroup({
 }: {
   id: NavGroupId;
   title: string;
+  subtitle?: string;
   expanded: boolean;
   onToggle: () => void;
   items: Array<NavItem & { selected: boolean }>;
   onNavigate: () => void;
 }) {
   const listId = `nav-group-${id}`;
+  const headerButton = (
+    <ListItemButton
+      onClick={onToggle}
+      aria-expanded={expanded}
+      aria-controls={listId}
+      sx={{ borderRadius: 1, py: 0.5, px: 1.5 }}
+    >
+      <ListItemText
+        primary={
+          <Typography variant="overline" color="text.secondary" noWrap>
+            {title}
+          </Typography>
+        }
+      />
+      {expanded ? (
+        <ExpandMoreIcon fontSize="small" color="action" />
+      ) : (
+        <ChevronRightIcon fontSize="small" color="action" />
+      )}
+    </ListItemButton>
+  );
   return (
     <Box sx={{ px: 1, pt: 0.5 }}>
-      <ListItemButton
-        onClick={onToggle}
-        aria-expanded={expanded}
-        aria-controls={listId}
-        sx={{ borderRadius: 1, py: 0.5, px: 1.5 }}
-      >
-        <ListItemText
-          primary={
-            <Typography variant="overline" color="text.secondary" noWrap>
-              {title}
-            </Typography>
-          }
-        />
-        {expanded ? (
-          <ExpandMoreIcon fontSize="small" color="action" />
-        ) : (
-          <ChevronRightIcon fontSize="small" color="action" />
-        )}
-      </ListItemButton>
+      {subtitle ? (
+        <Tooltip describeChild title={subtitle} placement="right" arrow>
+          {headerButton}
+        </Tooltip>
+      ) : (
+        headerButton
+      )}
       <Collapse in={expanded} unmountOnExit={false}>
         <List id={listId} aria-label={title} dense disablePadding>
           {items.map((item) => (
@@ -431,8 +473,10 @@ export function AppLayout() {
   const wide = useMediaQuery(theme.breakpoints.up('md'));
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [taskChooserOpen, setTaskChooserOpen] = useState(false);
   const [quickCreateAnchor, setQuickCreateAnchor] = useState<HTMLElement | null>(null);
   const [menuFilter, setMenuFilter] = useState('');
+  const [simpleSidebar, setSimpleSidebar] = useState<boolean>(readSimpleSidebar);
   const [expandedGroups, setExpandedGroups] =
     useState<Partial<Record<NavGroupId, boolean>>>(readStoredGroups);
   const [notifications, setNotifications] = useState<NotificationsResponse | null>(null);
@@ -600,10 +644,18 @@ export function AppLayout() {
   };
 
   const filteredCompanyGroups = companyGroups
+    .filter((group) =>
+      simpleSidebar && !normalizedFilter
+        ? group.id === 'workspace' || group.id === 'operations'
+        : true,
+    )
     .map((group) => ({
       ...group,
       items: group.items
-        .filter((item) => matchesFilter(item.label, item.keywords))
+        .filter((item) => {
+          if (simpleSidebar && !normalizedFilter && item.id === 'vouchers') return false;
+          return matchesFilter(item.label, item.keywords);
+        })
         .map((item) => ({
           label: item.label,
           to: `/c/${current!.id}/${item.path}`,
@@ -614,7 +666,14 @@ export function AppLayout() {
     .filter((group) => group.items.length > 0);
 
   const filteredGroupSectionItems = rawGroupItems
-    .filter((item) => matchesFilter(item.label, item.keywords))
+    .filter((item) => {
+      const itemPath = item.to.split('?')[0] ?? item.to;
+      if (simpleSidebar && !normalizedFilter) {
+        const isAllowed = SIMPLE_GROUP_PATHS.has(itemPath) || itemPath.endsWith('/notifications');
+        if (!isAllowed) return false;
+      }
+      return matchesFilter(item.label, item.keywords);
+    })
     .map((item) => {
       const itemPath = item.to.split('?')[0] ?? item.to;
       return {
@@ -625,7 +684,7 @@ export function AppLayout() {
 
   const navigation = (
     <Box component="nav" aria-label="Side navigation" sx={{ overflowY: 'auto', pb: 2 }}>
-      <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
+      <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
         <TextField
           size="small"
           fullWidth
@@ -654,6 +713,31 @@ export function AppLayout() {
             },
           }}
         />
+        <Tooltip
+          describeChild
+          title="Show only everyday screens and hide CA reports & setup"
+          placement="right"
+        >
+          <FormControlLabel
+            sx={{ mt: 0.5, ml: 0 }}
+            control={
+              <Switch
+                size="small"
+                checked={simpleSidebar}
+                onChange={(event) => {
+                  const next = event.target.checked;
+                  setSimpleSidebar(next);
+                  writeSimpleSidebar(next);
+                }}
+              />
+            }
+            label={
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                Simple sidebar
+              </Typography>
+            }
+          />
+        </Tooltip>
       </Box>
 
       {current && (
@@ -690,6 +774,7 @@ export function AppLayout() {
             key={group.id}
             id={group.id}
             title={group.title}
+            subtitle={group.subtitle}
             expanded={isExpanded}
             onToggle={() => toggleGroup(group.id, isExpanded)}
             items={group.items}
@@ -720,6 +805,16 @@ export function AppLayout() {
             No matching pages
           </Typography>
         )}
+
+      {simpleSidebar && !normalizedFilter && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          sx={{ display: 'block', px: 2.5, pt: 1.5 }}
+        >
+          Simple sidebar is on — toggle off anytime for Reports &amp; CA setup.
+        </Typography>
+      )}
     </Box>
   );
 
@@ -769,7 +864,7 @@ export function AppLayout() {
                 variant="outlined"
                 label="Read-only tunnel"
                 aria-label="Tunnel mode"
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                sx={{ display: { xs: 'none', lg: 'inline-flex' } }}
               />
             )}
             {desktopConnection?.state === 'connected' && (
@@ -782,7 +877,7 @@ export function AppLayout() {
                 color={desktopConnection.network === 'tailscale' ? 'info' : 'default'}
                 label={desktopConnection.network === 'tailscale' ? 'Tailscale' : 'Office LAN'}
                 aria-label="Desktop server network"
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                sx={{ display: { xs: 'none', lg: 'inline-flex' } }}
               />
             )}
             {syncStatus?.offline && (
@@ -791,7 +886,7 @@ export function AppLayout() {
                 color="warning"
                 variant="outlined"
                 label="Working offline"
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                sx={{ display: { xs: 'none', lg: 'inline-flex' } }}
               />
             )}
             {(syncStatus?.issuesCount ?? 0) > 0 && (
@@ -804,7 +899,7 @@ export function AppLayout() {
                 label={`${syncStatus!.issuesCount} sync ${
                   syncStatus!.issuesCount === 1 ? 'issue' : 'issues'
                 }`}
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                sx={{ display: { xs: 'none', lg: 'inline-flex' } }}
               />
             )}
             {(syncStatus?.pendingCount ?? 0) > 0 && (
@@ -815,7 +910,7 @@ export function AppLayout() {
                 label={`${syncStatus!.pendingCount} pending ${
                   syncStatus!.pendingCount === 1 ? 'change' : 'changes'
                 }`}
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                sx={{ display: { xs: 'none', lg: 'inline-flex' } }}
               />
             )}
             {(syncStatus?.pendingAttachmentsCount ?? 0) > 0 && (
@@ -826,7 +921,7 @@ export function AppLayout() {
                 label={`${syncStatus!.pendingAttachmentsCount} pending ${
                   syncStatus!.pendingAttachmentsCount === 1 ? 'attachment' : 'attachments'
                 }`}
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                sx={{ display: { xs: 'none', lg: 'inline-flex' } }}
               />
             )}
             {!session.user.mfaSetupRequired && current && quickCreateActions.length > 0 && (
@@ -856,6 +951,7 @@ export function AppLayout() {
                   anchorEl={quickCreateAnchor}
                   open={Boolean(quickCreateAnchor)}
                   onClose={() => setQuickCreateAnchor(null)}
+                  slotProps={{ paper: { sx: { maxWidth: 340 } } }}
                 >
                   {quickCreateActions.map((action) => (
                     <MenuItem
@@ -864,10 +960,35 @@ export function AppLayout() {
                         setQuickCreateAnchor(null);
                         navigate(action.to);
                       }}
+                      sx={{ py: 0.9 }}
                     >
-                      {action.label}
+                      <ListItemText
+                        primary={action.label}
+                        secondary={action.description}
+                        slotProps={{
+                          primary: { variant: 'body2', fontWeight: 600 },
+                          secondary: { variant: 'caption', sx: { whiteSpace: 'normal' } },
+                        }}
+                      />
                     </MenuItem>
                   ))}
+                  <Divider />
+                  <MenuItem
+                    onClick={() => {
+                      setQuickCreateAnchor(null);
+                      setTaskChooserOpen(true);
+                    }}
+                    sx={{ py: 1 }}
+                  >
+                    <ListItemText
+                      primary="Not sure which one? Help me choose…"
+                      secondary="Pick what happened in plain English"
+                      slotProps={{
+                        primary: { variant: 'body2', fontWeight: 600, color: 'primary.main' },
+                        secondary: { variant: 'caption' },
+                      }}
+                    />
+                  </MenuItem>
                 </Menu>
               </>
             )}
@@ -896,7 +1017,10 @@ export function AppLayout() {
                   }}
                 >
                   <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
-                    Search (Ctrl+K)
+                    Search
+                  </Box>
+                  <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>
+                    {' '}(Ctrl+K)
                   </Box>
                 </Button>
               </Tooltip>
@@ -918,7 +1042,10 @@ export function AppLayout() {
           sx={{
             width: wide ? DRAWER_WIDTH : undefined,
             flexShrink: 0,
-            '& .MuiDrawer-paper': { width: DRAWER_WIDTH, boxSizing: 'border-box' },
+            '& .MuiDrawer-paper': {
+              width: { xs: 'min(268px, 85vw)', sm: DRAWER_WIDTH },
+              boxSizing: 'border-box',
+            },
           }}
         >
           <Toolbar />
@@ -979,6 +1106,16 @@ export function AppLayout() {
             currentCompany={current}
             session={session}
             onClose={() => setSearchOpen(false)}
+          />
+        )}
+        {!session.user.mfaSetupRequired && current && (
+          <TaskChooserDialog
+            open={taskChooserOpen}
+            onClose={() => setTaskChooserOpen(false)}
+            companyId={current.id}
+            canCreateAccounting={can(current.role, 'accounting', 'create')}
+            canViewProjects={can(current.role, 'projects', 'view')}
+            canCreateProjects={can(current.role, 'projects', 'create')}
           />
         )}
       </Box>

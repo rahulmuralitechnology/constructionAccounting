@@ -15,6 +15,7 @@ import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
@@ -57,6 +58,7 @@ import {
 import { ApiError, createVoucher, postVoucher, updateVoucher } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
@@ -468,7 +470,7 @@ export function VoucherFormPage() {
                     setType(raw as VoucherType);
                   }
                 }}
-                sx={{ minWidth: 220 }}
+                sx={{ minWidth: { xs: 0, sm: 220 } }}
               >
                 {VOUCHER_TYPES.map((option) => (
                   <MenuItem key={option.value} value={option.value}>
@@ -725,15 +727,16 @@ export function VoucherFormPage() {
             </Paper>
           ) : (
             <Paper variant="outlined">
-              <Table aria-label="Voucher lines">
-                <TableHead>
-                  <TableRow>
-                    <TableCell sx={{ width: '50%' }}>Ledger</TableCell>
-                    <TableCell align="right">Debit (₹)</TableCell>
-                    <TableCell align="right">Credit (₹)</TableCell>
-                    <TableCell aria-label="Actions" />
-                  </TableRow>
-                </TableHead>
+              <TableContainer>
+                <Table aria-label="Voucher lines" sx={{ minWidth: 640 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ minWidth: 240 }}>Ledger</TableCell>
+                      <TableCell align="right" sx={{ minWidth: 130 }}>Debit (₹)</TableCell>
+                      <TableCell align="right" sx={{ minWidth: 130 }}>Credit (₹)</TableCell>
+                      <TableCell aria-label="Actions" sx={{ width: 48 }} />
+                    </TableRow>
+                  </TableHead>
                 <TableBody>
                   {lines.map((line, index) => {
                     const n = index + 1;
@@ -824,7 +827,7 @@ export function VoucherFormPage() {
                                     }
                                     error={Boolean(partyError)}
                                     helperText={partyError}
-                                    sx={{ minWidth: 240 }}
+                                    sx={{ minWidth: 220 }}
                                   >
                                     <MenuItem value="">
                                       <em>None</em>
@@ -866,7 +869,7 @@ export function VoucherFormPage() {
                                       }
                                       error={Boolean(error)}
                                       helperText={error}
-                                      sx={{ minWidth: 200 }}
+                                      sx={{ minWidth: 190 }}
                                     >
                                       <MenuItem value="">
                                         <em>None</em>
@@ -888,6 +891,7 @@ export function VoucherFormPage() {
                   })}
                 </TableBody>
               </Table>
+              </TableContainer>
               <Box sx={{ p: 2 }}>
                 <Button
                   startIcon={<AddIcon />}
@@ -901,6 +905,45 @@ export function VoucherFormPage() {
           )}
 
           <VoucherTotals lines={counted} />
+
+          {(totals.debit > 0 || totals.credit > 0) && (
+            <PlainMoneySummary hint="Save draft keeps this entry editable; Owner approval is required before posting to accounts.">
+              {guidedActive ? (
+                guidedKind === 'payment' ? (
+                  <>
+                    Paying <strong>{formatPaise(totals.debit)}</strong> from{' '}
+                    <strong>{guidedCreditLine.ledger?.name ?? 'selected account'}</strong> to{' '}
+                    <strong>{guidedDebitLine.ledger?.name ?? 'destination account'}</strong> —
+                    balanced automatically.
+                  </>
+                ) : guidedKind === 'receipt' ? (
+                  <>
+                    Receiving <strong>{formatPaise(totals.debit)}</strong> into{' '}
+                    <strong>{guidedDebitLine.ledger?.name ?? 'selected account'}</strong> from{' '}
+                    <strong>{guidedCreditLine.ledger?.name ?? 'source account'}</strong> —
+                    balanced automatically.
+                  </>
+                ) : (
+                  <>
+                    Transferring <strong>{formatPaise(totals.debit)}</strong> from{' '}
+                    <strong>{guidedCreditLine.ledger?.name ?? 'source account'}</strong> to{' '}
+                    <strong>{guidedDebitLine.ledger?.name ?? 'destination account'}</strong> —
+                    balanced automatically.
+                  </>
+                )
+              ) : totals.balanced ? (
+                <>
+                  Balanced accounting journal of <strong>{formatPaise(totals.debit)}</strong>{' '}
+                  (debits equal credits).
+                </>
+              ) : (
+                <>
+                  Unbalanced journal: Debits {formatPaise(totals.debit)} vs Credits{' '}
+                  {formatPaise(totals.credit)} — debits must equal credits before posting.
+                </>
+              )}
+            </PlainMoneySummary>
+          )}
 
           <StickyActionBar
             summary={

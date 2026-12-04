@@ -175,7 +175,7 @@ function WorkflowEditor({
                   }
                   error={Boolean(errors[`steps.${index}.approverRole`])}
                   helperText={errors[`steps.${index}.approverRole`]}
-                  sx={{ minWidth: 240 }}
+                  sx={{ minWidth: { xs: 0, sm: 240 } }}
                 >
                   {APPROVER_ROLES.map((role) => (
                     <MenuItem key={role} value={role}>
@@ -204,7 +204,7 @@ function WorkflowEditor({
                     error={Boolean(conditionError)}
                     helperText={conditionError ?? 'Blank for every amount.'}
                     slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                    sx={{ minWidth: 220 }}
+                    sx={{ minWidth: { xs: 0, sm: 220 } }}
                   />
                   {projects.length > 0 && (
                     <TextField
@@ -215,7 +215,7 @@ function WorkflowEditor({
                       disabled={!canEdit}
                       onChange={(event) => update(index, { projectId: event.target.value })}
                       error={Boolean(errors[`steps.${index}.projectId`])}
-                      sx={{ minWidth: 240 }}
+                      sx={{ minWidth: { xs: 0, sm: 240 } }}
                     >
                       <MenuItem value="">All projects</MenuItem>
                       {projects.map((project) => (

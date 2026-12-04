@@ -37,10 +37,12 @@ import TableFooter from '@mui/material/TableFooter';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -158,6 +160,28 @@ export function projectCostEntryPath(
 
 type ProjectTab = 'overview' | 'billing' | 'operations' | 'setup';
 
+const PROJECT_GUIDE_DISMISSED_KEY = 'ledgerworks.projectGuide.dismissed';
+
+function readProjectGuideDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(PROJECT_GUIDE_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeProjectGuideDismissed(dismissed: boolean): void {
+  try {
+    if (dismissed) {
+      window.localStorage.setItem(PROJECT_GUIDE_DISMISSED_KEY, '1');
+    } else {
+      window.localStorage.removeItem(PROJECT_GUIDE_DISMISSED_KEY);
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 const OPERATIONS_HASHES = new Set([
   '#materials-heading',
   '#equipment-heading',
@@ -238,6 +262,12 @@ export function ProjectPage() {
   }
 
   const [personId, setPersonId] = useState('');
+  const [guideDismissed, setGuideDismissed] = useState(readProjectGuideDismissed);
+
+  function dismissProjectGuide() {
+    setGuideDismissed(true);
+    writeProjectGuideDismissed(true);
+  }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -599,12 +629,119 @@ export function ProjectPage() {
             aria-label="Project sections"
             sx={{ mt: 1.5, borderTop: 1, borderColor: 'divider' }}
           >
-            <Tab value="overview" label="Overview & Costs" />
-            <Tab value="billing" label="Billing & Revenue" />
-            <Tab value="operations" label="Site Operations" />
-            <Tab value="setup" label="Sub-sites, Team & History" />
+            <Tab
+              value="overview"
+              label={
+                <Tooltip
+                  describeChild
+                  placement="bottom"
+                  title="Contract summary, Budget vs Actual, Profitability, and every cost booked to this project"
+                  arrow
+                >
+                  <span>Overview &amp; Costs</span>
+                </Tooltip>
+              }
+            />
+            <Tab
+              value="billing"
+              label={
+                <Tooltip
+                  describeChild
+                  placement="bottom"
+                  title="Client milestones, extra work variations, and agreed-rate billing"
+                  arrow
+                >
+                  <span>Billing &amp; Revenue</span>
+                </Tooltip>
+              }
+            />
+            <Tab
+              value="operations"
+              label={
+                <Tooltip
+                  describeChild
+                  placement="bottom"
+                  title="Daily labour attendance, site materials received/issued, and equipment hire"
+                  arrow
+                >
+                  <span>Site Operations</span>
+                </Tooltip>
+              }
+            />
+            <Tab
+              value="setup"
+              label={
+                <Tooltip
+                  describeChild
+                  placement="bottom"
+                  title="Optional sub-sites (e.g. Tower A / B), assigned team members, and audit log"
+                  arrow
+                >
+                  <span>Sub-sites, Team &amp; History</span>
+                </Tooltip>
+              }
+            />
           </Tabs>
         </Paper>
+
+        {!guideDismissed && (
+          <Paper
+            variant="outlined"
+            role="region"
+            aria-label="Project workspace guide"
+            sx={{ p: 2, borderRadius: 1.5 }}
+          >
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+            >
+              <Stack spacing={1} sx={{ flex: 1 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  New to this project workspace? Jump straight to what you need:
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => handleTabChange('operations')}
+                  >
+                    Log labour attendance
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => handleTabChange('operations')}
+                  >
+                    Track site materials
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => handleTabChange('overview')}
+                  >
+                    Check profit &amp; budget
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => handleTabChange('billing')}
+                  >
+                    Record milestone / variation
+                  </Button>
+                </Stack>
+              </Stack>
+              <IconButton
+                size="small"
+                aria-label="Dismiss project guide"
+                onClick={dismissProjectGuide}
+                sx={{ alignSelf: { xs: 'flex-end', sm: 'flex-start' } }}
+              >
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Stack>
+          </Paper>
+        )}
 
         {project.status === 'closed' && (
           <Alert severity="warning">
@@ -794,7 +931,7 @@ export function ProjectPage() {
           <Box aria-label="Project cost filters" sx={{ px: 3, pb: 2 }}>
             <Grid container spacing={2} sx={{ alignItems: 'center' }}>
               {project.sites.length >= 2 && (
-                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                   <TextField
                     select
                     fullWidth
@@ -818,7 +955,7 @@ export function ProjectPage() {
                 </Grid>
               )}
 
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
                 <TextField
                   select
                   fullWidth
@@ -842,7 +979,7 @@ export function ProjectPage() {
                 </TextField>
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 6, md: 2.5 }}>
+              <Grid size={{ xs: 12, sm: 6, lg: 2.5 }}>
                 <DatePicker
                   label="From date"
                   value={costFromDate}
@@ -852,7 +989,7 @@ export function ProjectPage() {
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 6, md: 2.5 }}>
+              <Grid size={{ xs: 12, sm: 6, lg: 2.5 }}>
                 <DatePicker
                   label="To date"
                   value={costToDate}
@@ -863,7 +1000,7 @@ export function ProjectPage() {
               </Grid>
 
               {hasCostFilters && (
-                <Grid size={{ xs: 12, md: 1 }}>
+                <Grid size={{ xs: 12, lg: 1 }}>
                   <Button variant="text" size="small" onClick={clearCostFilters}>
                     Clear filters
                   </Button>
@@ -1511,7 +1648,7 @@ function SiteFormContent({
               onChange={(event) => setCode(event.target.value)}
               error={Boolean(errors.code)}
               helperText={errors.code ?? 'For example SITE-A'}
-              sx={{ sm: { width: 200 } }}
+              sx={{ width: { xs: '100%', sm: 200 } }}
             />
             <TextField
               label="Site name"

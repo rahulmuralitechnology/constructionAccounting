@@ -259,7 +259,7 @@ export function TransferDialog({
                 required
                 error={Boolean(errors.mode)}
                 helperText={errors.mode}
-                sx={{ minWidth: 190 }}
+                sx={{ minWidth: { xs: 0, sm: 190 } }}
               >
                 {TRANSFER_PAYMENT_MODES.map((option) => (
                   <MenuItem key={option} value={option}>

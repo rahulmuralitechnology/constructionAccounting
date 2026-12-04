@@ -30,7 +30,9 @@ import EngineeringIcon from '@mui/icons-material/Engineering';
 import EventRepeatIcon from '@mui/icons-material/EventRepeat';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import GroupAddIcon from '@mui/icons-material/GroupAdd';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import PaymentsIcon from '@mui/icons-material/Payments';
+import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import RequestQuoteIcon from '@mui/icons-material/RequestQuote';
@@ -54,6 +56,9 @@ import {
   type TaxCode,
   type TdsSectionConfig,
 } from '@ledgerworks/domain';
+import { DailyWorkflowGuide } from '../../components/DailyWorkflowGuide';
+import { GettingStartedDialog } from '../../components/GettingStartedDialog';
+import { TaskChooserDialog } from '../../components/TaskChooserDialog';
 import { CompanyHeader } from './CompanyHeader';
 
 export interface CompanyOverviewData {
@@ -90,6 +95,30 @@ function writeSetupDismissed(companyId: string, dismissed: boolean): void {
       window.localStorage.setItem(setupDismissedKey(companyId), '1');
     } else {
       window.localStorage.removeItem(setupDismissedKey(companyId));
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function dailyGuideDismissedKey(companyId: string): string {
+  return `ledgerworks.dailyGuide.dismissed.${companyId}`;
+}
+
+function readDailyGuideDismissed(companyId: string): boolean {
+  try {
+    return window.localStorage.getItem(dailyGuideDismissedKey(companyId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeDailyGuideDismissed(companyId: string, dismissed: boolean): void {
+  try {
+    if (dismissed) {
+      window.localStorage.setItem(dailyGuideDismissedKey(companyId), '1');
+    } else {
+      window.localStorage.removeItem(dailyGuideDismissedKey(companyId));
     }
   } catch {
     // Ignore storage errors.
@@ -133,6 +162,11 @@ export function CompanyOverviewPage() {
   const today = todayInIndia();
 
   const [dismissed, setDismissed] = useState(() => readSetupDismissed(company.id));
+  const [dailyGuideDismissed, setDailyGuideDismissed] = useState(() =>
+    readDailyGuideDismissed(company.id),
+  );
+  const [taskChooserOpen, setTaskChooserOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
   const [attendanceAnchor, setAttendanceAnchor] = useState<HTMLElement | null>(null);
 
   const canViewAccounting = can(company.role, 'accounting', 'view');
@@ -253,6 +287,11 @@ export function CompanyOverviewPage() {
     writeSetupDismissed(company.id, next);
   }
 
+  function handleDismissDailyGuide(next: boolean) {
+    setDailyGuideDismissed(next);
+    writeDailyGuideDismissed(company.id, next);
+  }
+
   function handleAttendanceClick(event: React.MouseEvent<HTMLButtonElement>) {
     if (activeProjects.length === 1) {
       navigate(`${base}/projects/${activeProjects[0]!.id}`);
@@ -284,10 +323,23 @@ export function CompanyOverviewPage() {
         title="Overview"
         subtitle="Daily balances, pending work, and one-click shortcuts for this company."
         actions={
-          showSetupStrip && dismissed ? (
-            <Button size="small" variant="outlined" onClick={() => handleDismissSetup(false)}>
-              Show setup checklist ({completedSetupCount}/{setupItems.length})
-            </Button>
+          (showSetupStrip && dismissed) || dailyGuideDismissed ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              {showSetupStrip && dismissed && (
+                <Button size="small" variant="outlined" onClick={() => handleDismissSetup(false)}>
+                  Show setup checklist ({completedSetupCount}/{setupItems.length})
+                </Button>
+              )}
+              {dailyGuideDismissed && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => handleDismissDailyGuide(false)}
+                >
+                  Show daily guide
+                </Button>
+              )}
+            </Stack>
           ) : undefined
         }
       />
@@ -305,11 +357,11 @@ export function CompanyOverviewPage() {
         >
           <Stack spacing={1.75}>
             <Stack
-              direction={{ xs: 'column', sm: 'row' }}
+              direction="row"
               spacing={1}
-              sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+              sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
             >
-              <Box>
+              <Box sx={{ minWidth: 0 }}>
                 <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
                   {allSetupDone
                     ? 'Company setup ready'
@@ -337,7 +389,7 @@ export function CompanyOverviewPage() {
             />
             <Grid container spacing={1.5}>
               {setupItems.map((item) => (
-                <Grid key={item.id} size={{ xs: 12, sm: 6, md: 3 }}>
+                <Grid key={item.id} size={{ xs: 12, sm: 6, lg: 3 }}>
                   <Button
                     component={RouterLink}
                     to={item.to}
@@ -365,16 +417,79 @@ export function CompanyOverviewPage() {
                 </Grid>
               ))}
             </Grid>
+            {allSetupDone && bills.length === 0 && invoices.length === 0 && canCreateAccounting && (
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ flexWrap: 'wrap', alignItems: 'center', pt: 0.5 }}
+              >
+                <Typography variant="body2" color="text.secondary">
+                  Next: record your first transaction:
+                </Typography>
+                <Button
+                  component={RouterLink}
+                  to={`${base}/bills/new`}
+                  size="small"
+                  variant="contained"
+                >
+                  Record first Purchase Bill
+                </Button>
+                <Button
+                  component={RouterLink}
+                  to={`${base}/invoices/new`}
+                  size="small"
+                  variant="outlined"
+                >
+                  Create first Client Invoice
+                </Button>
+              </Stack>
+            )}
           </Stack>
         </Paper>
       )}
 
+      {/* Role-tailored daily workflow guide */}
+      <DailyWorkflowGuide
+        company={company}
+        pendingApprovalsCount={approvals.length}
+        hasContacts={parties.length > 0}
+        hasProjects={projects.length > 0}
+        onOpenTaskChooser={() => setTaskChooserOpen(true)}
+        dismissed={dailyGuideDismissed}
+        onDismiss={() => handleDismissDailyGuide(true)}
+      />
+
       {/* One-click quick actions */}
       {(canViewProjects || canCreateAccounting) && (
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 1.5 }}>
-          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 1.5 }}>
-            Quick actions
-          </Typography>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 1.5 }}
+          >
+            <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
+              Quick actions
+            </Typography>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              <Button
+                size="small"
+                variant="text"
+                startIcon={<PlayCircleOutlineIcon />}
+                onClick={() => setTourOpen(true)}
+              >
+                2-min tour
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                startIcon={<HelpOutlineIcon />}
+                onClick={() => setTaskChooserOpen(true)}
+              >
+                What happened today?
+              </Button>
+            </Stack>
+          </Stack>
           <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {canViewProjects && (
               <>
@@ -480,7 +595,7 @@ export function CompanyOverviewPage() {
       {/* Plain-English KPI cards */}
       <Grid container spacing={2}>
         {canViewAccounting && (
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
             <Card variant="outlined" sx={{ height: '100%' }}>
               <CardActionArea
                 component={RouterLink}
@@ -529,7 +644,7 @@ export function CompanyOverviewPage() {
         )}
 
         {canViewAccounting && !isPm && (
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
             <Card variant="outlined" sx={{ height: '100%' }}>
               <CardActionArea
                 component={RouterLink}
@@ -578,7 +693,7 @@ export function CompanyOverviewPage() {
         )}
 
         {canViewAccounting && !isPm && (
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
             <Card variant="outlined" sx={{ height: '100%' }}>
               <CardActionArea
                 component={RouterLink}
@@ -627,7 +742,7 @@ export function CompanyOverviewPage() {
         )}
 
         {canViewProjects && (
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
             <Card variant="outlined" sx={{ height: '100%' }}>
               <CardActionArea
                 component={RouterLink}
@@ -865,6 +980,22 @@ export function CompanyOverviewPage() {
           </Grid>
         )}
       </Grid>
+
+      <TaskChooserDialog
+        open={taskChooserOpen}
+        onClose={() => setTaskChooserOpen(false)}
+        companyId={company.id}
+        canCreateAccounting={canCreateAccounting}
+        canViewProjects={canViewProjects}
+        canCreateProjects={canCreateProjects}
+        activeProjects={activeProjects}
+      />
+
+      <GettingStartedDialog
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        isOwner={company.role === null}
+      />
     </Stack>
   );
 }

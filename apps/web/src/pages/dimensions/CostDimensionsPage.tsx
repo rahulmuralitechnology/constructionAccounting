@@ -14,6 +14,7 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -140,24 +141,26 @@ export function CostDimensionsPage() {
                       No {title.toLowerCase()} yet.
                     </Typography>
                   ) : (
-                    <Table size="small" aria-label={title}>
-                      <TableHead>
-                        <TableRow>
-                          <TableCell sx={{ width: 140 }}>Code</TableCell>
-                          <TableCell>Name</TableCell>
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {rows.map((value) => (
-                          <TableRow key={value.id}>
-                            <TableCell>
-                              <Typography variant="code">{value.code}</Typography>
-                            </TableCell>
-                            <TableCell>{value.name}</TableCell>
+                    <TableContainer>
+                      <Table size="small" aria-label={title}>
+                        <TableHead>
+                          <TableRow>
+                            <TableCell sx={{ width: 140 }}>Code</TableCell>
+                            <TableCell>Name</TableCell>
                           </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                        </TableHead>
+                        <TableBody>
+                          {rows.map((value) => (
+                            <TableRow key={value.id}>
+                              <TableCell>
+                                <Typography variant="code">{value.code}</Typography>
+                              </TableCell>
+                              <TableCell>{value.name}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
                   )}
                 </Paper>
               </Grid>

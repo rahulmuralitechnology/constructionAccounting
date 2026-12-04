@@ -567,10 +567,11 @@ export function ProjectReportsPage() {
         <UnsyncedReportBanner companyId={company.id} />
 
         {/* Filter bar */}
-        <Paper variant="outlined" sx={{ p: 2.5 }}>
+        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 } }}>
           <Stack
             direction={{ xs: 'column', md: 'row' }}
             spacing={2}
+            useFlexGap
             sx={{ alignItems: { md: 'center' }, flexWrap: 'wrap' }}
           >
             <TextField
@@ -585,7 +586,7 @@ export function ProjectReportsPage() {
                   setSiteId(null);
                 }
               }}
-              sx={{ minWidth: 250, flex: 1.2 }}
+              sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 250 }, maxWidth: '100%', flex: { md: 1.2 } }}
             >
               {projects.length === 0 ? (
                 <MenuItem value={NONE_PROJECT}>No projects available</MenuItem>
@@ -606,7 +607,7 @@ export function ProjectReportsPage() {
               onChange={(event) =>
                 setSiteId(event.target.value === ALL_VALUE ? null : event.target.value)
               }
-              sx={{ minWidth: 210, flex: 1 }}
+              sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 210 }, maxWidth: '100%', flex: { md: 1 } }}
             >
               <MenuItem value={ALL_VALUE}>All sites</MenuItem>
               {activeSites.map((site) => (
@@ -638,7 +639,7 @@ export function ProjectReportsPage() {
                   }
                 }
               }}
-              sx={{ minWidth: 210, flex: 1 }}
+              sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 210 }, maxWidth: '100%', flex: { md: 1 } }}
             >
               <MenuItem value={ALL_VALUE}>All periods</MenuItem>
               {periodSelectValue === CUSTOM_PERIOD && (
@@ -659,7 +660,7 @@ export function ProjectReportsPage() {
                 setFromDate(next);
               }}
               format="DD/MM/YYYY"
-              slotProps={{ textField: { label: 'From date', sx: { minWidth: 165 } } }}
+              slotProps={{ textField: { label: 'From date', sx: { width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 165 } } } }}
             />
 
             <DatePicker
@@ -670,7 +671,7 @@ export function ProjectReportsPage() {
                 setToDate(next);
               }}
               format="DD/MM/YYYY"
-              slotProps={{ textField: { label: 'To date', sx: { minWidth: 165 } } }}
+              slotProps={{ textField: { label: 'To date', sx: { width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 165 } } } }}
             />
 
             <Button

@@ -453,6 +453,9 @@ export function TdsPage() {
           value={tab}
           onChange={(_, next: 'sections' | 'summary') => setTab(next)}
           aria-label="TDS views"
+          variant="scrollable"
+          scrollButtons="auto"
+          allowScrollButtonsMobile
         >
           <Tab label="TDS sections & thresholds" value="sections" />
           <Tab label="Party-wise TDS summary" value="summary" />
@@ -550,7 +553,7 @@ export function TdsPage() {
                   label="Party"
                   value={partyFilter}
                   onChange={(event) => setPartyFilter(event.target.value)}
-                  sx={{ minWidth: 220, flexGrow: 1 }}
+                  sx={{ minWidth: { xs: 0, sm: 220 }, flexGrow: 1 }}
                 >
                   <MenuItem value="">All parties</MenuItem>
                   {billableParties.map((party) => (

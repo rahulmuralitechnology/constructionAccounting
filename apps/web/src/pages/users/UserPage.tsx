@@ -15,6 +15,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -161,60 +162,62 @@ export function UserPage() {
               The owner can open and manage every company.
             </Typography>
           ) : (
-            <Table aria-label="Company access">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Company</TableCell>
-                  <TableCell>Role</TableCell>
-                  <TableCell align="right">Approval limit</TableCell>
-                  {canEditAccess && (
-                    <TableCell align="right">
-                      <Box component="span" sx={visuallyHidden}>
-                        Actions
-                      </Box>
-                    </TableCell>
-                  )}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {user.memberships.length === 0 && (
+            <TableContainer>
+              <Table aria-label="Company access">
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={4} sx={{ color: 'text.secondary' }}>
-                      No company access yet.
-                    </TableCell>
-                  </TableRow>
-                )}
-                {user.memberships.map((membership) => (
-                  <TableRow key={membership.companyId}>
-                    <TableCell>
-                      {membership.companyName} ({membership.companyCode})
-                    </TableCell>
-                    <TableCell>{roleLabel(membership.role)}</TableCell>
-                    <TableCell align="right">
-                      {typeof membership.approvalLimitPaise === 'number'
-                        ? formatPaise(membership.approvalLimitPaise)
-                        : 'No limit'}
-                    </TableCell>
+                    <TableCell>Company</TableCell>
+                    <TableCell>Role</TableCell>
+                    <TableCell align="right">Approval limit</TableCell>
                     {canEditAccess && (
                       <TableCell align="right">
-                        <IconButton
-                          aria-label={`Remove access to ${membership.companyName}`}
-                          disabled={busy}
-                          onClick={() =>
-                            run(
-                              () => removeMembership(user.id, membership.companyId),
-                              `Removed access to ${membership.companyName}.`,
-                            )
-                          }
-                        >
-                          <DeleteOutlineIcon />
-                        </IconButton>
+                        <Box component="span" sx={visuallyHidden}>
+                          Actions
+                        </Box>
                       </TableCell>
                     )}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {user.memberships.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} sx={{ color: 'text.secondary' }}>
+                        No company access yet.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {user.memberships.map((membership) => (
+                    <TableRow key={membership.companyId}>
+                      <TableCell>
+                        {membership.companyName} ({membership.companyCode})
+                      </TableCell>
+                      <TableCell>{roleLabel(membership.role)}</TableCell>
+                      <TableCell align="right">
+                        {typeof membership.approvalLimitPaise === 'number'
+                          ? formatPaise(membership.approvalLimitPaise)
+                          : 'No limit'}
+                      </TableCell>
+                      {canEditAccess && (
+                        <TableCell align="right">
+                          <IconButton
+                            aria-label={`Remove access to ${membership.companyName}`}
+                            disabled={busy}
+                            onClick={() =>
+                              run(
+                                () => removeMembership(user.id, membership.companyId),
+                                `Removed access to ${membership.companyName}.`,
+                              )
+                            }
+                          >
+                            <DeleteOutlineIcon />
+                          </IconButton>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
 
           {canEditAccess && (
@@ -230,7 +233,7 @@ export function UserPage() {
                 label="Company"
                 value={companyId}
                 onChange={(event) => setCompanyId(event.target.value)}
-                sx={{ minWidth: 240 }}
+                sx={{ minWidth: { xs: 0, sm: 240 } }}
               >
                 {companies.map((company) => (
                   <MenuItem key={company.id} value={company.id}>
@@ -243,7 +246,7 @@ export function UserPage() {
                 label="Role"
                 value={role}
                 onChange={(event) => setRole(event.target.value as CompanyRole)}
-                sx={{ minWidth: 220 }}
+                sx={{ minWidth: { xs: 0, sm: 220 } }}
               >
                 {COMPANY_ROLES.map((option) => (
                   <MenuItem key={option.value} value={option.value}>

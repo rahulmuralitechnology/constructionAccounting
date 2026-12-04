@@ -31,6 +31,8 @@ import {
   type TaxCode,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
+import { SpendingChooserStrip } from '../../components/SpendingChooserStrip';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
@@ -211,6 +213,8 @@ export function OfficeExpensesPage() {
           }
         />
 
+        <SpendingChooserStrip companyId={company.id} current="expenses" />
+
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField
             select
@@ -218,7 +222,7 @@ export function OfficeExpensesPage() {
             label="Filter by category"
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
-            sx={{ minWidth: 220 }}
+            sx={{ minWidth: { xs: 0, sm: 220 } }}
           >
             <MenuItem value="all">All categories</MenuItem>
             {sortedCategories.map((cat) => (
@@ -234,7 +238,7 @@ export function OfficeExpensesPage() {
             label="Filter by status"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: { xs: 0, sm: 200 } }}
           >
             <MenuItem value="all">All statuses</MenuItem>
             {STATUS_OPTIONS.map(([value, label]) => (
@@ -255,8 +259,29 @@ export function OfficeExpensesPage() {
             disableRowSelectionOnClick
             hideFooter={filteredExpenses.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/expenses/${row.id}`)}
-            localeText={{ noRowsLabel: 'No office expenses recorded yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () =>
+                expenses.length > 0 ? (
+                  <EmptyStateCard
+                    title="No matching office expenses."
+                    description="Try clearing the category or status filter to see all recorded expenses."
+                  />
+                ) : (
+                  <EmptyStateCard
+                    title="No office expenses recorded yet."
+                    description="Use Office Expenses for everyday spending like fuel, electricity, tea, repairs, or rent."
+                    example="e.g. site diesel, tea, office rent, or electricity bill"
+                    actionLabel={canCreate ? 'Record your first office expense' : undefined}
+                    actionDisabled={isOfflineReadOnly}
+                    onAction={() => navigate(`/c/${company.id}/expenses/new`)}
+                  />
+                ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

@@ -11,6 +11,7 @@ import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -284,6 +285,9 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
             }}
             aria-label="Ageing report type"
             sx={{ px: 2, borderBottom: 1, borderColor: 'divider' }}
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
           >
             <Tab value="payables" label="Payables ageing (AP)" />
             <Tab value="receivables" label="Receivables ageing (AR)" />
@@ -305,7 +309,7 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
               onChange={(event) =>
                 setProjectId(event.target.value === ALL_PROJECTS ? null : event.target.value)
               }
-              sx={{ minWidth: 230 }}
+              sx={{ minWidth: { xs: 0, sm: 230 } }}
             >
               <MenuItem value={ALL_PROJECTS}>All projects</MenuItem>
               {projects.map((project) => (
@@ -320,7 +324,7 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
               onChange={(_, next) => setPartyId(next?.id ?? null)}
               getOptionLabel={(option) => option.name}
               isOptionEqualToValue={(a, b) => a.id === b.id}
-              sx={{ flexGrow: 1, minWidth: 260 }}
+              sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 260 } }}
               renderInput={(params) => (
                 <TextField {...params} label="Party" placeholder="All parties" />
               )}
@@ -346,30 +350,32 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
               />
             )}
           </Stack>
-          <Table size="small" aria-label="Ageing bucket totals">
-            <TableHead>
-              <TableRow>
-                <TableCell align="right">{AGEING_BUCKET_LABELS.current}</TableCell>
-                <TableCell align="right">{AGEING_BUCKET_LABELS.days1To30}</TableCell>
-                <TableCell align="right">{AGEING_BUCKET_LABELS.days31To60}</TableCell>
-                <TableCell align="right">{AGEING_BUCKET_LABELS.days61To90}</TableCell>
-                <TableCell align="right">{AGEING_BUCKET_LABELS.daysOver90}</TableCell>
-                <TableCell align="right">Total</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              <TableRow>
-                <TableCell align="right">{formatPaise(section.totals.currentPaise)}</TableCell>
-                <TableCell align="right">{formatPaise(section.totals.days1To30Paise)}</TableCell>
-                <TableCell align="right">{formatPaise(section.totals.days31To60Paise)}</TableCell>
-                <TableCell align="right">{formatPaise(section.totals.days61To90Paise)}</TableCell>
-                <TableCell align="right">{formatPaise(section.totals.daysOver90Paise)}</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 700 }}>
-                  {formatPaise(section.totals.totalPaise)}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <TableContainer>
+            <Table size="small" aria-label="Ageing bucket totals">
+              <TableHead>
+                <TableRow>
+                  <TableCell align="right">{AGEING_BUCKET_LABELS.current}</TableCell>
+                  <TableCell align="right">{AGEING_BUCKET_LABELS.days1To30}</TableCell>
+                  <TableCell align="right">{AGEING_BUCKET_LABELS.days31To60}</TableCell>
+                  <TableCell align="right">{AGEING_BUCKET_LABELS.days61To90}</TableCell>
+                  <TableCell align="right">{AGEING_BUCKET_LABELS.daysOver90}</TableCell>
+                  <TableCell align="right">Total</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                <TableRow>
+                  <TableCell align="right">{formatPaise(section.totals.currentPaise)}</TableCell>
+                  <TableCell align="right">{formatPaise(section.totals.days1To30Paise)}</TableCell>
+                  <TableCell align="right">{formatPaise(section.totals.days31To60Paise)}</TableCell>
+                  <TableCell align="right">{formatPaise(section.totals.days61To90Paise)}</TableCell>
+                  <TableCell align="right">{formatPaise(section.totals.daysOver90Paise)}</TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 700 }}>
+                    {formatPaise(section.totals.totalPaise)}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <Paper variant="outlined">

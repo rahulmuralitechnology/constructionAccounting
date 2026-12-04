@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { resolveContextualHelpGuide, roleLabel, type CompanySummary } from '@ledgerworks/domain';
@@ -113,7 +114,15 @@ export function CompanyHeader({
           {matchedWorkspace.visibleTabs.map((tab) => (
             <Tab
               key={tab.path}
-              label={tab.label}
+              label={
+                tab.tooltip ? (
+                  <Tooltip describeChild title={tab.tooltip} arrow>
+                    <span>{tab.label}</span>
+                  </Tooltip>
+                ) : (
+                  tab.label
+                )
+              }
               value={tab.path}
               component={RouterLink}
               to={`/c/${company.id}/${tab.path}`}

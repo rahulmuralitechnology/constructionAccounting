@@ -21,6 +21,8 @@ import {
   type RecurringBillReminder,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
+import { SpendingChooserStrip } from '../../components/SpendingChooserStrip';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 import {
@@ -128,6 +130,7 @@ export function BillsPage() {
             )
           }
         />
+        <SpendingChooserStrip companyId={company.id} current="bills" />
         {created && (
           <Alert severity="success" aria-label="Recurring bills generated">
             {created}
@@ -151,8 +154,24 @@ export function BillsPage() {
             disableRowSelectionOnClick
             hideFooter={bills.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/bills/${row.id}`)}
-            localeText={{ noRowsLabel: 'No bills yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () => (
+                <EmptyStateCard
+                  title="No bills yet."
+                  description="Record bills you receive from material suppliers or subcontractors so you can track GST, TDS, and what is unpaid."
+                  example="e.g. a cement, steel, or subcontractor bill with GST"
+                  actionLabel={can(company.role, 'accounting', 'create') ? 'Add your first purchase bill' : undefined}
+                  actionDisabled={isOfflineReadOnly}
+                  onAction={() => navigate(`/c/${company.id}/bills/new`)}
+                  helpTo={`/help?companyId=${company.id}&guide=accountant-payables-tax`}
+                />
+              ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

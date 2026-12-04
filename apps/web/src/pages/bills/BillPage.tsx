@@ -24,6 +24,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -77,6 +78,13 @@ import {
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
+import {
+  findAdvanceAssetLedger,
+  findInputGstLedger,
+  findPayableLedger,
+  findRetentionPayableLedger,
+  findTdsPayableLedger,
+} from '../../components/defaultLedgers';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { EditRequestPanel } from '../approvals/EditRequestPanel';
@@ -226,7 +234,7 @@ export function BillPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Bill {bill.supplierInvoiceNumber}
                 </Typography>
@@ -595,66 +603,68 @@ export function BillPage() {
         </Paper>
 
         <Paper variant="outlined">
-          <Table aria-label="Bill lines">
-            <TableHead>
-              <TableRow>
-                <TableCell>#</TableCell>
-                <TableCell>Item</TableCell>
-                <TableCell>Ledger</TableCell>
-                {hasBillableLines && <TableCell>Billability</TableCell>}
-                <TableCell align="right">Quantity</TableCell>
-                <TableCell align="right">Rate</TableCell>
-                <TableCell align="right">Amount</TableCell>
-                <TableCell align="right">GST</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {bill.lines.map((line) => (
-                <TableRow key={line.lineNo}>
-                  <TableCell>{line.lineNo}</TableCell>
-                  <TableCell>{line.description}</TableCell>
-                  <TableCell>{line.ledgerName}</TableCell>
-                  {hasBillableLines && (
-                    <TableCell>
-                      <Stack
-                        direction="row"
-                        spacing={1}
-                        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-                      >
-                        <BillableStatusChip status={line.billableStatus ?? 'non_billable'} />
-                        {line.clientName ? (
-                          <Typography variant="caption" color="text.secondary">
-                            {line.clientName}
-                          </Typography>
-                        ) : null}
-                        {line.billedInvoiceId && line.billedInvoiceNumber ? (
-                          <Link
-                            component={RouterLink}
-                            to={`/c/${company.id}/invoices/${line.billedInvoiceId}`}
-                            variant="caption"
-                          >
-                            Billed on {line.billedInvoiceNumber}
-                          </Link>
-                        ) : null}
-                      </Stack>
-                    </TableCell>
-                  )}
-                  <TableCell align="right">{formatQuantity(line.quantityMilli)}</TableCell>
-                  <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
-                  <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
-                  <TableCell align="right">
-                    {formatPaise(line.taxPaise)} (
-                    {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
-                    {line.taxCodeCode && (
-                      <Typography variant="caption" color="text.secondary" component="div">
-                        {line.taxCodeCode}
-                      </Typography>
-                    )}
-                  </TableCell>
+          <TableContainer>
+            <Table aria-label="Bill lines">
+              <TableHead>
+                <TableRow>
+                  <TableCell>#</TableCell>
+                  <TableCell>Item</TableCell>
+                  <TableCell>Ledger</TableCell>
+                  {hasBillableLines && <TableCell>Billability</TableCell>}
+                  <TableCell align="right">Quantity</TableCell>
+                  <TableCell align="right">Rate</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                  <TableCell align="right">GST</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {bill.lines.map((line) => (
+                  <TableRow key={line.lineNo}>
+                    <TableCell>{line.lineNo}</TableCell>
+                    <TableCell>{line.description}</TableCell>
+                    <TableCell>{line.ledgerName}</TableCell>
+                    {hasBillableLines && (
+                      <TableCell>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                        >
+                          <BillableStatusChip status={line.billableStatus ?? 'non_billable'} />
+                          {line.clientName ? (
+                            <Typography variant="caption" color="text.secondary">
+                              {line.clientName}
+                            </Typography>
+                          ) : null}
+                          {line.billedInvoiceId && line.billedInvoiceNumber ? (
+                            <Link
+                              component={RouterLink}
+                              to={`/c/${company.id}/invoices/${line.billedInvoiceId}`}
+                              variant="caption"
+                            >
+                              Billed on {line.billedInvoiceNumber}
+                            </Link>
+                          ) : null}
+                        </Stack>
+                      </TableCell>
+                    )}
+                    <TableCell align="right">{formatQuantity(line.quantityMilli)}</TableCell>
+                    <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
+                    <TableCell align="right">
+                      {formatPaise(line.taxPaise)} (
+                      {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
+                      {line.taxCodeCode && (
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          {line.taxCodeCode}
+                        </Typography>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <BillTotals
@@ -809,6 +819,27 @@ function PostBillDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
+  const recommendedPayable = findPayableLedger(ledgers);
+  const recommendedTax = bill.taxPaise > 0 ? findInputGstLedger(ledgers) : null;
+  const recommendedTds = bill.tdsPaise > 0 ? findTdsPayableLedger(ledgers) : null;
+  const recommendedRetention =
+    (bill.deductions?.retentionPaise ?? 0) > 0 ? findRetentionPayableLedger(ledgers) : null;
+  const recommendedAdvance =
+    (bill.deductions?.advanceRecoveryPaise ?? 0) > 0 ? findAdvanceAssetLedger(ledgers) : null;
+  const hasRecommended = Boolean(recommendedPayable || recommendedTax || recommendedTds);
+
+  function applyRecommended() {
+    if (recommendedPayable) setPayable(recommendedPayable);
+    if (recommendedTax) setTax(recommendedTax);
+    if (recommendedTds) setTds(recommendedTds);
+    setDeductionLedgers((current) => ({
+      ...current,
+      ...(recommendedRetention ? { retentionLedgerId: recommendedRetention } : {}),
+      ...(recommendedAdvance ? { advanceLedgerId: recommendedAdvance } : {}),
+    }));
+    setErrors({});
+  }
+
   async function post() {
     setBusy(true);
     setErrors({});
@@ -850,6 +881,13 @@ function PostBillDialog({
               .join('')}
             .
           </DialogContentText>
+          {hasRecommended && (
+            <Box>
+              <Button size="small" variant="outlined" onClick={applyRecommended} disabled={busy}>
+                Use recommended accounts
+              </Button>
+            </Box>
+          )}
           <Autocomplete
             options={liabilities}
             value={payable}

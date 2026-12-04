@@ -17,6 +17,7 @@ import {
   type VoucherType,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 
@@ -103,8 +104,24 @@ export function VouchersPage() {
             disableRowSelectionOnClick
             hideFooter={vouchers.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/vouchers/${row.id}`)}
-            localeText={{ noRowsLabel: 'No vouchers in this company yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () => (
+                <EmptyStateCard
+                  title="No vouchers in this company yet."
+                  description="Use guided Money In / Out for direct bank or cash entries, or full Journals for accounting adjustments."
+                  example="e.g. a direct bank payment, receipt, transfer, or CA adjustment journal"
+                  actionLabel={can(company.role, 'accounting', 'create') ? 'Record your first entry' : undefined}
+                  actionDisabled={isOfflineReadOnly}
+                  onAction={() => navigate(`/c/${company.id}/vouchers/new`)}
+                  helpTo={`/help?companyId=${company.id}&guide=accountant-vouchers-ledgers`}
+                />
+              ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

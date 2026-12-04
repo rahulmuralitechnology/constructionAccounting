@@ -14,6 +14,7 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
+import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -27,6 +28,7 @@ import { styled } from '@mui/material/styles';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CloseIcon from '@mui/icons-material/Close';
 import LinkOffIcon from '@mui/icons-material/LinkOff';
 import SyncAltIcon from '@mui/icons-material/SyncAlt';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -73,6 +75,28 @@ export interface ReconciliationData {
 type LineFilterTab = 'all' | BankStatementLineStatus;
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+
+const RECONCILIATION_GUIDE_KEY = 'ledgerworks.reconciliationGuide.dismissed';
+
+function readReconciliationGuideDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(RECONCILIATION_GUIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeReconciliationGuideDismissed(dismissed: boolean): void {
+  try {
+    if (dismissed) {
+      window.localStorage.setItem(RECONCILIATION_GUIDE_KEY, '1');
+    } else {
+      window.localStorage.removeItem(RECONCILIATION_GUIDE_KEY);
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 const HiddenFileInput = styled('input')({
   clip: 'rect(0 0 0 0)',
@@ -602,6 +626,12 @@ function ReconciliationView({
   const [busyLineId, setBusyLineId] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [guideDismissed, setGuideDismissed] = useState(readReconciliationGuideDismissed);
+
+  function dismissGuide() {
+    setGuideDismissed(true);
+    writeReconciliationGuideDismissed(true);
+  }
 
   const canCreate = can(company.role, 'accounting', 'create');
   const canEdit = can(company.role, 'accounting', 'edit');
@@ -968,7 +998,7 @@ function ReconciliationView({
                   label="Statement batch"
                   value={activeImport.id}
                   onChange={(event) => void handleSelectImport(event.target.value)}
-                  sx={{ minWidth: 260 }}
+                  sx={{ minWidth: { xs: 0, sm: 260 } }}
                 >
                   {imports.map((imp) => (
                     <MenuItem key={imp.id} value={imp.id}>
@@ -992,6 +1022,40 @@ function ReconciliationView({
         </Box>
 
         <UnsyncedReportBanner companyId={company.id} />
+
+        {!guideDismissed && (
+          <Paper
+            variant="outlined"
+            role="region"
+            aria-label="How bank reconciliation works"
+            sx={{ p: 2, borderRadius: 1.5 }}
+          >
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}
+            >
+              <Stack spacing={0.5}>
+                <Typography variant="subtitle2" component="h2">
+                  How bank reconciliation works
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  1. Download CSV or Excel from your bank and click <strong>Import statement</strong>.{' '}
+                  2. Click <strong>Accept match</strong> on high-confidence lines.{' '}
+                  3. Click <strong>Create adjustment</strong> for bank charges or interest until Difference reaches ₹0.00.
+                </Typography>
+              </Stack>
+              <IconButton
+                size="small"
+                aria-label="Dismiss reconciliation guide"
+                onClick={dismissGuide}
+                sx={{ alignSelf: { xs: 'flex-end', sm: 'flex-start' } }}
+              >
+                <CloseIcon fontSize="small" />
+              </IconButton>
+            </Stack>
+          </Paper>
+        )}
 
         {errorBanner && (
           <Alert severity="error" onClose={() => setErrorBanner(null)}>
@@ -1147,6 +1211,9 @@ function ReconciliationView({
                 value={statusTab}
                 onChange={(_event, next: LineFilterTab) => setStatusTab(next)}
                 aria-label="Statement line status"
+                variant="scrollable"
+                scrollButtons="auto"
+                allowScrollButtonsMobile
               >
                 <Tab value="all" label={`All (${lines.length})`} />
                 <Tab value="unmatched" label={`Unmatched (${report.unmatchedCount})`} />

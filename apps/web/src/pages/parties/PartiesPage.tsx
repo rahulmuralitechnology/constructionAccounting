@@ -22,6 +22,7 @@ import {
   type PartyType,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface PartiesData {
@@ -151,13 +152,13 @@ export function PartiesPage() {
           ))}
         </Tabs>
 
-        <Stack direction="row" spacing={2}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField
             select
             label="Contact type"
             value={type}
             onChange={(event) => setType(event.target.value as PartyType | '')}
-            sx={{ minWidth: 220 }}
+            sx={{ minWidth: { xs: 0, sm: 220 } }}
           >
             <MenuItem value="">All types</MenuItem>
             {PARTY_TYPES.map((option) => (
@@ -171,7 +172,7 @@ export function PartiesPage() {
             label="Status"
             value={status}
             onChange={(event) => setStatus(event.target.value as StatusFilter)}
-            sx={{ minWidth: 160 }}
+            sx={{ minWidth: { xs: 0, sm: 160 } }}
           >
             <MenuItem value="active">Active</MenuItem>
             <MenuItem value="inactive">Inactive</MenuItem>
@@ -188,8 +189,29 @@ export function PartiesPage() {
             disableRowSelectionOnClick
             hideFooter={shown.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/parties/${row.id}`)}
-            localeText={{ noRowsLabel: 'No contacts match these filters.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () =>
+                parties.length > 0 ? (
+                  <EmptyStateCard
+                    title="No contacts match these filters."
+                    description="Try switching tabs or changing the type/status filter above."
+                  />
+                ) : (
+                  <EmptyStateCard
+                    title="No contacts yet."
+                    description="Save your clients, suppliers, contractors, and employees once so you can pick them on any bill, invoice, or claim."
+                    example="e.g. your cement supplier, labour contractor, client, or site engineer"
+                    actionLabel={can(company.role, 'accounting', 'create') ? 'Add your first contact' : undefined}
+                    actionDisabled={isOfflineReadOnly}
+                    onAction={() => navigate(`/c/${company.id}/parties/new`)}
+                  />
+                ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

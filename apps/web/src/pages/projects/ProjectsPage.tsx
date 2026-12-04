@@ -20,6 +20,7 @@ import {
   type ProjectMember,
   type ProjectStatus,
 } from '@ledgerworks/domain';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { ProjectFormDialog, ProjectStatusChip } from './ProjectFormDialog';
 
@@ -175,15 +176,33 @@ export function ProjectsPage() {
             disableRowSelectionOnClick
             hideFooter={filteredProjects.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/projects/${row.id}`)}
-            localeText={{
-              noRowsLabel:
-                projects.length === 0
-                  ? scoped
-                    ? 'You have not been assigned to any project yet.'
-                    : 'No projects in this company yet.'
-                  : 'No matching projects.',
+            slots={{
+              noRowsOverlay: () =>
+                projects.length > 0 ? (
+                  <EmptyStateCard
+                    title="No matching projects."
+                    description="Try clearing your search or status filter."
+                  />
+                ) : (
+                  <EmptyStateCard
+                    title={
+                      scoped
+                        ? 'You have not been assigned to any project yet.'
+                        : 'No projects in this company yet.'
+                    }
+                    description="Projects group your site attendance, materials, bills, budgets, and client billing in one place."
+                    example="e.g. Skyline Tower Phase 1 or Highway Culvert Work"
+                    actionLabel={can(company.role, 'projects', 'create') ? 'Create your first project' : undefined}
+                    onAction={() => setCreating(true)}
+                    helpTo={`/help?companyId=${company.id}&guide=pm-projects-costs`}
+                  />
+                ),
             }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

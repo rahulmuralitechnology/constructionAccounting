@@ -28,6 +28,8 @@ import {
   type Party,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
+import { SpendingChooserStrip } from '../../components/SpendingChooserStrip';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
@@ -180,6 +182,8 @@ export function ClaimsPage() {
           }
         />
 
+        <SpendingChooserStrip companyId={company.id} current="claims" />
+
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
           <TextField
             select
@@ -224,8 +228,30 @@ export function ClaimsPage() {
             disableRowSelectionOnClick
             hideFooter={filteredClaims.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/claims/${row.id}`)}
-            localeText={{ noRowsLabel: 'No TA/DA claims recorded yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () =>
+                claims.length > 0 ? (
+                  <EmptyStateCard
+                    title="No matching travel claims."
+                    description="Try clearing the employee or status filter to see all claims."
+                  />
+                ) : (
+                  <EmptyStateCard
+                    title="No TA/DA claims recorded yet."
+                    description="Record travel and site expenses paid by staff from their own pocket so they can be approved and reimbursed."
+                    example="e.g. site visit taxi fare, hotel receipt, or daily travel allowance"
+                    actionLabel={canCreate ? 'Submit your first claim' : undefined}
+                    actionDisabled={isOfflineReadOnly}
+                    onAction={() => navigate(`/c/${company.id}/claims/new`)}
+                    helpTo={`/help?companyId=${company.id}&guide=claims-guide`}
+                  />
+                ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

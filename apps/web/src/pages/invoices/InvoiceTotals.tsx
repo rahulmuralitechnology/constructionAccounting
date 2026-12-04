@@ -31,7 +31,8 @@ export function InvoiceTotals({ totals, interState }: { totals: Totals; interSta
       aria-label="Invoice totals"
       direction={{ xs: 'column', sm: 'row' }}
       spacing={{ xs: 1, sm: 4 }}
-      sx={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}
+      useFlexGap
+      sx={{ justifyContent: 'flex-end', alignItems: { xs: 'flex-end', sm: 'center' }, flexWrap: 'wrap', textAlign: 'right' }}
     >
       {rows.map(({ label, value }) => (
         <Typography key={label}>

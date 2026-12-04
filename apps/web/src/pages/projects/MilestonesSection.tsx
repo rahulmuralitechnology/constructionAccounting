@@ -294,7 +294,7 @@ function MilestoneDialog({
                   `${formatMilestonePercentage(remainingBp)} unallocated out of 100%`
                 }
               />
-              <Box sx={{ minWidth: 190, textAlign: { sm: 'right' } }}>
+              <Box sx={{ minWidth: { xs: 0, sm: 190 }, textAlign: { sm: 'right' } }}>
                 <Typography variant="caption" color="text.secondary" component="p">
                   Milestone amount
                 </Typography>

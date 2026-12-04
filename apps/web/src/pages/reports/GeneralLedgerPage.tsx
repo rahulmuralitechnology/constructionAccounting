@@ -141,7 +141,7 @@ function GeneralLedgerView({
                   }}
                   getOptionLabel={(option) => option.name}
                   isOptionEqualToValue={(option, value) => option.id === value.id}
-                  sx={{ flex: 2, minWidth: 240 }}
+                  sx={{ flex: 2, minWidth: { xs: 0, sm: 240 } }}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -164,7 +164,7 @@ function GeneralLedgerView({
                     setDimension(event.target.value as DimensionKey | typeof NO_FILTER);
                     setValueId('');
                   }}
-                  sx={{ minWidth: 200 }}
+                  sx={{ minWidth: { xs: 0, sm: 200 } }}
                 >
                   <MenuItem value={NO_FILTER}>No filter</MenuItem>
                   {DIMENSIONS.map((option) => (
@@ -179,7 +179,7 @@ function GeneralLedgerView({
                     label={DIMENSIONS.find((option) => option.value === dimension)!.label}
                     value={valueId}
                     onChange={(event) => setValueId(event.target.value)}
-                    sx={{ flex: 1, minWidth: 240 }}
+                    sx={{ flex: 1, minWidth: { xs: 0, sm: 240 } }}
                   >
                     {valueOptions.map((option) => (
                       <MenuItem key={option.id} value={option.id}>

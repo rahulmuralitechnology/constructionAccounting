@@ -12,6 +12,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -42,6 +43,9 @@ import { ApiError, createPayment, listOpenBills, uploadPaymentAttachment } from 
 import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
+import { findBankOrCashLedger } from '../../components/defaultLedgers';
+import { FormStepBadge } from '../../components/FormStepBadge';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
 export interface PaymentFormData {
   company: CompanySummary;
@@ -127,7 +131,12 @@ export function PaymentFormPage() {
   }
 
   const input = toInput();
+  const allocatedBillCount = input.allocations.filter(
+    (allocation) => allocation.amountPaise > 0,
+  ).length;
   const total = paymentTotal(input.allocations.filter((allocation) => allocation.amountPaise > 0));
+  const recommendedPayFrom = findBankOrCashLedger(ledgers, mode);
+  const modeLabel = PAYMENT_MODES.find((option) => option.value === mode)?.label ?? mode;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -203,7 +212,12 @@ export function PaymentFormPage() {
           </Box>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <Paper variant="outlined" sx={{ p: 3 }}>
-            <Stack spacing={2}>
+            <Stack spacing={2.5}>
+              <FormStepBadge
+                step={1}
+                title="Who & how you paid"
+                subtitle="Pick the supplier, payment date, and the bank or cash account you paid from."
+              />
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
                   options={suppliers}
@@ -211,7 +225,7 @@ export function PaymentFormPage() {
                   onChange={(_, next) => void chooseSupplier(next)}
                   getOptionLabel={(party) => partyLabel(party)}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 280 }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 } }}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -251,7 +265,7 @@ export function PaymentFormPage() {
                   }}
                   error={Boolean(errors.mode)}
                   helperText={errors.mode ?? PLAIN_HELP.paymentMode}
-                  sx={{ minWidth: 200 }}
+                  sx={{ minWidth: { xs: 0, sm: 200 } }}
                 >
                   {PAYMENT_MODES.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -266,25 +280,37 @@ export function PaymentFormPage() {
                   onChange={(event) => setReference(event.target.value)}
                   error={Boolean(errors.reference)}
                   helperText={errors.reference ?? PLAIN_HELP.reference}
-                  sx={{ minWidth: 220 }}
+                  sx={{ minWidth: { xs: 0, sm: 220 } }}
                 />
-                <Autocomplete
-                  options={ledgers}
-                  value={paidFrom}
-                  onChange={(_, next) => setPaidFrom(next)}
-                  getOptionLabel={(ledger) => ledger.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 240 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Pay from"
-                      required
-                      error={Boolean(errors.paidFromLedgerId)}
-                      helperText={errors.paidFromLedgerId ?? 'The cash or bank ledger paid from'}
-                    />
+                <Box sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 240 } }}>
+                  <Autocomplete
+                    options={ledgers}
+                    value={paidFrom}
+                    onChange={(_, next) => setPaidFrom(next)}
+                    getOptionLabel={(ledger) => ledger.name}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Pay from"
+                        required
+                        error={Boolean(errors.paidFromLedgerId)}
+                        helperText={errors.paidFromLedgerId ?? 'The cash or bank ledger paid from'}
+                      />
+                    )}
+                  />
+                  {recommendedPayFrom && !paidFrom && (
+                    <Box sx={{ mt: 0.75 }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setPaidFrom(recommendedPayFrom)}
+                      >
+                        Use recommended account
+                      </Button>
+                    </Box>
                   )}
-                />
+                </Box>
               </Stack>
               {mode === 'cheque' && (
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -306,7 +332,7 @@ export function PaymentFormPage() {
                     onChange={(event) => setBankReference(event.target.value)}
                     error={Boolean(errors.bankReference)}
                     helperText={errors.bankReference ?? 'Optional bank / UTR / clearing reference'}
-                    sx={{ flexGrow: 1, minWidth: 220 }}
+                    sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
                   />
                 </Stack>
               )}
@@ -334,103 +360,140 @@ export function PaymentFormPage() {
           />
 
           <Paper variant="outlined">
-            <Box sx={{ px: 3, pt: 2.5 }}>
-              <Typography variant="h6" component="h2">
-                Allocate to bills
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Enter what is paid against each bill. Part of a bill can be paid now and the rest
-                later.
-              </Typography>
-            </Box>
-            <Table aria-label="Bill allocation">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Invoice no.</TableCell>
-                  <TableCell>Invoice date</TableCell>
-                  <TableCell>Due date</TableCell>
-                  <TableCell align="right">Bill total</TableCell>
-                  <TableCell align="right">Outstanding</TableCell>
-                  <TableCell align="right" sx={{ width: 220 }}>
-                    Pay now (₹)
-                  </TableCell>
-                  <TableCell aria-label="Actions" />
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {openBills.length === 0 && (
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{
+                px: 3,
+                pt: 2.5,
+                pb: 1.5,
+                justifyContent: 'space-between',
+                alignItems: { sm: 'center' },
+              }}
+            >
+              <FormStepBadge
+                step={2}
+                title="Choose bills to pay"
+                subtitle="Enter how much you paid against each open bill, or click Pay in full."
+              />
+              {openBills.length > 0 && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() =>
+                    setAmounts(
+                      Object.fromEntries(
+                        openBills.map((bill) => [bill.billId, rupees(bill.outstandingPaise)]),
+                      ),
+                    )
+                  }
+                >
+                  Pay all open bills in full
+                </Button>
+              )}
+            </Stack>
+            <TableContainer>
+              <Table aria-label="Bill allocation" sx={{ minWidth: 680 }}>
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={7}>
-                      <Typography color="text.secondary">
-                        {!supplier
-                          ? 'Choose a supplier to see their unpaid bills.'
-                          : loadingBills
-                            ? 'Loading bills…'
-                            : 'This supplier has no unpaid posted bills.'}
-                      </Typography>
+                    <TableCell>Invoice no.</TableCell>
+                    <TableCell>Invoice date</TableCell>
+                    <TableCell>Due date</TableCell>
+                    <TableCell align="right">Bill total</TableCell>
+                    <TableCell align="right">Outstanding</TableCell>
+                    <TableCell align="right" sx={{ width: 220 }}>
+                      Pay now (₹)
                     </TableCell>
+                    <TableCell aria-label="Actions" />
                   </TableRow>
-                )}
-                {openBills.map((bill, index) => {
-                  const error = errors[`allocations.${index}.amountPaise`];
-                  return (
-                    <TableRow key={bill.billId}>
-                      <TableCell>{bill.supplierInvoiceNumber}</TableCell>
-                      <TableCell>{formatIsoDate(bill.invoiceDate)}</TableCell>
-                      <TableCell>{formatIsoDate(bill.dueDate)}</TableCell>
-                      <TableCell align="right">{formatPaise(bill.totalPaise)}</TableCell>
-                      <TableCell align="right">{formatPaise(bill.outstandingPaise)}</TableCell>
-                      <TableCell align="right">
-                        <TextField
-                          label={`Pay against ${bill.supplierInvoiceNumber}`}
-                          size="small"
-                          value={amounts[bill.billId] ?? ''}
-                          onChange={(event) =>
-                            setAmounts((current) => ({
-                              ...current,
-                              [bill.billId]: event.target.value,
-                            }))
-                          }
-                          error={Boolean(error)}
-                          helperText={error}
-                          slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          size="small"
-                          aria-label={`Pay ${bill.supplierInvoiceNumber} in full`}
-                          onClick={() =>
-                            setAmounts((current) => ({
-                              ...current,
-                              [bill.billId]: rupees(bill.outstandingPaise),
-                            }))
-                          }
-                        >
-                          Pay in full
-                        </Button>
+                </TableHead>
+                <TableBody>
+                  {openBills.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={7}>
+                        <Typography color="text.secondary">
+                          {!supplier
+                            ? 'Choose a supplier to see their unpaid bills.'
+                            : loadingBills
+                              ? 'Loading bills…'
+                              : 'This supplier has no unpaid posted bills.'}
+                        </Typography>
                       </TableCell>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={5} align="right">
-                    <Typography variant="subtitle1" component="span">
-                      Payment total
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Typography variant="subtitle1" component="span" aria-label="Payment total">
-                      {formatPaise(total)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableFooter>
-            </Table>
+                  )}
+                  {openBills.map((bill, index) => {
+                    const error = errors[`allocations.${index}.amountPaise`];
+                    return (
+                      <TableRow key={bill.billId}>
+                        <TableCell>{bill.supplierInvoiceNumber}</TableCell>
+                        <TableCell>{formatIsoDate(bill.invoiceDate)}</TableCell>
+                        <TableCell>{formatIsoDate(bill.dueDate)}</TableCell>
+                        <TableCell align="right">{formatPaise(bill.totalPaise)}</TableCell>
+                        <TableCell align="right">{formatPaise(bill.outstandingPaise)}</TableCell>
+                        <TableCell align="right">
+                          <TextField
+                            label={`Pay against ${bill.supplierInvoiceNumber}`}
+                            size="small"
+                            value={amounts[bill.billId] ?? ''}
+                            onChange={(event) =>
+                              setAmounts((current) => ({
+                                ...current,
+                                [bill.billId]: event.target.value,
+                              }))
+                            }
+                            error={Boolean(error)}
+                            helperText={error}
+                            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            size="small"
+                            aria-label={`Pay ${bill.supplierInvoiceNumber} in full`}
+                            onClick={() =>
+                              setAmounts((current) => ({
+                                ...current,
+                                [bill.billId]: rupees(bill.outstandingPaise),
+                              }))
+                            }
+                          >
+                            Pay in full
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell colSpan={5} align="right">
+                      <Typography variant="subtitle1" component="span">
+                        Payment total
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Typography variant="subtitle1" component="span" aria-label="Payment total">
+                        {formatPaise(total)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </TableContainer>
           </Paper>
+
+          <PlainMoneySummary
+            hint={
+              total > 0
+                ? `${modeLabel}${reference.trim() ? ` · Ref ${reference.trim()}` : ''}`
+                : undefined
+            }
+          >
+            {total > 0
+              ? `You are paying ${formatPaise(total)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${paidFrom ? paidFrom.name : 'your chosen account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
+              : 'Pick a supplier and click Pay in full (or type an amount) on any open bill above to see a plain-English summary.'}
+          </PlainMoneySummary>
 
           <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
             <Button onClick={() => navigate(`/c/${company.id}/payments`)} disabled={saving}>

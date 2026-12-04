@@ -5,6 +5,7 @@ import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -75,70 +76,74 @@ export function BillPaymentsSection({
         )}
       </Stack>
       {bill.payments.length > 0 && (
-        <Table aria-label="Bill payments">
-          <TableHead>
-            <TableRow>
-              <TableCell>Date</TableCell>
-              <TableCell>Voucher</TableCell>
-              <TableCell>Mode</TableCell>
-              <TableCell>Reference</TableCell>
-              <TableCell align="right">Amount</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {bill.payments.map((payment) => (
-              <TableRow
-                key={payment.paymentId}
-                hover
-                onClick={() => navigate(`/c/${companyId}/payments/${payment.paymentId}`)}
-                sx={{ cursor: 'pointer' }}
-              >
-                <TableCell>{formatIsoDate(payment.paymentDate)}</TableCell>
-                <TableCell>{payment.voucherNumber}</TableCell>
-                <TableCell>{paymentModeLabel(payment.mode)}</TableCell>
-                <TableCell>{payment.reference}</TableCell>
-                <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
+        <TableContainer>
+          <Table aria-label="Bill payments">
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell>Mode</TableCell>
+                <TableCell>Reference</TableCell>
+                <TableCell align="right">Amount</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {bill.payments.map((payment) => (
+                <TableRow
+                  key={payment.paymentId}
+                  hover
+                  onClick={() => navigate(`/c/${companyId}/payments/${payment.paymentId}`)}
+                  sx={{ cursor: 'pointer' }}
+                >
+                  <TableCell>{formatIsoDate(payment.paymentDate)}</TableCell>
+                  <TableCell>{payment.voucherNumber}</TableCell>
+                  <TableCell>{paymentModeLabel(payment.mode)}</TableCell>
+                  <TableCell>{payment.reference}</TableCell>
+                  <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       {bill.nettings.length > 0 && (
-        <Table aria-label="Bill nettings">
-          <TableHead>
-            <TableRow>
-              <TableCell>Date</TableCell>
-              <TableCell>Netting</TableCell>
-              <TableCell>Settled against</TableCell>
-              <TableCell>Voucher</TableCell>
-              <TableCell align="right">Amount</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {bill.nettings.map((netting) => (
-              <TableRow
-                key={netting.nettingId}
-                hover
-                onClick={() => navigate(`/c/${companyId}/netting/${netting.nettingId}`)}
-                sx={{ cursor: 'pointer' }}
-              >
-                <TableCell>{formatIsoDate(netting.nettingDate)}</TableCell>
-                <TableCell>
-                  <Link
-                    component={RouterLink}
-                    to={`/c/${companyId}/netting/${netting.nettingId}`}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    {netting.nettingNumber}
-                  </Link>
-                </TableCell>
-                <TableCell>{netting.receivableLabel}</TableCell>
-                <TableCell>{netting.voucherNumber}</TableCell>
-                <TableCell align="right">{formatPaise(netting.amountPaise)}</TableCell>
+        <TableContainer>
+          <Table aria-label="Bill nettings">
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                <TableCell>Netting</TableCell>
+                <TableCell>Settled against</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell align="right">Amount</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {bill.nettings.map((netting) => (
+                <TableRow
+                  key={netting.nettingId}
+                  hover
+                  onClick={() => navigate(`/c/${companyId}/netting/${netting.nettingId}`)}
+                  sx={{ cursor: 'pointer' }}
+                >
+                  <TableCell>{formatIsoDate(netting.nettingDate)}</TableCell>
+                  <TableCell>
+                    <Link
+                      component={RouterLink}
+                      to={`/c/${companyId}/netting/${netting.nettingId}`}
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      {netting.nettingNumber}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{netting.receivableLabel}</TableCell>
+                  <TableCell>{netting.voucherNumber}</TableCell>
+                  <TableCell align="right">{formatPaise(netting.amountPaise)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
     </Paper>
   );

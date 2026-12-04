@@ -856,6 +856,9 @@ export function ConsolidatedReportsPage() {
                 onChange={(_event, next: ReportTab) => setTab(next)}
                 aria-label="Consolidated report sections"
                 sx={{ borderBottom: 1, borderColor: 'divider', px: 1 }}
+                variant="scrollable"
+                scrollButtons="auto"
+                allowScrollButtonsMobile
               >
                 <Tab value="pnl" label="Consolidated P&L" />
                 <Tab value="balance-sheet" label="Consolidated Balance Sheet" />

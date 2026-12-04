@@ -43,6 +43,7 @@ export interface CompanyNavItem {
 export interface CompanyNavGroup {
   id: NavGroupId;
   title: string;
+  subtitle?: string;
   defaultOpen: boolean;
   items: CompanyNavItem[];
 }
@@ -52,6 +53,7 @@ export interface WorkspaceTab {
   path: string;
   /** Optional exact/prefix override when matching routes. */
   exact?: boolean;
+  tooltip?: string;
   visible?: (company: CompanySummary) => boolean;
 }
 
@@ -72,6 +74,7 @@ export interface QuickJumpPage {
 export interface QuickCreateAction {
   id: string;
   label: string;
+  description: string;
   to: string;
 }
 
@@ -386,8 +389,20 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
   const groups: CompanyNavGroup[] = [
     { id: 'workspace', title: 'Workspace', defaultOpen: true, items: workspaceItems },
     { id: 'operations', title: 'Daily Operations', defaultOpen: true, items: operationsItems },
-    { id: 'reports', title: 'Reports', defaultOpen: false, items: reportItems },
-    { id: 'settings', title: 'Settings & Setup', defaultOpen: false, items: settingsItems },
+    {
+      id: 'reports',
+      title: 'Reports',
+      subtitle: 'Monthly business & CA statements',
+      defaultOpen: false,
+      items: reportItems,
+    },
+    {
+      id: 'settings',
+      title: 'Settings & Setup',
+      subtitle: 'One-time & CA configuration',
+      defaultOpen: false,
+      items: settingsItems,
+    },
   ];
 
   return groups.filter((group) => group.items.length > 0);
@@ -402,7 +417,11 @@ const WORKSPACES: WorkspaceDefinition[] = [
       { label: 'Payments Made', path: 'payments' },
       { label: 'Unpaid Bills', path: 'payables' },
       { label: 'Recurring', path: 'recurring-bills' },
-      { label: 'Held-back (Retention)', path: 'retention-payable' },
+      {
+        label: 'Held-back (Retention)',
+        path: 'retention-payable',
+        tooltip: 'Money temporarily held back from contractors until work is verified',
+      },
     ],
   },
   {
@@ -411,8 +430,16 @@ const WORKSPACES: WorkspaceDefinition[] = [
     tabs: [
       { label: 'Client Invoices', path: 'invoices' },
       { label: 'Money Received', path: 'receipts' },
-      { label: 'Costs to Bill Client', path: 'billable-costs' },
-      { label: 'Adjust Mutual Balances', path: 'netting' },
+      {
+        label: 'Costs to Bill Client',
+        path: 'billable-costs',
+        tooltip: 'Project expenses marked as chargeable back to the client',
+      },
+      {
+        label: 'Adjust Mutual Balances',
+        path: 'netting',
+        tooltip: 'CA / Accountant tool: offset bills and invoices for the same contact',
+      },
     ],
   },
   {
@@ -478,11 +505,13 @@ const WORKSPACES: WorkspaceDefinition[] = [
       {
         label: 'Trial Balance',
         path: 'trial-balance',
+        tooltip: 'CA / Accountant report: debit & credit balance totals for every account',
         visible: (c) => isAccountingRole(c.role),
       },
       {
         label: 'General Ledger',
         path: 'general-ledger',
+        tooltip: 'CA / Accountant report: full transaction history for a single account',
         visible: (c) => isAccountingRole(c.role),
       },
     ],
@@ -497,19 +526,35 @@ const WORKSPACES: WorkspaceDefinition[] = [
       { label: 'Categories', path: 'expense-categories' },
       { label: 'Travel Grades', path: 'tada-grades' },
       { label: 'Policies', path: 'expense-policies' },
-      { label: 'Extra Tracking Tags', path: 'dimensions' },
+      {
+        label: 'Extra Tracking Tags',
+        path: 'dimensions',
+        tooltip: 'Optional tags like Department, Cost Code, and Cost Centre (hidden until enabled)',
+      },
       { label: 'Numbering', path: 'voucher-numbering' },
       { label: 'Approval Workflows', path: 'approval-workflows' },
       { label: 'Templates', path: 'document-templates' },
       { label: 'Financial Years', path: 'financial-years' },
-      { label: 'Starting Balances', path: 'opening-balances' },
-      { label: 'Month-End Lock', path: 'period-close' },
+      {
+        label: 'Starting Balances',
+        path: 'opening-balances',
+        tooltip: 'Opening balances from before you started using this app',
+      },
+      {
+        label: 'Month-End Lock',
+        path: 'period-close',
+        tooltip: 'Lock a finished month so old entries cannot be changed by mistake',
+      },
       {
         label: 'Bulk Import',
         path: 'import',
         visible: (c) => can(c.role, 'accounting', 'create') || can(c.role, 'projects', 'create'),
       },
-      { label: 'Data Migration', path: 'migration' },
+      {
+        label: 'Data Migration',
+        path: 'migration',
+        tooltip: 'CA / Setup tool: bring historical data from Tally XML or Excel',
+      },
     ],
   },
 ];
@@ -542,18 +587,63 @@ export function getQuickCreateActions(company: CompanySummary): QuickCreateActio
 
   if (can(company.role, 'accounting', 'create')) {
     actions.push(
-      { id: 'new-bill', label: 'Purchase Bill', to: `${base}/bills/new` },
-      { id: 'new-invoice', label: 'Client Invoice', to: `${base}/invoices/new` },
-      { id: 'new-expense', label: 'Office Expense', to: `${base}/expenses/new` },
-      { id: 'new-claim', label: 'Travel & Site Claim', to: `${base}/claims/new` },
-      { id: 'new-payment', label: 'Payment Made', to: `${base}/payments/new` },
-      { id: 'new-receipt', label: 'Money Received', to: `${base}/receipts/new` },
-      { id: 'new-voucher', label: 'Money In / Out & Journal', to: `${base}/vouchers/new` },
-      { id: 'new-contact', label: 'Contact', to: `${base}/parties/new` },
+      {
+        id: 'new-bill',
+        label: 'Purchase Bill',
+        description: 'GST/TDS bill received from a supplier or contractor',
+        to: `${base}/bills/new`,
+      },
+      {
+        id: 'new-invoice',
+        label: 'Client Invoice',
+        description: 'Bill a client for project work or milestones',
+        to: `${base}/invoices/new`,
+      },
+      {
+        id: 'new-expense',
+        label: 'Office Expense',
+        description: 'Quick daily cost like fuel, tea, or electricity',
+        to: `${base}/expenses/new`,
+      },
+      {
+        id: 'new-claim',
+        label: 'Travel & Site Claim',
+        description: 'Staff out-of-pocket travel or site allowance',
+        to: `${base}/claims/new`,
+      },
+      {
+        id: 'new-payment',
+        label: 'Payment Made',
+        description: 'Record money paid against a supplier bill',
+        to: `${base}/payments/new`,
+      },
+      {
+        id: 'new-receipt',
+        label: 'Money Received',
+        description: 'Record money received from a client',
+        to: `${base}/receipts/new`,
+      },
+      {
+        id: 'new-voucher',
+        label: 'Money In / Out & Journal',
+        description: 'Direct cash/bank entry or accounting journal',
+        to: `${base}/vouchers/new`,
+      },
+      {
+        id: 'new-contact',
+        label: 'Contact',
+        description: 'Add a client, supplier, contractor, or employee',
+        to: `${base}/parties/new`,
+      },
     );
   }
   if (can(company.role, 'projects', 'create')) {
-    actions.push({ id: 'new-project', label: 'Project', to: `${base}/projects?new=1` });
+    actions.push({
+      id: 'new-project',
+      label: 'Project',
+      description: 'Start a new construction project or site budget',
+      to: `${base}/projects?new=1`,
+    });
   }
   return actions;
 }

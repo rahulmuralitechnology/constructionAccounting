@@ -23,6 +23,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -77,6 +78,11 @@ import {
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
+import {
+  findOutputGstLedger,
+  findReceivableLedger,
+  findRetentionReceivableLedger,
+} from '../../components/defaultLedgers';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { ApprovalPanel } from '../approvals/ApprovalPanel';
 import { EditRequestPanel } from '../approvals/EditRequestPanel';
@@ -238,7 +244,7 @@ export function InvoicePage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Invoice {invoice.invoiceNumber}
                 </Typography>
@@ -620,40 +626,42 @@ export function InvoicePage() {
         </Paper>
 
         <Paper variant="outlined">
-          <Table aria-label="Invoice lines">
-            <TableHead>
-              <TableRow>
-                <TableCell>#</TableCell>
-                <TableCell>Work or item</TableCell>
-                <TableCell>Income ledger</TableCell>
-                <TableCell align="right">Quantity</TableCell>
-                <TableCell align="right">Rate</TableCell>
-                <TableCell align="right">Amount</TableCell>
-                <TableCell align="right">GST</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {invoice.lines.map((line) => (
-                <TableRow key={line.lineNo}>
-                  <TableCell>{line.lineNo}</TableCell>
-                  <TableCell>{line.description}</TableCell>
-                  <TableCell>{line.ledgerName}</TableCell>
-                  <TableCell align="right">{formatQuantity(line.quantityMilli)}</TableCell>
-                  <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
-                  <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
-                  <TableCell align="right">
-                    {formatPaise(line.taxPaise)} (
-                    {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
-                    {line.taxCodeCode && (
-                      <Typography variant="caption" color="text.secondary" component="div">
-                        {line.taxCodeCode}
-                      </Typography>
-                    )}
-                  </TableCell>
+          <TableContainer>
+            <Table aria-label="Invoice lines">
+              <TableHead>
+                <TableRow>
+                  <TableCell>#</TableCell>
+                  <TableCell>Work or item</TableCell>
+                  <TableCell>Income ledger</TableCell>
+                  <TableCell align="right">Quantity</TableCell>
+                  <TableCell align="right">Rate</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                  <TableCell align="right">GST</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {invoice.lines.map((line) => (
+                  <TableRow key={line.lineNo}>
+                    <TableCell>{line.lineNo}</TableCell>
+                    <TableCell>{line.description}</TableCell>
+                    <TableCell>{line.ledgerName}</TableCell>
+                    <TableCell align="right">{formatQuantity(line.quantityMilli)}</TableCell>
+                    <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
+                    <TableCell align="right">
+                      {formatPaise(line.taxPaise)} (
+                      {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
+                      {line.taxCodeCode && (
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          {line.taxCodeCode}
+                        </Typography>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <InvoiceTotals totals={invoice} interState={invoice.interState} />
@@ -665,88 +673,90 @@ export function InvoicePage() {
                 Recovered billable costs
               </Typography>
             </Box>
-            <Table size="small" aria-label="Recovered billable costs">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Document</TableCell>
-                  <TableCell>Source</TableCell>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell align="right">Exact cost</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {invoice.billedCosts.map((cost) => {
-                  const targetPath =
-                    cost.sourceType === 'expense'
-                      ? `/c/${company.id}/expenses/${cost.sourceId}`
-                      : cost.sourceType === 'claim'
-                        ? `/c/${company.id}/claims/${cost.sourceId}`
-                        : cost.sourceType === 'bill_line' && cost.billId
-                          ? `/c/${company.id}/bills/${cost.billId}`
-                          : (cost.sourceType === 'material_issue' ||
-                                cost.sourceType === 'equipment_hire') &&
-                              cost.projectId
-                            ? `/c/${company.id}/projects/${cost.projectId}`
-                            : cost.fundId
-                              ? `/c/${company.id}/petty-cash/${cost.fundId}`
-                              : null;
-                  return (
-                    <TableRow key={`${cost.sourceType}:${cost.sourceId}`}>
-                      <TableCell>
-                        {targetPath ? (
-                          <Link component={RouterLink} to={targetPath}>
-                            {cost.documentNumber}
-                          </Link>
-                        ) : (
-                          cost.documentNumber
+            <TableContainer>
+              <Table size="small" aria-label="Recovered billable costs">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Document</TableCell>
+                    <TableCell>Source</TableCell>
+                    <TableCell>Date</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell align="right">Exact cost</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {invoice.billedCosts.map((cost) => {
+                    const targetPath =
+                      cost.sourceType === 'expense'
+                        ? `/c/${company.id}/expenses/${cost.sourceId}`
+                        : cost.sourceType === 'claim'
+                          ? `/c/${company.id}/claims/${cost.sourceId}`
+                          : cost.sourceType === 'bill_line' && cost.billId
+                            ? `/c/${company.id}/bills/${cost.billId}`
+                            : (cost.sourceType === 'material_issue' ||
+                                  cost.sourceType === 'equipment_hire') &&
+                                cost.projectId
+                              ? `/c/${company.id}/projects/${cost.projectId}`
+                              : cost.fundId
+                                ? `/c/${company.id}/petty-cash/${cost.fundId}`
+                                : null;
+                    return (
+                      <TableRow key={`${cost.sourceType}:${cost.sourceId}`}>
+                        <TableCell>
+                          {targetPath ? (
+                            <Link component={RouterLink} to={targetPath}>
+                              {cost.documentNumber}
+                            </Link>
+                          ) : (
+                            cost.documentNumber
+                          )}
+                        </TableCell>
+                        <TableCell>{BILLABLE_COST_SOURCE_LABELS[cost.sourceType]}</TableCell>
+                        <TableCell>{formatIsoDate(cost.costDate)}</TableCell>
+                        <TableCell>{cost.description}</TableCell>
+                        <TableCell align="right">{formatPaise(cost.amountPaise)}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+                {(invoice.markupPaise ?? 0) > 0 && (
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4} align="right">
+                        Base recoverable costs
+                      </TableCell>
+                      <TableCell align="right">
+                        {formatPaise(
+                          invoice.billedCosts.reduce((sum, cost) => sum + cost.amountPaise, 0),
                         )}
                       </TableCell>
-                      <TableCell>{BILLABLE_COST_SOURCE_LABELS[cost.sourceType]}</TableCell>
-                      <TableCell>{formatIsoDate(cost.costDate)}</TableCell>
-                      <TableCell>{cost.description}</TableCell>
-                      <TableCell align="right">{formatPaise(cost.amountPaise)}</TableCell>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-              {(invoice.markupPaise ?? 0) > 0 && (
-                <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={4} align="right">
-                      Base recoverable costs
-                    </TableCell>
-                    <TableCell align="right">
-                      {formatPaise(
-                        invoice.billedCosts.reduce((sum, cost) => sum + cost.amountPaise, 0),
-                      )}
-                    </TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell colSpan={4} align="right">
-                      Cost-plus markup (
-                      {invoice.billingMarkupType === 'percent'
-                        ? formatBillingMarkupRate(invoice.billingMarkupRateBp ?? 0)
-                        : 'Fixed'}
-                      )
-                    </TableCell>
-                    <TableCell align="right">{formatPaise(invoice.markupPaise!)}</TableCell>
-                  </TableRow>
-                  <TableRow>
-                    <TableCell
-                      colSpan={4}
-                      align="right"
-                      sx={{ fontWeight: 600, color: 'text.primary' }}
-                    >
-                      Pre-tax invoice subtotal
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                      {formatPaise(invoice.subtotalPaise)}
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              )}
-            </Table>
+                    <TableRow>
+                      <TableCell colSpan={4} align="right">
+                        Cost-plus markup (
+                        {invoice.billingMarkupType === 'percent'
+                          ? formatBillingMarkupRate(invoice.billingMarkupRateBp ?? 0)
+                          : 'Fixed'}
+                        )
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(invoice.markupPaise!)}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell
+                        colSpan={4}
+                        align="right"
+                        sx={{ fontWeight: 600, color: 'text.primary' }}
+                      >
+                        Pre-tax invoice subtotal
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                        {formatPaise(invoice.subtotalPaise)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                )}
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -776,48 +786,50 @@ export function InvoicePage() {
                 </Link>
               )}
             </Box>
-            <Table size="small" aria-label="Billed agreed-rate work entries">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Schedule / activity</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell>Site</TableCell>
-                  <TableCell align="right">Quantity</TableCell>
-                  <TableCell align="right">Agreed rate</TableCell>
-                  <TableCell align="right">Pre-tax amount</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {invoice.billedWorkEntries.map((entry) => (
-                  <TableRow key={entry.id}>
-                    <TableCell>{formatIsoDate(entry.workDate)}</TableCell>
-                    <TableCell>{entry.itemName}</TableCell>
-                    <TableCell>{entry.description || '—'}</TableCell>
-                    <TableCell>{entry.siteName ?? 'Project-wide'}</TableCell>
-                    <TableCell align="right">
-                      {`${formatQuantity(entry.quantityMilli)} ${entry.unit}`}
-                    </TableCell>
-                    <TableCell align="right">{formatPaise(entry.ratePaise)}</TableCell>
-                    <TableCell align="right">{formatPaise(entry.amountPaise)}</TableCell>
+            <TableContainer>
+              <Table size="small" aria-label="Billed agreed-rate work entries">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Date</TableCell>
+                    <TableCell>Schedule / activity</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell>Site</TableCell>
+                    <TableCell align="right">Quantity</TableCell>
+                    <TableCell align="right">Agreed rate</TableCell>
+                    <TableCell align="right">Pre-tax amount</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell
-                    colSpan={6}
-                    align="right"
-                    sx={{ fontWeight: 600, color: 'text.primary' }}
-                  >
-                    Pre-tax invoice subtotal
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                    {formatPaise(invoice.subtotalPaise)}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {invoice.billedWorkEntries.map((entry) => (
+                    <TableRow key={entry.id}>
+                      <TableCell>{formatIsoDate(entry.workDate)}</TableCell>
+                      <TableCell>{entry.itemName}</TableCell>
+                      <TableCell>{entry.description || '—'}</TableCell>
+                      <TableCell>{entry.siteName ?? 'Project-wide'}</TableCell>
+                      <TableCell align="right">
+                        {`${formatQuantity(entry.quantityMilli)} ${entry.unit}`}
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(entry.ratePaise)}</TableCell>
+                      <TableCell align="right">{formatPaise(entry.amountPaise)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell
+                      colSpan={6}
+                      align="right"
+                      sx={{ fontWeight: 600, color: 'text.primary' }}
+                    >
+                      Pre-tax invoice subtotal
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                      {formatPaise(invoice.subtotalPaise)}
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -847,57 +859,59 @@ export function InvoicePage() {
                 </Link>
               )}
             </Box>
-            <Table size="small" aria-label="Billed contract milestones">
-              <TableHead>
-                <TableRow>
-                  <TableCell>#</TableCell>
-                  <TableCell>Milestone</TableCell>
-                  <TableCell>Progress claim notes</TableCell>
-                  <TableCell>Due date</TableCell>
-                  <TableCell align="right">Share (%)</TableCell>
-                  <TableCell align="right">Pre-tax amount</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {invoice.billedMilestones.map((milestone) => (
-                  <TableRow key={milestone.id}>
-                    <TableCell>{milestone.sequenceNo}</TableCell>
-                    <TableCell>{milestone.title}</TableCell>
-                    <TableCell>{milestone.claimNotes || '—'}</TableCell>
-                    <TableCell>
-                      {milestone.dueDate ? formatIsoDate(milestone.dueDate) : '—'}
+            <TableContainer>
+              <Table size="small" aria-label="Billed contract milestones">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>#</TableCell>
+                    <TableCell>Milestone</TableCell>
+                    <TableCell>Progress claim notes</TableCell>
+                    <TableCell>Due date</TableCell>
+                    <TableCell align="right">Share (%)</TableCell>
+                    <TableCell align="right">Pre-tax amount</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {invoice.billedMilestones.map((milestone) => (
+                    <TableRow key={milestone.id}>
+                      <TableCell>{milestone.sequenceNo}</TableCell>
+                      <TableCell>{milestone.title}</TableCell>
+                      <TableCell>{milestone.claimNotes || '—'}</TableCell>
+                      <TableCell>
+                        {milestone.dueDate ? formatIsoDate(milestone.dueDate) : '—'}
+                      </TableCell>
+                      <TableCell align="right">
+                        {formatMilestonePercentage(milestone.percentageBp)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {formatPaise(milestone.amountPaise)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell
+                      colSpan={5}
+                      align="right"
+                      sx={{ fontWeight: 600, color: 'text.primary' }}
+                    >
+                      Pre-tax invoice subtotal
                     </TableCell>
-                    <TableCell align="right">
-                      {formatMilestonePercentage(milestone.percentageBp)}
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatPaise(milestone.amountPaise)}
+                    <TableCell
+                      align="right"
+                      sx={{
+                        fontWeight: 600,
+                        color: 'text.primary',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {formatPaise(invoice.subtotalPaise)}
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell
-                    colSpan={5}
-                    align="right"
-                    sx={{ fontWeight: 600, color: 'text.primary' }}
-                  >
-                    Pre-tax invoice subtotal
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(invoice.subtotalPaise)}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
+                </TableFooter>
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -927,51 +941,53 @@ export function InvoicePage() {
                 </Link>
               )}
             </Box>
-            <Table size="small" aria-label="Billed project variations">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Number</TableCell>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Variation</TableCell>
-                  <TableCell>Description</TableCell>
-                  <TableCell align="right">Pre-tax amount</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {invoice.billedVariations.map((variation) => (
-                  <TableRow key={variation.id}>
-                    <TableCell>{variation.variationNumber}</TableCell>
-                    <TableCell>{formatIsoDate(variation.variationDate)}</TableCell>
-                    <TableCell>{variation.title}</TableCell>
-                    <TableCell>{variation.description || '—'}</TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatPaise(variation.amountPaise)}
+            <TableContainer>
+              <Table size="small" aria-label="Billed project variations">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Number</TableCell>
+                    <TableCell>Date</TableCell>
+                    <TableCell>Variation</TableCell>
+                    <TableCell>Description</TableCell>
+                    <TableCell align="right">Pre-tax amount</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {invoice.billedVariations.map((variation) => (
+                    <TableRow key={variation.id}>
+                      <TableCell>{variation.variationNumber}</TableCell>
+                      <TableCell>{formatIsoDate(variation.variationDate)}</TableCell>
+                      <TableCell>{variation.title}</TableCell>
+                      <TableCell>{variation.description || '—'}</TableCell>
+                      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                        {formatPaise(variation.amountPaise)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      align="right"
+                      sx={{ fontWeight: 600, color: 'text.primary' }}
+                    >
+                      Pre-tax invoice subtotal
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      sx={{
+                        fontWeight: 600,
+                        color: 'text.primary',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {formatPaise(invoice.subtotalPaise)}
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell
-                    colSpan={4}
-                    align="right"
-                    sx={{ fontWeight: 600, color: 'text.primary' }}
-                  >
-                    Pre-tax invoice subtotal
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(invoice.subtotalPaise)}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
+                </TableFooter>
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -1119,6 +1135,21 @@ function PostInvoiceDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
+  const recommendedReceivable = findReceivableLedger(ledgers);
+  const recommendedTax = invoice.taxPaise > 0 ? findOutputGstLedger(ledgers) : null;
+  const recommendedRetention =
+    invoice.retentionPaise > 0 ? findRetentionReceivableLedger(ledgers) : null;
+  const hasRecommended = Boolean(
+    recommendedReceivable || recommendedTax || recommendedRetention,
+  );
+
+  function applyRecommended() {
+    if (recommendedReceivable) setReceivable(recommendedReceivable);
+    if (recommendedTax) setTax(recommendedTax);
+    if (recommendedRetention) setRetention(recommendedRetention);
+    setErrors({});
+  }
+
   async function post() {
     setBusy(true);
     setErrors({});
@@ -1154,6 +1185,13 @@ function PostInvoiceDialog({
             , credits each line&apos;s income ledger
             {invoice.taxPaise > 0 ? ` and ${formatPaise(invoice.taxPaise)} to output GST` : ''}.
           </DialogContentText>
+          {hasRecommended && (
+            <Box>
+              <Button size="small" variant="outlined" onClick={applyRecommended} disabled={busy}>
+                Use recommended accounts
+              </Button>
+            </Box>
+          )}
           <Autocomplete
             options={assets}
             value={receivable}

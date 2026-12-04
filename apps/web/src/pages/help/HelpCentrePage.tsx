@@ -21,6 +21,7 @@ import Typography from '@mui/material/Typography';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import LaunchIcon from '@mui/icons-material/Launch';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
+import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline';
 import {
   HELP_ROLE_LABELS,
   availableHelpRolesForUser,
@@ -34,6 +35,7 @@ import {
   type HelpRole,
 } from '@ledgerworks/domain';
 import type { SessionInfo } from '@ledgerworks/core';
+import { GettingStartedDialog } from '../../components/GettingStartedDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface HelpCentreData {
@@ -70,6 +72,7 @@ export function HelpCentrePage() {
 
   const [selectedRole, setSelectedRole] = useState<HelpRole>(initialRole);
   const [query, setQuery] = useState('');
+  const [tourOpen, setTourOpen] = useState(false);
 
   useEffect(() => {
     setSelectedRole(initialRole);
@@ -124,12 +127,22 @@ export function HelpCentrePage() {
               Role-based operational guides and step-by-step workflows for SAAMS Accountings teams.
             </Typography>
           </Box>
-          <Chip
-            icon={<HelpOutlineIcon />}
-            color="primary"
-            variant="outlined"
-            label={`Role view: ${HELP_ROLE_LABELS[selectedRole]}`}
-          />
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              size="small"
+              startIcon={<PlayCircleOutlineIcon />}
+              onClick={() => setTourOpen(true)}
+            >
+              Launch 2-min interactive tour
+            </Button>
+            <Chip
+              icon={<HelpOutlineIcon />}
+              color="primary"
+              variant="outlined"
+              label={`Role view: ${HELP_ROLE_LABELS[selectedRole]}`}
+            />
+          </Stack>
         </Stack>
 
         <Paper variant="outlined" sx={{ p: 2.5 }}>
@@ -249,6 +262,12 @@ export function HelpCentrePage() {
           </Stack>
         )}
       </Stack>
+
+      <GettingStartedDialog
+        open={tourOpen}
+        onClose={() => setTourOpen(false)}
+        isOwner={session.user.isOwner}
+      />
     </Container>
   );
 }

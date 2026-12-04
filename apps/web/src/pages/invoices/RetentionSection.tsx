@@ -12,6 +12,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -129,33 +130,35 @@ export function RetentionSection({
         )}
       </Stack>
       {invoice.retentionReleases.length > 0 && (
-        <Table aria-label="Retention releases">
-          <TableHead>
-            <TableRow>
-              <TableCell>Release document</TableCell>
-              <TableCell>Release date</TableCell>
-              <TableCell>Voucher</TableCell>
-              <TableCell>Notes</TableCell>
-              <TableCell align="right">Amount</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {invoice.retentionReleases.map((release) => (
-              <TableRow
-                key={release.id}
-                hover
-                onClick={() => navigate(`/c/${companyId}/retention-releases/${release.id}`)}
-                sx={{ cursor: 'pointer' }}
-              >
-                <TableCell>{release.releaseNumber}</TableCell>
-                <TableCell>{formatIsoDate(release.releaseDate)}</TableCell>
-                <TableCell>{release.voucher.number}</TableCell>
-                <TableCell>{release.notes || '—'}</TableCell>
-                <TableCell align="right">{formatPaise(release.amountPaise)}</TableCell>
+        <TableContainer>
+          <Table aria-label="Retention releases">
+            <TableHead>
+              <TableRow>
+                <TableCell>Release document</TableCell>
+                <TableCell>Release date</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell>Notes</TableCell>
+                <TableCell align="right">Amount</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {invoice.retentionReleases.map((release) => (
+                <TableRow
+                  key={release.id}
+                  hover
+                  onClick={() => navigate(`/c/${companyId}/retention-releases/${release.id}`)}
+                  sx={{ cursor: 'pointer' }}
+                >
+                  <TableCell>{release.releaseNumber}</TableCell>
+                  <TableCell>{formatIsoDate(release.releaseDate)}</TableCell>
+                  <TableCell>{release.voucher.number}</TableCell>
+                  <TableCell>{release.notes || '—'}</TableCell>
+                  <TableCell align="right">{formatPaise(release.amountPaise)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       {open && (
         <ReleaseRetentionDialog

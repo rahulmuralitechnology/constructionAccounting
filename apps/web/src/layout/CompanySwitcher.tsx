@@ -81,7 +81,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         sx={{
           fontWeight: 600,
           minWidth: 0,
-          maxWidth: { xs: 96, sm: 240, md: 380 },
+          maxWidth: { xs: 108, sm: 180, md: 260, lg: 360 },
           fontSize: { xs: '0.875rem', sm: '1rem' },
         }}
         noWrap
@@ -107,8 +107,9 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         },
       }}
       sx={{
-        minWidth: { xs: 72, sm: 220, md: 260 },
-        maxWidth: { xs: 96, sm: 260, md: 420 },
+        minWidth: { xs: 84, sm: 136, md: 190, lg: 240 },
+        maxWidth: { xs: 112, sm: 185, md: 260, lg: 360 },
+        flexShrink: 1,
         '& .MuiSelect-select': {
           overflow: 'hidden',
           textOverflow: 'ellipsis',

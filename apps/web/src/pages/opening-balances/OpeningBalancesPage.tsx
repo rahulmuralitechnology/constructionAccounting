@@ -10,6 +10,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -257,116 +258,118 @@ export function OpeningBalancesPage() {
         {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
         <Paper variant="outlined">
-          <Table aria-label="Opening balances">
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ width: '40%' }}>Ledger</TableCell>
-                <TableCell>Project</TableCell>
-                <TableCell align="right">Debit (₹)</TableCell>
-                <TableCell align="right">Credit (₹)</TableCell>
-                {editable && <TableCell aria-label="Actions" />}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((row, index) => {
-                const n = index + 1;
-                const amountError = errors[`lines.${index}.amount`];
-                if (!editable) {
+          <TableContainer>
+            <Table aria-label="Opening balances" sx={{ minWidth: 680 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell sx={{ width: '40%' }}>Ledger</TableCell>
+                  <TableCell>Project</TableCell>
+                  <TableCell align="right">Debit (₹)</TableCell>
+                  <TableCell align="right">Credit (₹)</TableCell>
+                  {editable && <TableCell aria-label="Actions" />}
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {rows.map((row, index) => {
+                  const n = index + 1;
+                  const amountError = errors[`lines.${index}.amount`];
+                  if (!editable) {
+                    return (
+                      <TableRow key={row.key}>
+                        <TableCell>{row.ledger?.name}</TableCell>
+                        <TableCell>
+                          {projects.find((project) => project.id === row.projectId)?.code ?? ''}
+                        </TableCell>
+                        <TableCell align="right">
+                          {row.debit && formatPaise(counted[index]!.debitPaise)}
+                        </TableCell>
+                        <TableCell align="right">
+                          {row.credit && formatPaise(counted[index]!.creditPaise)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  }
                   return (
                     <TableRow key={row.key}>
-                      <TableCell>{row.ledger?.name}</TableCell>
                       <TableCell>
-                        {projects.find((project) => project.id === row.projectId)?.code ?? ''}
+                        <Autocomplete
+                          options={ledgers}
+                          value={row.ledger}
+                          onChange={(_, ledger) => update(row.key, { ledger })}
+                          getOptionLabel={(ledger) => ledger.name}
+                          isOptionEqualToValue={(a, b) => a.id === b.id}
+                          renderInput={(params) => (
+                            <TextField
+                              {...params}
+                              size="small"
+                              label={`Ledger for row ${n}`}
+                              error={Boolean(errors[`lines.${index}.ledgerId`])}
+                              helperText={errors[`lines.${index}.ledgerId`]}
+                            />
+                          )}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <TextField
+                          select
+                          size="small"
+                          label={`Project for row ${n}`}
+                          value={row.projectId}
+                          onChange={(event) => update(row.key, { projectId: event.target.value })}
+                          sx={{ minWidth: 160 }}
+                        >
+                          <MenuItem value="">
+                            <em>None</em>
+                          </MenuItem>
+                          {projects.map((project) => (
+                            <MenuItem key={project.id} value={project.id}>
+                              {project.code} · {project.name}
+                            </MenuItem>
+                          ))}
+                        </TextField>
                       </TableCell>
                       <TableCell align="right">
-                        {row.debit && formatPaise(counted[index]!.debitPaise)}
+                        <TextField
+                          size="small"
+                          label={`Debit for row ${n}`}
+                          value={row.debit}
+                          onChange={(event) => update(row.key, { debit: event.target.value })}
+                          error={Boolean(amountError) || Number.isNaN(amounts[index]!.debitPaise)}
+                          helperText={amountError}
+                          slotProps={{
+                            htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                          }}
+                        />
                       </TableCell>
                       <TableCell align="right">
-                        {row.credit && formatPaise(counted[index]!.creditPaise)}
+                        <TextField
+                          size="small"
+                          label={`Credit for row ${n}`}
+                          value={row.credit}
+                          onChange={(event) => update(row.key, { credit: event.target.value })}
+                          error={Boolean(amountError) || Number.isNaN(amounts[index]!.creditPaise)}
+                          slotProps={{
+                            htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell align="right">
+                        <IconButton
+                          aria-label={`Remove row ${n}`}
+                          disabled={rows.length <= 1}
+                          onClick={() =>
+                            setRows((current) => current.filter((r) => r.key !== row.key))
+                          }
+                        >
+                          <DeleteIcon fontSize="small" />
+                        </IconButton>
                       </TableCell>
                     </TableRow>
                   );
-                }
-                return (
-                  <TableRow key={row.key}>
-                    <TableCell>
-                      <Autocomplete
-                        options={ledgers}
-                        value={row.ledger}
-                        onChange={(_, ledger) => update(row.key, { ledger })}
-                        getOptionLabel={(ledger) => ledger.name}
-                        isOptionEqualToValue={(a, b) => a.id === b.id}
-                        renderInput={(params) => (
-                          <TextField
-                            {...params}
-                            size="small"
-                            label={`Ledger for row ${n}`}
-                            error={Boolean(errors[`lines.${index}.ledgerId`])}
-                            helperText={errors[`lines.${index}.ledgerId`]}
-                          />
-                        )}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <TextField
-                        select
-                        size="small"
-                        label={`Project for row ${n}`}
-                        value={row.projectId}
-                        onChange={(event) => update(row.key, { projectId: event.target.value })}
-                        sx={{ minWidth: 160 }}
-                      >
-                        <MenuItem value="">
-                          <em>None</em>
-                        </MenuItem>
-                        {projects.map((project) => (
-                          <MenuItem key={project.id} value={project.id}>
-                            {project.code} · {project.name}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    </TableCell>
-                    <TableCell align="right">
-                      <TextField
-                        size="small"
-                        label={`Debit for row ${n}`}
-                        value={row.debit}
-                        onChange={(event) => update(row.key, { debit: event.target.value })}
-                        error={Boolean(amountError) || Number.isNaN(amounts[index]!.debitPaise)}
-                        helperText={amountError}
-                        slotProps={{
-                          htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell align="right">
-                      <TextField
-                        size="small"
-                        label={`Credit for row ${n}`}
-                        value={row.credit}
-                        onChange={(event) => update(row.key, { credit: event.target.value })}
-                        error={Boolean(amountError) || Number.isNaN(amounts[index]!.creditPaise)}
-                        slotProps={{
-                          htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell align="right">
-                      <IconButton
-                        aria-label={`Remove row ${n}`}
-                        disabled={rows.length <= 1}
-                        onClick={() =>
-                          setRows((current) => current.filter((r) => r.key !== row.key))
-                        }
-                      >
-                        <DeleteIcon fontSize="small" />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                })}
+              </TableBody>
+            </Table>
+          </TableContainer>
           {editable && (
             <Box sx={{ p: 2 }}>
               <Button

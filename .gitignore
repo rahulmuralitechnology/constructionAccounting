@@ -13,3 +13,4 @@ blob-report/
 *.log
 .DS_Store
 release/
+recordings/

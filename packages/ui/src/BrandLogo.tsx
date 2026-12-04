@@ -71,7 +71,7 @@ export function BrandLogo({ variant = 'compact', compactLabelOnMobile = false }:
         {compactLabelOnMobile ? (
           <>
             SAAMS
-            <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>
+            <Box component="span" sx={{ display: { xs: 'none', md: 'inline' } }}>
               {' '}Accountings
             </Box>
           </>

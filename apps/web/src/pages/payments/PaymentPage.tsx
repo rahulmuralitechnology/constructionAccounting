@@ -10,6 +10,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -114,39 +115,41 @@ export function PaymentPage() {
           </Grid>
         </Paper>
         <Paper variant="outlined">
-          <Table aria-label="Bills paid">
-            <TableHead>
-              <TableRow>
-                <TableCell>Invoice no.</TableCell>
-                <TableCell>Invoice date</TableCell>
-                <TableCell align="right">Bill total</TableCell>
-                <TableCell align="right">Paid here</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {payment.allocations.map((allocation) => (
-                <TableRow
-                  key={allocation.billId}
-                  hover
-                  onClick={() => navigate(`/c/${company.id}/bills/${allocation.billId}`)}
-                  sx={{ cursor: 'pointer' }}
-                >
-                  <TableCell>{allocation.supplierInvoiceNumber}</TableCell>
-                  <TableCell>{formatIsoDate(allocation.invoiceDate)}</TableCell>
-                  <TableCell align="right">{formatPaise(allocation.billTotalPaise)}</TableCell>
-                  <TableCell align="right">{formatPaise(allocation.amountPaise)}</TableCell>
+          <TableContainer>
+            <Table aria-label="Bills paid">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Invoice no.</TableCell>
+                  <TableCell>Invoice date</TableCell>
+                  <TableCell align="right">Bill total</TableCell>
+                  <TableCell align="right">Paid here</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={3} align="right">
-                  Total
-                </TableCell>
-                <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {payment.allocations.map((allocation) => (
+                  <TableRow
+                    key={allocation.billId}
+                    hover
+                    onClick={() => navigate(`/c/${company.id}/bills/${allocation.billId}`)}
+                    sx={{ cursor: 'pointer' }}
+                  >
+                    <TableCell>{allocation.supplierInvoiceNumber}</TableCell>
+                    <TableCell>{formatIsoDate(allocation.invoiceDate)}</TableCell>
+                    <TableCell align="right">{formatPaise(allocation.billTotalPaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(allocation.amountPaise)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={3} align="right">
+                    Total
+                  </TableCell>
+                  <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </TableContainer>
         </Paper>
         <AttachmentsSection
           title="Payment evidence"

@@ -10,13 +10,16 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
@@ -36,6 +39,7 @@ import {
   GST_RATES,
   gstinStateMismatchHint,
   INDIAN_STATES,
+  invoiceNetReceivable,
   invoiceTotals,
   isInterState,
   lineAmount,
@@ -43,6 +47,8 @@ import {
   parseQuantity,
   parseRetentionRate,
   partyLabel,
+  PAYMENT_MODES,
+  paymentReferenceLabel,
   projectOptionLabel,
   resolveDefaultTaxCodeId,
   rupeesToPaise,
@@ -50,21 +56,38 @@ import {
   taxCodeLabel,
   todayInIndia,
   validateInvoice,
+  type BankAccount,
   type CompanySummary,
   type DimensionValue,
   type Invoice,
   type InvoiceInput,
   type Ledger,
   type Party,
+  type PaymentMode,
   type Project,
   type TaxCode,
   type TaxSignoffState,
 } from '@ledgerworks/domain';
 import { parseSpreadsheetPaste } from '@ledgerworks/ui';
-import { ApiError, createInvoice, submitInvoice, updateInvoice } from '../../api';
+import {
+  ApiError,
+  createInvoice,
+  createReceipt,
+  decideApproval,
+  postInvoice,
+  submitInvoice,
+  updateInvoice,
+} from '../../api';
+import {
+  findOutputGstLedger,
+  findReceivableLedger,
+  findRetentionReceivableLedger,
+} from '../../components/defaultLedgers';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 import { QuickAddContactDialog, QuickAddProjectDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import {
@@ -87,8 +110,10 @@ export interface InvoiceFormData {
   customers: Party[];
   /** Income ledgers lines are credited to. */
   ledgers: Ledger[];
+  allLedgers?: Ledger[];
   projects: Project[];
   sites: DimensionValue[];
+  bankAccounts?: BankAccount[];
   taxCodes?: TaxCode[];
   taxSignoff?: TaxSignoffState | null;
   draft: Invoice | null;
@@ -148,8 +173,10 @@ export function InvoiceFormPage() {
     companyGstin = '',
     customers: initialCustomers,
     ledgers,
+    allLedgers = ledgers,
     projects: initialProjects,
     sites,
+    bankAccounts = [],
     taxCodes = [],
     taxSignoff: initialSignoff = null,
     draft,
@@ -198,6 +225,21 @@ export function InvoiceFormPage() {
   const [duplicatedBanner, setDuplicatedBanner] = useState(false);
   const [quickAddContactOpen, setQuickAddContactOpen] = useState(false);
   const [quickAddProjectOpen, setQuickAddProjectOpen] = useState(false);
+
+  const activeBankAccounts = bankAccounts.filter((account) => account.active);
+  const defaultReceivableLedger = findReceivableLedger(allLedgers);
+  const canRecordInstantReceipt =
+    !draft &&
+    company.role === null &&
+    activeBankAccounts.length > 0 &&
+    Boolean(defaultReceivableLedger);
+  const [clientAlreadyPaid, setClientAlreadyPaid] = useState(false);
+  const [receivedIntoLedgerId, setReceivedIntoLedgerId] = useState(
+    () => activeBankAccounts[0]?.ledgerId ?? '',
+  );
+  const [receiptMode, setReceiptMode] = useState<PaymentMode>('bank_transfer');
+  const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [receiptRef, setReceiptRef] = useState('');
 
   const [gstExpanded, setGstExpanded] = useState(
     Boolean(
@@ -411,12 +453,102 @@ export function InvoiceFormPage() {
       setErrors({ ...fieldErrors, form: fieldErrors.lines ?? 'Check the highlighted fields.' });
       return;
     }
+
+    const defaultOutputGstLedger = totals.taxPaise > 0 ? findOutputGstLedger(allLedgers) : null;
+    const defaultRetentionLedger =
+      totals.retentionPaise > 0 ? findRetentionReceivableLedger(allLedgers) : null;
+    const instantReceiptDate = toIso(receiptDate) || input.invoiceDate;
+    const netDueNow = invoiceNetReceivable(totals);
+
+    if (clientAlreadyPaid) {
+      if (!receivedIntoLedgerId) {
+        setErrors({ form: 'Choose the bank or cash account where the money was received.' });
+        return;
+      }
+      if (!instantReceiptDate) {
+        setErrors({ form: 'Choose a valid receipt date.' });
+        return;
+      }
+      if (receiptMode === 'cheque' && !receiptRef.trim()) {
+        setErrors({ form: 'Enter a cheque number for the receipt.' });
+        return;
+      }
+      if (
+        !defaultReceivableLedger ||
+        (totals.taxPaise > 0 && !defaultOutputGstLedger) ||
+        (totals.retentionPaise > 0 && !defaultRetentionLedger)
+      ) {
+        setErrors({
+          form: 'Starter receivable/tax ledgers were not found automatically; save the invoice and post it from the invoice page.',
+        });
+        return;
+      }
+    }
+
     setSaving(true);
     setErrors({});
     try {
       const saved = draft
         ? await updateInvoice(company.id, draft.id, input)
         : await createInvoice(company.id, input);
+      if (clientAlreadyPaid && defaultReceivableLedger) {
+        try {
+          const submitted = await submitInvoice(company.id, saved.id);
+          if (submitted.status === 'submitted' && submitted.approval?.id) {
+            let approvalReq = await decideApproval(
+              company.id,
+              submitted.approval.id,
+              'approve',
+              'Confirmed in 1 step',
+            );
+            while (approvalReq.status === 'pending') {
+              approvalReq = await decideApproval(
+                company.id,
+                approvalReq.id,
+                'approve',
+                'Confirmed in 1 step',
+              );
+            }
+          }
+          const posted = await postInvoice(company.id, saved.id, {
+            receivableLedgerId: defaultReceivableLedger.id,
+            taxLedgerId: totals.taxPaise > 0 ? (defaultOutputGstLedger?.id ?? null) : null,
+            retentionLedgerId:
+              totals.retentionPaise > 0 ? (defaultRetentionLedger?.id ?? null) : null,
+          });
+          if (netDueNow > 0) {
+            await createReceipt(company.id, {
+              partyId: saved.partyId,
+              receiptDate: instantReceiptDate,
+              mode: receiptMode,
+              reference: receiptRef.trim(),
+              bankReference: '',
+              chequeDate: null,
+              receivedIntoLedgerId,
+              receivableLedgerId: defaultReceivableLedger.id,
+              narration: narration.trim() || `Money received for invoice ${saved.invoiceNumber}`,
+              amountPaise: netDueNow,
+              allocations: [{ invoiceId: posted.id, amountPaise: netDueNow }],
+            });
+          }
+          navigate(`/c/${company.id}/invoices/${saved.id}`, {
+            replace: true,
+            state: { notice: 'Invoice saved, confirmed, and marked paid in one step.' },
+          });
+          return;
+        } catch (instantError) {
+          navigate(`/c/${company.id}/invoices/${saved.id}`, {
+            replace: true,
+            state: {
+              notice:
+                instantError instanceof ApiError
+                  ? `Invoice saved as draft, but instant receipt failed: ${instantError.message}`
+                  : 'Invoice saved as draft, but instant receipt could not finish.',
+            },
+          });
+          return;
+        }
+      }
       if (andSubmit) {
         await submitInvoice(company.id, saved.id);
       }
@@ -545,16 +677,21 @@ export function InvoiceFormPage() {
 
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Stack spacing={2}>
+              <FormStepBadge
+                step={1}
+                title="Client & dates"
+                subtitle="Pick a project (auto-fills Client) or select a client directly."
+              />
               {/* Project selector first — auto-derives Client & controls Site visibility */}
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
-                <Stack direction="row" spacing={1} sx={{ flexGrow: 1, minWidth: 280, alignItems: 'flex-start' }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 }, alignItems: { sm: 'flex-start' } }}>
                   <TextField
                     select
                     label="Project"
                     value={projectId}
                     disabled={isLockedSource}
                     onChange={(event) => chooseProject(event.target.value)}
-                    sx={{ flexGrow: 1 }}
+                    sx={{ flexGrow: 1, minWidth: 0 }}
                     helperText="Picking a project automatically fills its Client."
                   >
                     <MenuItem value="">
@@ -574,7 +711,7 @@ export function InvoiceFormPage() {
                       startIcon={<AddIcon />}
                       disabled={saving || isOfflineReadOnly}
                       onClick={() => setQuickAddProjectOpen(true)}
-                      sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                      sx={{ mt: { sm: 1 }, whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
                     >
                       Quick add project
                     </Button>
@@ -588,7 +725,7 @@ export function InvoiceFormPage() {
                     value={siteId}
                     disabled={isLockedSource}
                     onChange={(event) => setSiteId(event.target.value)}
-                    sx={{ minWidth: 240 }}
+                    sx={{ minWidth: { xs: 0, sm: 240 } }}
                   >
                     <MenuItem value="">
                       <em>None</em>
@@ -621,7 +758,7 @@ export function InvoiceFormPage() {
                   )}
                 </Stack>
               ) : (
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
                   <Autocomplete
                     options={customerOptions}
                     value={customer}
@@ -629,7 +766,7 @@ export function InvoiceFormPage() {
                     onChange={(_, next) => chooseCustomer(next)}
                     getOptionLabel={(party) => partyLabel(party)}
                     isOptionEqualToValue={(a, b) => a.id === b.id}
-                    sx={{ flexGrow: 1, minWidth: 280 }}
+                    sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 }, width: { xs: '100%', sm: 'auto' } }}
                     renderInput={(params) => (
                       <TextField
                         {...params}
@@ -707,6 +844,12 @@ export function InvoiceFormPage() {
             </Stack>
           </Paper>
 
+          <FormStepBadge
+            step={2}
+            title="What you are billing"
+            subtitle="Add work items, quantities, and rates."
+          />
+
           <Paper variant="outlined" onPaste={handleLinesPaste}>
             <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
               <Typography variant="caption" color="text.secondary">
@@ -714,22 +857,23 @@ export function InvoiceFormPage() {
                 from Excel / Google Sheets (Description, Qty, Rate).
               </Typography>
             </Box>
-            <Table aria-label="Invoice lines">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ width: '24%' }}>Work or item</TableCell>
-                  <TableCell sx={{ width: '22%' }}>Category &amp; Income account</TableCell>
-                  <TableCell align="right">Quantity</TableCell>
-                  <TableCell align="right">Rate (₹)</TableCell>
-                  {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
-                    <TableCell>Tax code</TableCell>
-                  )}
-                  <TableCell>GST</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell align="right">GST amount</TableCell>
-                  <TableCell aria-label="Actions" />
-                </TableRow>
-              </TableHead>
+            <TableContainer>
+              <Table aria-label="Invoice lines" sx={{ minWidth: 1020 }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ minWidth: 210 }}>Work or item</TableCell>
+                    <TableCell sx={{ minWidth: 220 }}>Category &amp; Income account</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>Quantity</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 116 }}>Rate (₹)</TableCell>
+                    {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
+                      <TableCell sx={{ minWidth: 130 }}>Tax code</TableCell>
+                    )}
+                    <TableCell sx={{ minWidth: 96 }}>GST</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>Amount</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>GST amount</TableCell>
+                    <TableCell aria-label="Actions" sx={{ width: 48 }} />
+                  </TableRow>
+                </TableHead>
               <TableBody>
                 {lines.map((line, index) => {
                   const n = index + 1;
@@ -745,6 +889,7 @@ export function InvoiceFormPage() {
                           size="small"
                           fullWidth
                           label={`Description for line ${n}`}
+                          placeholder="e.g. Foundation work — Stage 1"
                           value={line.description}
                           onChange={(event) =>
                             update(line.key, { description: event.target.value })
@@ -936,6 +1081,7 @@ export function InvoiceFormPage() {
                 })}
               </TableBody>
             </Table>
+            </TableContainer>
             <Box sx={{ p: 2 }}>
               <Button
                 startIcon={<AddIcon />}
@@ -949,6 +1095,12 @@ export function InvoiceFormPage() {
             </Box>
           </Paper>
 
+          <FormStepBadge
+            step={3}
+            title="Optional GST / retention & review"
+            subtitle="Most simple invoices can skip the optional panels below."
+          />
+
           {/* Progressive Disclosure 1: GST & Place of Supply Details */}
           <Accordion
             variant="outlined"
@@ -960,6 +1112,7 @@ export function InvoiceFormPage() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   GST &amp; Place of Supply Details
                 </Typography>
+                {!gstExpanded && <Chip size="small" variant="outlined" label="Optional" />}
                 <Chip
                   size="small"
                   color={interState ? 'info' : 'default'}
@@ -997,7 +1150,7 @@ export function InvoiceFormPage() {
                       gstinStateMismatchHint(customerGstin, placeOfSupply) ??
                       '15-character GSTIN; leave blank for unregistered clients.'
                     }
-                    sx={{ minWidth: 240 }}
+                    sx={{ minWidth: { xs: 0, sm: 240 } }}
                   />
                   <TextField
                     select
@@ -1009,7 +1162,7 @@ export function InvoiceFormPage() {
                       errors.placeOfSupply ??
                       (interState ? 'Another state: IGST is charged.' : 'Same state: CGST and SGST.')
                     }
-                    sx={{ minWidth: 240 }}
+                    sx={{ minWidth: { xs: 0, sm: 240 } }}
                   >
                     <MenuItem value="">
                       <em>Not recorded</em>
@@ -1036,6 +1189,9 @@ export function InvoiceFormPage() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   Held-back (Retention)
                 </Typography>
+                {totals.retentionPaise === 0 && (
+                  <Chip size="small" variant="outlined" label="Optional" />
+                )}
                 {totals.retentionPaise > 0 && (
                   <Chip
                     size="small"
@@ -1102,6 +1258,88 @@ export function InvoiceFormPage() {
 
           <InvoiceTotals totals={totals} interState={interState} />
 
+          {canRecordInstantReceipt && (
+            <Paper variant="outlined" sx={{ p: 2.5 }}>
+              <Stack spacing={2}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={clientAlreadyPaid}
+                      disabled={saving || isOfflineReadOnly}
+                      onChange={(event) => setClientAlreadyPaid(event.target.checked)}
+                    />
+                  }
+                  label="Client already paid? (Record money received in 1 step)"
+                />
+                {clientAlreadyPaid && (
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                    <TextField
+                      select
+                      required
+                      label="Received into"
+                      value={receivedIntoLedgerId}
+                      onChange={(event) => setReceivedIntoLedgerId(event.target.value)}
+                      sx={{ minWidth: { xs: 0, sm: 220 }, flex: 1 }}
+                    >
+                      {activeBankAccounts.map((account) => (
+                        <MenuItem key={account.id} value={account.ledgerId}>
+                          {account.name}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      select
+                      label="Payment mode"
+                      value={receiptMode}
+                      onChange={(event) => setReceiptMode(event.target.value as PaymentMode)}
+                      sx={{ minWidth: 170 }}
+                    >
+                      {PAYMENT_MODES.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <DatePicker
+                      label="Receipt date"
+                      value={receiptDate}
+                      onChange={setReceiptDate}
+                      format="DD/MM/YYYY"
+                    />
+                    <TextField
+                      label={paymentReferenceLabel(receiptMode)}
+                      required={receiptMode === 'cheque'}
+                      value={receiptRef}
+                      onChange={(event) => setReceiptRef(event.target.value)}
+                      sx={{ minWidth: { xs: 0, sm: 180 } }}
+                    />
+                  </Stack>
+                )}
+              </Stack>
+            </Paper>
+          )}
+
+          {totals.totalPaise > 0 && (
+            <PlainMoneySummary
+              hint={
+                clientAlreadyPaid
+                  ? 'Saving confirms this invoice into accounts and marks it Paid in one step.'
+                  : company.role !== null
+                    ? 'Save & submit sends this invoice to the Owner for approval before sending to the client.'
+                    : 'Save & submit sends this invoice for confirmation into accounts.'
+              }
+            >
+              <strong>{customer?.name || 'This client'}</strong>{' '}
+              {clientAlreadyPaid ? 'paid ' : 'will owe '}
+              <strong>{formatPaise(invoiceNetReceivable(totals))}</strong> due now (
+              {formatPaise(totals.subtotalPaise)} base + {formatPaise(totals.taxPaise)} GST
+              {totals.retentionPaise > 0
+                ? `, with ${formatPaise(totals.retentionPaise)} held back as retention`
+                : ''}
+              ).
+            </PlainMoneySummary>
+          )}
+
           <StickyActionBar
             summary={
               <Typography variant="subtitle2" color="text.secondary">
@@ -1121,17 +1359,30 @@ export function InvoiceFormPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
-                  {draft ? 'Save changes' : 'Save invoice'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="contained"
-                  disabled={saving || isOfflineReadOnly}
-                  onClick={() => void save(true)}
-                >
-                  Save &amp; submit
-                </Button>
+                {clientAlreadyPaid ? (
+                  <Button
+                    type="button"
+                    variant="contained"
+                    disabled={saving || isOfflineReadOnly}
+                    onClick={() => void save(false)}
+                  >
+                    Save, confirm &amp; record receipt
+                  </Button>
+                ) : (
+                  <>
+                    <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                      {draft ? 'Save changes' : 'Save invoice'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="contained"
+                      disabled={saving || isOfflineReadOnly}
+                      onClick={() => void save(true)}
+                    >
+                      Save &amp; submit
+                    </Button>
+                  </>
+                )}
               </>
             }
           />

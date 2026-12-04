@@ -492,7 +492,7 @@ function WorkEntryDialog({
                     : 'Enter approved units, days or hours')
                 }
               />
-              <Box sx={{ minWidth: 180, textAlign: { sm: 'right' } }}>
+              <Box sx={{ minWidth: { xs: 0, sm: 180 }, textAlign: { sm: 'right' } }}>
                 <Typography variant="caption" color="text.secondary" component="p">
                   Pre-tax amount
                 </Typography>
@@ -1397,6 +1397,9 @@ export function AgreedRateSection({
             value={workView}
             onChange={(_event, next: 'all' | 'ready_to_bill' | 'non_billable') => setWorkView(next)}
             aria-label="Work entry views"
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
           >
             <Tab value="all" label={`All entries (${workEntries.length})`} />
             <Tab value="ready_to_bill" label={`Ready to bill (${eligibleEntries.length})`} />

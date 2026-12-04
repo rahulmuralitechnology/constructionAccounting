@@ -25,6 +25,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -155,7 +156,7 @@ export function EmployeeAdvancePage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Advance {advance.advanceNumber}
                 </Typography>
@@ -245,45 +246,47 @@ export function EmployeeAdvancePage() {
                 Linked claim settlements
               </Typography>
             </Box>
-            <Table aria-label="Linked claim settlements table">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Claim</TableCell>
-                  <TableCell>Purpose</TableCell>
-                  <TableCell align="right">Claim expenses</TableCell>
-                  <TableCell align="right">Applied from advance</TableCell>
-                  <TableCell align="right">Amount to return</TableCell>
-                  <TableCell align="right">Reimbursement payable</TableCell>
-                  <TableCell>Voucher</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {settlements.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <Link component={RouterLink} to={`/c/${company.id}/claims/${item.claimId}`}>
-                        {item.claimNumber}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{item.claimPurpose}</TableCell>
-                    <TableCell align="right">{formatPaise(item.claimTotalPaise)}</TableCell>
-                    <TableCell align="right">{formatPaise(item.appliedPaise)}</TableCell>
-                    <TableCell align="right">{formatPaise(item.returnDuePaise)}</TableCell>
-                    <TableCell align="right">
-                      {formatPaise(item.reimbursementPayablePaise)}
-                    </TableCell>
-                    <TableCell>
-                      <Link
-                        component={RouterLink}
-                        to={`/c/${company.id}/vouchers/${item.voucher.id}`}
-                      >
-                        {item.voucher.number}
-                      </Link>
-                    </TableCell>
+            <TableContainer>
+              <Table aria-label="Linked claim settlements table">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Claim</TableCell>
+                    <TableCell>Purpose</TableCell>
+                    <TableCell align="right">Claim expenses</TableCell>
+                    <TableCell align="right">Applied from advance</TableCell>
+                    <TableCell align="right">Amount to return</TableCell>
+                    <TableCell align="right">Reimbursement payable</TableCell>
+                    <TableCell>Voucher</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {settlements.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell>
+                        <Link component={RouterLink} to={`/c/${company.id}/claims/${item.claimId}`}>
+                          {item.claimNumber}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{item.claimPurpose}</TableCell>
+                      <TableCell align="right">{formatPaise(item.claimTotalPaise)}</TableCell>
+                      <TableCell align="right">{formatPaise(item.appliedPaise)}</TableCell>
+                      <TableCell align="right">{formatPaise(item.returnDuePaise)}</TableCell>
+                      <TableCell align="right">
+                        {formatPaise(item.reimbursementPayablePaise)}
+                      </TableCell>
+                      <TableCell>
+                        <Link
+                          component={RouterLink}
+                          to={`/c/${company.id}/vouchers/${item.voucher.id}`}
+                        >
+                          {item.voucher.number}
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -294,38 +297,40 @@ export function EmployeeAdvancePage() {
                 Advance returns
               </Typography>
             </Box>
-            <Table aria-label="Advance returns table">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Return date</TableCell>
-                  <TableCell>Mode</TableCell>
-                  <TableCell>Deposited to</TableCell>
-                  <TableCell>Voucher</TableCell>
-                  <TableCell align="right">Amount returned</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {returns.map((ret) => (
-                  <TableRow key={ret.id}>
-                    <TableCell>{formatIsoDate(ret.returnDate)}</TableCell>
-                    <TableCell>
-                      {paymentModeLabel(ret.mode)}
-                      {ret.reference ? ` · ${ret.reference}` : ''}
-                    </TableCell>
-                    <TableCell>{ret.depositedToLedgerName}</TableCell>
-                    <TableCell>
-                      <Link
-                        component={RouterLink}
-                        to={`/c/${company.id}/vouchers/${ret.voucher.id}`}
-                      >
-                        {ret.voucher.number}
-                      </Link>
-                    </TableCell>
-                    <TableCell align="right">{formatPaise(ret.amountPaise)}</TableCell>
+            <TableContainer>
+              <Table aria-label="Advance returns table">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Return date</TableCell>
+                    <TableCell>Mode</TableCell>
+                    <TableCell>Deposited to</TableCell>
+                    <TableCell>Voucher</TableCell>
+                    <TableCell align="right">Amount returned</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {returns.map((ret) => (
+                    <TableRow key={ret.id}>
+                      <TableCell>{formatIsoDate(ret.returnDate)}</TableCell>
+                      <TableCell>
+                        {paymentModeLabel(ret.mode)}
+                        {ret.reference ? ` · ${ret.reference}` : ''}
+                      </TableCell>
+                      <TableCell>{ret.depositedToLedgerName}</TableCell>
+                      <TableCell>
+                        <Link
+                          component={RouterLink}
+                          to={`/c/${company.id}/vouchers/${ret.voucher.id}`}
+                        >
+                          {ret.voucher.number}
+                        </Link>
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(ret.amountPaise)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </Paper>
         )}
 
@@ -500,7 +505,7 @@ function RecordAdvanceReturnDialog({
               onChange={(event) => setMode(event.target.value as PaymentMode)}
               error={Boolean(errors.mode)}
               helperText={errors.mode}
-              sx={{ minWidth: 190 }}
+              sx={{ minWidth: { xs: 0, sm: 190 } }}
             >
               {PAYMENT_MODES.map((option) => (
                 <MenuItem key={option.value} value={option.value}>

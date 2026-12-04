@@ -12,6 +12,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -43,6 +44,9 @@ import { ApiError, createReceipt, listOpenInvoices, uploadReceiptAttachment } fr
 import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
+import { findBankOrCashLedger, findReceivableLedger } from '../../components/defaultLedgers';
+import { FormStepBadge } from '../../components/FormStepBadge';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
 export interface ReceiptFormData {
   company: CompanySummary;
@@ -130,6 +134,16 @@ export function ReceiptFormPage() {
     : allocatedPaise;
   const unallocatedPaise = receiptUnallocated(effectiveAmountPaise, allocatedPaise);
   const needsReceivableLedger = unallocatedPaise > 0 || allocatedPaise === 0;
+  const recommendedBank = findBankOrCashLedger(ledgers, mode);
+  const recommendedReceivable = findReceivableLedger(ledgers);
+  const canApplyRecommendedAccounts = Boolean(
+    (recommendedBank && !receivedInto) || (recommendedReceivable && !receivableLedger),
+  );
+
+  function applyRecommendedAccounts() {
+    if (recommendedBank && !receivedInto) setReceivedInto(recommendedBank);
+    if (recommendedReceivable && !receivableLedger) setReceivableLedger(recommendedReceivable);
+  }
 
   function toInput(): ReceiptInput {
     const chequeDateIso =
@@ -228,7 +242,12 @@ export function ReceiptFormPage() {
           </Box>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <Paper variant="outlined" sx={{ p: 3 }}>
-            <Stack spacing={2}>
+            <Stack spacing={2.5}>
+              <FormStepBadge
+                step={1}
+                title="Who paid you & where the money went"
+                subtitle="Pick the client, receipt date, and the bank or cash account that received the money."
+              />
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
                   options={customers}
@@ -236,7 +255,7 @@ export function ReceiptFormPage() {
                   onChange={(_, next) => void chooseCustomer(next)}
                   getOptionLabel={(party) => partyLabel(party)}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 280 }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 } }}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -273,7 +292,7 @@ export function ReceiptFormPage() {
                     errors.amountPaise ?? 'Follows invoice allocations unless entered directly'
                   }
                   slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                  sx={{ minWidth: 210 }}
+                  sx={{ minWidth: { xs: 0, sm: 210 } }}
                 />
               </Stack>
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -291,7 +310,7 @@ export function ReceiptFormPage() {
                   }}
                   error={Boolean(errors.mode)}
                   helperText={errors.mode ?? PLAIN_HELP.paymentMode}
-                  sx={{ minWidth: 190 }}
+                  sx={{ minWidth: { xs: 0, sm: 190 } }}
                 >
                   {PAYMENT_MODES.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -306,27 +325,35 @@ export function ReceiptFormPage() {
                   onChange={(event) => setReference(event.target.value)}
                   error={Boolean(errors.reference)}
                   helperText={errors.reference ?? PLAIN_HELP.reference}
-                  sx={{ minWidth: 210 }}
+                  sx={{ minWidth: { xs: 0, sm: 210 } }}
                 />
-                <Autocomplete
-                  options={ledgers}
-                  value={receivedInto}
-                  onChange={(_, next) => setReceivedInto(next)}
-                  getOptionLabel={(ledger) => ledger.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 230 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Receive into"
-                      required
-                      error={Boolean(errors.receivedIntoLedgerId)}
-                      helperText={
-                        errors.receivedIntoLedgerId ?? 'The cash or bank ledger received into'
-                      }
-                    />
+                <Box sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 230 } }}>
+                  <Autocomplete
+                    options={ledgers}
+                    value={receivedInto}
+                    onChange={(_, next) => setReceivedInto(next)}
+                    getOptionLabel={(ledger) => ledger.name}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Receive into"
+                        required
+                        error={Boolean(errors.receivedIntoLedgerId)}
+                        helperText={
+                          errors.receivedIntoLedgerId ?? 'The cash or bank ledger received into'
+                        }
+                      />
+                    )}
+                  />
+                  {canApplyRecommendedAccounts && (
+                    <Box sx={{ mt: 0.75 }}>
+                      <Button size="small" variant="outlined" onClick={applyRecommendedAccounts}>
+                        Use recommended accounts
+                      </Button>
+                    </Box>
                   )}
-                />
+                </Box>
               </Stack>
               {mode === 'cheque' && (
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -350,7 +377,7 @@ export function ReceiptFormPage() {
                     helperText={
                       errors.bankReference ?? 'Optional bank / deposit / clearing reference'
                     }
-                    sx={{ flexGrow: 1, minWidth: 220 }}
+                    sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
                   />
                 </Stack>
               )}
@@ -367,7 +394,7 @@ export function ReceiptFormPage() {
                   onChange={(_, next) => setReceivableLedger(next)}
                   getOptionLabel={(ledger) => ledger.name}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ minWidth: 280, flexGrow: 1 }}
+                  sx={{ minWidth: { xs: 0, sm: 280 }, flexGrow: 1 }}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -376,7 +403,7 @@ export function ReceiptFormPage() {
                       error={Boolean(errors.receivableLedgerId)}
                       helperText={
                         errors.receivableLedgerId ??
-                        'Credited for any unallocated balance kept on account'
+                        'Used automatically if the client paid extra or in advance (kept on account for future invoices).'
                       }
                     />
                   )}
@@ -401,133 +428,175 @@ export function ReceiptFormPage() {
           />
 
           <Paper variant="outlined">
-            <Box sx={{ px: 3, pt: 2.5 }}>
-              <Typography variant="h6" component="h2">
-                Allocate to invoices
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Enter what is received against each invoice, or leave part or all of the receipt
-                unallocated to apply later.
-              </Typography>
-            </Box>
-            <Table aria-label="Invoice allocation">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Invoice no.</TableCell>
-                  <TableCell>Invoice date</TableCell>
-                  <TableCell>Due date</TableCell>
-                  <TableCell align="right">Invoice total</TableCell>
-                  <TableCell align="right">Outstanding</TableCell>
-                  <TableCell align="right" sx={{ width: 220 }}>
-                    Receive now (₹)
-                  </TableCell>
-                  <TableCell aria-label="Actions" />
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {openInvoices.length === 0 && (
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{
+                px: 3,
+                pt: 2.5,
+                pb: 1.5,
+                justifyContent: 'space-between',
+                alignItems: { sm: 'center' },
+              }}
+            >
+              <FormStepBadge
+                step={2}
+                title="Apply to open invoices"
+                subtitle="Click Receive in full on the invoices this payment covers, or leave extra money on account."
+              />
+              {openInvoices.length > 0 && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => {
+                    setAmount('');
+                    setAmountEdited(false);
+                    setAmounts(
+                      Object.fromEntries(
+                        openInvoices.map((invoice) => [
+                          invoice.invoiceId,
+                          rupees(invoice.outstandingPaise),
+                        ]),
+                      ),
+                    );
+                  }}
+                >
+                  Receive all open invoices in full
+                </Button>
+              )}
+            </Stack>
+            <TableContainer>
+              <Table aria-label="Invoice allocation" sx={{ minWidth: 680 }}>
+                <TableHead>
                   <TableRow>
-                    <TableCell colSpan={7}>
-                      <Typography color="text.secondary">
-                        {!customer
-                          ? 'Choose a customer to see their unpaid invoices.'
-                          : loadingInvoices
-                            ? 'Loading invoices…'
-                            : 'This customer has no unpaid posted invoices. Any receipt will be kept unallocated on account.'}
-                      </Typography>
+                    <TableCell>Invoice no.</TableCell>
+                    <TableCell>Invoice date</TableCell>
+                    <TableCell>Due date</TableCell>
+                    <TableCell align="right">Invoice total</TableCell>
+                    <TableCell align="right">Outstanding</TableCell>
+                    <TableCell align="right" sx={{ width: 220 }}>
+                      Receive now (₹)
                     </TableCell>
+                    <TableCell aria-label="Actions" />
                   </TableRow>
-                )}
-                {openInvoices.map((invoice, index) => {
-                  const error = errors[`allocations.${index}.amountPaise`];
-                  return (
-                    <TableRow key={invoice.invoiceId}>
-                      <TableCell>{invoice.invoiceNumber}</TableCell>
-                      <TableCell>{formatIsoDate(invoice.invoiceDate)}</TableCell>
-                      <TableCell>{formatIsoDate(invoice.dueDate)}</TableCell>
-                      <TableCell align="right">{formatPaise(invoice.totalPaise)}</TableCell>
-                      <TableCell align="right">{formatPaise(invoice.outstandingPaise)}</TableCell>
-                      <TableCell align="right">
-                        <TextField
-                          label={`Receive against ${invoice.invoiceNumber}`}
-                          size="small"
-                          value={amounts[invoice.invoiceId] ?? ''}
-                          onChange={(event) =>
-                            setAmounts((current) => ({
-                              ...current,
-                              [invoice.invoiceId]: event.target.value,
-                            }))
-                          }
-                          error={Boolean(error)}
-                          helperText={error}
-                          slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          size="small"
-                          aria-label={`Receive ${invoice.invoiceNumber} in full`}
-                          onClick={() =>
-                            setAmounts((current) => ({
-                              ...current,
-                              [invoice.invoiceId]: rupees(invoice.outstandingPaise),
-                            }))
-                          }
-                        >
-                          Receive in full
-                        </Button>
+                </TableHead>
+                <TableBody>
+                  {openInvoices.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={7}>
+                        <Typography color="text.secondary">
+                          {!customer
+                            ? 'Choose a customer to see their unpaid invoices.'
+                            : loadingInvoices
+                              ? 'Loading invoices…'
+                              : 'This customer has no unpaid posted invoices. Any receipt will be kept unallocated on account.'}
+                        </Typography>
                       </TableCell>
                     </TableRow>
-                  );
-                })}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={5} align="right">
-                    <Typography variant="body2" component="span">
-                      Allocated
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Typography variant="body2" component="span" aria-label="Allocated total">
-                      {formatPaise(allocatedPaise)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell />
-                </TableRow>
-                <TableRow>
-                  <TableCell colSpan={5} align="right">
-                    <Typography variant="body2" component="span">
-                      Unallocated
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Typography variant="body2" component="span" aria-label="Unallocated balance">
-                      {formatPaise(unallocatedPaise)}
-                    </Typography>
-                  </TableCell>
-                  <TableCell />
-                </TableRow>
-                <TableRow>
-                  <TableCell colSpan={5} align="right">
-                    <Typography variant="subtitle1" component="span">
-                      Receipt total
-                    </Typography>
-                  </TableCell>
-                  <TableCell align="right">
-                    <Typography variant="subtitle1" component="span" aria-label="Receipt total">
-                      {formatPaise(
-                        Number.isSafeInteger(effectiveAmountPaise) && effectiveAmountPaise > 0
-                          ? effectiveAmountPaise
-                          : 0,
-                      )}
-                    </Typography>
-                  </TableCell>
-                  <TableCell />
-                </TableRow>
-              </TableFooter>
-            </Table>
+                  )}
+                  {openInvoices.map((invoice, index) => {
+                    const error = errors[`allocations.${index}.amountPaise`];
+                    return (
+                      <TableRow key={invoice.invoiceId}>
+                        <TableCell>{invoice.invoiceNumber}</TableCell>
+                        <TableCell>{formatIsoDate(invoice.invoiceDate)}</TableCell>
+                        <TableCell>{formatIsoDate(invoice.dueDate)}</TableCell>
+                        <TableCell align="right">{formatPaise(invoice.totalPaise)}</TableCell>
+                        <TableCell align="right">{formatPaise(invoice.outstandingPaise)}</TableCell>
+                        <TableCell align="right">
+                          <TextField
+                            label={`Receive against ${invoice.invoiceNumber}`}
+                            size="small"
+                            value={amounts[invoice.invoiceId] ?? ''}
+                            onChange={(event) =>
+                              setAmounts((current) => ({
+                                ...current,
+                                [invoice.invoiceId]: event.target.value,
+                              }))
+                            }
+                            error={Boolean(error)}
+                            helperText={error}
+                            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            size="small"
+                            aria-label={`Receive ${invoice.invoiceNumber} in full`}
+                            onClick={() =>
+                              setAmounts((current) => ({
+                                ...current,
+                                [invoice.invoiceId]: rupees(invoice.outstandingPaise),
+                              }))
+                            }
+                          >
+                            Receive in full
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell colSpan={5} align="right">
+                      <Typography variant="body2" component="span">
+                        Allocated
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Typography variant="body2" component="span" aria-label="Allocated total">
+                        {formatPaise(allocatedPaise)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                  <TableRow>
+                    <TableCell colSpan={5} align="right">
+                      <Typography variant="body2" component="span">
+                        Unallocated
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Typography variant="body2" component="span" aria-label="Unallocated balance">
+                        {formatPaise(unallocatedPaise)}
+                      </Typography>
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                  <TableRow>
+                    <TableCell colSpan={5} align="right">
+                      <Typography variant="subtitle1" component="span">
+                        Receipt total
+                      </Typography>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Typography variant="subtitle1" component="span" aria-label="Receipt total">
+                        {formatPaise(
+                          Number.isSafeInteger(effectiveAmountPaise) && effectiveAmountPaise > 0
+                            ? effectiveAmountPaise
+                            : 0,
+                        )}
+                      </Typography>
+                    </TableCell>
+                    <TableCell />
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </TableContainer>
           </Paper>
+
+          <PlainMoneySummary
+            hint={
+              Number.isSafeInteger(effectiveAmountPaise) && effectiveAmountPaise > 0
+                ? `${formatPaise(allocatedPaise)} applied to invoices · ${formatPaise(Math.max(0, unallocatedPaise))} kept unallocated on account`
+                : undefined
+            }
+          >
+            {Number.isSafeInteger(effectiveAmountPaise) && effectiveAmountPaise > 0
+              ? `You received ${formatPaise(effectiveAmountPaise)} from ${customer ? partyLabel(customer) : 'the selected client'} into ${receivedInto ? receivedInto.name : 'your chosen account'}.`
+              : 'Pick a client and click Receive in full (or enter Amount received) to see a plain-English summary.'}
+          </PlainMoneySummary>
 
           <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
             <Button onClick={() => navigate(`/c/${company.id}/receipts`)} disabled={saving}>

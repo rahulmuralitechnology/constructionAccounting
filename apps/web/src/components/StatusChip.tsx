@@ -6,6 +6,34 @@ export function displayStatusLabel(status: string, fallbackLabel: string): strin
   return status === 'posted' ? 'Confirmed' : fallbackLabel;
 }
 
+/** Plain-English explanation shown on hover/focus for document statuses. */
+export function statusTooltip(status: string): string | null {
+  switch (status) {
+    case 'posted':
+      return 'Posted to accounts';
+    case 'draft':
+      return 'Saved as a draft — not yet sent for approval or counted in accounts';
+    case 'submitted':
+      return 'Waiting for the Owner to review and approve';
+    case 'approved':
+      return 'Approved by the Owner — ready to confirm into accounts (locked from direct edits)';
+    case 'rejected':
+      return 'Sent back by the Owner — check the review comment, edit, and submit again';
+    case 'returned':
+      return 'Returned for correction — edit and submit again';
+    case 'settled':
+    case 'paid':
+      return 'Fully paid and settled';
+    case 'partial':
+    case 'partially_paid':
+      return 'Partially paid — some balance is still due';
+    case 'reversed':
+      return 'Cancelled with an audited reversal entry';
+    default:
+      return null;
+  }
+}
+
 export interface DocumentStatusChipProps {
   status: string;
   label: string;
@@ -17,7 +45,7 @@ export interface DocumentStatusChipProps {
 
 /**
  * Shared document status badge. Displays `Confirmed` for `posted` documents with a tooltip
- * explaining `Posted to accounts` so freshers and accountants both get clear meaning.
+ * explaining `Posted to accounts` and plain-English tooltips for all lifecycle statuses.
  */
 export function DocumentStatusChip({
   status,
@@ -31,7 +59,7 @@ export function DocumentStatusChip({
   const resolvedLabel = displayStatusLabel(status, label);
   const resolvedColor =
     color ??
-    (isConfirmed || status === 'approved' || status === 'settled'
+    (isConfirmed || status === 'approved' || status === 'settled' || status === 'paid'
       ? 'success'
       : status === 'submitted'
         ? 'warning'
@@ -50,6 +78,11 @@ export function DocumentStatusChip({
     />
   );
 
-  if (!isConfirmed) return chip;
-  return <Tooltip title="Posted to accounts">{chip}</Tooltip>;
+  const tip = statusTooltip(status);
+  if (!tip) return chip;
+  return (
+    <Tooltip describeChild title={tip} enterTouchDelay={0}>
+      {chip}
+    </Tooltip>
+  );
 }

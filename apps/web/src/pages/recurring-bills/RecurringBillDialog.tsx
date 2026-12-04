@@ -154,7 +154,7 @@ export function RecurringBillDialog({
               onChange={(event) => setCategory(event.target.value as RecurringBillCategory)}
               error={Boolean(errors.category)}
               helperText={errors.category}
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: { xs: 0, sm: 180 } }}
             >
               {RECURRING_BILL_CATEGORIES.map((option) => (
                 <MenuItem key={option.value} value={option.value}>
@@ -217,7 +217,7 @@ export function RecurringBillDialog({
                 onChange={(event) => setProjectId(event.target.value)}
                 error={Boolean(errors.projectId)}
                 helperText={errors.projectId}
-                sx={{ minWidth: 200 }}
+                sx={{ minWidth: { xs: 0, sm: 200 } }}
               >
                 <MenuItem value="">None</MenuItem>
                 {projects.map((project) => (
@@ -326,7 +326,7 @@ export function RecurringBillDialog({
               error={Boolean(errors.reminderDays)}
               helperText={errors.reminderDays ?? 'Reminders start this many days ahead.'}
               slotProps={{ htmlInput: { inputMode: 'numeric' } }}
-              sx={{ minWidth: 200 }}
+              sx={{ minWidth: { xs: 0, sm: 200 } }}
             />
           </Stack>
           {template && (

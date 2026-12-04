@@ -5,6 +5,7 @@ import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -121,31 +122,33 @@ export function RetentionPayablePage() {
         </Paper>
 
         <Paper variant="outlined">
-          <Table aria-label="Retention by contractor" size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Contractor</TableCell>
-                <TableCell align="right">Held</TableCell>
-                <TableCell align="right">Released</TableCell>
-                <TableCell align="right">Balance</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {byContractor.length === 0 && (
+          <TableContainer>
+            <Table aria-label="Retention by contractor" size="small">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={4}>No retention is held on posted bills.</TableCell>
+                  <TableCell>Contractor</TableCell>
+                  <TableCell align="right">Held</TableCell>
+                  <TableCell align="right">Released</TableCell>
+                  <TableCell align="right">Balance</TableCell>
                 </TableRow>
-              )}
-              {byContractor.map(([partyId, group]) => (
-                <TableRow key={partyId}>
-                  <TableCell>{group.name}</TableCell>
-                  <TableCell align="right">{formatPaise(group.held)}</TableCell>
-                  <TableCell align="right">{formatPaise(group.released)}</TableCell>
-                  <TableCell align="right">{formatPaise(group.balance)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {byContractor.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4}>No retention is held on posted bills.</TableCell>
+                  </TableRow>
+                )}
+                {byContractor.map(([partyId, group]) => (
+                  <TableRow key={partyId}>
+                    <TableCell>{group.name}</TableCell>
+                    <TableCell align="right">{formatPaise(group.held)}</TableCell>
+                    <TableCell align="right">{formatPaise(group.released)}</TableCell>
+                    <TableCell align="right">{formatPaise(group.balance)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <Paper variant="outlined">

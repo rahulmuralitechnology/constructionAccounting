@@ -14,6 +14,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -72,48 +73,50 @@ export function VoucherNumberingPage() {
               ))}
             </TextField>
             <Paper variant="outlined">
-              <Table aria-label="Numbering rules">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Voucher type</TableCell>
-                    <TableCell>Prefix</TableCell>
-                    <TableCell align="right">Digits</TableCell>
-                    <TableCell align="right">Next number</TableCell>
-                    <TableCell>Next voucher</TableCell>
-                    {canEdit && <TableCell align="right" aria-label="Actions" />}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {rules.map((rule) => {
-                    const label = voucherTypeLabel(rule.voucherType);
-                    return (
-                      <TableRow key={rule.voucherType}>
-                        <TableCell component="th" scope="row">
-                          {label}
-                        </TableCell>
-                        <TableCell>
-                          <Typography variant="code">{rule.prefix}</Typography>
-                        </TableCell>
-                        <TableCell align="right">{rule.padding}</TableCell>
-                        <TableCell align="right">{rule.nextNumber}</TableCell>
-                        <TableCell>
-                          <Typography variant="code">{formatVoucherNumber(rule)}</Typography>
-                        </TableCell>
-                        {canEdit && (
-                          <TableCell align="right" sx={{ py: 0 }}>
-                            <IconButton
-                              aria-label={`Edit ${label} numbering`}
-                              onClick={() => setEditing(rule)}
-                            >
-                              <EditIcon fontSize="small" />
-                            </IconButton>
+              <TableContainer>
+                <Table aria-label="Numbering rules">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Voucher type</TableCell>
+                      <TableCell>Prefix</TableCell>
+                      <TableCell align="right">Digits</TableCell>
+                      <TableCell align="right">Next number</TableCell>
+                      <TableCell>Next voucher</TableCell>
+                      {canEdit && <TableCell align="right" aria-label="Actions" />}
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {rules.map((rule) => {
+                      const label = voucherTypeLabel(rule.voucherType);
+                      return (
+                        <TableRow key={rule.voucherType}>
+                          <TableCell component="th" scope="row">
+                            {label}
                           </TableCell>
-                        )}
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                          <TableCell>
+                            <Typography variant="code">{rule.prefix}</Typography>
+                          </TableCell>
+                          <TableCell align="right">{rule.padding}</TableCell>
+                          <TableCell align="right">{rule.nextNumber}</TableCell>
+                          <TableCell>
+                            <Typography variant="code">{formatVoucherNumber(rule)}</Typography>
+                          </TableCell>
+                          {canEdit && (
+                            <TableCell align="right" sx={{ py: 0 }}>
+                              <IconButton
+                                aria-label={`Edit ${label} numbering`}
+                                onClick={() => setEditing(rule)}
+                              >
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
             </Paper>
           </>
         ) : (

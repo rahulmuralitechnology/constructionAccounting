@@ -202,7 +202,7 @@ export function OwnerApprovalsPage() {
             label="Filter by company"
             value={companyFilter}
             onChange={(event) => setCompanyFilter(event.target.value)}
-            sx={{ minWidth: 260 }}
+            sx={{ minWidth: { xs: 0, sm: 260 } }}
           >
             <MenuItem value="all">All active companies ({companies.length})</MenuItem>
             {companies.map((c) => (
@@ -253,17 +253,18 @@ export function OwnerApprovalsPage() {
                       <Stack
                         direction={{ xs: 'column', sm: 'row' }}
                         spacing={1}
-                        sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                        sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}
                       >
                         <Stack
                           direction="row"
                           spacing={1}
                           useFlexGap
-                          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                          sx={{ flexWrap: 'wrap', alignItems: 'center', minWidth: 0, flex: '1 1 auto' }}
                         >
                           <Chip
                             size="small"
                             label={`${entry.companyCode} · ${entry.companyName}`}
+                            sx={{ maxWidth: '100%' }}
                           />
                           <Chip
                             size="small"
@@ -275,7 +276,7 @@ export function OwnerApprovalsPage() {
                             {entry.title}
                           </Typography>
                         </Stack>
-                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
                           <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                             {formatPaise(entry.amountPaise)}
                           </Typography>
@@ -323,7 +324,7 @@ export function OwnerApprovalsPage() {
                       )}
 
                       {entry.status === 'pending' && (
-                        <Stack direction="row" spacing={1}>
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                           <Button
                             size="small"
                             variant="contained"

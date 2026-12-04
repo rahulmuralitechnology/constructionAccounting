@@ -9,6 +9,7 @@ import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableRow from '@mui/material/TableRow';
@@ -206,23 +207,25 @@ function BalanceSheetView({ company, sheet }: BalanceSheetData) {
               }
             />
           </Stack>
-          <Table aria-label="Balance sheet totals">
-            <TableBody>
-              {[
-                { label: 'Total assets', amount: sheet.assets.totalPaise },
-                { label: 'Total liabilities', amount: sheet.liabilities.totalPaise },
-                { label: 'Total equity', amount: sheet.equity.totalPaise },
-                { label: 'Liabilities and equity', amount: sheet.liabilitiesAndEquityPaise },
-              ].map((line) => (
-                <TableRow key={line.label}>
-                  <TableCell component="th" scope="row">
-                    {line.label}
-                  </TableCell>
-                  <TableCell align="right">{signed(line.amount)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <TableContainer>
+            <Table aria-label="Balance sheet totals">
+              <TableBody>
+                {[
+                  { label: 'Total assets', amount: sheet.assets.totalPaise },
+                  { label: 'Total liabilities', amount: sheet.liabilities.totalPaise },
+                  { label: 'Total equity', amount: sheet.equity.totalPaise },
+                  { label: 'Liabilities and equity', amount: sheet.liabilitiesAndEquityPaise },
+                ].map((line) => (
+                  <TableRow key={line.label}>
+                    <TableCell component="th" scope="row">
+                      {line.label}
+                    </TableCell>
+                    <TableCell align="right">{signed(line.amount)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
       </Stack>
     </Container>

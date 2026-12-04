@@ -163,6 +163,14 @@ export function EditRequestPanel({
 
         {loadError && <Alert severity="error">{loadError}</Alert>}
 
+        {company.role !== null && isProtectedStatus && !activeRequest && (
+          <Alert severity="info">
+            {documentStatus === 'posted'
+              ? 'Why can’t I edit this directly? Confirmed entries are already in your accounts. Click Request edit above — once the Owner approves, Cancel & Fix Entry unlocks so you can safely reverse it and fix a pre-filled copy.'
+              : 'Why can’t I edit this directly? Once approved by the Owner, entries stay locked to protect your books. Click Request edit above — once the Owner approves, it unlocks back to Draft.'}
+          </Alert>
+        )}
+
         {activeRequest?.status === 'pending' && (
           <Alert severity="info">
             An edit request from <strong>{activeRequest.requestedByName}</strong> is pending Owner

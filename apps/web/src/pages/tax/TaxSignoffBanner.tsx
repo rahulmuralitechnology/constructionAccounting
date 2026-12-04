@@ -45,6 +45,7 @@ export function TaxSignoffBanner({ company, signoff, onSignedOff }: TaxSignoffBa
                 size="small"
                 variant="outlined"
                 onClick={() => setDialogOpen(true)}
+                sx={{ whiteSpace: 'nowrap' }}
               >
                 Record CA sign-off
               </Button>

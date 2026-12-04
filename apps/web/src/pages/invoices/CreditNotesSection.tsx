@@ -13,6 +13,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -83,41 +84,43 @@ export function CreditNotesSection({
         )}
       </Stack>
       {invoice.creditNotes.length > 0 && (
-        <Table aria-label="Invoice credit notes">
-          <TableHead>
-            <TableRow>
-              <TableCell>Credit note</TableCell>
-              <TableCell>Date</TableCell>
-              <TableCell>Voucher</TableCell>
-              <TableCell>Reason</TableCell>
-              <TableCell>Debited to</TableCell>
-              <TableCell align="right">Amount</TableCell>
-              <TableCell align="right">GST</TableCell>
-              <TableCell align="right">Total</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {invoice.creditNotes.map((note) => (
-              <TableRow
-                key={note.id}
-                hover
-                onClick={() => navigate(`/c/${companyId}/vouchers/${note.voucher.id}`)}
-                sx={{ cursor: 'pointer' }}
-              >
-                <TableCell>{note.creditNoteNumber}</TableCell>
-                <TableCell>{formatIsoDate(note.noteDate)}</TableCell>
-                <TableCell>{note.voucher.number}</TableCell>
-                <TableCell>{note.reason}</TableCell>
-                <TableCell>{note.returnLedgerName}</TableCell>
-                <TableCell align="right">{formatPaise(note.amountPaise)}</TableCell>
-                <TableCell align="right">
-                  {formatPaise(note.taxPaise)} ({note.taxRate}%)
-                </TableCell>
-                <TableCell align="right">{formatPaise(note.totalPaise)}</TableCell>
+        <TableContainer>
+          <Table aria-label="Invoice credit notes">
+            <TableHead>
+              <TableRow>
+                <TableCell>Credit note</TableCell>
+                <TableCell>Date</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell>Reason</TableCell>
+                <TableCell>Debited to</TableCell>
+                <TableCell align="right">Amount</TableCell>
+                <TableCell align="right">GST</TableCell>
+                <TableCell align="right">Total</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {invoice.creditNotes.map((note) => (
+                <TableRow
+                  key={note.id}
+                  hover
+                  onClick={() => navigate(`/c/${companyId}/vouchers/${note.voucher.id}`)}
+                  sx={{ cursor: 'pointer' }}
+                >
+                  <TableCell>{note.creditNoteNumber}</TableCell>
+                  <TableCell>{formatIsoDate(note.noteDate)}</TableCell>
+                  <TableCell>{note.voucher.number}</TableCell>
+                  <TableCell>{note.reason}</TableCell>
+                  <TableCell>{note.returnLedgerName}</TableCell>
+                  <TableCell align="right">{formatPaise(note.amountPaise)}</TableCell>
+                  <TableCell align="right">
+                    {formatPaise(note.taxPaise)} ({note.taxRate}%)
+                  </TableCell>
+                  <TableCell align="right">{formatPaise(note.totalPaise)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       {open && (
         <RaiseCreditNoteDialog

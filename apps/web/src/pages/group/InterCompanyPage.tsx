@@ -257,7 +257,7 @@ export function InterCompanyPage() {
               label="Filter by company"
               value={filterCompanyId}
               onChange={(event) => applyFilters(event.target.value, filterStatus)}
-              sx={{ minWidth: 260 }}
+              sx={{ minWidth: { xs: 0, sm: 260 } }}
             >
               <MenuItem value="">All companies</MenuItem>
               {viewableCompanies.map((company) => (
@@ -273,7 +273,7 @@ export function InterCompanyPage() {
               label="Filter by status"
               value={filterStatus}
               onChange={(event) => applyFilters(filterCompanyId, event.target.value)}
-              sx={{ minWidth: 190 }}
+              sx={{ minWidth: { xs: 0, sm: 190 } }}
             >
               <MenuItem value="">All statuses</MenuItem>
               {(['draft', 'submitted', 'posted', 'rejected'] as const).map((status) => (

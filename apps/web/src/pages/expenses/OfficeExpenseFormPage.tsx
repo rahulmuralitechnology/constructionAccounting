@@ -82,7 +82,9 @@ import {
 } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
 import { isTrackingTagEnabled } from '../../components/trackingTags';
@@ -804,6 +806,9 @@ export function OfficeExpenseFormPage() {
             onChange={(_, next: 'single' | 'batch') => setEntryMode(next)}
             aria-label="Expense entry mode"
             sx={{ borderBottom: 1, borderColor: 'divider' }}
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
           >
             <Tab label="Single expense" value="single" />
             <Tab label="Quick multi-row sheet" value="batch" />
@@ -843,6 +848,19 @@ export function OfficeExpenseFormPage() {
                   </Typography>
                 }
               />
+              {totals.totalPaise > 0 && (
+                <PlainMoneySummary hint="Save expense keeps a draft; Save & submit sends it for approval.">
+                  Recording{' '}
+                  <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
+                  {category ? `under ${category.name} ` : ''}({formatPaise(totals.amountPaise)} base
+                  {totals.taxPaise > 0 ? ` + ${formatPaise(totals.taxPaise)} GST` : ''})
+                  {vendorName.trim() || party?.name
+                    ? ` paid to ${vendorName.trim() || party?.name}`
+                    : ''}
+                  .
+                </PlainMoneySummary>
+              )}
+
               <StickyActionBar
                 summary={
                   <Typography variant="subtitle2" color="text.secondary">
@@ -878,6 +896,13 @@ export function OfficeExpenseFormPage() {
               {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
               <Paper variant="outlined" sx={{ p: 3 }}>
+                <Box sx={{ mb: 2.5 }}>
+                  <FormStepBadge
+                    step={1}
+                    title="Category, date & amount"
+                    subtitle="Pick a category to auto-fill the right account and GST."
+                  />
+                </Box>
                 <Grid container spacing={2.5}>
                   <Grid size={{ xs: 12, sm: 4 }}>
                     <DatePicker
@@ -961,6 +986,7 @@ export function OfficeExpenseFormPage() {
                       fullWidth
                       label="Description"
                       required
+                      placeholder="e.g. Diesel for site generator"
                       value={description}
                       onChange={(event) => setDescription(event.target.value)}
                       error={Boolean(errors.description)}
@@ -1101,6 +1127,7 @@ export function OfficeExpenseFormPage() {
                     <TextField
                       fullWidth
                       label="Vendor or payee"
+                      placeholder="e.g. City Fuel Station"
                       value={vendorName}
                       onChange={(event) => setVendorName(event.target.value)}
                       error={Boolean(errors.vendorName)}
@@ -1439,6 +1466,12 @@ export function OfficeExpenseFormPage() {
                 </AccordionDetails>
               </Accordion>
 
+              <FormStepBadge
+                step={2}
+                title="Receipts & review"
+                subtitle="Attach a photo or PDF receipt if available, then save or submit."
+              />
+
               <Paper
                 variant="outlined"
                 component="section"
@@ -1541,7 +1574,7 @@ export function OfficeExpenseFormPage() {
 
               {livePolicy.flags.length > 0 && <PolicyFlagsAlert flags={livePolicy.flags} />}
 
-              <Paper variant="outlined" sx={{ p: 2.5, alignSelf: 'flex-end', minWidth: 300 }}>
+              <Paper variant="outlined" sx={{ p: 2.5, alignSelf: { xs: 'stretch', sm: 'flex-end' }, width: { xs: '100%', sm: 'auto' }, minWidth: { xs: 0, sm: 300 } }}>
                 <Stack spacing={1}>
                   {!inputTaxEligible && (
                     <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -1588,6 +1621,19 @@ export function OfficeExpenseFormPage() {
                   </Stack>
                 </Stack>
               </Paper>
+
+              {totals.totalPaise > 0 && (
+                <PlainMoneySummary hint="Save expense keeps a draft; Save & submit sends it for approval.">
+                  Recording{' '}
+                  <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
+                  {category ? `under ${category.name} ` : ''}({formatPaise(totals.amountPaise)} base
+                  {totals.taxPaise > 0 ? ` + ${formatPaise(totals.taxPaise)} GST` : ''})
+                  {vendorName.trim() || party?.name
+                    ? ` paid to ${vendorName.trim() || party?.name}`
+                    : ''}
+                  .
+                </PlainMoneySummary>
+              )}
 
               <StickyActionBar
                 summary={

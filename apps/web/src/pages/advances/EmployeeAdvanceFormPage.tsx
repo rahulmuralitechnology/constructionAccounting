@@ -15,6 +15,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   defaultEmployeeAdvanceLedger,
+  formatPaise,
   partyLabel,
   PAYMENT_MODES,
   paymentReferenceLabel,
@@ -30,7 +31,10 @@ import {
   type Project,
 } from '@ledgerworks/domain';
 import { ApiError, createEmployeeAdvance } from '../../api';
+import { findBankOrCashLedger } from '../../components/defaultLedgers';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
 export interface EmployeeAdvanceFormData {
   company: CompanySummary;
@@ -76,6 +80,18 @@ export function EmployeeAdvanceFormPage() {
   const [narration, setNarration] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  const recommendedBank = findBankOrCashLedger(assetLedgers, mode);
+  const parsedAmountPaise = toPaise(amountText);
+  const hasValidAmount = Number.isSafeInteger(parsedAmountPaise) && parsedAmountPaise > 0;
+
+  function applyRecommendedAccount() {
+    if (recommendedBank) setPaidFromLedger(recommendedBank);
+    if (!advanceLedger) {
+      setAdvanceLedger(defaultEmployeeAdvanceLedger(assetLedgers));
+    }
+    setErrors((prev) => ({ ...prev, paidFromLedgerId: '', advanceLedgerId: '' }));
+  }
 
   function toInput(): EmployeeAdvanceInput {
     return {
@@ -150,9 +166,11 @@ export function EmployeeAdvanceFormPage() {
 
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Stack spacing={2.5}>
-              <Typography variant="h6" component="h2">
-                Advance details
-              </Typography>
+              <FormStepBadge
+                step={1}
+                title="Advance details"
+                subtitle="Who is getting the advance, how much, and from which bank or cash account."
+              />
 
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
@@ -164,7 +182,7 @@ export function EmployeeAdvanceFormPage() {
                   }}
                   getOptionLabel={(option) => partyLabel(option)}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 260 }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 260 } }}
                   renderInput={(params) => (
                     <TextField
                       {...params}
@@ -232,7 +250,7 @@ export function EmployeeAdvanceFormPage() {
                   }}
                   error={Boolean(errors.mode)}
                   helperText={errors.mode}
-                  sx={{ minWidth: 200 }}
+                  sx={{ minWidth: { xs: 0, sm: 200 } }}
                 >
                   {PAYMENT_MODES.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -255,30 +273,38 @@ export function EmployeeAdvanceFormPage() {
               </Stack>
 
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <Autocomplete
-                  options={assetLedgers}
-                  value={paidFromLedger}
-                  onChange={(_, next) => {
-                    setPaidFromLedger(next);
-                    setErrors((prev) => ({
-                      ...prev,
-                      paidFromLedgerId: '',
-                      advanceLedgerId: '',
-                    }));
-                  }}
-                  getOptionLabel={(option) => option.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flex: 1 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Paid from ledger"
-                      required
-                      error={Boolean(errors.paidFromLedgerId)}
-                      helperText={errors.paidFromLedgerId || 'Cash or bank account'}
-                    />
+                <Box sx={{ flex: 1 }}>
+                  <Autocomplete
+                    options={assetLedgers}
+                    value={paidFromLedger}
+                    onChange={(_, next) => {
+                      setPaidFromLedger(next);
+                      setErrors((prev) => ({
+                        ...prev,
+                        paidFromLedgerId: '',
+                        advanceLedgerId: '',
+                      }));
+                    }}
+                    getOptionLabel={(option) => option.name}
+                    isOptionEqualToValue={(a, b) => a.id === b.id}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Paid from ledger"
+                        required
+                        error={Boolean(errors.paidFromLedgerId)}
+                        helperText={errors.paidFromLedgerId || 'Cash or bank account'}
+                      />
+                    )}
+                  />
+                  {recommendedBank && !paidFromLedger && (
+                    <Box sx={{ mt: 0.75 }}>
+                      <Button size="small" variant="outlined" onClick={applyRecommendedAccount}>
+                        Use recommended account
+                      </Button>
+                    </Box>
                   )}
-                />
+                </Box>
                 <Autocomplete
                   options={assetLedgers}
                   value={advanceLedger}
@@ -307,9 +333,12 @@ export function EmployeeAdvanceFormPage() {
 
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Stack spacing={2.5}>
-              <Typography variant="h6" component="h2">
-                Cost allocation &amp; notes (optional)
-              </Typography>
+              <FormStepBadge
+                step={2}
+                title="Project, site & notes"
+                optional
+                subtitle="Optional tags to track which site or department this advance belongs to."
+              />
 
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
@@ -373,6 +402,12 @@ export function EmployeeAdvanceFormPage() {
               />
             </Stack>
           </Paper>
+
+          <PlainMoneySummary>
+            {hasValidAmount
+              ? `You are issuing a ${formatPaise(parsedAmountPaise)} advance to ${employee ? partyLabel(employee) : 'the selected employee'} from ${paidFromLedger ? paidFromLedger.name : 'your chosen account'}${purpose.trim() ? ` for "${purpose.trim()}"` : ''}.`
+              : 'Pick an employee, enter the advance amount, and choose which bank or cash account pays it to see a plain-English summary.'}
+          </PlainMoneySummary>
 
           <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end' }}>
             <Button

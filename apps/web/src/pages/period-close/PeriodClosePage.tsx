@@ -123,7 +123,7 @@ export function PeriodClosePage() {
             onChange={(event) =>
               navigate(`/c/${company.id}/period-close?period=${event.target.value}`)
             }
-            sx={{ minWidth: 260 }}
+            sx={{ minWidth: { xs: 0, sm: 260 } }}
           >
             {years.flatMap((year) => [
               <ListSubheader key={year.id}>{year.label}</ListSubheader>,

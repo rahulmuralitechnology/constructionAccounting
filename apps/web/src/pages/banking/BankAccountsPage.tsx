@@ -35,6 +35,7 @@ import {
   type PaymentMode,
 } from '@ledgerworks/domain';
 import { CompanyHeader } from '../company/CompanyHeader';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { BankAccountDialog } from './BankAccountDialog';
 import { TransferDialog } from './TransferDialog';
 
@@ -310,7 +311,7 @@ export function BankAccountsPage() {
             label="Filter by type"
             value={typeFilter}
             onChange={(event) => setTypeFilter(event.target.value as 'all' | BankAccountType)}
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: { xs: 0, sm: 200 } }}
           >
             <MenuItem value="all">All types</MenuItem>
             {BANK_ACCOUNT_TYPES.map((type) => (
@@ -328,7 +329,7 @@ export function BankAccountsPage() {
             onChange={(event) =>
               setStatusFilter(event.target.value as 'all' | 'active' | 'inactive')
             }
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: { xs: 0, sm: 200 } }}
           >
             <MenuItem value="all">All statuses</MenuItem>
             <MenuItem value="active">Active</MenuItem>
@@ -346,8 +347,28 @@ export function BankAccountsPage() {
             disableRowSelectionOnClick
             hideFooter={filtered.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/banking/${row.id}`)}
-            localeText={{ noRowsLabel: 'No cash or bank accounts configured yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () =>
+                accounts.length > 0 ? (
+                  <EmptyStateCard
+                    title="No matching accounts."
+                    description="Try clearing the type or status filter above."
+                  />
+                ) : (
+                  <EmptyStateCard
+                    title="No cash or bank accounts configured yet."
+                    description="Add your company bank accounts and office cash boxes to track balances, transfers, and bank reconciliation."
+                    example="e.g. HDFC Current Account or Site Office Cash Box"
+                    actionLabel={canCreate ? 'Add your first bank or cash account' : undefined}
+                    onAction={() => setCreating(true)}
+                  />
+                ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
 

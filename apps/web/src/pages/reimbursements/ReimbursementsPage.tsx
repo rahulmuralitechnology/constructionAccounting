@@ -287,6 +287,9 @@ export function ReimbursementsPage() {
             value={tab}
             onChange={(_event, next: ReimbursementsTab) => setTab(next)}
             aria-label="Reimbursements view"
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
           >
             <Tab value="payable" label={`Payable claims (${filteredPayableClaims.length})`} />
             <Tab
@@ -301,7 +304,7 @@ export function ReimbursementsPage() {
             label="Filter by employee"
             value={employeeFilter}
             onChange={(event) => setEmployeeFilter(event.target.value)}
-            sx={{ minWidth: 240 }}
+            sx={{ minWidth: { xs: 0, sm: 240 } }}
           >
             <MenuItem value="all">All employees</MenuItem>
             {employees.map((employee) => (

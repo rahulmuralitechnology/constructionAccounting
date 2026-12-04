@@ -970,6 +970,9 @@ export function MaterialsSection({
                   value={entryMode}
                   onChange={(_e, next: 'receipt' | 'issue') => setEntryMode(next)}
                   aria-label="Material movement entry mode"
+                  variant="scrollable"
+                  scrollButtons="auto"
+                  allowScrollButtonsMobile
                 >
                   <Tab value="receipt" label="Receive stock (GRN)" />
                   <Tab value="issue" label="Issue to site" />

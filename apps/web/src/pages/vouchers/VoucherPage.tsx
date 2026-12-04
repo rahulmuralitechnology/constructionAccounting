@@ -22,6 +22,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -260,7 +261,7 @@ function VoucherView({
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   {headingText}
                 </Typography>
@@ -518,44 +519,46 @@ function VoucherView({
         </Paper>
 
         <Paper variant="outlined">
-          <Table aria-label="Voucher lines">
-            <TableHead>
-              <TableRow>
-                <TableCell>Ledger</TableCell>
-                <TableCell>Party</TableCell>
-                <TableCell>Dimensions</TableCell>
-                <TableCell align="right">Debit</TableCell>
-                <TableCell align="right">Credit</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {voucher.lines.map((line) => (
-                <TableRow key={line.lineNo}>
-                  <TableCell>{line.ledgerName}</TableCell>
-                  <TableCell>{line.partyName ?? ''}</TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                      {line.tags.map((tag) => (
-                        <Chip
-                          key={tag.dimension}
-                          size="small"
-                          variant="outlined"
-                          label={`${dimensionLabel(tag.dimension)}: ${tag.code}`}
-                          title={tag.name}
-                        />
-                      ))}
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="right">
-                    {line.debitPaise ? formatPaise(line.debitPaise) : ''}
-                  </TableCell>
-                  <TableCell align="right">
-                    {line.creditPaise ? formatPaise(line.creditPaise) : ''}
-                  </TableCell>
+          <TableContainer>
+            <Table aria-label="Voucher lines">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Ledger</TableCell>
+                  <TableCell>Party</TableCell>
+                  <TableCell>Dimensions</TableCell>
+                  <TableCell align="right">Debit</TableCell>
+                  <TableCell align="right">Credit</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {voucher.lines.map((line) => (
+                  <TableRow key={line.lineNo}>
+                    <TableCell>{line.ledgerName}</TableCell>
+                    <TableCell>{line.partyName ?? ''}</TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                        {line.tags.map((tag) => (
+                          <Chip
+                            key={tag.dimension}
+                            size="small"
+                            variant="outlined"
+                            label={`${dimensionLabel(tag.dimension)}: ${tag.code}`}
+                            title={tag.name}
+                          />
+                        ))}
+                      </Stack>
+                    </TableCell>
+                    <TableCell align="right">
+                      {line.debitPaise ? formatPaise(line.debitPaise) : ''}
+                    </TableCell>
+                    <TableCell align="right">
+                      {line.creditPaise ? formatPaise(line.creditPaise) : ''}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <VoucherTotals lines={voucher.lines} />

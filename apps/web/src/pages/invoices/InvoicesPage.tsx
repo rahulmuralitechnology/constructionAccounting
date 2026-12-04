@@ -15,6 +15,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -50,6 +51,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createReceipt, listOpenInvoices } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { CompanyHeader } from '../company/CompanyHeader';
 
@@ -349,8 +351,24 @@ export function InvoicesPage() {
             onRowSelectionModelChange={handleSelectionChange}
             hideFooter={invoices.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/invoices/${row.id}`)}
-            localeText={{ noRowsLabel: 'No invoices yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () => (
+                <EmptyStateCard
+                  title="No invoices yet."
+                  description="Create tax invoices to bill clients for construction milestones, agreed rates, or project costs."
+                  example="e.g. a client milestone RA bill or cost-plus invoice"
+                  actionLabel={can(company.role, 'accounting', 'create') ? 'Create your first client invoice' : undefined}
+                  actionDisabled={isOfflineReadOnly}
+                  onAction={() => navigate(`/c/${company.id}/invoices/new`)}
+                  helpTo={`/help?companyId=${company.id}&guide=pm-client-billing`}
+                />
+              ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>
@@ -378,7 +396,7 @@ export function InvoicesPage() {
                   onChange={(_, next) => setReceivedIntoLedger(next)}
                   getOptionLabel={(ledger) => ledger.name}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: 220 }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
                   renderInput={(params) => (
                     <TextField {...params} required label="Received into account" />
                   )}
@@ -397,7 +415,7 @@ export function InvoicesPage() {
                   label="Receipt mode"
                   value={mode}
                   onChange={(event) => setMode(event.target.value as PaymentMode)}
-                  sx={{ minWidth: 190 }}
+                  sx={{ minWidth: { xs: 0, sm: 190 } }}
                 >
                   {PAYMENT_MODES.map((opt) => (
                     <MenuItem key={opt.value} value={opt.value}>
@@ -420,35 +438,37 @@ export function InvoicesPage() {
                 />
               </Stack>
 
-              <Table size="small" aria-label="Selected invoices summary">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Client</TableCell>
-                    <TableCell>Invoice no.</TableCell>
-                    <TableCell align="right">Amount received</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {selectedInvoices.map((inv) => (
-                    <TableRow key={inv.id}>
-                      <TableCell>{inv.partyName}</TableCell>
-                      <TableCell>{inv.invoiceNumber}</TableCell>
-                      <TableCell align="right">{formatPaise(invoiceOutstanding(inv))}</TableCell>
+              <TableContainer>
+                <Table size="small" aria-label="Selected invoices summary">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Client</TableCell>
+                      <TableCell>Invoice no.</TableCell>
+                      <TableCell align="right">Amount received</TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={2} sx={{ fontWeight: 600 }}>
-                      Total received ({selectedInvoices.length} invoice
-                      {selectedInvoices.length === 1 ? '' : 's'})
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 600 }}>
-                      {formatPaise(selectedTotalPaise)}
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
+                  </TableHead>
+                  <TableBody>
+                    {selectedInvoices.map((inv) => (
+                      <TableRow key={inv.id}>
+                        <TableCell>{inv.partyName}</TableCell>
+                        <TableCell>{inv.invoiceNumber}</TableCell>
+                        <TableCell align="right">{formatPaise(invoiceOutstanding(inv))}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={2} sx={{ fontWeight: 600 }}>
+                        Total received ({selectedInvoices.length} invoice
+                        {selectedInvoices.length === 1 ? '' : 's'})
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600 }}>
+                        {formatPaise(selectedTotalPaise)}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </TableContainer>
             </Stack>
           </DialogContent>
           <DialogActions>

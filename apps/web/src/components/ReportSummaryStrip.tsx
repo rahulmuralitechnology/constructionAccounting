@@ -35,7 +35,7 @@ export function ReportSummaryStrip({
         </Typography>
         <Grid container spacing={2}>
           {cards.map((card) => (
-            <Grid key={card.label} size={{ xs: 12, sm: 6, md: 3 }}>
+            <Grid key={card.label} size={{ xs: 12, sm: 6, lg: 3 }}>
               <Box
                 sx={{
                   borderRadius: 1.5,

@@ -408,7 +408,7 @@ function ChequeRegisterView({ company, accounts, initialRegister }: ChequeRegist
                   markInteracted();
                   setAccountId(event.target.value);
                 }}
-                sx={{ minWidth: 220 }}
+                sx={{ minWidth: { xs: 0, sm: 220 } }}
               >
                 <MenuItem value="all">All accounts</MenuItem>
                 {accountChoices.map((choice) => (
@@ -449,7 +449,7 @@ function ChequeRegisterView({ company, accounts, initialRegister }: ChequeRegist
                   markInteracted();
                   setSearch(event.target.value);
                 }}
-                sx={{ flexGrow: 1, minWidth: 220 }}
+                sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
               />
 
               <FormControlLabel

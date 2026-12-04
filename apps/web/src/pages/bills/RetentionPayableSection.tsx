@@ -13,6 +13,7 @@ import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -91,33 +92,35 @@ export function RetentionPayableSection({
         ))}
       </Stack>
       {releases.length > 0 && (
-        <Table aria-label="Retention releases" size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Date</TableCell>
-              <TableCell>Voucher</TableCell>
-              <TableCell>Notes</TableCell>
-              <TableCell align="right">Amount</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {releases.map((release) => (
-              <TableRow key={release.id}>
-                <TableCell>{formatIsoDate(release.releaseDate)}</TableCell>
-                <TableCell>
-                  <Link
-                    component={RouterLink}
-                    to={`/c/${companyId}/vouchers/${release.voucher.id}`}
-                  >
-                    {release.voucher.number}
-                  </Link>
-                </TableCell>
-                <TableCell>{release.notes}</TableCell>
-                <TableCell align="right">{formatPaise(release.amountPaise)}</TableCell>
+        <TableContainer>
+          <Table aria-label="Retention releases" size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Date</TableCell>
+                <TableCell>Voucher</TableCell>
+                <TableCell>Notes</TableCell>
+                <TableCell align="right">Amount</TableCell>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHead>
+            <TableBody>
+              {releases.map((release) => (
+                <TableRow key={release.id}>
+                  <TableCell>{formatIsoDate(release.releaseDate)}</TableCell>
+                  <TableCell>
+                    <Link
+                      component={RouterLink}
+                      to={`/c/${companyId}/vouchers/${release.voucher.id}`}
+                    >
+                      {release.voucher.number}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{release.notes}</TableCell>
+                  <TableCell align="right">{formatPaise(release.amountPaise)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       {open && (
         <ReleaseDialog

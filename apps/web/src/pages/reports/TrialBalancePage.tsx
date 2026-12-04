@@ -6,6 +6,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -120,7 +121,7 @@ export function TrialBalancePage() {
               onChange={(event) =>
                 navigate(`/c/${company.id}/trial-balance?year=${event.target.value}`)
               }
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: { xs: 0, sm: 180 } }}
             >
               {years.map((year) => (
                 <MenuItem key={year.id} value={year.id}>
@@ -138,7 +139,7 @@ export function TrialBalancePage() {
                   (event.target.value === WHOLE_YEAR ? '' : `&period=${event.target.value}`),
                 )
               }
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: { xs: 0, sm: 180 } }}
             >
               <MenuItem value={WHOLE_YEAR}>Whole year</MenuItem>
               {report.year.periods.map((period) => (
@@ -182,26 +183,28 @@ export function TrialBalancePage() {
               label={agree ? 'Debits equal credits' : 'Debits and credits differ'}
             />
           </Stack>
-          <Table aria-label="Trial balance totals">
-            <TableHead>
-              <TableRow>
-                <TableCell />
-                <TableCell align="right">Debit</TableCell>
-                <TableCell align="right">Credit</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {summary.map((line) => (
-                <TableRow key={line.label}>
-                  <TableCell component="th" scope="row">
-                    {line.label}
-                  </TableCell>
-                  <TableCell align="right">{formatPaise(line.debit)}</TableCell>
-                  <TableCell align="right">{formatPaise(line.credit)}</TableCell>
+          <TableContainer>
+            <Table aria-label="Trial balance totals">
+              <TableHead>
+                <TableRow>
+                  <TableCell />
+                  <TableCell align="right">Debit</TableCell>
+                  <TableCell align="right">Credit</TableCell>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHead>
+              <TableBody>
+                {summary.map((line) => (
+                  <TableRow key={line.label}>
+                    <TableCell component="th" scope="row">
+                      {line.label}
+                    </TableCell>
+                    <TableCell align="right">{formatPaise(line.debit)}</TableCell>
+                    <TableCell align="right">{formatPaise(line.credit)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
       </Stack>
     </Container>

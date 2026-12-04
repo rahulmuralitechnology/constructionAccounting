@@ -7,6 +7,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -186,7 +187,7 @@ export function ProfitLossPage() {
               label="Financial year"
               value={report.year.id}
               onChange={(event) => go({ year: event.target.value, period: null })}
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: { xs: 0, sm: 180 } }}
             >
               {years.map((year) => (
                 <MenuItem key={year.id} value={year.id}>
@@ -201,7 +202,7 @@ export function ProfitLossPage() {
               onChange={(event) =>
                 go({ period: event.target.value === WHOLE_YEAR ? null : event.target.value })
               }
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: { xs: 0, sm: 180 } }}
             >
               <MenuItem value={WHOLE_YEAR}>Whole year</MenuItem>
               {report.year.periods.map((period) => (
@@ -240,54 +241,56 @@ export function ProfitLossPage() {
         />
 
         <Paper variant="outlined">
-          <Table aria-label="Profit and loss summary">
-            <TableHead>
-              <TableRow>
-                <TableCell />
-                <TableCell align="right">{report.range.label}</TableCell>
-                {report.comparison && (
-                  <TableCell align="right">{report.comparison.label}</TableCell>
-                )}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {summary.map((line) => (
-                <TableRow key={line.label}>
-                  <TableCell component="th" scope="row">
-                    {line.label}
-                  </TableCell>
-                  <TableCell align="right">{signed(line.amount)}</TableCell>
+          <TableContainer>
+            <Table aria-label="Profit and loss summary">
+              <TableHead>
+                <TableRow>
+                  <TableCell />
+                  <TableCell align="right">{report.range.label}</TableCell>
                   {report.comparison && (
-                    <TableCell align="right">{signed(line.compare ?? 0)}</TableCell>
+                    <TableCell align="right">{report.comparison.label}</TableCell>
                   )}
                 </TableRow>
-              ))}
-              <TableRow>
-                <TableCell component="th" scope="row" sx={{ fontWeight: 600 }}>
-                  {netLabel(report.netPaise)}
-                </TableCell>
-                <TableCell
-                  align="right"
-                  aria-label="Net result"
-                  sx={{
-                    fontWeight: 600,
-                    color: report.netPaise < 0 ? 'error.main' : 'success.main',
-                  }}
-                >
-                  {signed(report.netPaise)}
-                </TableCell>
-                {report.comparison && (
+              </TableHead>
+              <TableBody>
+                {summary.map((line) => (
+                  <TableRow key={line.label}>
+                    <TableCell component="th" scope="row">
+                      {line.label}
+                    </TableCell>
+                    <TableCell align="right">{signed(line.amount)}</TableCell>
+                    {report.comparison && (
+                      <TableCell align="right">{signed(line.compare ?? 0)}</TableCell>
+                    )}
+                  </TableRow>
+                ))}
+                <TableRow>
+                  <TableCell component="th" scope="row" sx={{ fontWeight: 600 }}>
+                    {netLabel(report.netPaise)}
+                  </TableCell>
                   <TableCell
                     align="right"
-                    aria-label="Comparison net result"
-                    sx={{ fontWeight: 600 }}
+                    aria-label="Net result"
+                    sx={{
+                      fontWeight: 600,
+                      color: report.netPaise < 0 ? 'error.main' : 'success.main',
+                    }}
                   >
-                    {signed(report.compareNetPaise ?? 0)}
+                    {signed(report.netPaise)}
                   </TableCell>
-                )}
-              </TableRow>
-            </TableBody>
-          </Table>
+                  {report.comparison && (
+                    <TableCell
+                      align="right"
+                      aria-label="Comparison net result"
+                      sx={{ fontWeight: 600 }}
+                    >
+                      {signed(report.compareNetPaise ?? 0)}
+                    </TableCell>
+                  )}
+                </TableRow>
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
       </Stack>
     </Container>

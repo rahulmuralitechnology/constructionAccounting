@@ -371,6 +371,9 @@ export function DataMigrationPage() {
                 value={format}
                 onChange={(_, next: MigrationSourceFormat) => handleFormatChange(next)}
                 aria-label="Migration source format"
+                variant="scrollable"
+                scrollButtons="auto"
+                allowScrollButtonsMobile
               >
                 {MIGRATION_SOURCE_FORMATS.map((f) => (
                   <Tab key={f} value={f} label={MIGRATION_SOURCE_FORMAT_LABELS[f]} />
@@ -378,7 +381,7 @@ export function DataMigrationPage() {
               </Tabs>
 
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} flexWrap="wrap">
-                <FormControl size="small" sx={{ minWidth: 220 }}>
+                <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 220 } }}>
                   <InputLabel id="migration-fy-label">Financial year</InputLabel>
                   <Select
                     labelId="migration-fy-label"
@@ -541,7 +544,7 @@ export function DataMigrationPage() {
 
               {batches.length > 0 && (
                 <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
-                  <FormControl size="small" sx={{ minWidth: 260 }}>
+                  <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 260 } }}>
                     <InputLabel id="migration-batch-label">Migration batch</InputLabel>
                     <Select
                       labelId="migration-batch-label"

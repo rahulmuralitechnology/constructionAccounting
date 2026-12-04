@@ -23,6 +23,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -206,7 +207,7 @@ export function OfficeExpensePage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Office expense {expense.expenseNumber}
                 </Typography>
@@ -433,52 +434,54 @@ export function OfficeExpensePage() {
         </Paper>
 
         <Paper variant="outlined">
-          <Table aria-label="Expense details">
-            <TableHead>
-              <TableRow>
-                <TableCell>Description</TableCell>
-                <TableCell>Category</TableCell>
-                <TableCell>Expense ledger</TableCell>
-                <TableCell align="right">Amount</TableCell>
-                <TableCell align="right">GST</TableCell>
-                <TableCell align="right">Total</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              <TableRow>
-                <TableCell>{expense.description}</TableCell>
-                <TableCell>{expense.categoryName}</TableCell>
-                <TableCell>{expense.expenseLedgerName}</TableCell>
-                <TableCell align="right">{formatPaise(expense.amountPaise)}</TableCell>
-                <TableCell align="right">
-                  {formatPaise(expense.taxPaise)} (
-                  {formatDocumentTaxLabel(expense.taxRate, expense.taxRateBp)})
-                  {(() => {
-                    const split = resolveStoredGstSplit(
-                      expense.taxPaise,
-                      Boolean(expense.interState),
-                      expense,
-                    );
-                    return (
+          <TableContainer>
+            <Table aria-label="Expense details">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Description</TableCell>
+                  <TableCell>Category</TableCell>
+                  <TableCell>Expense ledger</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                  <TableCell align="right">GST</TableCell>
+                  <TableCell align="right">Total</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                <TableRow>
+                  <TableCell>{expense.description}</TableCell>
+                  <TableCell>{expense.categoryName}</TableCell>
+                  <TableCell>{expense.expenseLedgerName}</TableCell>
+                  <TableCell align="right">{formatPaise(expense.amountPaise)}</TableCell>
+                  <TableCell align="right">
+                    {formatPaise(expense.taxPaise)} (
+                    {formatDocumentTaxLabel(expense.taxRate, expense.taxRateBp)})
+                    {(() => {
+                      const split = resolveStoredGstSplit(
+                        expense.taxPaise,
+                        Boolean(expense.interState),
+                        expense,
+                      );
+                      return (
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          {expense.interState
+                            ? `IGST ${formatPaise(split.igstPaise)}`
+                            : `CGST ${formatPaise(split.cgstPaise)} · SGST ${formatPaise(split.sgstPaise)}`}
+                        </Typography>
+                      );
+                    })()}
+                    {expense.taxCodeCode && (
                       <Typography variant="caption" color="text.secondary" component="div">
-                        {expense.interState
-                          ? `IGST ${formatPaise(split.igstPaise)}`
-                          : `CGST ${formatPaise(split.cgstPaise)} · SGST ${formatPaise(split.sgstPaise)}`}
+                        {expense.taxCodeCode}
                       </Typography>
-                    );
-                  })()}
-                  {expense.taxCodeCode && (
-                    <Typography variant="caption" color="text.secondary" component="div">
-                      {expense.taxCodeCode}
-                    </Typography>
-                  )}
-                </TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>
-                  {formatPaise(expense.totalPaise)}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+                    )}
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600 }}>
+                    {formatPaise(expense.totalPaise)}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         {expense.approval && (

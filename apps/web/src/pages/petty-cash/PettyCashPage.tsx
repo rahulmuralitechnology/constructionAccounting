@@ -37,6 +37,8 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createPettyCashFund } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { EmptyStateCard } from '../../components/EmptyStateCard';
+import { SpendingChooserStrip } from '../../components/SpendingChooserStrip';
 import { CompanyHeader } from '../company/CompanyHeader';
 
 export interface PettyCashData {
@@ -170,6 +172,8 @@ export function PettyCashPage() {
           }
         />
 
+        <SpendingChooserStrip companyId={company.id} current="petty_cash" />
+
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
             <SummaryStat
@@ -233,8 +237,30 @@ export function PettyCashPage() {
             disableRowSelectionOnClick
             hideFooter={filteredFunds.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/petty-cash/${row.id}`)}
-            localeText={{ noRowsLabel: 'No petty cash funds configured yet.' }}
-            sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+            slots={{
+              noRowsOverlay: () =>
+                funds.length > 0 ? (
+                  <EmptyStateCard
+                    title="No matching petty cash funds."
+                    description="Try clearing the custodian or status filter above."
+                  />
+                ) : (
+                  <EmptyStateCard
+                    title="No petty cash funds configured yet."
+                    description="Create a site or office cash box with a custodian and float limit to track small daily cash payouts."
+                    example="e.g. Site A Petty Cash Box with ₹20,000 float"
+                    actionLabel={canManage ? 'Create your first petty cash fund' : undefined}
+                    actionDisabled={Boolean(syncStatus?.offline) || isOfflineReadOnly}
+                    onAction={() => setCreatingFund(true)}
+                    helpTo={`/help?companyId=${company.id}&guide=cashier-petty-cash`}
+                  />
+                ),
+            }}
+            sx={{
+              border: 0,
+              '--DataGrid-overlayHeight': '240px',
+              '& .MuiDataGrid-row': { cursor: 'pointer' },
+            }}
           />
         </Paper>
       </Stack>

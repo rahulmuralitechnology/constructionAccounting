@@ -16,6 +16,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -128,34 +129,36 @@ function YearSection({
           )}
         </Alert>
       )}
-      <Table size="small" aria-label={`Periods of ${year.label}`}>
-        <TableHead>
-          <TableRow>
-            <TableCell sx={{ pl: 3 }}>Period</TableCell>
-            <TableCell>From</TableCell>
-            <TableCell>To</TableCell>
-            <TableCell>Status</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {year.periods.map((period) => {
-            const current = period.id === currentPeriodId;
-            return (
-              <TableRow key={period.id} selected={current}>
-                <TableCell sx={{ pl: 3 }}>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                    <span>{period.label}</span>
-                    {current && <Chip size="small" color="primary" label="Current" />}
-                  </Stack>
-                </TableCell>
-                <TableCell>{formatIsoDate(period.startDate)}</TableCell>
-                <TableCell>{formatIsoDate(period.endDate)}</TableCell>
-                <TableCell>{PERIOD_STATUS_LABELS[period.status]}</TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <TableContainer>
+        <Table size="small" aria-label={`Periods of ${year.label}`}>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ pl: 3 }}>Period</TableCell>
+              <TableCell>From</TableCell>
+              <TableCell>To</TableCell>
+              <TableCell>Status</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {year.periods.map((period) => {
+              const current = period.id === currentPeriodId;
+              return (
+                <TableRow key={period.id} selected={current}>
+                  <TableCell sx={{ pl: 3 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <span>{period.label}</span>
+                      {current && <Chip size="small" color="primary" label="Current" />}
+                    </Stack>
+                  </TableCell>
+                  <TableCell>{formatIsoDate(period.startDate)}</TableCell>
+                  <TableCell>{formatIsoDate(period.endDate)}</TableCell>
+                  <TableCell>{PERIOD_STATUS_LABELS[period.status]}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
       <Box sx={{ p: 2 }}>
         <RecordHistory entries={history} />
       </Box>

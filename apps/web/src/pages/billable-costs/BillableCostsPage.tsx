@@ -442,7 +442,7 @@ export function BillableCostsPage() {
             onChange={(_event, next) => updateFilters({ clientId: next?.id ?? null })}
             getOptionLabel={(option) => partyLabel(option)}
             isOptionEqualToValue={(a, b) => a.id === b.id}
-            sx={{ minWidth: 240 }}
+            sx={{ minWidth: { xs: 0, sm: 240 } }}
             renderInput={(params) => <TextField {...params} label="Filter by client" />}
           />
 
@@ -453,7 +453,7 @@ export function BillableCostsPage() {
             onChange={(_event, next) => updateFilters({ projectId: next?.id ?? null })}
             getOptionLabel={(option) => `${option.code} · ${option.name}`}
             isOptionEqualToValue={(a, b) => a.id === b.id}
-            sx={{ minWidth: 240 }}
+            sx={{ minWidth: { xs: 0, sm: 240 } }}
             renderInput={(params) => <TextField {...params} label="Filter by project" />}
           />
 
@@ -467,7 +467,7 @@ export function BillableCostsPage() {
                 sourceType: event.target.value as 'all' | BillableCostSourceType,
               })
             }
-            sx={{ minWidth: 200 }}
+            sx={{ minWidth: { xs: 0, sm: 200 } }}
           >
             <MenuItem value="all">All sources</MenuItem>
             {BILLABLE_COST_SOURCE_TYPES.map((source) => (
@@ -484,6 +484,9 @@ export function BillableCostsPage() {
               value={activeView}
               onChange={(_event, next: BillableCostView) => updateFilters({ view: next })}
               aria-label="Billable cost views"
+              variant="scrollable"
+              scrollButtons="auto"
+              allowScrollButtonsMobile
             >
               <Tab value="billable" label={`Billable cost list (${summary.billableCount})`} />
               <Tab value="ready_to_bill" label={`Ready to bill (${summary.readyToBillCount})`} />

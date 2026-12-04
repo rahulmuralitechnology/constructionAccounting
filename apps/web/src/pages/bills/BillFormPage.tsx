@@ -17,9 +17,11 @@ import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
@@ -48,6 +50,8 @@ import {
   parseQuantity,
   parseTdsRate,
   partyLabel,
+  PAYMENT_MODES,
+  paymentReferenceLabel,
   PROJECT_COST_CATEGORIES,
   projectOptionLabel,
   resolveDefaultTaxCodeId,
@@ -56,6 +60,7 @@ import {
   taxCodeLabel,
   todayInIndia,
   validateBill,
+  type BankAccount,
   type Bill,
   type BillableStatus,
   type BillDeductions,
@@ -66,6 +71,7 @@ import {
   type Ledger,
   type Material,
   type Party,
+  type PaymentMode,
   type Project,
   type ProjectCostCategory,
   type TaxCode,
@@ -77,13 +83,25 @@ import {
   ApiError,
   checkTdsThreshold,
   createBill,
+  createPayment,
+  decideApproval,
+  postBill,
   submitBill,
   updateBill,
   type TdsThresholdCheckResult,
 } from '../../api';
+import {
+  findAdvanceAssetLedger,
+  findInputGstLedger,
+  findPayableLedger,
+  findRetentionPayableLedger,
+  findTdsPayableLedger,
+} from '../../components/defaultLedgers';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 import { QuickAddContactDialog, QuickAddProjectDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import {
@@ -112,6 +130,7 @@ export interface BillFormData {
   projects: Project[];
   sites: DimensionValue[];
   materials?: Material[];
+  bankAccounts?: BankAccount[];
   taxCodes?: TaxCode[];
   tdsSections?: TdsSectionConfig[];
   taxSignoff?: TaxSignoffState | null;
@@ -218,6 +237,7 @@ export function BillFormPage() {
     projects: initialProjects,
     sites,
     materials = [],
+    bankAccounts = [],
     taxCodes = [],
     tdsSections = [],
     taxSignoff: initialSignoff = null,
@@ -298,6 +318,24 @@ export function BillFormPage() {
 
   const [quickAddContactOpen, setQuickAddContactOpen] = useState(false);
   const [quickAddProjectOpen, setQuickAddProjectOpen] = useState(false);
+
+  const activeBankAccounts = useMemo(
+    () => bankAccounts.filter((account) => account.active),
+    [bankAccounts],
+  );
+  const defaultPayableLedger = useMemo(() => findPayableLedger(ledgers), [ledgers]);
+  const canRecordInstantPayment =
+    !draft &&
+    company.role === null &&
+    activeBankAccounts.length > 0 &&
+    Boolean(defaultPayableLedger);
+  const [alreadyPaid, setAlreadyPaid] = useState(false);
+  const [paidFromLedgerId, setPaidFromLedgerId] = useState(
+    () => activeBankAccounts[0]?.ledgerId ?? '',
+  );
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>('bank_transfer');
+  const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [paymentRef, setPaymentRef] = useState('');
 
   const initialHasGstDetails = Boolean(
     initialSource?.supplierGstin ||
@@ -762,6 +800,50 @@ export function BillFormPage() {
       return;
     }
 
+    const defaultInputGstLedger = totals.taxPaise > 0 ? findInputGstLedger(ledgers) : null;
+    const defaultTdsLedger = totals.tdsPaise > 0 ? findTdsPayableLedger(ledgers) : null;
+    const defaultRetentionLedger =
+      (countedDeductions?.retentionPaise ?? 0) > 0 ? findRetentionPayableLedger(ledgers) : null;
+    const defaultAdvanceLedger =
+      (countedDeductions?.advanceRecoveryPaise ?? 0) > 0 ? findAdvanceAssetLedger(ledgers) : null;
+    const instantPaymentDate = toIso(paymentDate) || input.invoiceDate;
+
+    if (alreadyPaid) {
+      if (!paidFromLedgerId) {
+        setErrors({ form: 'Choose the bank or cash account you paid from.' });
+        return;
+      }
+      if (!instantPaymentDate) {
+        setErrors({ form: 'Choose a valid payment date.' });
+        return;
+      }
+      if (paymentMode === 'cheque' && !paymentRef.trim()) {
+        setErrors({ form: 'Enter a cheque number for the payment.' });
+        return;
+      }
+      if (
+        (countedDeductions?.recoveryPaise ?? 0) > 0 ||
+        (countedDeductions?.otherDeductionPaise ?? 0) > 0
+      ) {
+        setErrors({
+          form: 'Instant 1-step payment does not support recovery/other deduction ledgers; save the bill and post it first.',
+        });
+        return;
+      }
+      if (
+        !defaultPayableLedger ||
+        (totals.taxPaise > 0 && !defaultInputGstLedger) ||
+        (totals.tdsPaise > 0 && !defaultTdsLedger) ||
+        ((countedDeductions?.retentionPaise ?? 0) > 0 && !defaultRetentionLedger) ||
+        ((countedDeductions?.advanceRecoveryPaise ?? 0) > 0 && !defaultAdvanceLedger)
+      ) {
+        setErrors({
+          form: 'Starter payable/tax ledgers were not found automatically; save the bill and post it from the bill page.',
+        });
+        return;
+      }
+    }
+
     setSaving(true);
     setErrors({});
     setDuplicate(null);
@@ -769,6 +851,69 @@ export function BillFormPage() {
       const saved = draft
         ? await updateBill(company.id, draft.id, input, allowDuplicate)
         : await createBill(company.id, input, allowDuplicate);
+      if (alreadyPaid && defaultPayableLedger) {
+        try {
+          const submitted = await submitBill(company.id, saved.id);
+          if (submitted.status === 'submitted' && submitted.approval?.id) {
+            let approvalReq = await decideApproval(
+              company.id,
+              submitted.approval.id,
+              'approve',
+              'Confirmed in 1 step',
+            );
+            while (approvalReq.status === 'pending') {
+              approvalReq = await decideApproval(
+                company.id,
+                approvalReq.id,
+                'approve',
+                'Confirmed in 1 step',
+              );
+            }
+          }
+          const posted = await postBill(company.id, saved.id, {
+            payableLedgerId: defaultPayableLedger.id,
+            taxLedgerId: totals.taxPaise > 0 ? (defaultInputGstLedger?.id ?? null) : null,
+            tdsLedgerId: totals.tdsPaise > 0 ? (defaultTdsLedger?.id ?? null) : null,
+            retentionLedgerId:
+              (countedDeductions?.retentionPaise ?? 0) > 0
+                ? (defaultRetentionLedger?.id ?? null)
+                : null,
+            advanceLedgerId:
+              (countedDeductions?.advanceRecoveryPaise ?? 0) > 0
+                ? (defaultAdvanceLedger?.id ?? null)
+                : null,
+          });
+          if (netPayablePaise > 0) {
+            await createPayment(company.id, {
+              partyId: saved.partyId,
+              paymentDate: instantPaymentDate,
+              mode: paymentMode,
+              reference: paymentRef.trim(),
+              bankReference: '',
+              chequeDate: null,
+              paidFromLedgerId,
+              narration: narration.trim() || `Payment for bill ${saved.supplierInvoiceNumber}`,
+              allocations: [{ billId: posted.id, amountPaise: netPayablePaise }],
+            });
+          }
+          navigate(`/c/${company.id}/bills/${saved.id}`, {
+            replace: true,
+            state: { notice: 'Bill saved, confirmed, and marked paid in one step.' },
+          });
+          return;
+        } catch (instantError) {
+          navigate(`/c/${company.id}/bills/${saved.id}`, {
+            replace: true,
+            state: {
+              notice:
+                instantError instanceof ApiError
+                  ? `Bill saved as draft, but instant payment failed: ${instantError.message}`
+                  : 'Bill saved as draft, but instant payment could not finish.',
+            },
+          });
+          return;
+        }
+      }
       if (andSubmit) {
         await submitBill(company.id, saved.id);
       }
@@ -891,15 +1036,20 @@ export function BillFormPage() {
 
           <Paper variant="outlined" sx={{ p: 3 }}>
             <Stack spacing={2}>
+              <FormStepBadge
+                step={1}
+                title="Who & when"
+                subtitle="Pick the supplier, bill number, and dates."
+              />
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
-                <Stack direction="row" spacing={1} sx={{ flexGrow: 1, minWidth: 280, alignItems: 'flex-start' }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 }, alignItems: { sm: 'flex-start' } }}>
                   <Autocomplete
                     options={supplierOptions}
                     value={supplier}
                     onChange={(_, next) => selectSupplier(next)}
                     getOptionLabel={(party) => partyLabel(party)}
                     isOptionEqualToValue={(a, b) => a.id === b.id}
-                    sx={{ flexGrow: 1 }}
+                    sx={{ flexGrow: 1, minWidth: 0 }}
                     renderInput={(params) => (
                       <TextField
                         {...params}
@@ -918,7 +1068,7 @@ export function BillFormPage() {
                       startIcon={<AddIcon />}
                       disabled={saving || isOfflineReadOnly}
                       onClick={() => setQuickAddContactOpen(true)}
-                      sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                      sx={{ mt: { sm: 1 }, whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
                     >
                       Quick add contact
                     </Button>
@@ -928,11 +1078,12 @@ export function BillFormPage() {
                 <TextField
                   label="Supplier invoice number"
                   required
+                  placeholder="e.g. INV-2026-042"
                   value={invoiceNumber}
                   onChange={(event) => setInvoiceNumber(event.target.value)}
                   error={Boolean(errors.supplierInvoiceNumber)}
                   helperText={errors.supplierInvoiceNumber ?? 'Exact invoice/bill reference on the vendor bill.'}
-                  sx={{ minWidth: 220 }}
+                  sx={{ minWidth: { xs: 0, sm: 220 } }}
                 />
               </Stack>
 
@@ -970,13 +1121,13 @@ export function BillFormPage() {
                     },
                   }}
                 />
-                <Stack direction="row" spacing={1} sx={{ flexGrow: 1, minWidth: 260, alignItems: 'flex-start' }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 260 }, alignItems: { sm: 'flex-start' } }}>
                   <TextField
                     select
                     label="Project"
                     value={headerProjectId}
                     onChange={(event) => applyHeaderProject(event.target.value)}
-                    sx={{ flexGrow: 1 }}
+                    sx={{ flexGrow: 1, minWidth: 0 }}
                     helperText="Applies to lines and automatically knows its Client."
                   >
                     <MenuItem value="">
@@ -996,7 +1147,7 @@ export function BillFormPage() {
                       startIcon={<AddIcon />}
                       disabled={saving || isOfflineReadOnly}
                       onClick={() => setQuickAddProjectOpen(true)}
-                      sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                      sx={{ mt: { sm: 1 }, whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
                     >
                       Quick add project
                     </Button>
@@ -1014,6 +1165,12 @@ export function BillFormPage() {
             </Stack>
           </Paper>
 
+          <FormStepBadge
+            step={2}
+            title="What you bought"
+            subtitle="Pick a category or material — Account, GST, and TDS fill in automatically."
+          />
+
           <Paper variant="outlined" onPaste={handleLinesPaste}>
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
@@ -1024,21 +1181,22 @@ export function BillFormPage() {
                 or paste rows directly from Excel / Google Sheets (Description, Qty, Rate, GST%).
               </Typography>
             </Stack>
-            <Table aria-label="Bill lines">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ width: '24%' }}>Item</TableCell>
-                  <TableCell sx={{ width: '22%' }}>Category &amp; Account</TableCell>
-                  <TableCell align="right">Quantity</TableCell>
-                  <TableCell align="right">Rate (₹)</TableCell>
-                  {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
-                    <TableCell>Tax code</TableCell>
-                  )}
-                  <TableCell>GST</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                  <TableCell aria-label="Actions" />
-                </TableRow>
-              </TableHead>
+            <TableContainer>
+              <Table aria-label="Bill lines" sx={{ minWidth: 960 }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell sx={{ minWidth: 210 }}>Item</TableCell>
+                    <TableCell sx={{ minWidth: 220 }}>Category &amp; Account</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>Quantity</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 116 }}>Rate (₹)</TableCell>
+                    {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
+                      <TableCell sx={{ minWidth: 130 }}>Tax code</TableCell>
+                    )}
+                    <TableCell sx={{ minWidth: 96 }}>GST</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>Amount</TableCell>
+                    <TableCell aria-label="Actions" sx={{ width: 48 }} />
+                  </TableRow>
+                </TableHead>
               <TableBody>
                 {lines.map((line, index) => {
                   const n = index + 1;
@@ -1067,6 +1225,7 @@ export function BillFormPage() {
                             size="small"
                             fullWidth
                             label={`Description for line ${n}`}
+                            placeholder="e.g. 50 bags OPC 53 cement"
                             value={line.description}
                             onChange={(event) =>
                               update(line.key, { description: event.target.value })
@@ -1281,7 +1440,7 @@ export function BillFormPage() {
                                         : {}),
                                     });
                                   }}
-                                  sx={{ minWidth: 220 }}
+                                  sx={{ minWidth: 200 }}
                                 >
                                   <MenuItem value="">
                                     <em>None</em>
@@ -1302,7 +1461,7 @@ export function BillFormPage() {
                                   onChange={(event) =>
                                     update(line.key, { siteId: event.target.value })
                                   }
-                                  sx={{ minWidth: 200 }}
+                                  sx={{ minWidth: 180 }}
                                 >
                                   <MenuItem value="">
                                     <em>None</em>
@@ -1326,7 +1485,7 @@ export function BillFormPage() {
                                 }
                                 error={Boolean(error('costCategory'))}
                                 helperText={error('costCategory')}
-                                sx={{ minWidth: 190 }}
+                                sx={{ minWidth: 185 }}
                               >
                                 <MenuItem value="">
                                   <em>Auto (party / ledger)</em>
@@ -1416,6 +1575,7 @@ export function BillFormPage() {
                 })}
               </TableBody>
             </Table>
+            </TableContainer>
             <Box sx={{ p: 2 }}>
               <Button
                 startIcon={<AddIcon />}
@@ -1432,6 +1592,12 @@ export function BillFormPage() {
             </Box>
           </Paper>
 
+          <FormStepBadge
+            step={3}
+            title="Optional extras & review"
+            subtitle="Most simple bills can skip the optional panels below."
+          />
+
           {/* Progressive Disclosure 1: GST & Place of Supply */}
           <Accordion
             variant="outlined"
@@ -1443,6 +1609,7 @@ export function BillFormPage() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   GST &amp; Place of Supply Details
                 </Typography>
+                {!gstExpanded && <Chip size="small" variant="outlined" label="Optional" />}
                 <Chip
                   size="small"
                   variant="outlined"
@@ -1483,7 +1650,7 @@ export function BillFormPage() {
                       gstinStateMismatchHint(supplierGstin, placeOfSupply) ??
                       '15-character GSTIN if the supplier is registered.'
                     }
-                    sx={{ minWidth: 250 }}
+                    sx={{ minWidth: { xs: 0, sm: 250 } }}
                   />
                   <TextField
                     select
@@ -1495,7 +1662,7 @@ export function BillFormPage() {
                       errors.placeOfSupply ??
                       (interState ? 'Another state: IGST applies.' : 'Same state: CGST and SGST.')
                     }
-                    sx={{ minWidth: 250 }}
+                    sx={{ minWidth: { xs: 0, sm: 250 } }}
                   >
                     <MenuItem value="">
                       <em>Not recorded</em>
@@ -1549,6 +1716,7 @@ export function BillFormPage() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   TDS (Tax Deducted at Source)
                 </Typography>
+                {!tdsSection && <Chip size="small" variant="outlined" label="Optional" />}
                 {tdsSection && (
                   <Chip
                     size="small"
@@ -1578,7 +1746,7 @@ export function BillFormPage() {
                     onChange={(event) => applyTdsSelection(event.target.value)}
                     error={Boolean(errors.tdsSection)}
                     helperText={errors.tdsSection ?? 'Withheld on the amount before GST.'}
-                    sx={{ minWidth: 320 }}
+                    sx={{ minWidth: { xs: 0, sm: 320 } }}
                   >
                     <MenuItem value="">
                       <em>No TDS</em>
@@ -1638,6 +1806,9 @@ export function BillFormPage() {
                 <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                   Deductions &amp; Held-back (Retention)
                 </Typography>
+                {(totals.deductionsPaise ?? 0) === 0 && (
+                  <Chip size="small" variant="outlined" label="Optional" />
+                )}
                 {(totals.deductionsPaise ?? 0) > 0 && (
                   <Chip
                     size="small"
@@ -1705,6 +1876,89 @@ export function BillFormPage() {
             inputTaxEligible={inputTaxEligible}
           />
 
+          {canRecordInstantPayment && (
+            <Paper variant="outlined" sx={{ p: 2.5 }}>
+              <Stack spacing={2}>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={alreadyPaid}
+                      disabled={saving || isOfflineReadOnly}
+                      onChange={(event) => setAlreadyPaid(event.target.checked)}
+                    />
+                  }
+                  label="Already paid this bill today? (Record payment in 1 step)"
+                />
+                {alreadyPaid && (
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                    <TextField
+                      select
+                      required
+                      label="Paid from"
+                      value={paidFromLedgerId}
+                      onChange={(event) => setPaidFromLedgerId(event.target.value)}
+                      sx={{ minWidth: { xs: 0, sm: 220 }, flex: 1 }}
+                    >
+                      {activeBankAccounts.map((account) => (
+                        <MenuItem key={account.id} value={account.ledgerId}>
+                          {account.name}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <TextField
+                      select
+                      label="Payment mode"
+                      value={paymentMode}
+                      onChange={(event) => setPaymentMode(event.target.value as PaymentMode)}
+                      sx={{ minWidth: 170 }}
+                    >
+                      {PAYMENT_MODES.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <DatePicker
+                      label="Payment date"
+                      value={paymentDate}
+                      onChange={setPaymentDate}
+                      format="DD/MM/YYYY"
+                    />
+                    <TextField
+                      label={paymentReferenceLabel(paymentMode)}
+                      required={paymentMode === 'cheque'}
+                      value={paymentRef}
+                      onChange={(event) => setPaymentRef(event.target.value)}
+                      sx={{ minWidth: { xs: 0, sm: 180 } }}
+                    />
+                  </Stack>
+                )}
+              </Stack>
+            </Paper>
+          )}
+
+          {totals.totalPaise > 0 && (
+            <PlainMoneySummary
+              hint={
+                alreadyPaid
+                  ? 'Saving confirms this bill into accounts and marks it Paid in one step.'
+                  : company.role !== null
+                    ? 'Saving a draft lets you edit later; Save & submit sends this bill to the Owner for approval before it enters accounts.'
+                    : 'Saving a draft lets you edit later; Save & submit sends this bill for confirmation into accounts.'
+              }
+            >
+              {alreadyPaid ? 'Recording & paying ' : 'You will owe '}
+              <strong>{supplier?.name || 'this supplier'}</strong>{' '}
+              <strong>{formatPaise(Math.max(0, netPayablePaise))}</strong> (
+              {formatPaise(totals.subtotalPaise)} base + {formatPaise(totals.taxPaise)} GST
+              {totals.tdsPaise > 0 ? ` − ${formatPaise(totals.tdsPaise)} TDS` : ''}
+              {(totals.deductionsPaise ?? 0) > 0
+                ? ` − ${formatPaise(totals.deductionsPaise ?? 0)} deductions/held back`
+                : ''}
+              ).
+            </PlainMoneySummary>
+          )}
+
           <StickyActionBar
             summary={
               <Typography variant="subtitle2" color="text.secondary">
@@ -1724,17 +1978,30 @@ export function BillFormPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
-                  {draft ? 'Save changes' : 'Save bill'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="contained"
-                  disabled={saving || isOfflineReadOnly}
-                  onClick={() => void save(false, true)}
-                >
-                  Save &amp; submit
-                </Button>
+                {alreadyPaid ? (
+                  <Button
+                    type="button"
+                    variant="contained"
+                    disabled={saving || isOfflineReadOnly}
+                    onClick={() => void save(false, false)}
+                  >
+                    Save, confirm &amp; record payment
+                  </Button>
+                ) : (
+                  <>
+                    <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                      {draft ? 'Save changes' : 'Save bill'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="contained"
+                      disabled={saving || isOfflineReadOnly}
+                      onClick={() => void save(false, true)}
+                    >
+                      Save &amp; submit
+                    </Button>
+                  </>
+                )}
               </>
             }
           />

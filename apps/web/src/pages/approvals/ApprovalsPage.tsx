@@ -31,6 +31,7 @@ import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -1207,26 +1208,28 @@ export function ApprovalsPage() {
                           Line items ({detail.lines.length})
                         </Typography>
                         <Paper variant="outlined">
-                          <Table size="small" aria-label="Drawer line items">
-                            <TableHead>
-                              <TableRow>
-                                <TableCell>Item</TableCell>
-                                <TableCell>Account</TableCell>
-                                <TableCell align="right">Amount</TableCell>
-                              </TableRow>
-                            </TableHead>
-                            <TableBody>
-                              {detail.lines.map((line) => (
-                                <TableRow key={line.key}>
-                                  <TableCell>{line.description}</TableCell>
-                                  <TableCell>{line.accountOrCategory}</TableCell>
-                                  <TableCell align="right">
-                                    {formatPaise(line.amountPaise + (line.taxPaise ?? 0))}
-                                  </TableCell>
+                          <TableContainer>
+                            <Table size="small" aria-label="Drawer line items">
+                              <TableHead>
+                                <TableRow>
+                                  <TableCell>Item</TableCell>
+                                  <TableCell>Account</TableCell>
+                                  <TableCell align="right">Amount</TableCell>
                                 </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
+                              </TableHead>
+                              <TableBody>
+                                {detail.lines.map((line) => (
+                                  <TableRow key={line.key}>
+                                    <TableCell>{line.description}</TableCell>
+                                    <TableCell>{line.accountOrCategory}</TableCell>
+                                    <TableCell align="right">
+                                      {formatPaise(line.amountPaise + (line.taxPaise ?? 0))}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </TableContainer>
                         </Paper>
                       </Box>
                     )}
@@ -1391,32 +1394,34 @@ export function ApprovalsPage() {
               Every selected item is clean, below {formatPaise(BULK_APPROVE_MAX_AMOUNT_PAISE)}, has
               no policy flags, and includes supporting attachments.
             </Typography>
-            <Table size="small" aria-label="Selected items for bulk approval">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Document</TableCell>
-                  <TableCell>Type</TableCell>
-                  <TableCell align="right">Amount</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {selectedRows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell>{row.title}</TableCell>
-                    <TableCell>{approvalDocumentLabel(row.documentType)}</TableCell>
-                    <TableCell align="right">{formatPaise(row.amountPaise)}</TableCell>
+            <TableContainer>
+              <Table size="small" aria-label="Selected items for bulk approval">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Document</TableCell>
+                    <TableCell>Type</TableCell>
+                    <TableCell align="right">Amount</TableCell>
                   </TableRow>
-                ))}
-                <TableRow>
-                  <TableCell colSpan={2} sx={{ fontWeight: 700 }}>
-                    Total
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700 }}>
-                    {formatPaise(selectedTotalPaise)}
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {selectedRows.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell>{row.title}</TableCell>
+                      <TableCell>{approvalDocumentLabel(row.documentType)}</TableCell>
+                      <TableCell align="right">{formatPaise(row.amountPaise)}</TableCell>
+                    </TableRow>
+                  ))}
+                  <TableRow>
+                    <TableCell colSpan={2} sx={{ fontWeight: 700 }}>
+                      Total
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>
+                      {formatPaise(selectedTotalPaise)}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+            </TableContainer>
           </Stack>
         </DialogContent>
         <DialogActions>

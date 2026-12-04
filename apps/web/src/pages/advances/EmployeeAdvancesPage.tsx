@@ -194,7 +194,7 @@ export function EmployeeAdvancesPage() {
             label="Filter by employee"
             value={employeeFilter}
             onChange={(event) => setEmployeeFilter(event.target.value)}
-            sx={{ minWidth: 240 }}
+            sx={{ minWidth: { xs: 0, sm: 240 } }}
           >
             <MenuItem value="all">All employees</MenuItem>
             {employees.map((employee) => (
@@ -210,7 +210,7 @@ export function EmployeeAdvancesPage() {
             label="Filter by status"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
-            sx={{ minWidth: 220 }}
+            sx={{ minWidth: { xs: 0, sm: 220 } }}
           >
             <MenuItem value="all">All statuses</MenuItem>
             {STATUS_OPTIONS.map(([value, label]) => (

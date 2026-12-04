@@ -10,6 +10,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -107,7 +108,7 @@ export function ReimbursementPage() {
           <Typography variant="overline" color="secondary" component="p">
             {company.legalName}
           </Typography>
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="h4" component="h1">
               Reimbursement {reimbursement.reimbursementNumber}
             </Typography>
@@ -174,46 +175,48 @@ export function ReimbursementPage() {
               Settled TA/DA claims
             </Typography>
           </Box>
-          <Table aria-label="Settled claims table">
-            <TableHead>
-              <TableRow>
-                <TableCell>Claim</TableCell>
-                <TableCell>Travel dates</TableCell>
-                <TableCell>Purpose</TableCell>
-                <TableCell align="right">Claim expenses</TableCell>
-                <TableCell align="right">Advance applied</TableCell>
-                <TableCell align="right">Reimbursed</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {reimbursement.claims.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>
-                    <Link component={RouterLink} to={`/c/${company.id}/claims/${item.claimId}`}>
-                      {item.claimNumber}
-                    </Link>
+          <TableContainer>
+            <Table aria-label="Settled claims table">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Claim</TableCell>
+                  <TableCell>Travel dates</TableCell>
+                  <TableCell>Purpose</TableCell>
+                  <TableCell align="right">Claim expenses</TableCell>
+                  <TableCell align="right">Advance applied</TableCell>
+                  <TableCell align="right">Reimbursed</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {reimbursement.claims.map((item) => (
+                  <TableRow key={item.id}>
+                    <TableCell>
+                      <Link component={RouterLink} to={`/c/${company.id}/claims/${item.claimId}`}>
+                        {item.claimNumber}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      {formatIsoDate(item.fromDate)} – {formatIsoDate(item.toDate)}
+                    </TableCell>
+                    <TableCell>{item.purpose}</TableCell>
+                    <TableCell align="right">{formatPaise(item.claimTotalPaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(item.advanceAppliedPaise)}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 600 }}>
+                      {formatPaise(item.amountPaise)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                <TableRow>
+                  <TableCell colSpan={5} align="right" sx={{ fontWeight: 700 }}>
+                    Total reimbursed
                   </TableCell>
-                  <TableCell>
-                    {formatIsoDate(item.fromDate)} – {formatIsoDate(item.toDate)}
-                  </TableCell>
-                  <TableCell>{item.purpose}</TableCell>
-                  <TableCell align="right">{formatPaise(item.claimTotalPaise)}</TableCell>
-                  <TableCell align="right">{formatPaise(item.advanceAppliedPaise)}</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 600 }}>
-                    {formatPaise(item.amountPaise)}
+                  <TableCell align="right" aria-label="Total reimbursed" sx={{ fontWeight: 700 }}>
+                    {formatPaise(reimbursement.amountPaise)}
                   </TableCell>
                 </TableRow>
-              ))}
-              <TableRow>
-                <TableCell colSpan={5} align="right" sx={{ fontWeight: 700 }}>
-                  Total reimbursed
-                </TableCell>
-                <TableCell align="right" aria-label="Total reimbursed" sx={{ fontWeight: 700 }}>
-                  {formatPaise(reimbursement.amountPaise)}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <RecordHistory entries={history} />

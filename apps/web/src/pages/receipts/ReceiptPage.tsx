@@ -17,6 +17,7 @@ import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableFooter from '@mui/material/TableFooter';
@@ -101,7 +102,7 @@ export function ReceiptPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Receipt {receipt.voucher.number}
                 </Typography>
@@ -163,57 +164,59 @@ export function ReceiptPage() {
         </Paper>
 
         <Paper variant="outlined">
-          <Table aria-label="Invoices settled">
-            <TableHead>
-              <TableRow>
-                <TableCell>Invoice no.</TableCell>
-                <TableCell>Invoice date</TableCell>
-                <TableCell align="right">Invoice total</TableCell>
-                <TableCell align="right">Allocated here</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {receipt.allocations.length === 0 && (
+          <TableContainer>
+            <Table aria-label="Invoices settled">
+              <TableHead>
                 <TableRow>
-                  <TableCell colSpan={4}>
-                    <Typography color="text.secondary">
-                      Not allocated to any invoice yet; {formatPaise(receipt.unallocatedPaise)} is
-                      held on account for {receipt.partyName}.
-                    </Typography>
-                  </TableCell>
+                  <TableCell>Invoice no.</TableCell>
+                  <TableCell>Invoice date</TableCell>
+                  <TableCell align="right">Invoice total</TableCell>
+                  <TableCell align="right">Allocated here</TableCell>
                 </TableRow>
-              )}
-              {receipt.allocations.map((allocation) => (
-                <TableRow
-                  key={allocation.invoiceId}
-                  hover
-                  onClick={() => navigate(`/c/${company.id}/invoices/${allocation.invoiceId}`)}
-                  sx={{ cursor: 'pointer' }}
-                >
-                  <TableCell>{allocation.invoiceNumber}</TableCell>
-                  <TableCell>{formatIsoDate(allocation.invoiceDate)}</TableCell>
-                  <TableCell align="right">{formatPaise(allocation.invoiceTotalPaise)}</TableCell>
-                  <TableCell align="right">{formatPaise(allocation.amountPaise)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={3} align="right">
-                  Allocated
-                </TableCell>
-                <TableCell align="right">{formatPaise(receipt.allocatedPaise)}</TableCell>
-              </TableRow>
-              {receipt.unallocatedPaise > 0 && (
+              </TableHead>
+              <TableBody>
+                {receipt.allocations.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4}>
+                      <Typography color="text.secondary">
+                        Not allocated to any invoice yet; {formatPaise(receipt.unallocatedPaise)} is
+                        held on account for {receipt.partyName}.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+                {receipt.allocations.map((allocation) => (
+                  <TableRow
+                    key={allocation.invoiceId}
+                    hover
+                    onClick={() => navigate(`/c/${company.id}/invoices/${allocation.invoiceId}`)}
+                    sx={{ cursor: 'pointer' }}
+                  >
+                    <TableCell>{allocation.invoiceNumber}</TableCell>
+                    <TableCell>{formatIsoDate(allocation.invoiceDate)}</TableCell>
+                    <TableCell align="right">{formatPaise(allocation.invoiceTotalPaise)}</TableCell>
+                    <TableCell align="right">{formatPaise(allocation.amountPaise)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
                 <TableRow>
                   <TableCell colSpan={3} align="right">
-                    Unallocated
+                    Allocated
                   </TableCell>
-                  <TableCell align="right">{formatPaise(receipt.unallocatedPaise)}</TableCell>
+                  <TableCell align="right">{formatPaise(receipt.allocatedPaise)}</TableCell>
                 </TableRow>
-              )}
-            </TableFooter>
-          </Table>
+                {receipt.unallocatedPaise > 0 && (
+                  <TableRow>
+                    <TableCell colSpan={3} align="right">
+                      Unallocated
+                    </TableCell>
+                    <TableCell align="right">{formatPaise(receipt.unallocatedPaise)}</TableCell>
+                  </TableRow>
+                )}
+              </TableFooter>
+            </Table>
+          </TableContainer>
         </Paper>
 
         <AttachmentsSection

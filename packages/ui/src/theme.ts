@@ -82,10 +82,14 @@ export const theme = createTheme({
   typography: {
     fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     h4: {
-      fontSize: '1.625rem',
+      fontSize: '1.375rem',
       fontWeight: 700,
       letterSpacing: '-0.025em',
       lineHeight: 1.25,
+      overflowWrap: 'break-word',
+      '@media (min-width:600px)': {
+        fontSize: '1.625rem',
+      },
     },
     h5: {
       fontSize: '1.25rem',
@@ -137,6 +141,7 @@ export const theme = createTheme({
         },
         '.MuiDataGrid-root': {
           border: 0,
+          maxWidth: '100%',
           fontSize: '0.875rem',
           '& .MuiDataGrid-columnHeaders': {
             backgroundColor: '#f8fafc',
@@ -171,6 +176,13 @@ export const theme = createTheme({
           '& .MuiDataGrid-footerContainer': {
             borderTop: `1px solid ${BORDER_SUBTLE}`,
             backgroundColor: '#fafbfc',
+            '& .MuiTablePagination-toolbar': {
+              flexWrap: 'wrap',
+              justifyContent: 'flex-end',
+              rowGap: 4,
+              paddingLeft: 8,
+              paddingRight: 8,
+            },
           },
         },
       },
@@ -302,6 +314,15 @@ export const theme = createTheme({
         },
       },
     },
+    MuiTableContainer: {
+      styleOverrides: {
+        root: {
+          width: '100%',
+          overflowX: 'auto',
+          WebkitOverflowScrolling: 'touch',
+        },
+      },
+    },
     MuiTableCell: {
       styleOverrides: {
         head: {
@@ -348,24 +369,43 @@ export const theme = createTheme({
     },
     MuiDialogTitle: {
       styleOverrides: {
-        root: {
+        root: ({ theme: muiTheme }) => ({
           fontWeight: 700,
           fontSize: '1.125rem',
           letterSpacing: '-0.015em',
           paddingTop: 20,
           paddingBottom: 12,
-        },
+          [muiTheme.breakpoints.down('sm')]: {
+            paddingLeft: muiTheme.spacing(2),
+            paddingRight: muiTheme.spacing(2),
+          },
+        }),
+      },
+    },
+    MuiDialogContent: {
+      styleOverrides: {
+        root: ({ theme: muiTheme }) => ({
+          [muiTheme.breakpoints.down('sm')]: {
+            paddingLeft: muiTheme.spacing(2),
+            paddingRight: muiTheme.spacing(2),
+          },
+        }),
       },
     },
     MuiDialogActions: {
       styleOverrides: {
-        root: {
+        root: ({ theme: muiTheme }) => ({
           paddingLeft: 24,
           paddingRight: 24,
           paddingBottom: 20,
           paddingTop: 12,
           gap: 8,
-        },
+          flexWrap: 'wrap',
+          [muiTheme.breakpoints.down('sm')]: {
+            paddingLeft: muiTheme.spacing(2),
+            paddingRight: muiTheme.spacing(2),
+          },
+        }),
       },
     },
     MuiAccordion: {
@@ -386,10 +426,24 @@ export const theme = createTheme({
     },
     MuiAlert: {
       styleOverrides: {
-        root: {
+        root: ({ theme: muiTheme }) => ({
           borderRadius: 10,
           alignItems: 'center',
-        },
+          [muiTheme.breakpoints.down('sm')]: {
+            flexWrap: 'wrap',
+            alignItems: 'flex-start',
+            '& .MuiAlert-message': {
+              flex: '1 1 180px',
+              minWidth: 0,
+            },
+            '& .MuiAlert-action': {
+              marginLeft: 'auto',
+              paddingLeft: 0,
+              paddingTop: 4,
+              flexShrink: 0,
+            },
+          },
+        }),
       },
     },
     MuiMenu: {

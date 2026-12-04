@@ -216,7 +216,7 @@ export function CashFlowPage() {
                 label="Period preset"
                 value={selectedPresetKey}
                 onChange={(event) => handlePresetChange(event.target.value)}
-                sx={{ minWidth: 220 }}
+                sx={{ minWidth: { xs: 0, sm: 220 } }}
               >
                 {presets.map((preset) => (
                   <MenuItem key={preset.key} value={preset.key}>

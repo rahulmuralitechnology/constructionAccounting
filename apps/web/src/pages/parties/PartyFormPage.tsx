@@ -65,7 +65,9 @@ import { EmployeeAdvancesSection } from './EmployeeAdvancesSection';
 import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
 import { PartyNettingsSection } from './PartyNettingsSection';
+import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
@@ -137,12 +139,33 @@ function toInput(values: FormValues): PartyInput {
   });
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+const PARTY_CODE_PREFIX: Record<PartyType, string> = {
+  supplier: 'SUP',
+  customer: 'CLI',
+  subcontractor: 'SUB',
+  labour_contractor: 'LAB',
+  employee: 'EMP',
+  other: 'OTH',
+};
+
+function Section({
+  step,
+  title,
+  subtitle,
+  optional,
+  children,
+}: {
+  step: number;
+  title: string;
+  subtitle?: string;
+  optional?: boolean;
+  children: ReactNode;
+}) {
   return (
     <Paper variant="outlined" sx={{ p: 3 }}>
-      <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-        {title}
-      </Typography>
+      <Box sx={{ mb: 2.5 }}>
+        <FormStepBadge step={step} title={title} subtitle={subtitle} optional={optional} />
+      </Box>
       <Grid container spacing={2}>
         {children}
       </Grid>
@@ -209,6 +232,13 @@ function PartyForm({
         helperText={errors[name] ?? props.helperText}
       />
     );
+  }
+
+  function suggestCode() {
+    const prefix = PARTY_CODE_PREFIX[values.type] ?? 'PTY';
+    const num = 100 + Math.floor(Math.random() * 900);
+    setValues((current) => ({ ...current, code: `${prefix}-${num}` }));
+    setErrors((current) => ({ ...current, code: undefined }));
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -361,13 +391,31 @@ function PartyForm({
           </Alert>
         )}
 
-        <Section title="Contact">
+        {isNew && editable && (
+          <PlainMoneySummary>
+            Only Step 1 (Code, Name, and Type) is required to save. Everything else is optional and
+            can be added anytime later.
+          </PlainMoneySummary>
+        )}
+
+        <Section
+          step={1}
+          title="Basic details"
+          subtitle="Only Code, Name, and Type are required to save this contact."
+        >
           <Grid size={{ xs: 12, sm: 4 }}>
             {field('code', 'Contact code', {
               required: true,
               helperText: 'For example SUP-001',
               slotProps: { htmlInput: { maxLength: 20 } },
             })}
+            {isNew && editable && (
+              <Box sx={{ mt: 0.5 }}>
+                <Button size="small" variant="text" onClick={suggestCode}>
+                  Suggest code
+                </Button>
+              </Box>
+            )}
           </Grid>
           <Grid size={{ xs: 12, sm: 8 }}>{field('name', 'Contact name', { required: true })}</Grid>
           <Grid size={{ xs: 12, sm: 6 }}>
@@ -430,7 +478,12 @@ function PartyForm({
           )}
         </Section>
 
-        <Section title="Contact">
+        <Section
+          step={2}
+          title="Contact & address"
+          optional
+          subtitle="Phone, email, and address printed on bills, invoices, and statements."
+        >
           <Grid size={{ xs: 12, sm: 4 }}>{field('contactName', 'Contact person')}</Grid>
           <Grid size={{ xs: 12, sm: 4 }}>{field('phone', 'Phone', { type: 'tel' })}</Grid>
           <Grid size={{ xs: 12, sm: 4 }}>{field('email', 'Email', { type: 'email' })}</Grid>
@@ -457,7 +510,12 @@ function PartyForm({
           </Grid>
         </Section>
 
-        <Section title="Tax identifiers">
+        <Section
+          step={3}
+          title="Tax details (GST & TDS)"
+          optional
+          subtitle="Skip if this contact is unregistered or you don't have their GSTIN yet."
+        >
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
             {field('pan', 'PAN', { slotProps: { htmlInput: { maxLength: 10 } } })}
           </Grid>
@@ -520,7 +578,12 @@ function PartyForm({
           </Grid>
         </Section>
 
-        <Section title="Terms">
+        <Section
+          step={4}
+          title="Payment terms & credit limit"
+          optional
+          subtitle="Auto-fills due dates on new bills and invoices."
+        >
           <Grid size={{ xs: 12, sm: 6 }}>
             {field('paymentTermsDays', 'Payment terms (days)', {
               helperText: 'Leave blank if no terms are agreed; 0 means due immediately.',

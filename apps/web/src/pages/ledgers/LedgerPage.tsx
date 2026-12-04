@@ -103,11 +103,12 @@ export function LedgerPage() {
               {ledger.name}
             </Typography>
             {canEdit && (
-              <Stack direction="row" spacing={1.5}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', flexShrink: 0 }}>
                 <Button
                   variant="outlined"
                   startIcon={<EditIcon />}
                   onClick={() => setDialog('edit')}
+                  sx={{ whiteSpace: 'nowrap' }}
                 >
                   Edit ledger
                 </Button>
@@ -116,6 +117,7 @@ export function LedgerPage() {
                   color="error"
                   startIcon={<DeleteIcon />}
                   onClick={() => setDialog('delete')}
+                  sx={{ whiteSpace: 'nowrap' }}
                 >
                   Delete ledger
                 </Button>
@@ -125,8 +127,13 @@ export function LedgerPage() {
           <PageHelpLine />
         </Box>
         <UnsyncedReportBanner companyId={company.id} />
-        <Paper variant="outlined" sx={{ p: 3 }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={{ xs: 2, sm: 6 }}>
+        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={{ xs: 2, sm: 4 }}
+            useFlexGap
+            sx={{ flexWrap: 'wrap' }}
+          >
             <Detail label="Group">{groupPath(groups, ledger.groupId)}</Detail>
             <Detail label="Nature">{natureLabel(ledger.nature)}</Detail>
             <Detail label="Balance">{formatBalance(ledger.balancePaise, formatPaise)}</Detail>

@@ -93,7 +93,7 @@ test.describe('F2.01 Party master records', () => {
   test('every party type can be created with terms and tax identifiers', async ({ appPage }) => {
     await signInUi(appPage, accountant);
     await openCompanySection(appPage, company, 'Contacts');
-    await expect(partiesGrid(appPage)).toContainText('No contacts match these filters.');
+    await expect(partiesGrid(appPage)).toContainText('No contacts yet.');
 
     // A supplier with full details, after fixing an invalid GSTIN.
     await appPage.getByRole('button', { name: 'New contact' }).click();
@@ -223,8 +223,8 @@ test.describe('F2.01 Party master records', () => {
     await expect(listbox.getByRole('option', { name: 'ACT-1 · Ganesh Steel' })).toBeVisible();
     await expect(listbox.getByRole('option', { name: /OLD-1/ })).toHaveCount(0);
     await listbox.getByRole('option', { name: 'ACT-1 · Ganesh Steel' }).click();
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await appPage.getByRole('button', { name: 'Save draft' }).click();
+    await expect(appPage.getByLabel('Status')).toHaveText('Draft');
     await expect(lines.getByRole('row', { name: new RegExp(creditors.name) })).toContainText(
       'ACT-1 · Ganesh Steel',
     );

@@ -442,9 +442,14 @@ async function billFormData(
         .catch(() => null)
       : Promise.resolve(null),
   ]);
-  const [projects, materials] = await Promise.all([
+  const [projects, materials, bankAccounts] = await Promise.all([
     projectsFor(company),
     can(company.role, 'projects', 'view') ? listMaterials(companyId).catch(() => []) : [],
+    !billId && company.role === null
+      ? listBankAccounts(companyId)
+          .then((res) => res.accounts)
+          .catch(() => [])
+      : [],
   ]);
   const sourceBill = draft ?? copyOfBill;
   const draftClientIds = new Set(sourceBill?.lines.map((line) => line.clientId).filter(Boolean) ?? []);
@@ -463,6 +468,7 @@ async function billFormData(
     projects,
     sites: dimensionValues.filter((value) => value.kind === 'site' && value.active),
     materials,
+    bankAccounts,
     taxCodes,
     tdsSections,
     taxSignoff,
@@ -496,7 +502,14 @@ async function invoiceFormData(
           .catch(() => null)
         : Promise.resolve(null),
     ]);
-  const projects = await projectsFor(company);
+  const [projects, bankAccounts] = await Promise.all([
+    projectsFor(company),
+    !invoiceId && company.role === null
+      ? listBankAccounts(companyId)
+          .then((res) => res.accounts)
+          .catch(() => [])
+      : [],
+  ]);
   const sourceInvoice = draft ?? copyOfInvoice;
   return {
     company,
@@ -506,8 +519,10 @@ async function invoiceFormData(
       (party) => (party.active && isInvoiceableParty(party.type)) || party.id === sourceInvoice?.partyId,
     ),
     ledgers: ledgers.filter((ledger) => ledger.nature === 'income'),
+    allLedgers: ledgers,
     projects,
     sites: dimensionValues.filter((value) => value.kind === 'site' && value.active),
+    bankAccounts,
     taxCodes,
     taxSignoff,
     draft,

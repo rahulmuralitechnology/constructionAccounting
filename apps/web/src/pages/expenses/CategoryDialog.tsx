@@ -12,6 +12,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
+import TableContainer from '@mui/material/TableContainer';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
@@ -485,50 +486,52 @@ export function ManageExpenseCategoriesDialog({
                 </Button>
               )}
             </Stack>
-            <Table size="small" aria-label="Expense categories">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Category</TableCell>
-                  <TableCell>Kind</TableCell>
-                  <TableCell>Default expense ledger</TableCell>
-                  <TableCell>Default department</TableCell>
-                  <TableCell>Default project</TableCell>
-                  <TableCell>Default site</TableCell>
-                  <TableCell>Default tax code</TableCell>
-                  {canEdit && <TableCell align="right">Actions</TableCell>}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {sorted.map((cat) => (
-                  <TableRow key={cat.id}>
-                    <TableCell>{cat.name}</TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        variant={cat.isSystem ? 'outlined' : 'filled'}
-                        label={cat.isSystem ? 'Built-in' : 'Custom'}
-                      />
-                    </TableCell>
-                    <TableCell>{cat.defaultLedgerName ?? '—'}</TableCell>
-                    <TableCell>{cat.defaultDepartmentName ?? '—'}</TableCell>
-                    <TableCell>{cat.defaultProjectName ?? '—'}</TableCell>
-                    <TableCell>{cat.defaultSiteName ?? '—'}</TableCell>
-                    <TableCell>
-                      {cat.defaultTaxCodeCode && cat.defaultTaxCodeName
-                        ? `${cat.defaultTaxCodeCode} · ${cat.defaultTaxCodeName}`
-                        : '—'}
-                    </TableCell>
-                    {canEdit && (
-                      <TableCell align="right">
-                        <Button size="small" onClick={() => setEditing(cat)}>
-                          Edit mapping
-                        </Button>
-                      </TableCell>
-                    )}
+            <TableContainer>
+              <Table size="small" aria-label="Expense categories">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Category</TableCell>
+                    <TableCell>Kind</TableCell>
+                    <TableCell>Default expense ledger</TableCell>
+                    <TableCell>Default department</TableCell>
+                    <TableCell>Default project</TableCell>
+                    <TableCell>Default site</TableCell>
+                    <TableCell>Default tax code</TableCell>
+                    {canEdit && <TableCell align="right">Actions</TableCell>}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+                <TableBody>
+                  {sorted.map((cat) => (
+                    <TableRow key={cat.id}>
+                      <TableCell>{cat.name}</TableCell>
+                      <TableCell>
+                        <Chip
+                          size="small"
+                          variant={cat.isSystem ? 'outlined' : 'filled'}
+                          label={cat.isSystem ? 'Built-in' : 'Custom'}
+                        />
+                      </TableCell>
+                      <TableCell>{cat.defaultLedgerName ?? '—'}</TableCell>
+                      <TableCell>{cat.defaultDepartmentName ?? '—'}</TableCell>
+                      <TableCell>{cat.defaultProjectName ?? '—'}</TableCell>
+                      <TableCell>{cat.defaultSiteName ?? '—'}</TableCell>
+                      <TableCell>
+                        {cat.defaultTaxCodeCode && cat.defaultTaxCodeName
+                          ? `${cat.defaultTaxCodeCode} · ${cat.defaultTaxCodeName}`
+                          : '—'}
+                      </TableCell>
+                      {canEdit && (
+                        <TableCell align="right">
+                          <Button size="small" onClick={() => setEditing(cat)}>
+                            Edit mapping
+                          </Button>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </Stack>
         </DialogContent>
         <DialogActions>

@@ -391,6 +391,9 @@ export function NotificationsPage() {
             value={tab}
             onChange={(_event, next: NotificationsTab) => setTab(next)}
             aria-label="Notifications tabs"
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
           >
             <Tab value="centre" label="Notification centre" />
             <Tab value="settings" label="Alert settings" />
@@ -411,7 +414,7 @@ export function NotificationsPage() {
                   size="small"
                   value={companyFilter}
                   onChange={(event) => void handleCompanyChange(event.target.value)}
-                  sx={{ minWidth: 260 }}
+                  sx={{ minWidth: { xs: 0, sm: 260 } }}
                 >
                   <MenuItem value="all">All my companies</MenuItem>
                   {activeCompanies.map((company) => (
@@ -427,7 +430,7 @@ export function NotificationsPage() {
                   size="small"
                   value={typeFilter}
                   onChange={(event) => setTypeFilter(event.target.value as AlertType | 'all')}
-                  sx={{ minWidth: 220 }}
+                  sx={{ minWidth: { xs: 0, sm: 220 } }}
                 >
                   <MenuItem value="all">All alert types</MenuItem>
                   {ALERT_TYPES.map((type) => (
