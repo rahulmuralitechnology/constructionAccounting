@@ -171,6 +171,19 @@ describe('receiptPostingLines', () => {
       },
     ]);
   });
+
+  it('tags both lines with the project when the money is for a project', () => {
+    const lines = receiptPostingLines(
+      input({
+        amountPaise: 500_000,
+        allocations: [],
+        projectId: 'p1',
+        receivableLedgerId: 'debtors',
+      }),
+      open,
+    );
+    expect(lines.map((line) => line.dimensions)).toEqual([{ project: 'p1' }, { project: 'p1' }]);
+  });
 });
 
 describe('invoiceReceiptState', () => {

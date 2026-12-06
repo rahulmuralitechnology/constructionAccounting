@@ -655,6 +655,32 @@ function PartyForm({
           />
         </Box>
       )}
+      {party && party.type === 'customer' && can(company.role, 'accounting', 'post') && (
+        <Paper variant="outlined" sx={{ mt: 3, p: { xs: 2, sm: 3 } }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+          >
+            <Box>
+              <Typography variant="h6" component="h2">
+                Money received
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                Record an amount received from this client against one of their projects.
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              disabled={isOfflinePostingBlocked}
+              component={RouterLink}
+              to={`/c/${company.id}/receipts/new?partyId=${party.id}`}
+            >
+              Add received amount
+            </Button>
+          </Stack>
+        </Paper>
+      )}
       {party && party.type !== 'customer' && (
         <Box sx={{ mt: 3 }}>
           <PartyWorkStatementSection

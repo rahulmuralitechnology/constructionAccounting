@@ -36,6 +36,7 @@ import {
   type Ledger,
   type OpenInvoice,
   type Party,
+  type Project,
   type PaymentMode,
   type ReceiptInput,
   validateDocumentUpload,
@@ -54,6 +55,10 @@ export interface ReceiptFormData {
   customers: Party[];
   /** Asset ledgers: cash/bank accounts and customer receivable ledgers. */
   ledgers: Ledger[];
+  /** Open projects money can be received against. */
+  projects?: Project[];
+  /** Project pre-selected when opening from a project or client page. */
+  presetProjectId?: string | null;
   /** Customer and invoice pre-selected when opening from an invoice page. */
   preset: { customer: Party; openInvoices: OpenInvoice[]; invoiceId: string | null } | null;
 }
@@ -65,7 +70,14 @@ const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
 const rupees = (paise: number) => (paise / 100).toFixed(2);
 
 export function ReceiptFormPage() {
-  const { company, customers, ledgers, preset } = useLoaderData() as ReceiptFormData;
+  const {
+    company,
+    customers,
+    ledgers,
+    preset,
+    projects = [],
+    presetProjectId = null,
+  } = useLoaderData() as ReceiptFormData;
   const navigate = useNavigate();
   const [customer, setCustomer] = useState<Party | null>(preset?.customer ?? null);
   const [openInvoices, setOpenInvoices] = useState<OpenInvoice[]>(preset?.openInvoices ?? []);
@@ -88,6 +100,12 @@ export function ReceiptFormPage() {
     return defaultId ? (ledgers.find((ledger) => ledger.id === defaultId) ?? null) : null;
   });
   const [narration, setNarration] = useState('');
+  const [project, setProject] = useState<Project | null>(
+    () => projects.find((candidate) => candidate.id === presetProjectId) ?? null,
+  );
+  const projectOptions = projects.filter(
+    (candidate) => !customer || !candidate.clientId || candidate.clientId === customer.id,
+  );
   const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingInvoices, setLoadingInvoices] = useState(false);
@@ -103,6 +121,9 @@ export function ReceiptFormPage() {
 
   async function chooseCustomer(next: Party | null) {
     setCustomer(next);
+    setProject((current) =>
+      current && next && current.clientId && current.clientId !== next.id ? null : current,
+    );
     setAmounts({});
     setOpenInvoices([]);
     if (!next) return;
@@ -154,6 +175,7 @@ export function ReceiptFormPage() {
         : null;
     return {
       partyId: customer?.id ?? '',
+      projectId: project?.id ?? null,
       receiptDate: toIso(receiptDate),
       mode,
       reference: reference.trim(),
@@ -263,6 +285,30 @@ export function ReceiptFormPage() {
                       required
                       error={Boolean(errors.partyId)}
                       helperText={errors.partyId ?? PLAIN_HELP.client}
+                    />
+                  )}
+                />
+                <Autocomplete
+                  options={projectOptions}
+                  value={project}
+                  onChange={(_, next) => {
+                    setProject(next);
+                    if (next?.clientId && !customer) {
+                      const owner = customers.find((party) => party.id === next.clientId);
+                      if (owner) void chooseCustomer(owner);
+                    }
+                  }}
+                  getOptionLabel={(option) => `${option.code} · ${option.name}`}
+                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 240 } }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Project"
+                      error={Boolean(errors.projectId)}
+                      helperText={
+                        errors.projectId ?? 'Which project this money is for (shown on its bill).'
+                      }
                     />
                   )}
                 />

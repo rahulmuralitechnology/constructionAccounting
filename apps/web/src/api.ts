@@ -1619,10 +1619,11 @@ const receiptPath = (companyId: string, receiptId: string) =>
 
 export const listReceipts = (
   companyId: string,
-  options?: { partyId?: string; unallocatedOnly?: boolean },
+  options?: { partyId?: string; projectId?: string; unallocatedOnly?: boolean },
 ) => {
   const params = new URLSearchParams();
   if (options?.partyId) params.set('partyId', options.partyId);
+  if (options?.projectId) params.set('projectId', options.projectId);
   if (options?.unallocatedOnly) params.set('unallocatedOnly', 'true');
   const suffix = params.size > 0 ? `?${params.toString()}` : '';
   return call<ReceiptSummary[]>({ method: 'GET', path: `${receiptsPath(companyId)}${suffix}` });

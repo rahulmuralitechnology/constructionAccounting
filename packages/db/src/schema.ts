@@ -1160,6 +1160,10 @@ export const customerReceipts = pgTable(
     partyId: uuid('party_id')
       .notNull()
       .references(() => parties.id, { onDelete: 'restrict' }),
+    /** Project the money was received for, if any (client statement per project). */
+    projectId: uuid('project_id').references((): AnyPgColumn => projects.id, {
+      onDelete: 'restrict',
+    }),
     receiptDate: date('receipt_date', { mode: 'string' }).notNull(),
     mode: paymentMode('mode').notNull(),
     reference: text('reference').notNull().default(''),
@@ -1184,6 +1188,7 @@ export const customerReceipts = pgTable(
   },
   (table) => [
     index('customer_receipts_party_idx').on(table.partyId),
+    index('customer_receipts_project_idx').on(table.projectId, table.receiptDate),
     check('customer_receipts_positive', sql`${table.amountPaise} > 0`),
     companyIsolation('customer_receipts'),
   ],

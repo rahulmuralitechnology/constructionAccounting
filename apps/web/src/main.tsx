@@ -2168,10 +2168,11 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<ReceiptFormData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, parties, ledgers] = await Promise.all([
+              const [company, parties, ledgers, projects] = await Promise.all([
                 getCompanySummary(id),
                 listParties(id),
                 listLedgers(id),
+                listProjects(id).catch(() => []),
               ]);
               if (!can(company.role, 'accounting', 'post')) {
                 throw redirect(`/c/${company.id}/receipts`);
@@ -2185,6 +2186,8 @@ const routes: RouteObject[] = [
                 company,
                 customers,
                 ledgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
+                projects: projects.filter((project) => project.status !== 'closed'),
+                presetProjectId: search.get('projectId'),
                 preset: presetCustomer
                   ? {
                     customer: presetCustomer,

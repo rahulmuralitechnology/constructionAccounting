@@ -1,0 +1,3 @@
+ALTER TABLE "customer_receipts" ADD COLUMN "project_id" uuid;--> statement-breakpoint
+ALTER TABLE "customer_receipts" ADD CONSTRAINT "customer_receipts_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "customer_receipts_project_idx" ON "customer_receipts" USING btree ("project_id","receipt_date");

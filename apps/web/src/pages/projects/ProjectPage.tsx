@@ -98,6 +98,7 @@ import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { AgreedRateSection } from './AgreedRateSection';
 import { AttendanceSection } from './AttendanceSection';
 import { DailyWorkBook } from './DailyWorkBook';
+import { ProjectReceiptsSection } from './ProjectReceiptsSection';
 import { BudgetVsActualSection } from './BudgetVsActualSection';
 import { MaterialsSection } from './MaterialsSection';
 import { EquipmentHireSection } from './EquipmentHireSection';
@@ -1180,6 +1181,11 @@ export function ProjectPage() {
 
         {activeTab === 'billing' && (
           <Stack spacing={3} role="tabpanel" aria-label="Billing & Revenue">
+        <ProjectReceiptsSection
+          companyId={company.id}
+          project={project}
+          canReceive={can(company.role, 'accounting', 'post')}
+        />
         <MilestonesSection
           companyId={company.id}
           project={project}
