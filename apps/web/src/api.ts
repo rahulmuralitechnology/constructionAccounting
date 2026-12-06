@@ -213,6 +213,8 @@ import type {
   PartyDuplicate,
   PartyInput,
   PartyLedger,
+  WorkCreditRequest,
+  WorkStatement,
   StoredDocument,
   PeriodClose,
   PrintableDocumentType,
@@ -1049,6 +1051,20 @@ export const checkPartyDuplicates = (
 
 export const getPartyLedger = (companyId: string, partyId: string) =>
   call<PartyLedger>({ method: 'GET', path: `${partyPath(companyId, partyId)}/ledger` });
+
+export const getPartyWorkStatement = (companyId: string, partyId: string) =>
+  call<WorkStatement>({ method: 'GET', path: `${partyPath(companyId, partyId)}/work-statement` });
+
+export interface WorkCreditResult {
+  bills: { id: string; supplierInvoiceNumber: string; amountPaise: number; siteCode: string | null }[];
+}
+
+export const creditPartyWork = (companyId: string, partyId: string, request: WorkCreditRequest) =>
+  call<WorkCreditResult>({
+    method: 'POST',
+    path: `${partyPath(companyId, partyId)}/work-credits`,
+    body: request,
+  });
 
 export const listPartyDocuments = (companyId: string, partyId: string) =>
   call<StoredDocument[]>({ method: 'GET', path: `${partyPath(companyId, partyId)}/documents` });

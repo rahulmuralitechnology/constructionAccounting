@@ -65,6 +65,7 @@ import { EmployeeAdvancesSection } from './EmployeeAdvancesSection';
 import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
 import { PartyNettingsSection } from './PartyNettingsSection';
+import { PartyWorkStatementSection } from './PartyWorkStatementSection';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
@@ -651,6 +652,16 @@ function PartyForm({
             canPay={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
             payableClaims={payableClaims}
             reimbursements={reimbursements}
+          />
+        </Box>
+      )}
+      {party && party.type !== 'customer' && (
+        <Box sx={{ mt: 3 }}>
+          <PartyWorkStatementSection
+            key={party.id}
+            companyId={company.id}
+            partyId={party.id}
+            canCredit={!isOfflineReadOnly && can(company.role, 'accounting', 'create')}
           />
         </Box>
       )}

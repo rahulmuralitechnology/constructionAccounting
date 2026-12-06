@@ -35,6 +35,7 @@ import { requirePermission, withCompany, type Transaction } from '../companies/c
 import { listAudit, recordAudit } from '../audit/audit';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 import { checkDefaultTdsSectionRefInTx } from '../tax/tds';
+import { creditWorkInTx, loadWorkStatementInTx, WorkStatementError } from './work-statement';
 
 export interface PartyRouteOptions {
   db: Database;
@@ -439,6 +440,43 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
     });
     return ledger ?? reply.code(404).send(NOT_FOUND);
   });
+
+  app.get(
+    '/c/:companyId/parties/:partyId/work-statement',
+    allowed('view'),
+    async (request, reply) => {
+      const params = partyParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const statement = await withCompany(db, request.company!.id, (tx) =>
+        loadWorkStatementInTx(tx, params.data.partyId),
+      );
+      return statement ?? reply.code(404).send(NOT_FOUND);
+    },
+  );
+
+  app.post(
+    '/c/:companyId/parties/:partyId/work-credits',
+    allowed('create'),
+    async (request, reply) => {
+      const params = partyParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      try {
+        const result = await withCompany(db, request.company!.id, (tx) =>
+          creditWorkInTx(
+            tx,
+            request.company!,
+            request.auth!.user,
+            params.data.partyId,
+            request.body,
+          ),
+        );
+        return reply.code(201).send(result);
+      } catch (error) {
+        if (error instanceof WorkStatementError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
 
   app.get('/c/:companyId/parties/:partyId/history', allowed('view'), async (request, reply) => {
     const params = partyParams.safeParse(request.params);
