@@ -40,7 +40,7 @@ function HelpText({ text, sx }: { text: string; sx?: object }) {
 }
 
 /** Plain-English "what is this page?" line. Put it directly under the page title. */
-export function PageHelpLine() {
+export function PageHelpLine({ color }: { color?: string } = {}) {
   const { pathname } = useLocation();
   const setPlaced = useContext(PageHelpPlacedContext);
   useLayoutEffect(() => {
@@ -49,7 +49,7 @@ export function PageHelpLine() {
     return () => setPlaced((count) => count - 1);
   }, [setPlaced]);
   const text = pageHelpFor(pathname);
-  return text ? <HelpText text={text} sx={{ mt: 0.75 }} /> : null;
+  return text ? <HelpText text={text} sx={{ mt: 0.75, ...(color ? { color } : {}) }} /> : null;
 }
 
 /** Fallback used by the layout for pages that do not place their own line. */

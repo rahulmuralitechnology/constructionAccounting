@@ -100,7 +100,7 @@ export function HomePage() {
               <Typography variant="h4" component="h1" sx={{ color: '#ffffff' }}>
                 Welcome, {session.user.displayName}
               </Typography>
-              <PageHelpLine />
+              <PageHelpLine color="rgba(255, 255, 255, 0.85)" />
               <Typography sx={{ color: 'rgba(255, 255, 255, 0.72)', mt: 0.25 }}>
                 Signed in as {session.user.email}
               </Typography>
