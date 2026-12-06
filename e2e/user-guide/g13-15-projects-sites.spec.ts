@@ -144,6 +144,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         'Log contractor gang counts and hours every evening so labour actuals stay accurate.',
       );
 
+      await page.getByRole('tab', { name: 'Labour', exact: true }).click();
       const att = page.getByRole('region', { name: 'Labour attendance' });
       await guide.explainAndSelect(
         att.getByRole('combobox', { name: 'Contractor row 1' }),
@@ -188,6 +189,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         'Track cement bags arriving at the site gate (GRN) and issuing out to work blocks.',
       );
 
+      await page.getByRole('tab', { name: 'Materials', exact: true }).click();
       const mat = page.getByRole('region', { name: 'Materials' });
       await guide.explainAndClick(mat.getByRole('button', { name: '+ Quick add material' }), {
         label: '+ Quick add material',
@@ -299,6 +301,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         narration: 'Click Save issues.',
       });
 
+      await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
       const eq = page.getByRole('region', { name: 'Equipment hire' });
       await guide.explainAndFill(eq.getByLabel('Equipment row 1'), 'JCB 3DX Backhoe Loader', {
         label: 'Equipment / Machinery',

@@ -212,9 +212,6 @@ test.describe('F8.06 Remote access (Web)', () => {
       playwright,
       'cf-auditor',
     );
-    const accountant = createUser('cf-accountant');
-    grantCompany(accountant.email, company.code, 'accountant');
-
     const auditor = createUser('cf-auditor');
     grantCompany(auditor.email, company.code, 'accountant');
 
@@ -228,15 +225,14 @@ test.describe('F8.06 Remote access (Web)', () => {
     try {
       await page.goto('/');
 
-      // Owners and non-auditor staff are blocked from signing in through the external auditor tunnel.
-      for (const nonAuditor of [owner, accountant]) {
-        await page.getByLabel('Email').fill(nonAuditor.email);
-        await page.getByLabel('Password').fill(nonAuditor.password);
-        await page.getByRole('button', { name: 'Sign in' }).click();
-        await expect(
-          page.getByText(/External auditor tunnel access is restricted to/i),
-        ).toBeVisible();
-      }
+      // Owners are blocked from signing in through the external tunnel; any user with an assigned
+      // company may use it, and the tunnel itself makes their session read-only.
+      await page.getByLabel('Email').fill(owner.email);
+      await page.getByLabel('Password').fill(owner.password);
+      await page.getByRole('button', { name: 'Sign in' }).click();
+      await expect(
+        page.getByText(/External read-only tunnel access requires at least one assigned company/i),
+      ).toBeVisible();
 
       // External auditor signs in cleanly through the Cloudflare Tunnel hostname.
       await signInUi(page, auditor);

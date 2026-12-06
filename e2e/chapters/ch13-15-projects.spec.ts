@@ -152,6 +152,7 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
           await signInUi(page, fx.owner);
           await openRoute(page, `/c/${fx.company.id}/projects/${fx.project.id}?tab=operations`);
 
+          await page.getByRole('tab', { name: 'Labour', exact: true }).click();
           const attSection = page.getByRole('region', { name: 'Labour attendance' });
           await attSection.getByRole('combobox', { name: 'Contractor row 1' }).click();
           await page.getByRole('option', { name: new RegExp(contractor.name) }).click();
@@ -163,6 +164,7 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
             'Footing concreting',
           );
 
+          await page.getByRole('tab', { name: 'Materials', exact: true }).click();
           const matSection = page.getByRole('region', { name: 'Materials' });
           await matSection.getByRole('button', { name: '+ Quick add material' }).click();
           const mDlg = page.getByRole('dialog', { name: 'New material' });
@@ -189,6 +191,7 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
         'Over-issuing material stock (> 50 bags available) blocked inline',
         'Issuing more bags than currently available in site stock is prevented before updating project cost.',
         async () => {
+          await page.getByRole('tab', { name: 'Materials', exact: true }).click();
           const matSection = page.getByRole('region', { name: 'Materials' });
           await matSection.getByRole('tab', { name: 'Issue to site' }).click();
           await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
@@ -205,11 +208,13 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
         'Issue valid 20 bags & record Equipment Hire to update project costs',
         'Issuing 20 bags and logging JCB excavator hire immediately flows exact material and equipment costs into the project.',
         async () => {
+          await page.getByRole('tab', { name: 'Materials', exact: true }).click();
           const matSection = page.getByRole('region', { name: 'Materials' });
           await matSection.getByLabel('Issue qty row 1').fill('20');
           await matSection.getByRole('button', { name: 'Save issues' }).click();
           await expect(matSection.getByRole('grid', { name: 'Site stock' })).toContainText('30');
 
+          await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
           const eqSection = page.getByRole('region', { name: 'Equipment hire' });
           await eqSection.getByLabel('Equipment row 1').fill('JCB 3DX');
           await eqSection.getByRole('combobox', { name: 'Hire supplier row 1' }).click();
