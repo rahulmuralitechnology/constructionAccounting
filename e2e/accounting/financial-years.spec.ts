@@ -44,7 +44,8 @@ test.describe('F1.02 Financial years and periods', () => {
       data: { email: owner.email, password: owner.password },
     });
     company = await createCompanyViaApi(ownerApi, 'Years');
-    admin = createUser('fy-admin', { owner: true });
+    admin = createUser('fy-admin');
+    grantCompany(admin.email, company.code);
   });
 
   test.afterAll(async () => {
@@ -111,13 +112,13 @@ test.describe('F1.02 Financial years and periods', () => {
     expect(duplicate.status()).toBe(409);
   });
 
-  test('accountants see the years but cannot create them', async ({ appPage, playwright }) => {
+  test('accountants see the years and can create them (two-role model)', async ({ appPage, playwright }) => {
     const accountant = createUser('fy-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     await signIn(appPage, accountant);
     await openFinancialYears(appPage, company);
     await expect(appPage.getByRole('region', { name: currentYear.label })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'New financial year' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'New financial year' })).toBeVisible();
 
     const api = await playwright.request.newContext({
       baseURL: DEPLOY_URL,
@@ -129,7 +130,7 @@ test.describe('F1.02 Financial years and periods', () => {
     const response = await api.post(`/api/c/${company.id}/financial-years`, {
       data: { startYear: currentStart - 1 },
     });
-    expect(response.status()).toBe(403);
+    expect(response.status(), await response.text()).toBe(201);
     await api.dispose();
   });
 

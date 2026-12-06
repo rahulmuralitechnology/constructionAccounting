@@ -10,6 +10,11 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import {
+  approvedEditRequest,
+  postVoucherFormWithApproval,
+  postVoucherWithApproval,
+} from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi as signIn } from '../support/ui';
@@ -100,7 +105,7 @@ test.describe('F1.05 Corrections and reversals', () => {
 
   test('a posted voucher has no edit or delete', async ({ appPage }) => {
     const draft = await draftJournal(1_000_000, 'Wrong amount billed');
-    const posted = await accountantApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`);
+    const posted = await postVoucherWithApproval(accountantApi, ownerApi, company.id, draft.id);
     expect(posted.status()).toBe(200);
     original = (await posted.json()) as Voucher;
     expect(original.number).toBe(`${jv}0001`);
@@ -175,6 +180,8 @@ test.describe('F1.05 Corrections and reversals', () => {
   });
 
   test('reversal posts a linked opposite entry and both appear in history', async ({ appPage }) => {
+    // Accountants reverse a posted voucher only with an Owner-approved edit request.
+    await approvedEditRequest(accountantApi, ownerApi, company.id, 'journal', original.id);
     await signIn(appPage, accountant);
     await openVoucher(appPage, company, new RegExp(`${jv}0001`));
     await appPage.getByRole('button', { name: 'Reverse voucher' }).click();
@@ -184,7 +191,7 @@ test.describe('F1.05 Corrections and reversals', () => {
 
     // The reversal: posted, linked, with debits and credits swapped.
     await expect(appPage.getByRole('heading', { level: 1, name: `${jv}0002` })).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Narration', { exact: true })).toHaveText(
       `Reversal of ${jv}0001: Billed ₹10,000 instead of ₹8,000`,
     );
@@ -213,7 +220,8 @@ test.describe('F1.05 Corrections and reversals', () => {
     await expect(historyEntry(appPage, /^Posted by/)).toContainText(`${jv}0001`);
     await expect(appPage.getByRole('button', { name: 'Reverse voucher' })).toHaveCount(0);
 
-    const again = await accountantApi.post(`/api/c/${company.id}/vouchers/${original.id}/reverse`, {
+    // The accountant's edit request is used up; even the Owner cannot reverse it twice.
+    const again = await ownerApi.post(`/api/c/${company.id}/vouchers/${original.id}/reverse`, {
       data: { reversalDate: today, reason: '' },
     });
     expect(again.status()).toBe(409);
@@ -228,7 +236,7 @@ test.describe('F1.05 Corrections and reversals', () => {
     );
     await appPage.getByLabel('Debit for line 1').fill('8000');
     await appPage.getByLabel('Credit for line 2').fill('8000');
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await postVoucherFormWithApproval(appPage, ownerApi, company.id);
     await expect(appPage.getByRole('heading', { level: 1, name: `${jv}0003` })).toBeVisible();
     expect(await balanceOf(cash)).toBe(800_000);
 

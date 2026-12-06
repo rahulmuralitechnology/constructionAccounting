@@ -9,6 +9,7 @@ import {
   type Ledger,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherFormWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi as signIn } from '../support/ui';
@@ -112,20 +113,23 @@ test.describe('F1.04 Double-entry vouchers', () => {
     await expect(totals.getByLabel('Total debit')).toHaveText(formatPaise(2_500_000));
     await expect(totals.getByLabel('Total credit')).toHaveText(formatPaise(2_000_000));
     await expect(totals.getByRole('status')).toHaveText(`Difference ${formatPaise(500_000)}`);
-    await expect(appPage.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
+    // Accountants never post directly; they submit drafts for the Owner's approval.
+    await expect(appPage.getByRole('button', { name: 'Post voucher' })).toHaveCount(0);
 
     // It can still be kept as a draft, which stays unposted.
     await appPage.getByRole('button', { name: 'Save draft' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Draft');
-    await expect(appPage.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Draft');
+    await expect(
+      appPage.getByRole('button', { name: 'Submit for approval' }).first(),
+    ).toBeDisabled();
     await expect(
       appPage.getByRole('region', { name: 'Voucher totals' }).getByRole('status'),
     ).toHaveText(`Difference ${formatPaise(500_000)}`);
 
-    // The server refuses it too.
+    // The server refuses to post it, even for the Owner.
     const voucherId = appPage.url().split('/').pop()!;
-    const rejected = await accountantApi.post(`/api/c/${company.id}/vouchers/${voucherId}/post`);
+    const rejected = await ownerApi.post(`/api/c/${company.id}/vouchers/${voucherId}/post`);
     expect(rejected.status()).toBe(422);
     expect((await rejected.json()).message).toBe(
       'Total debits must equal total credits before the voucher can be posted.',
@@ -147,9 +151,9 @@ test.describe('F1.04 Double-entry vouchers', () => {
       appPage.getByRole('region', { name: 'Voucher totals' }).getByRole('status'),
     ).toHaveText('Balanced');
 
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await postVoucherFormWithApproval(appPage, ownerApi, company.id);
     await expect(appPage.getByRole('heading', { level: 1, name: `${jv}0001` })).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     await expect(appPage.getByRole('button', { name: 'Post voucher' })).toHaveCount(0);
     const lines = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(lines.getByRole('row', { name: new RegExp(cash.name) })).toContainText(
@@ -169,7 +173,7 @@ test.describe('F1.04 Double-entry vouchers', () => {
     await expect(
       appPage.getByRole('region', { name: 'Voucher totals' }).getByLabel('Total credit'),
     ).toHaveText(formatPaise(500_000));
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await postVoucherFormWithApproval(appPage, ownerApi, company.id);
     await expect(appPage.getByRole('heading', { level: 1, name: `${pv}0001` })).toBeVisible();
 
     await openSection(appPage, company, 'Vouchers');

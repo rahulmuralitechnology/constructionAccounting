@@ -55,7 +55,8 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     ownerApi = await login(owner);
     company = await createCompanyViaApi(ownerApi, 'Tax Signoff');
 
-    admin = createUser('signoff-admin', { owner: true });
+    admin = createUser('signoff-admin');
+    grantCompany(admin.email, company.code);
     adminApi = await login(admin);
 
     accountant = createUser('signoff-acct');

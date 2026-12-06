@@ -11,6 +11,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherWithApproval, submitAndApproveVoucher } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
 import {
@@ -182,13 +183,15 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     const draft = await draftJournal(accountantApi, 'Late running bill');
     const message = closedPeriodMessage(period.label, formatIsoDate(today));
 
-    // The UI, the API and the database all refuse.
+    // Accountants never post drafts directly and submitting is refused for a closed month; the
+    // Owner's post and the database refuse too.
     await signIn(appPage, accountant);
     await openVoucher(appPage, company, 'Late running bill');
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await expect(appPage.getByRole('button', { name: 'Post voucher' })).toHaveCount(0);
+    await appPage.getByRole('button', { name: 'Submit for approval' }).first().click();
     await expect(appPage.getByRole('alert').filter({ hasText: message })).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Draft');
-    const post = await accountantApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`);
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Draft');
+    const post = await ownerApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`);
     expect(post.status()).toBe(422);
     expect(await post.json()).toMatchObject({ code: 'PERIOD_CLOSED', message });
     expect(() => sql(`update vouchers set status = 'posted' where id = '${draft.id}'`)).toThrow(
@@ -213,9 +216,9 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     );
 
     // ...and an approval from someone else before it posts.
-    expect(
-      (await accountantApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`)).status(),
-    ).toBe(422);
+    expect((await ownerApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`)).status()).toBe(
+      422,
+    );
     expect(
       (
         await accountantApi.post(`/api/c/${company.id}/vouchers/${draft.id}/late-entry/approve`)
@@ -234,10 +237,12 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     await expect(historyEntry(appPage, /^Approved by/)).toContainText('Late entry approved');
     await signOut(appPage);
 
+    // With the late entry approved, the accountant submits it, the Owner approves, and it posts.
+    await submitAndApproveVoucher(accountantApi, ownerApi, company.id, draft.id);
     await signIn(appPage, accountant);
     await openVoucher(appPage, company, 'Late running bill');
-    await appPage.getByRole('button', { name: 'Post voucher' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await appPage.getByRole('button', { name: 'Post voucher' }).first().click();
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     await expect(historyEntry(appPage, /^Posted by/)).toBeVisible();
 
     // Whoever asks for a late entry cannot approve it.
@@ -255,17 +260,12 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     );
   });
 
-  test('reopening needs an administrator and a reason, and is audited', async ({ appPage }) => {
-    // Accountants can see the month but not reopen it.
+  test('reopening needs a reason and is audited', async ({ appPage }) => {
+    // In the two-role model accountants administer periods too, so they are offered Reopen.
     await signIn(appPage, accountant);
     await openSection(appPage, company, 'Period close');
     await expect(appPage.getByLabel('Period status')).toHaveText('Soft closed');
-    await expect(appPage.getByRole('button', { name: 'Reopen month' })).toHaveCount(0);
-    await expect(appPage.getByRole('checkbox')).toHaveCount(0);
-    const denied = await accountantApi.post(`${periodPath()}/reopen`, {
-      data: { reason: 'Need to post a missed invoice' },
-    });
-    expect(denied.status()).toBe(403);
+    await expect(appPage.getByRole('button', { name: 'Reopen month' })).toBeVisible();
     await signOut(appPage);
 
     await signIn(appPage, owner);
@@ -295,7 +295,7 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     // Open again, so drafts in the month post normally.
     const draft = await draftJournal(accountantApi, 'After reopen');
     expect(
-      (await accountantApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`)).status(),
+      (await postVoucherWithApproval(accountantApi, ownerApi, company.id, draft.id)).status(),
     ).toBe(200);
   });
 });

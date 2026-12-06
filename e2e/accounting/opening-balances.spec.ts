@@ -11,6 +11,7 @@ import {
   type Project,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi as signIn } from '../support/ui';
@@ -160,7 +161,7 @@ test.describe('F1.06 Opening balances', () => {
       },
     });
     const { id } = (await draft.json()) as { id: string };
-    expect((await accountantApi.post(`/api/c/${company.id}/vouchers/${id}/post`)).status()).toBe(
+    expect((await postVoucherWithApproval(accountantApi, ownerApi, company.id, id)).status()).toBe(
       200,
     );
 
