@@ -59,8 +59,7 @@ test.describe('F4.01 Office expense management', () => {
 
     accountant = createUser('exp-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('exp-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('exp-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -84,7 +83,7 @@ test.describe('F4.01 Office expense management', () => {
         steps: [
           {
             name: 'Admin expense approval',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

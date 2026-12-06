@@ -69,8 +69,7 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     company = await createCompanyViaApi(ownerApi, 'Bank Reconciliation');
     accountant = createUser('rec-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('rec-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('rec-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

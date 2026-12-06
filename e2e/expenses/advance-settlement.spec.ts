@@ -142,8 +142,7 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
 
     accountant = createUser('adv-settle-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('adv-settle-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('adv-settle-approver', { owner: true });
 
     accountantApi = await login(accountant);
 

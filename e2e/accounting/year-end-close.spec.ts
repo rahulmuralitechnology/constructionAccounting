@@ -14,7 +14,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
+import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi as signIn } from '../support/ui';
 
@@ -61,8 +61,7 @@ test.describe('F1.13 Year-end hard close', () => {
     owner = createUser('ye-owner', { owner: true });
     ownerApi = await login(owner);
     company = await createCompanyViaApi(ownerApi, 'Year End');
-    admin = createUser('ye-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
+    admin = createUser('ye-admin', { owner: true });
     adminApi = await login(admin);
 
     const years = (await (

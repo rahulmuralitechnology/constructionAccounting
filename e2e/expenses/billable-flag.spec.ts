@@ -52,8 +52,7 @@ test.describe('F4.11 Billable expense flag', () => {
 
     accountant = createUser('billflag-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('billflag-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('billflag-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -104,7 +103,7 @@ test.describe('F4.11 Billable expense flag', () => {
           steps: [
             {
               name: `Approver ${docType} sign-off`,
-              approverRole: 'approver',
+              approverRole: 'owner',
               minAmountPaise: null,
               maxAmountPaise: null,
               projectId: null,

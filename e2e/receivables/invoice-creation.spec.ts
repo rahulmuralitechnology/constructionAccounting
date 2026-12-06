@@ -109,8 +109,7 @@ test.describe('F2.14 Client invoice creation', () => {
     company = await createCompanyViaApi(ownerApi, 'Client invoices');
     accountant = createUser('invoice-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('invoice-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('invoice-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

@@ -92,9 +92,7 @@ test.describe('F6.05 Cash position reporting', () => {
     accountant = createUser('cp-accountant');
     grantCompany(accountant.email, compA.code, 'accountant');
 
-    const approver = createUser('cp-approver');
-    grantCompany(approver.email, compA.code, 'approver');
-    grantCompany(approver.email, compB.code, 'approver');
+    const approver = createUser('cp-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);

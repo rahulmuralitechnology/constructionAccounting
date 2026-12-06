@@ -87,10 +87,9 @@ test.describe('F6.09 Tax reports', () => {
 
     accountant = createUser('tax-rep-acct');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('tax-rep-appr');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('tax-rep-appr', { owner: true });
     cashier = createUser('tax-rep-cash');
-    grantCompany(cashier.email, company.code, 'cashier');
+    grantCompany(cashier.email, company.code, 'accountant');
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);

@@ -84,7 +84,7 @@ async function deregisterDeviceOnWeb(adminPage: Page, deviceId: string) {
 
 async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright'], webPage: Page) {
   const owner = createUser('wipe-owner', { owner: true });
-  const companyAdmin = createUser('wipe-admin');
+  const companyAdmin = createUser('wipe-admin', { owner: true });
   const accountant = createUser('wipe-acc');
   const prefix1 = `W1${randomDigits(3)}`;
   const prefix2 = `W2${randomDigits(3)}`;
@@ -98,7 +98,6 @@ async function runRemoteWipeJourney(playwright: PlaywrightWorkerArgs['playwright
   try {
     // 1. Seed a company with sensitive records and grant roles to Company Admin and Accountant.
     const company: Company = await createCompanyViaApi(ownerApi, 'Vindhya Prestressing');
-    grantCompany(companyAdmin.email, company.code, 'company_admin');
     grantCompany(accountant.email, company.code, 'accountant');
 
     const steelRes = await ownerApi.post(`/api/c/${company.id}/ledgers`, {

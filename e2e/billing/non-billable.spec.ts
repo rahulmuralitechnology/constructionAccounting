@@ -88,12 +88,11 @@ test.describe('F5.14 — Non-billable work', () => {
     const today = todayInIndia();
     const owner = createUser('nb-owner', { owner: true });
     const accountant = createUser('nb-acct');
-    const approver = createUser('nb-appr');
+    const approver = createUser('nb-appr', { owner: true });
 
     const ownerApi = await signedInApi(playwright, owner);
     const company = await createCompanyViaApi(ownerApi, 'NonBillable');
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(approver.email, company.code, 'approver');
 
     const accountantApi = await signedInApi(playwright, accountant);
     const approverApi = await signedInApi(playwright, approver);

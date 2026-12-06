@@ -109,8 +109,7 @@ test.describe('F2.09 Supplier payments', () => {
     company = await createCompanyViaApi(ownerApi, 'Supplier payments');
     accountant = createUser('pay-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('pay-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('pay-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

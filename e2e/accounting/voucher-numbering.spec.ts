@@ -62,8 +62,7 @@ test.describe('F1.03 Voucher numbering', () => {
     const owner = createUser('num-owner', { owner: true });
     ownerApi = await apiAs(playwright, owner);
     company = await createCompanyViaApi(ownerApi, 'Numbering');
-    admin = createUser('num-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
+    admin = createUser('num-admin', { owner: true });
     const accountant = createUser('num-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     accountantApi = await apiAs(playwright, accountant);

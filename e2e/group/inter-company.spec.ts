@@ -70,9 +70,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     grantCompany(accountant.email, companyB.code, 'accountant');
     accountantApi = await login(accountant);
 
-    approver = createUser('ic-approver');
-    grantCompany(approver.email, companyA.code, 'approver');
-    grantCompany(approver.email, companyB.code, 'approver');
+    approver = createUser('ic-approver', { owner: true });
     approverApi = await login(approver);
 
     singleUser = createUser('ic-single');

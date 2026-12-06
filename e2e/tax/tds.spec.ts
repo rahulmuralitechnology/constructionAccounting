@@ -94,8 +94,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
 
     accountant = createUser('tds-cfg-acct');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('tds-cfg-appr');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('tds-cfg-appr', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);

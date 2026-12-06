@@ -144,15 +144,13 @@ test.describe('F7.05 Cash flow report', () => {
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('cf-owner', { owner: true });
     accountant = createUser('cf-acct');
-    const approver = createUser('cf-appr');
+    const approver = createUser('cf-appr', { owner: true });
 
     ownerApi = await loginApi(playwright, owner);
     companyA = await createCompanyViaApi(ownerApi, 'CashFlow Alpha');
     companyB = await createCompanyViaApi(ownerApi, 'CashFlow Beta');
 
     grantCompany(accountant.email, companyA.code, 'accountant');
-    grantCompany(approver.email, companyA.code, 'approver');
-    grantCompany(approver.email, companyB.code, 'approver');
 
     accountantApi = await loginApi(playwright, accountant);
     approverApi = await loginApi(playwright, approver);

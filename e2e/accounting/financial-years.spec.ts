@@ -44,8 +44,7 @@ test.describe('F1.02 Financial years and periods', () => {
       data: { email: owner.email, password: owner.password },
     });
     company = await createCompanyViaApi(ownerApi, 'Years');
-    admin = createUser('fy-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
+    admin = createUser('fy-admin', { owner: true });
   });
 
   test.afterAll(async () => {

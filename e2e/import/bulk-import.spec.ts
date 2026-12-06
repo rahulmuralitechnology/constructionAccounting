@@ -80,9 +80,9 @@ test.describe('F7.10 Bulk import', () => {
     cashier = createUser('imp-cashier');
     auditor = createUser('imp-auditor');
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(pm.email, company.code, 'project_manager');
-    grantCompany(cashier.email, company.code, 'cashier');
-    grantCompany(auditor.email, company.code, 'auditor');
+    grantCompany(pm.email, company.code, 'accountant');
+    grantCompany(cashier.email, company.code, 'accountant');
+    grantCompany(auditor.email, company.code, 'accountant');
 
     accountantApi = await loginApi(playwright.request, accountant);
     cashierApi = await loginApi(playwright.request, cashier);

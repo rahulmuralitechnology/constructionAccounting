@@ -92,8 +92,7 @@ test.describe('F2.11 TDS withholding on bills', () => {
     company = await createCompanyViaApi(ownerApi, 'TDS on bills');
     accountant = createUser('tds-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('tds-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('tds-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

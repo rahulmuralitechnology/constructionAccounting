@@ -75,8 +75,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
 
     accountant = createUser('tada-rate-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('tada-rate-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('tada-rate-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -117,7 +116,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
         steps: [
           {
             name: 'Admin claim approval',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

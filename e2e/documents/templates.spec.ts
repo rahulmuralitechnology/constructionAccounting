@@ -152,7 +152,7 @@ test.describe('F7.07 Document templates', () => {
     accountant = createUser('tpl-accountant');
     const auditor = createUser('tpl-auditor');
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(auditor.email, company.code, 'auditor');
+    grantCompany(auditor.email, company.code, 'accountant');
 
     accountantApi = await loginApi(playwright.request, accountant);
     auditorApi = await loginApi(playwright.request, auditor);

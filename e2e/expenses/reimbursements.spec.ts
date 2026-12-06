@@ -140,8 +140,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
 
     accountant = createUser('reimb-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('reimb-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('reimb-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -185,7 +184,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
         steps: [
           {
             name: 'Finance claim review',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

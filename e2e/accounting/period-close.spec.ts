@@ -80,8 +80,7 @@ test.describe('F1.08 Monthly soft close and lock dates', () => {
     accountant = createUser('close-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     accountantApi = await login(accountant);
-    approver = createUser('close-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('close-approver', { owner: true });
     approverApi = await login(approver);
 
     const years = (await (

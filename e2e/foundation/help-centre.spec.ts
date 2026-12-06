@@ -50,12 +50,11 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
     accountant = createUser('hlp-accountant');
     cashier = createUser('hlp-cashier');
     pm = createUser('hlp-pm');
-    approver = createUser('hlp-approver');
+    approver = createUser('hlp-approver', { owner: true });
 
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(cashier.email, company.code, 'cashier');
-    grantCompany(pm.email, company.code, 'project_manager');
-    grantCompany(approver.email, company.code, 'approver');
+    grantCompany(cashier.email, company.code, 'accountant');
+    grantCompany(pm.email, company.code, 'accountant');
   });
 
   test.afterAll(async () => {

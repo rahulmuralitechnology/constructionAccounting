@@ -145,9 +145,7 @@ test.describe('F4.13 Expense and advance reports', () => {
     accountant = createUser('exprpt-accountant');
     grantCompany(accountant.email, companyA.code, 'accountant');
     grantCompany(accountant.email, companyB.code, 'accountant');
-    const approver = createUser('exprpt-approver');
-    grantCompany(approver.email, companyA.code, 'approver');
-    grantCompany(approver.email, companyB.code, 'approver');
+    const approver = createUser('exprpt-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -160,7 +158,7 @@ test.describe('F4.13 Expense and advance reports', () => {
             steps: [
               {
                 name: `${moduleName} review`,
-                approverRole: 'approver',
+                approverRole: 'owner',
                 minAmountPaise: null,
                 maxAmountPaise: null,
                 projectId: null,

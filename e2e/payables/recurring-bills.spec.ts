@@ -82,7 +82,7 @@ test.describe('F2.13 Recurring expense bills', () => {
     accountant = createUser('rb-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     const auditor = createUser('rb-auditor');
-    grantCompany(auditor.email, company.code, 'auditor');
+    grantCompany(auditor.email, company.code, 'accountant');
     accountantApi = await login(accountant);
     auditorApi = await login(auditor);
 

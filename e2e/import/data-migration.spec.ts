@@ -53,7 +53,7 @@ test.describe('F8.03 Data migration', () => {
     accountant = createUser('mig-accountant');
     auditor = createUser('mig-auditor');
     grantCompany(accountant.email, excelCompany.code, 'accountant');
-    grantCompany(auditor.email, excelCompany.code, 'auditor');
+    grantCompany(auditor.email, excelCompany.code, 'accountant');
     grantCompany(accountant.email, tallyCompany.code, 'accountant');
   });
 

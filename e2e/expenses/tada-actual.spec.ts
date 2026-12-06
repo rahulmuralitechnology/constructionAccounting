@@ -127,8 +127,7 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
 
     accountant = createUser('tada-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('tada-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('tada-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -192,7 +191,7 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
         steps: [
           {
             name: 'Admin claim approval',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

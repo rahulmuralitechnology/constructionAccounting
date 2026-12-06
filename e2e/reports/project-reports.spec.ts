@@ -97,10 +97,9 @@ test.describe('F5.16 — Project reports', () => {
 
     accountant = createUser('f516-acct');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f516-appr');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('f516-appr', { owner: true });
     pm = createUser('f516-pm');
-    grantCompany(pm.email, company.code, 'project_manager');
+    grantCompany(pm.email, company.code, 'accountant');
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -113,7 +112,7 @@ test.describe('F5.16 — Project reports', () => {
           steps: [
             {
               name: `${moduleName} approval`,
-              approverRole: 'approver',
+              approverRole: 'owner',
               minAmountPaise: null,
               maxAmountPaise: null,
               projectId: null,

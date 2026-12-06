@@ -155,8 +155,7 @@ test.describe('F2.17 AP and AR ageing reports', () => {
     accountant = createUser('ageing-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     grantCompany(accountant.email, otherCompany.code, 'accountant');
-    const approver = createUser('ageing-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('ageing-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

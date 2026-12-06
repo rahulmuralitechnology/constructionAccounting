@@ -5,7 +5,6 @@ import {
   todayInIndia,
   type Bill,
   type Company,
-  type CompanyRole,
   type ExpenseCategory,
   type ExpenseClaim,
   type FinancialYear,
@@ -79,8 +78,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
 
     accountant = createUser('f511-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f511-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('f511-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -145,7 +143,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
           steps: [
             {
               name: 'Manager approval',
-              approverRole: 'approver' satisfies CompanyRole,
+              approverRole: 'owner' as const,
               minAmountPaise: null,
               projectId: null,
             },

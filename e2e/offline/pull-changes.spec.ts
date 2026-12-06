@@ -89,7 +89,7 @@ async function runPullChangesJourney(
     );
 
     grantCompany(accountant.email, permittedCo.code, 'accountant');
-    grantCompany(manager.email, permittedCo.code, 'project_manager');
+    grantCompany(manager.email, permittedCo.code, 'accountant');
 
     const permittedLedgerRes = await ownerApi.post(`/api/c/${permittedCo.id}/ledgers`, {
       data: { name: `Elastomeric Bridge Bearings ${digits}`, nature: 'expense' },

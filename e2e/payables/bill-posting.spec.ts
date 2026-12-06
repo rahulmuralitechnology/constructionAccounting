@@ -113,8 +113,7 @@ test.describe('F2.08 Bill approval and posting', () => {
     company = await createCompanyViaApi(ownerApi, 'Bill posting');
     accountant = createUser('post-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('post-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('post-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

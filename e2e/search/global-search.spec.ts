@@ -112,7 +112,7 @@ test.describe('F7.09 Global search', () => {
     // User U is Accountant in Company A ONLY (NO access to Company B)
     grantCompany(accountant.email, companyA.code, 'accountant');
     // Project Manager in Company A ONLY, assigned to Project 1 ONLY
-    grantCompany(projectManager.email, companyA.code, 'project_manager');
+    grantCompany(projectManager.email, companyA.code, 'accountant');
 
     accountantApi = await loginApi(playwright, accountant);
 

@@ -4,7 +4,6 @@ import {
   formatPaise,
   todayInIndia,
   type Company,
-  type CompanyRole,
   type FinancialYear,
   type Invoice,
   type Ledger,
@@ -59,11 +58,10 @@ test.describe('F5.15 — Variations and change orders', () => {
     company = await createCompanyViaApi(ownerApi, 'Variation Orders');
 
     pm = createUser('f515-pm');
-    grantCompany(pm.email, company.code, 'project_manager');
+    grantCompany(pm.email, company.code, 'accountant');
     accountant = createUser('f515-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f515-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('f515-approver', { owner: true });
 
     pmApi = await login(pm);
     accountantApi = await login(accountant);
@@ -105,7 +103,7 @@ test.describe('F5.15 — Variations and change orders', () => {
         steps: [
           {
             name: 'Commercial approval',
-            approverRole: 'approver' satisfies CompanyRole,
+            approverRole: 'owner' as const,
             minAmountPaise: null,
             projectId: null,
           },

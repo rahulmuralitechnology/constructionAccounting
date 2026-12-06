@@ -78,8 +78,7 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     };
     ownerApi = await login(createUser('dim-owner', { owner: true }));
     company = await createCompanyViaApi(ownerApi, 'Dimensions');
-    admin = createUser('dim-admin');
-    grantCompany(admin.email, company.code, 'company_admin');
+    admin = createUser('dim-admin', { owner: true });
     accountant = createUser('dim-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     accountantApi = await login(accountant);

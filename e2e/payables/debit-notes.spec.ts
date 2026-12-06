@@ -97,8 +97,7 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
     company = await createCompanyViaApi(ownerApi, 'Debit notes');
     accountant = createUser('dn-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('dn-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('dn-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

@@ -58,8 +58,7 @@ test.describe('F4.02 Expense category mapping', () => {
 
     accountant = createUser('catmap-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('catmap-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('catmap-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -111,7 +110,7 @@ test.describe('F4.02 Expense category mapping', () => {
         steps: [
           {
             name: 'Admin expense approval',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

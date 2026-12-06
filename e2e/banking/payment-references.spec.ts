@@ -231,8 +231,7 @@ test.describe('F6.03 Payment references and cheque register', () => {
     company = await createCompanyViaApi(ownerApi, 'Payment References');
     accountant = createUser('chq-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('chq-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('chq-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

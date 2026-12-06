@@ -141,8 +141,7 @@ test.describe('F4.06 — Claim status tracking', () => {
 
     accountant = createUser('claim-status-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('claim-status-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('claim-status-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -175,7 +174,7 @@ test.describe('F4.06 — Claim status tracking', () => {
         steps: [
           {
             name: 'Finance claim review',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

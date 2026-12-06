@@ -114,8 +114,7 @@ test.describe('F4.12 Expense policy controls', () => {
 
     accountant = createUser('pol-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('pol-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('pol-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -162,7 +161,7 @@ test.describe('F4.12 Expense policy controls', () => {
           steps: [
             {
               name: 'Policy review approval',
-              approverRole: 'approver',
+              approverRole: 'owner',
               minAmountPaise: null,
               maxAmountPaise: null,
               projectId: null,

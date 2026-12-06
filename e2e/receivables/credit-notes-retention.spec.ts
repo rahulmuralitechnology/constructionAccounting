@@ -133,8 +133,7 @@ test.describe('F2.16 Credit notes and retention', () => {
     company = await createCompanyViaApi(ownerApi, 'Credit notes and retention');
     accountant = createUser('cn-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('cn-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('cn-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

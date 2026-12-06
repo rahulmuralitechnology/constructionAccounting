@@ -74,7 +74,7 @@ test.describe('F4.10 Petty cash', () => {
     accountantApi = await login(accountant);
 
     cashier = createUser('pc-cashier');
-    grantCompany(cashier.email, company.code, 'cashier');
+    grantCompany(cashier.email, company.code, 'accountant');
     cashierApi = await login(cashier);
 
     const createLedger = async (name: string, nature: string) => {

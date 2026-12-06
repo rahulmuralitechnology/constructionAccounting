@@ -139,7 +139,7 @@ test.describe('F7.04 Owner dashboard', () => {
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('od-owner', { owner: true });
     accountant = createUser('od-acct');
-    const approver = createUser('od-appr');
+    const approver = createUser('od-appr', { owner: true });
 
     ownerApi = await loginApi(playwright, owner);
     companyA = await createCompanyViaApi(ownerApi, 'Dash Alpha');
@@ -147,8 +147,6 @@ test.describe('F7.04 Owner dashboard', () => {
 
     grantCompany(accountant.email, companyA.code, 'accountant');
     grantCompany(accountant.email, companyB.code, 'accountant');
-    grantCompany(approver.email, companyA.code, 'approver');
-    grantCompany(approver.email, companyB.code, 'approver');
 
     accountantApi = await loginApi(playwright, accountant);
     approverApi = await loginApi(playwright, approver);
@@ -160,7 +158,7 @@ test.describe('F7.04 Owner dashboard', () => {
             steps: [
               {
                 name: `${docType} approval`,
-                approverRole: 'approver',
+                approverRole: 'owner',
                 minAmountPaise: null,
                 maxAmountPaise: null,
                 projectId: null,

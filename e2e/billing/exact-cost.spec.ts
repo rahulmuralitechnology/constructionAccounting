@@ -5,7 +5,6 @@ import {
   todayInIndia,
   type Bill,
   type Company,
-  type CompanyRole,
   type ExpenseCategory,
   type ExpenseClaim,
   type FinancialYear,
@@ -56,8 +55,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
 
     accountant = createUser('f510-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f510-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('f510-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -145,7 +143,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
           steps: [
             {
               name: 'Manager approval',
-              approverRole: 'approver' satisfies CompanyRole,
+              approverRole: 'owner' as const,
               minAmountPaise: null,
               projectId: null,
             },

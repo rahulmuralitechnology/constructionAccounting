@@ -12,7 +12,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
+import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
 import { openCompanySection, openHome, signInUi, signOutUi } from '../support/ui';
@@ -124,8 +124,8 @@ test.describe('F3.04 Offline posting with device number series', () => {
     const owner = createUser('offpost-owner', { owner: true });
     const accountant = createUser('offpost-acc');
     const cashier = createUser('offpost-cash');
-    const approver = createUser('offpost-appr');
-    const admin = createUser('offpost-adm');
+    const approver = createUser('offpost-appr', { owner: true });
+    const admin = createUser('offpost-adm', { owner: true });
 
     const accDevicePrefix = `DA${randomDigits(3)}`;
     const cashDevicePrefix = `DC${randomDigits(3)}`;
@@ -137,8 +137,6 @@ test.describe('F3.04 Offline posting with device number series', () => {
     try {
       // 1. Seed company, roles with offline approval limits, ledgers, party, and journal workflow.
       const company = await createCompanyViaApi(ownerApi, 'Offline Posting Infra');
-      grantCompany(approver.email, company.code, 'approver');
-      grantCompany(admin.email, company.code, 'company_admin');
 
       const accountantId = await userIdOf(accountantApi);
       const cashierId = await userIdOf(cashierApi);
@@ -155,7 +153,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
       const cashMemberRes = await ownerApi.put(`/api/users/${cashierId}/memberships`, {
         data: {
           companyId: company.id,
-          role: 'cashier',
+          role: 'accountant',
           approvalLimitPaise: rupees(15_000),
         },
       });
@@ -167,13 +165,13 @@ test.describe('F3.04 Offline posting with device number series', () => {
           steps: [
             {
               name: 'Accounts head review',
-              approverRole: 'approver',
+              approverRole: 'owner',
               minAmountPaise: null,
               projectId: null,
             },
             {
               name: 'Director escalation',
-              approverRole: 'company_admin',
+              approverRole: 'owner',
               minAmountPaise: rupees(50_000),
               projectId: null,
             },

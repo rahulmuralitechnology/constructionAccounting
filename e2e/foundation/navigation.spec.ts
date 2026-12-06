@@ -61,7 +61,7 @@ test.describe('F0.13 App navigation and company switcher', () => {
   }) => {
     const user = createUser('nav-two');
     grantCompany(user.email, alpha.code, 'accountant');
-    grantCompany(user.email, beta.code, 'auditor');
+    grantCompany(user.email, beta.code, 'accountant');
     await signIn(appPage, user);
     await openCompanyLedgers(appPage, alpha);
 
@@ -93,7 +93,7 @@ test.describe('F0.13 App navigation and company switcher', () => {
 
   test('a user with one company sees the company but no switcher', async ({ appPage }) => {
     const user = createUser('nav-one');
-    grantCompany(user.email, alpha.code, 'project_manager');
+    grantCompany(user.email, alpha.code, 'accountant');
     await signIn(appPage, user);
     await openCompanyCard(appPage, alpha);
 
@@ -108,7 +108,7 @@ test.describe('F0.13 App navigation and company switcher', () => {
 
   test('side navigation shows only what the user may open', async ({ appPage }) => {
     const member = createUser('nav-member');
-    grantCompany(member.email, alpha.code, 'cashier');
+    grantCompany(member.email, alpha.code, 'accountant');
     await signIn(appPage, member);
     await openHome(appPage);
     const group = sideNav(appPage).getByRole('list', { name: 'Group' });

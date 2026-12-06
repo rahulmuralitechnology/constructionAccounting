@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Company } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, grantCompany } from '../support/companies';
+import { createCompanyViaApi } from '../support/companies';
 import { createUser, DEPLOY_URL } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
 import {
@@ -104,7 +104,7 @@ test.describe('F0.12 Windows app shell (online)', () => {
 
   test('signs in and navigates the same menus as the web app', async ({ playwright, appPage }) => {
     const owner = createUser('shell-owner', { owner: true });
-    const admin = createUser('shell-admin');
+    const admin = createUser('shell-admin', { owner: true });
     const ownerApi = await playwright.request.newContext({
       baseURL: DEPLOY_URL,
       ignoreHTTPSErrors: true,
@@ -114,7 +114,6 @@ test.describe('F0.12 Windows app shell (online)', () => {
     });
     const company: Company = await createCompanyViaApi(ownerApi, 'Shell');
     await ownerApi.dispose();
-    grantCompany(admin.email, company.code, 'company_admin');
 
     // The same user in the browser, for comparison.
     const browser = await playwright.chromium.launch();

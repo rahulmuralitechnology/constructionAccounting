@@ -109,8 +109,8 @@ test.describe('F7.06 Export and print', () => {
     cashier = createUser('exp-cashier');
     projectManager = createUser('exp-pm');
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(cashier.email, company.code, 'cashier');
-    grantCompany(projectManager.email, company.code, 'project_manager');
+    grantCompany(cashier.email, company.code, 'accountant');
+    grantCompany(projectManager.email, company.code, 'accountant');
 
     accountantApi = await loginApi(playwright.request, accountant);
     cashierApi = await loginApi(playwright.request, cashier);

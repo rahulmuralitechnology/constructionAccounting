@@ -61,8 +61,7 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
 
     accountant = createUser('net-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('net-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('net-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);

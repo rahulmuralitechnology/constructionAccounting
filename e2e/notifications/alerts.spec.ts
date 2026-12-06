@@ -75,14 +75,13 @@ test.describe('F7.08 Alerts and reminders', () => {
   test.beforeAll(async ({ playwright }) => {
     const owner = createUser('notif-owner', { owner: true });
     accountant = createUser('notif-acct');
-    approver = createUser('notif-appr');
+    approver = createUser('notif-appr', { owner: true });
 
     ownerApi = await loginApi(playwright, owner);
     companyA = await createCompanyViaApi(ownerApi, 'Alerts Alpha');
     companyB = await createCompanyViaApi(ownerApi, 'Alerts Beta');
 
     grantCompany(accountant.email, companyA.code, 'accountant');
-    grantCompany(approver.email, companyA.code, 'approver');
 
     accountantApi = await loginApi(playwright, accountant);
     approverApi = await loginApi(playwright, approver);
@@ -93,7 +92,7 @@ test.describe('F7.08 Alerts and reminders', () => {
           steps: [
             {
               name: `${docType} approval`,
-              approverRole: 'approver',
+              approverRole: 'owner',
               minAmountPaise: null,
               projectId: null,
             },

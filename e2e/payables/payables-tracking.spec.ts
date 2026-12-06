@@ -113,8 +113,7 @@ test.describe('F2.10 Payables tracking', () => {
     company = await createCompanyViaApi(ownerApi, 'Payables tracking');
     accountant = createUser('ap-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('ap-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('ap-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

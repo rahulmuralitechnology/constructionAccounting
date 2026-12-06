@@ -216,7 +216,7 @@ test.describe('F8.06 Remote access (Web)', () => {
     grantCompany(accountant.email, company.code, 'accountant');
 
     const auditor = createUser('cf-auditor');
-    grantCompany(auditor.email, company.code, 'auditor');
+    grantCompany(auditor.email, company.code, 'accountant');
 
     const browser = await playwright.chromium.launch();
     const context = await browser.newContext({

@@ -4,7 +4,6 @@ import {
   formatPaise,
   todayInIndia,
   type Company,
-  type CompanyRole,
   type FinancialYear,
   type Invoice,
   type Ledger,
@@ -59,11 +58,10 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     company = await createCompanyViaApi(ownerApi, 'Agreed Rate Billing');
 
     pm = createUser('f512-pm');
-    grantCompany(pm.email, company.code, 'project_manager');
+    grantCompany(pm.email, company.code, 'accountant');
     accountant = createUser('f512-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f512-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    approver = createUser('f512-approver', { owner: true });
 
     pmApi = await login(pm);
     accountantApi = await login(accountant);
@@ -105,7 +103,7 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
         steps: [
           {
             name: 'Commercial approval',
-            approverRole: 'approver' satisfies CompanyRole,
+            approverRole: 'owner' as const,
             minAmountPaise: null,
             projectId: null,
           },

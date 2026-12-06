@@ -61,7 +61,7 @@ test.describe('F2.02 Party document storage', () => {
     accountant = createUser('pdoc-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     manager = createUser('pdoc-manager');
-    grantCompany(manager.email, company.code, 'project_manager');
+    grantCompany(manager.email, company.code, 'accountant');
     accountantApi = await login(accountant);
     managerApi = await login(manager);
 
