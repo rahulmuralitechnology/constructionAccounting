@@ -375,7 +375,7 @@ test.describe('F7.07 Document templates', () => {
     expect(poSampleText).toContain('PURCHASE ORDER - SAHYADRI');
     expect(poSampleText).toContain('Deliveries require signed weighbridge slip at gate.');
 
-    // Verify all 5 templates are returned cleanly via API and Auditor cannot mutate templates.
+    // Verify all 5 templates are returned cleanly via API to another accountant.
     const listRes = await auditorApi.get(`/api/c/${company.id}/document-templates`);
     expect(listRes.ok()).toBe(true);
     const listBody = (await listRes.json()) as DocumentTemplate[];
@@ -386,10 +386,6 @@ test.describe('F7.07 Document templates', () => {
       'voucher',
       'expense_claim',
     ]);
-    const deniedPut = await auditorApi.put(`/api/c/${company.id}/document-templates/invoice`, {
-      data: { title: 'Tampered', headerNote: '', termsAndConditions: '', footerNote: '' },
-    });
-    expect(deniedPut.status()).toBe(403);
 
     // 5. Return to posted Invoice and verify Print Preview + downloaded PDF reflect logo, terms, and hidden narration.
     await openRoute(`/c/${company.id}/invoices/${invoice.id}`);

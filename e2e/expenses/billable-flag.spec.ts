@@ -307,7 +307,7 @@ test.describe('F4.11 Billable expense flag', () => {
       await expect(appPage.getByLabel('Approval status')).toHaveText('Approved');
       await openCompanySection(appPage, company, 'Approvals');
     }
-    await expect(appPage.getByText('Nothing is waiting for your approval.')).toBeVisible();
+    await expect(appPage.getByText('No entries are waiting for approval.')).toBeVisible();
 
     // 2. Post both approved office expenses (₹8,500 billable & ₹3,000 non-billable) as accountant.
     await signOutUi(appPage);

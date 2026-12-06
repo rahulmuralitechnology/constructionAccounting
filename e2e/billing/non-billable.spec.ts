@@ -575,6 +575,8 @@ test.describe('F5.14 — Non-billable work', () => {
       await expect(attSection.getByText('NB Site Housekeeping Gang')).toBeVisible();
 
       // 6b. Record BOTH a Billable and Non-billable Material Issue via QuickEntryGrid ("Issue to site" tab)
+      const workBookTabs = appPage.getByRole('tablist', { name: 'Daily work book sections' });
+      await workBookTabs.getByRole('tab', { name: 'Materials', exact: true }).click();
       const matSection = appPage.getByRole('region', { name: 'Materials' });
       await matSection.getByRole('tab', { name: 'Issue to site' }).click();
       await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
@@ -596,6 +598,7 @@ test.describe('F5.14 — Non-billable work', () => {
       await expect(matSection.getByText('Billable Ramp Concrete')).toBeVisible();
 
       // 6c. Record Non-billable + Billable + Reclassify Equipment Hires via QuickEntryGrid
+      await workBookTabs.getByRole('tab', { name: 'Equipment', exact: true }).click();
       const equipSection = appPage.getByRole('region', { name: 'Equipment hire' });
       await equipSection.getByLabel('Equipment row 1').fill('NB Sump Dewatering Pump');
       await equipSection.getByLabel('Hire rate row 1').fill('1000');

@@ -89,7 +89,7 @@ test.describe('F6.09 Tax reports', () => {
     grantCompany(accountant.email, company.code, 'accountant');
     const approver = createUser('tax-rep-appr', { owner: true });
     cashier = createUser('tax-rep-cash');
-    grantCompany(cashier.email, company.code, 'accountant');
+    // Two-role model: no role lacks export, so the "denied" user has no access to the company.
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -626,12 +626,11 @@ test.describe('F6.09 Tax reports', () => {
     expect(history.some((entry) => entry.summary?.includes('CSV'))).toBe(true);
     expect(history.some((entry) => entry.summary?.includes('XLSX'))).toBe(true);
 
-    // Cashier without accounting:export permission sees no export buttons and gets 403 on export endpoint
+    // A user without access to the company sees no tax report and gets 403 on export.
     await appPage.context().clearCookies();
     await appPage.goto(DEPLOY_URL);
     await signInUi(appPage, cashier);
     await appPage.goto(`/c/${company.id}/tax-reports`);
-    await expect(appPage.getByRole('heading', { level: 1, name: /Tax Reports/ })).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
 

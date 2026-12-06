@@ -488,7 +488,7 @@ test.describe('F4.06 — Claim status tracking', () => {
     await expect(appPage.getByLabel('Payable to party')).toHaveText(formatPaise(0));
   });
 
-  test('rejected claim cannot be posted, edited, resubmitted, or settled', async ({ appPage }) => {
+  test('rejected claim cannot be posted or settled, but can be corrected and resubmitted', async ({ appPage }) => {
     const pngBuffer = makeReceiptPng();
     const travelDay = `${todayInIndia().slice(0, 7)}-09`;
     const rejectionReason = 'Personal weekend trip is not eligible for company reimbursement.';
@@ -567,11 +567,10 @@ test.describe('F4.06 — Claim status tracking', () => {
 
     await expect(appPage.getByRole('button', { name: 'Post claim' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Settle claim' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Edit claim' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Resubmit for approval' })).toHaveCount(0);
+    // Two-role model: a rejected claim goes back to the accountant to correct and resubmit.
+    await expect(appPage.getByRole('button', { name: 'Edit claim' })).toBeVisible();
 
-    // Server also enforces 409 on post, edit, submit, and settle for a rejected claim.
+    // The server refuses post and settle for a rejected claim, but allows edit and resubmit.
     const listRes = await accountantApi.get(`/api/c/${company.id}/claims?status=rejected`);
     expect(listRes.ok()).toBe(true);
     const rejectedList = (await listRes.json()) as ExpenseClaimSummary[];
@@ -579,12 +578,6 @@ test.describe('F4.06 — Claim status tracking', () => {
     expect(rejectedSummary).toBeDefined();
     const claimId = rejectedSummary!.id;
 
-    // Direct navigation to /edit redirects back to the read-only claim page.
-    await appPage.goto(`/c/${company.id}/claims/${claimId}/edit`);
-    await expect(heading).toBeVisible();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: `Edit Travel & Site Claim ${claimNumber}` }),
-    ).toHaveCount(0);
 
     const postRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/post`, {
       data: { paidFromLedgerId: bankLedger.id },
@@ -611,10 +604,10 @@ test.describe('F4.06 — Claim status tracking', () => {
         ],
       },
     });
-    expect(editRes.status()).toBe(409);
+    expect(editRes.status(), await editRes.text()).toBe(200);
 
     const submitRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/submit`);
-    expect(submitRes.status()).toBe(409);
+    expect(submitRes.status(), await submitRes.text()).toBe(200);
 
     const settleRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/settle`, {
       data: {

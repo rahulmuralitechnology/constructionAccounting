@@ -109,8 +109,7 @@ test.describe('F7.06 Export and print', () => {
     cashier = createUser('exp-cashier');
     projectManager = createUser('exp-pm');
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(cashier.email, company.code, 'accountant');
-    grantCompany(projectManager.email, company.code, 'accountant');
+    // Two-role model: no role lacks export, so the "denied" users have no access to the company.
 
     accountantApi = await loginApi(playwright.request, accountant);
     cashierApi = await loginApi(playwright.request, cashier);
@@ -287,7 +286,7 @@ test.describe('F7.06 Export and print', () => {
     ]);
   });
 
-  test('downloads Excel, CSV, PDF of trial balance & documents, hides export for cashier, and audits exports', async ({
+  test('downloads Excel, CSV, PDF of trial balance & documents, hides export from users without access, and audits exports', async ({
     appPage,
     openRoute,
   }) => {
@@ -536,7 +535,7 @@ test.describe('F7.06 Export and print', () => {
     const exportAliasRes = await accountantApi.get(`/api/c/${company.id}/exports/audit`);
     expect(exportAliasRes.ok()).toBe(true);
 
-    // 5. Verify users without accounting:export (Cashier & Project Manager) receive 403 from export APIs.
+    // 5. Users without access to the company receive 403 from export APIs.
     for (const deniedApi of [cashierApi, pmApi]) {
       for (const fmt of ['xlsx', 'csv', 'pdf']) {
         const res = await deniedApi.get(
@@ -550,38 +549,12 @@ test.describe('F7.06 Export and print', () => {
       expect(docRes.status()).toBe(403);
     }
 
-    // 6. Sign out Accountant and sign in as Cashier: export and Print/PDF buttons must not appear.
+    // 6. Two-role model: every company role may export; the outsider without access to this
+    //    company sees none of its reports or documents.
     await signOutUi(appPage);
     await signInUi(appPage, cashier);
-
     await openRoute(`/c/${company.id}/trial-balance`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
-    await expect(appPage.getByText(expenseLedger.name)).toBeVisible();
+    await expect(appPage.getByText(expenseLedger.name)).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
-
-    await openRoute(`/c/${company.id}/profit-and-loss`);
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Profit & Loss' })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
-
-    await openRoute(`/c/${company.id}/vouchers/${voucher.id}`);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: new RegExp(voucher.number!) }),
-    ).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Print / PDF' })).toHaveCount(0);
-
-    await openRoute(`/c/${company.id}/invoices/${invoice.id}`);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: `Invoice ${invoice.invoiceNumber}` }),
-    ).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Print / PDF' })).toHaveCount(0);
-
-    await openRoute(`/c/${company.id}/bills/${bill.id}`);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: `Bill ${bill.supplierInvoiceNumber}` }),
-    ).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Print / PDF' })).toHaveCount(0);
   });
 });

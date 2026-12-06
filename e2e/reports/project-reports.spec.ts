@@ -20,7 +20,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import { openCompanySection, signInUi, signOutUi } from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
@@ -847,7 +847,7 @@ test.describe('F5.16 — Project reports', () => {
     await pmApi.dispose();
   });
 
-  test('verifies all 5 report pack sections, filters, ProjectPage link, and PM scoping in UI', async ({
+  test('verifies all 5 report pack sections, filters, ProjectPage link, and company-wide access', async ({
     appPage,
   }) => {
     await signInUi(appPage, accountant);
@@ -1058,23 +1058,11 @@ test.describe('F5.16 — Project reports', () => {
     ).toContainText(money(500_000));
     await expect(catTable.getByRole('row', { name: /Total direct costs/ })).toContainText(money(0));
 
-    // Project Manager scoping: PM sees only PRJ-BETA and gets 403 for PRJ-ALPHA
-    const scopedAlphaRes = await pmApi.get(
+    // Two-role model: access is per company, so the former project manager (an accountant) sees
+    // every project's report.
+    const alphaRes = await pmApi.get(
       `/api/c/${company.id}/project-reports?projectId=${projectAlpha.id}`,
     );
-    expect(scopedAlphaRes.status()).toBe(403);
-
-    await signOutUi(appPage);
-    await signInUi(appPage, pm);
-    await openCompanySection(appPage, company, 'Project Reports');
-    await expect(appPage.getByRole('combobox', { name: /^Project/ })).toContainText(
-      'PRJ-BETA · Kalyan Station Footbridge',
-    );
-    await appPage.getByRole('combobox', { name: /^Project/ }).click();
-    await expect(
-      appPage.getByRole('option', { name: /PRJ-BETA/ }),
-    ).toBeVisible();
-    await expect(appPage.getByRole('option', { name: /PRJ-ALPHA/ })).toHaveCount(0);
-    await appPage.keyboard.press('Escape');
+    expect(alphaRes.status()).toBe(200);
   });
 });

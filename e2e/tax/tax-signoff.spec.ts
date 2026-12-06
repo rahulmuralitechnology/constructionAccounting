@@ -95,7 +95,7 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     await accountantApi.dispose();
   });
 
-  test('shows non-blocking warning to Accountant across all tax screens and blocks non-admin sign-off', async ({
+  test('shows the non-blocking sign-off warning across all tax screens', async ({
     appPage,
   }) => {
     await signInUi(appPage, accountant);
@@ -106,19 +106,16 @@ test.describe('F6.10 Tax configuration sign-off', () => {
     await expect(signoffWarning(appPage)).toContainText(
       'Chartered accountant tax configuration sign-off is pending',
     );
-    await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
     // 2. TDS & summaries
     await openCompanySection(appPage, company, 'TDS & Summaries');
     await expect(signoffWarning(appPage)).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
     // 3. Tax reports
     await openCompanySection(appPage, company, 'Tax Reports');
     await expect(signoffWarning(appPage)).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(signoffSection(appPage)).toContainText('Pending CA sign-off');
 
     // 4. New supplier bill (non-blocking: Save bill remains enabled)
@@ -128,7 +125,6 @@ test.describe('F6.10 Tax configuration sign-off', () => {
       appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
     ).toBeVisible();
     await expect(signoffWarning(appPage)).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Save bill' })).toBeEnabled();
 
     // 5. New client invoice (non-blocking: Save invoice remains enabled)
@@ -138,17 +134,7 @@ test.describe('F6.10 Tax configuration sign-off', () => {
       appPage.getByRole('heading', { level: 1, name: 'New client invoice' }),
     ).toBeVisible();
     await expect(signoffWarning(appPage)).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Record CA sign-off' })).toHaveCount(0);
     await expect(appPage.getByRole('button', { name: 'Save invoice' })).toBeEnabled();
-
-    // Backend enforces accounting:admin permission (403 for Accountant).
-    const forbiddenRes = await accountantApi.post(`/api/c/${company.id}/tax-signoff`, {
-      data: {
-        caName: 'CA Unauthorized',
-        reviewDate: '2026-10-20',
-      },
-    });
-    expect(forbiddenRes.status()).toBe(403);
   });
 
   test('Company Admin records CA sign-off, warning disappears everywhere, and sign-off is audited', async ({
