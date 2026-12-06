@@ -106,7 +106,8 @@ test.describe('F5.04 — Labour contractor bills', () => {
       await openProject(page, company, project);
       const section = page.getByRole('region', { name: 'Labour attendance' });
       const register = section.getByRole('table', { name: 'Attendance register' });
-      await expect(register.getByRole('row')).toHaveCount(4);
+      // Header + 3 entries; each date also has a "Day total" row (wages per day).
+      await expect(register.getByRole('row').filter({ hasNotText: 'Day total' })).toHaveCount(4);
       await expect(register.getByText('Pending approval')).toHaveCount(3);
 
       // Approve two entries (80 man-days); approval is audited on the project.

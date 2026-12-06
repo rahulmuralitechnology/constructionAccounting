@@ -2035,7 +2035,8 @@ export function clientBillToDocumentPdf(
       { label: 'Received (credit)', value: inrPdf(s.receivedPaise) },
       { label: 'Closing balance', value: balance(s.closingPaise), bold: true },
     ],
-    template: options.template,
+    // Reuses the invoice template's branding, but this is a statement, never a "Tax Invoice".
+    template: { ...options.template, title: 'Client Bill' },
   });
   return {
     filename: `client-bill-${safeSegment(bill.number, bill.id)}.pdf`,
