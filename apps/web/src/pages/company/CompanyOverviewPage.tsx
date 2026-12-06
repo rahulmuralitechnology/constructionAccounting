@@ -766,7 +766,7 @@ export function CompanyOverviewPage() {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        bgcolor: 'rgba(15, 23, 42, 0.08)',
+                        bgcolor: 'rgba(47, 43, 74, 0.08)',
                         color: 'primary.main',
                       }}
                     >

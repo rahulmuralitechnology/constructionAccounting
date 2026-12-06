@@ -42,6 +42,7 @@ import {
   type ProjectStatus,
 } from '@ledgerworks/domain';
 import { ApiError, createProject, updateProject } from '../../api';
+import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -170,6 +171,9 @@ function ProjectFormContent({
   const [client, setClient] = useState<Party | null>(
     () => customers.find((party) => party.id === project?.clientId) ?? null,
   );
+  const [newClients, setNewClients] = useState<Party[]>([]);
+  const [quickClientOpen, setQuickClientOpen] = useState(false);
+  const clientOptions = [...newClients, ...customers];
   const [location, setLocation] = useState(project?.location ?? '');
   const [managerUserId, setManagerUserId] = useState(project?.managerUserId ?? '');
   const [contractValue, setContractValue] = useState(
@@ -359,9 +363,18 @@ function ProjectFormContent({
 
             <Grid size={{ xs: 12, sm: 6 }}>
               <Autocomplete
-                options={customers}
+                options={clientOptions}
                 value={client}
                 onChange={(_, next) => setClient(next)}
+                noOptionsText={
+                  <Button
+                    size="small"
+                    startIcon={<AddIcon />}
+                    onClick={() => setQuickClientOpen(true)}
+                  >
+                    New client
+                  </Button>
+                }
                 getOptionLabel={partyLabel}
                 isOptionEqualToValue={(a, b) => a.id === b.id}
                 renderInput={(params) => (
@@ -373,6 +386,28 @@ function ProjectFormContent({
                   />
                 )}
               />
+              <Button
+                size="small"
+                startIcon={<AddIcon />}
+                onClick={() => setQuickClientOpen(true)}
+                sx={{ mt: 0.5 }}
+              >
+                New client
+              </Button>
+              {/* Stop the quick-add form's submit bubbling (via the portal) into the project form. */}
+              <Box component="span" onSubmit={(event) => event.stopPropagation()}>
+                <QuickAddContactDialog
+                  open={quickClientOpen}
+                  companyId={companyId}
+                  defaultType="customer"
+                  onClose={() => setQuickClientOpen(false)}
+                  onCreated={(party) => {
+                    setNewClients((prev) => [party, ...prev]);
+                    setClient(party);
+                    setQuickClientOpen(false);
+                  }}
+                />
+              </Box>
             </Grid>
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField

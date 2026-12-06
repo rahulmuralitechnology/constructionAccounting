@@ -69,7 +69,7 @@ export function CompanyHeader({
                 px: 1.25,
                 py: 0.25,
                 borderRadius: 99,
-                bgcolor: 'rgba(15, 23, 42, 0.06)',
+                bgcolor: 'rgba(47, 43, 74, 0.06)',
                 border: 1,
                 borderColor: 'divider',
                 fontWeight: 600,

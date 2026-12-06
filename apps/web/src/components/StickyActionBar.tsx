@@ -25,7 +25,7 @@ export function StickyActionBar({
         borderRadius: '12px 12px 0 0',
         bgcolor: 'rgba(255, 255, 255, 0.92)',
         backdropFilter: 'blur(10px)',
-        boxShadow: '0 -8px 24px rgba(15, 23, 42, 0.08)',
+        boxShadow: '0 -8px 24px rgba(47, 43, 74, 0.08)',
       }}
     >
       <Stack

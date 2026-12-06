@@ -80,8 +80,8 @@ export function HomePage() {
           borderRadius: 2,
           color: '#ffffff',
           background:
-            'radial-gradient(circle at 92% 14%, rgba(217, 119, 6, 0.2) 0%, transparent 45%), linear-gradient(135deg, #0f172a 0%, #1e293b 65%, #273549 100%)',
-          boxShadow: '0 18px 40px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.08)',
+            'radial-gradient(circle at 92% 14%, rgba(244, 185, 166, 0.35) 0%, transparent 45%), linear-gradient(135deg, #5f62c4 0%, #7a7dd6 60%, #9a9de3 100%)',
+          boxShadow: '0 18px 40px rgba(47, 43, 74, 0.16), 0 4px 12px rgba(47, 43, 74, 0.08)',
         }}
       >
         <Stack spacing={2.5}>

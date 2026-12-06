@@ -17,49 +17,49 @@ declare module '@mui/material/Typography' {
   }
 }
 
-const SLATE_INK = '#0f172a';
-const SLATE_SURFACE = '#f5f7fa';
-const BORDER_SUBTLE = 'rgba(15, 23, 42, 0.08)';
-const BORDER_INPUT = 'rgba(15, 23, 42, 0.14)';
-const SHADOW_CARD = '0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.02)';
-const SHADOW_CARD_HOVER = '0 6px 18px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04)';
+const SLATE_INK = '#2f2b4a';
+const SLATE_SURFACE = '#f7f5fc';
+const BORDER_SUBTLE = 'rgba(47, 43, 74, 0.08)';
+const BORDER_INPUT = 'rgba(47, 43, 74, 0.14)';
+const SHADOW_CARD = '0 1px 2px rgba(47, 43, 74, 0.04), 0 1px 3px rgba(47, 43, 74, 0.02)';
+const SHADOW_CARD_HOVER = '0 6px 18px rgba(47, 43, 74, 0.08), 0 2px 6px rgba(47, 43, 74, 0.04)';
 
 export const theme = createTheme({
   palette: {
     primary: {
-      main: SLATE_INK,
-      light: '#334155',
-      dark: '#020617',
+      main: '#6366c9',
+      light: '#a5a8ec',
+      dark: '#4b4ea8',
       contrastText: '#ffffff',
     },
     secondary: {
-      main: '#b45309',
-      light: '#d97706',
-      dark: '#92400e',
+      main: '#c06a52',
+      light: '#f4b9a6',
+      dark: '#9a4f3b',
       contrastText: '#ffffff',
     },
     success: {
-      main: '#059669',
-      light: '#10b981',
-      dark: '#047857',
+      main: '#3f9a7a',
+      light: '#a8e0c8',
+      dark: '#2f7a5f',
       contrastText: '#ffffff',
     },
     warning: {
-      main: '#d97706',
-      light: '#f59e0b',
-      dark: '#b45309',
+      main: '#c08a2e',
+      light: '#f6dca0',
+      dark: '#9a6d1e',
       contrastText: '#ffffff',
     },
     error: {
-      main: '#dc2626',
-      light: '#ef4444',
-      dark: '#b91c1c',
+      main: '#c95b6e',
+      light: '#f4b6c2',
+      dark: '#a44558',
       contrastText: '#ffffff',
     },
     info: {
-      main: '#2563eb',
-      light: '#3b82f6',
-      dark: '#1d4ed8',
+      main: '#4f8cc9',
+      light: '#b3d4f2',
+      dark: '#3a6fa3',
       contrastText: '#ffffff',
     },
     background: {
@@ -68,14 +68,14 @@ export const theme = createTheme({
     },
     text: {
       primary: SLATE_INK,
-      secondary: '#475569',
-      disabled: '#94a3b8',
+      secondary: '#5f5a7d',
+      disabled: '#a9a4c2',
     },
     divider: BORDER_SUBTLE,
     action: {
-      hover: 'rgba(15, 23, 42, 0.04)',
-      selected: 'rgba(15, 23, 42, 0.07)',
-      focus: 'rgba(15, 23, 42, 0.1)',
+      hover: 'rgba(47, 43, 74, 0.04)',
+      selected: 'rgba(47, 43, 74, 0.07)',
+      focus: 'rgba(47, 43, 74, 0.1)',
     },
   },
   shape: { borderRadius: 8 },
@@ -144,21 +144,21 @@ export const theme = createTheme({
           maxWidth: '100%',
           fontSize: '0.875rem',
           '& .MuiDataGrid-columnHeaders': {
-            backgroundColor: '#f8fafc',
+            backgroundColor: '#f1eefa',
             borderBottom: `1px solid ${BORDER_SUBTLE}`,
           },
           '& .MuiDataGrid-columnHeader': {
-            backgroundColor: '#f8fafc',
+            backgroundColor: '#f1eefa',
           },
           '& .MuiDataGrid-columnHeaderTitle': {
             fontSize: '0.72rem',
             fontWeight: 700,
             letterSpacing: '0.05em',
             textTransform: 'uppercase',
-            color: '#475569',
+            color: '#5f5a7d',
           },
           '& .MuiDataGrid-cell': {
-            borderColor: 'rgba(15, 23, 42, 0.06)',
+            borderColor: 'rgba(47, 43, 74, 0.06)',
             display: 'flex',
             alignItems: 'center',
           },
@@ -170,12 +170,12 @@ export const theme = createTheme({
           '& .MuiDataGrid-row': {
             transition: 'background-color 140ms ease',
             '&:hover': {
-              backgroundColor: 'rgba(15, 23, 42, 0.025)',
+              backgroundColor: 'rgba(47, 43, 74, 0.025)',
             },
           },
           '& .MuiDataGrid-footerContainer': {
             borderTop: `1px solid ${BORDER_SUBTLE}`,
-            backgroundColor: '#fafbfc',
+            backgroundColor: '#f6f4fc',
             '& .MuiTablePagination-toolbar': {
               flexWrap: 'wrap',
               justifyContent: 'flex-end',
@@ -220,7 +220,7 @@ export const theme = createTheme({
             boxShadow: SHADOW_CARD,
             transition: 'border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease',
             '&:has(.MuiCardActionArea-root):hover': {
-              borderColor: 'rgba(15, 23, 42, 0.18)',
+              borderColor: 'rgba(47, 43, 74, 0.18)',
               boxShadow: SHADOW_CARD_HOVER,
               transform: 'translateY(-1px)',
             },
@@ -235,19 +235,19 @@ export const theme = createTheme({
           transition: 'background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease',
         },
         containedPrimary: {
-          background: 'linear-gradient(180deg, #1e293b 0%, #0f172a 100%)',
-          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.18), 0 2px 6px rgba(15, 23, 42, 0.1)',
+          background: 'linear-gradient(180deg, #7d80dc 0%, #6366c9 100%)',
+          boxShadow: '0 1px 2px rgba(47, 43, 74, 0.18), 0 2px 6px rgba(47, 43, 74, 0.1)',
           '&:hover': {
-            background: 'linear-gradient(180deg, #334155 0%, #0f172a 100%)',
-            boxShadow: '0 4px 12px rgba(15, 23, 42, 0.2)',
+            background: 'linear-gradient(180deg, #8b8ee3 0%, #5659bd 100%)',
+            boxShadow: '0 4px 12px rgba(47, 43, 74, 0.2)',
           },
         },
         outlined: {
           backgroundColor: '#ffffff',
-          borderColor: 'rgba(15, 23, 42, 0.16)',
+          borderColor: 'rgba(47, 43, 74, 0.16)',
           '&:hover': {
-            backgroundColor: '#f8fafc',
-            borderColor: 'rgba(15, 23, 42, 0.3)',
+            backgroundColor: '#f1eefa',
+            borderColor: 'rgba(47, 43, 74, 0.3)',
           },
         },
       },
@@ -259,16 +259,16 @@ export const theme = createTheme({
           fontSize: '0.75rem',
           borderRadius: 999,
           '&.MuiChip-outlined.MuiChip-colorSuccess': {
-            backgroundColor: 'rgba(5, 150, 105, 0.06)',
+            backgroundColor: 'rgba(63, 154, 122, 0.06)',
           },
           '&.MuiChip-outlined.MuiChip-colorWarning': {
-            backgroundColor: 'rgba(217, 119, 6, 0.08)',
+            backgroundColor: 'rgba(192, 138, 46, 0.08)',
           },
           '&.MuiChip-outlined.MuiChip-colorError': {
-            backgroundColor: 'rgba(220, 38, 38, 0.06)',
+            backgroundColor: 'rgba(201, 91, 110, 0.06)',
           },
           '&.MuiChip-outlined.MuiChip-colorInfo': {
-            backgroundColor: 'rgba(37, 99, 235, 0.06)',
+            backgroundColor: 'rgba(79, 140, 201, 0.06)',
           },
         },
       },
@@ -291,7 +291,7 @@ export const theme = createTheme({
           paddingLeft: 14,
           paddingRight: 14,
           '&:hover': {
-            backgroundColor: 'rgba(15, 23, 42, 0.035)',
+            backgroundColor: 'rgba(47, 43, 74, 0.035)',
           },
         },
       },
@@ -306,10 +306,10 @@ export const theme = createTheme({
             borderColor: BORDER_INPUT,
           },
           '&:hover .MuiOutlinedInput-notchedOutline': {
-            borderColor: 'rgba(15, 23, 42, 0.3)',
+            borderColor: 'rgba(47, 43, 74, 0.3)',
           },
           '&.Mui-focused': {
-            boxShadow: '0 0 0 3px rgba(15, 23, 42, 0.08)',
+            boxShadow: '0 0 0 3px rgba(47, 43, 74, 0.08)',
           },
         },
       },
@@ -326,8 +326,8 @@ export const theme = createTheme({
     MuiTableCell: {
       styleOverrides: {
         head: {
-          backgroundColor: '#f8fafc',
-          color: '#475569',
+          backgroundColor: '#f1eefa',
+          color: '#5f5a7d',
           fontSize: '0.72rem',
           fontWeight: 700,
           textTransform: 'uppercase',
@@ -335,7 +335,7 @@ export const theme = createTheme({
           borderBottomColor: BORDER_SUBTLE,
         },
         body: {
-          borderBottomColor: 'rgba(15, 23, 42, 0.06)',
+          borderBottomColor: 'rgba(47, 43, 74, 0.06)',
         },
       },
     },
@@ -343,7 +343,7 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           '&.MuiTableRow-hover:hover': {
-            backgroundColor: 'rgba(15, 23, 42, 0.025)',
+            backgroundColor: 'rgba(47, 43, 74, 0.025)',
           },
         },
       },
@@ -352,13 +352,13 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           '& .MuiBackdrop-root': {
-            backgroundColor: 'rgba(15, 23, 42, 0.45)',
+            backgroundColor: 'rgba(47, 43, 74, 0.45)',
             backdropFilter: 'blur(4px)',
           },
         },
         paper: ({ theme: muiTheme }) => ({
           borderRadius: 16,
-          boxShadow: '0 24px 48px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08)',
+          boxShadow: '0 24px 48px rgba(47, 43, 74, 0.18), 0 4px 12px rgba(47, 43, 74, 0.08)',
           [muiTheme.breakpoints.down('sm')]: {
             margin: muiTheme.spacing(1.5),
             width: `calc(100% - ${muiTheme.spacing(3)})`,
@@ -451,7 +451,7 @@ export const theme = createTheme({
         paper: {
           borderRadius: 12,
           border: `1px solid ${BORDER_SUBTLE}`,
-          boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06)',
+          boxShadow: '0 12px 32px rgba(47, 43, 74, 0.12), 0 2px 6px rgba(47, 43, 74, 0.06)',
         },
         list: {
           padding: 6,
@@ -485,7 +485,7 @@ export const theme = createTheme({
         root: {
           height: 7,
           borderRadius: 999,
-          backgroundColor: 'rgba(15, 23, 42, 0.08)',
+          backgroundColor: 'rgba(47, 43, 74, 0.08)',
         },
         bar: {
           borderRadius: 999,

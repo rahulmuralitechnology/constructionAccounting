@@ -3,7 +3,7 @@ import type { Party } from './party';
 import type { ProjectSite } from './project';
 
 /** Party types that can supply labour recorded in attendance. */
-export const LABOUR_PARTY_TYPES = ['labour_contractor', 'subcontractor'] as const;
+export const LABOUR_PARTY_TYPES = ['labour_contractor', 'subcontractor', 'employee'] as const;
 
 export const isLabourParty = (party: Pick<Party, 'type'>): boolean =>
   (LABOUR_PARTY_TYPES as readonly string[]).includes(party.type);
@@ -25,6 +25,14 @@ export interface LabourAttendance {
   /** Total labour hours, in hundredths of an hour. */
   hoursCenti: number;
   notes: string;
+  /** Wage per worker per day, in paise (0 when not recorded). */
+  ratePaise?: number;
+  /** Workers who did overtime, OT hours each (hundredths) and the OT rate per hour (paise). */
+  otWorkers?: number;
+  otHoursCenti?: number;
+  otRatePaise?: number;
+  /** Wages + OT for the entry, in paise. */
+  amountPaise?: number;
   createdAt: string;
   /** Pending until a project approver approves it; only approved attendance can be billed. */
   status?: LabourAttendanceStatus;
@@ -160,6 +168,33 @@ export interface LabourAttendanceInput {
   hoursCenti: number;
   notes?: string;
   isBillable?: boolean;
+  ratePaise?: number;
+  otWorkers?: number;
+  otHoursCenti?: number;
+  otRatePaise?: number;
+}
+
+export interface LabourWages {
+  wagesPaise: number;
+  otPaise: number;
+  totalPaise: number;
+}
+
+/**
+ * Wages for one attendance entry: workers × daily rate, plus OT workers × OT hours × OT rate per
+ * hour. E.g. 2 masons at ₹1,200 + 1 person × 2 hrs OT at ₹300/hr = ₹2,400 + ₹600 = ₹3,000.
+ */
+export function labourWages(
+  input: Pick<
+    LabourAttendanceInput,
+    'workers' | 'ratePaise' | 'otWorkers' | 'otHoursCenti' | 'otRatePaise'
+  >,
+): LabourWages {
+  const wagesPaise = (input.workers || 0) * (input.ratePaise || 0);
+  const otPaise = Math.round(
+    ((input.otWorkers || 0) * (input.otHoursCenti || 0) * (input.otRatePaise || 0)) / 100,
+  );
+  return { wagesPaise, otPaise, totalPaise: wagesPaise + otPaise };
 }
 
 export interface LabourAttendanceTotal {
@@ -188,6 +223,10 @@ export function normalizeLabourAttendanceInput(
     hoursCenti: Number(input.hoursCenti),
     notes: (input.notes ?? '').trim(),
     isBillable: Boolean(input.isBillable),
+    ratePaise: Number(input.ratePaise ?? 0),
+    otWorkers: Number(input.otWorkers ?? 0),
+    otHoursCenti: Number(input.otHoursCenti ?? 0),
+    otRatePaise: Number(input.otRatePaise ?? 0),
   };
 }
 
@@ -218,6 +257,24 @@ export function validateLabourAttendance(
     errors.hoursCenti = 'Enter the hours worked.';
   }
   if ((n.notes ?? '').length > 500) errors.notes = 'Use at most 500 characters.';
+  const money = (v: number | undefined) => Number.isSafeInteger(v) && (v ?? 0) >= 0;
+  if (!money(n.ratePaise)) errors.ratePaise = 'Enter a valid rate.';
+  if (!Number.isInteger(n.otWorkers) || (n.otWorkers ?? 0) < 0) {
+    errors.otWorkers = 'Enter a whole number of OT workers.';
+  } else if ((n.otWorkers ?? 0) > n.workers) {
+    errors.otWorkers = 'OT workers cannot be more than the workers present.';
+  }
+  if (
+    !Number.isInteger(n.otHoursCenti) ||
+    (n.otHoursCenti ?? 0) < 0 ||
+    (n.otHoursCenti ?? 0) > 2400
+  ) {
+    errors.otHoursCenti = 'Enter the OT hours (up to 24).';
+  }
+  if (!money(n.otRatePaise)) errors.otRatePaise = 'Enter a valid OT rate.';
+  if ((n.otWorkers ?? 0) > 0 && !errors.otHoursCenti && !(n.otHoursCenti ?? 0)) {
+    errors.otHoursCenti = 'Enter the OT hours.';
+  }
   return errors;
 }
 
@@ -296,6 +353,11 @@ export function buildLabourAttendance(
     workers: n.workers,
     hoursCenti: n.hoursCenti,
     notes: n.notes ?? '',
+    ratePaise: n.ratePaise ?? 0,
+    otWorkers: n.otWorkers ?? 0,
+    otHoursCenti: n.otHoursCenti ?? 0,
+    otRatePaise: n.otRatePaise ?? 0,
+    amountPaise: labourWages(n).totalPaise,
     createdAt,
     status: 'pending',
     isBillable: Boolean(n.isBillable),

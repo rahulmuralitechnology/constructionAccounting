@@ -2663,6 +2663,14 @@ export const labourAttendance = pgTable(
     workers: integer('workers').notNull(),
     hoursCenti: integer('hours_centi').notNull(),
     notes: text('notes').notNull().default(''),
+    /** Wage per worker per day, in paise. 0 when no rate was recorded. */
+    ratePaise: bigint('rate_paise', { mode: 'number' }).notNull().default(0),
+    /** Workers who did overtime, their OT hours (hundredths) and the OT rate per hour. */
+    otWorkers: integer('ot_workers').notNull().default(0),
+    otHoursCenti: integer('ot_hours_centi').notNull().default(0),
+    otRatePaise: bigint('ot_rate_paise', { mode: 'number' }).notNull().default(0),
+    /** Wages + OT for the entry, in paise: workers × rate + otWorkers × otHours × otRate. */
+    amountPaise: bigint('amount_paise', { mode: 'number' }).notNull().default(0),
     /** 'pending' until approved (F5.04); only approved attendance can be billed. */
     status: text('status').notNull().default('pending'),
     /** Whether this site activity is billable to the client (F5.14). */
@@ -2680,6 +2688,11 @@ export const labourAttendance = pgTable(
     index('labour_attendance_billed_idx').on(table.billedBillId),
     check('labour_attendance_workers_positive', sql`${table.workers} > 0`),
     check('labour_attendance_hours_positive', sql`${table.hoursCenti} > 0`),
+    check(
+      'labour_attendance_wages_non_negative',
+      sql`${table.ratePaise} >= 0 and ${table.otWorkers} >= 0 and ${table.otHoursCenti} >= 0 and ${table.otRatePaise} >= 0 and ${table.amountPaise} >= 0`,
+    ),
+    check('labour_attendance_ot_workers_within', sql`${table.otWorkers} <= ${table.workers}`),
     check('labour_attendance_status_valid', sql`${table.status} in ('pending', 'approved')`),
     check(
       'labour_attendance_billed_requires_approval',

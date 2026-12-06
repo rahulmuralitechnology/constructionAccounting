@@ -413,9 +413,9 @@ function CollapsibleNavGroup({
                 py: 0.7,
                 transition: 'background-color 140ms ease, color 140ms ease',
                 '&.Mui-selected': {
-                  bgcolor: 'rgba(15, 23, 42, 0.07)',
+                  bgcolor: 'rgba(47, 43, 74, 0.07)',
                   color: 'primary.main',
-                  '&:hover': { bgcolor: 'rgba(15, 23, 42, 0.1)' },
+                  '&:hover': { bgcolor: 'rgba(47, 43, 74, 0.1)' },
                   '&::before': {
                     content: '""',
                     position: 'absolute',
@@ -1010,7 +1010,7 @@ export function AppLayout() {
                     px: { xs: 0.75, sm: 1.5 },
                     flexShrink: 0,
                     '&:hover': {
-                      bgcolor: '#eef2f7',
+                      bgcolor: '#ece8f8',
                       color: 'text.primary',
                     },
                     '& .MuiButton-startIcon': { mr: { xs: 0, sm: 1 } },

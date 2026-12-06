@@ -282,7 +282,7 @@ export function TaskChooserDialog({
                           mb: 0.5,
                           border: 1,
                           borderColor: 'divider',
-                          '&:hover': { borderColor: 'primary.main', bgcolor: 'rgba(15, 23, 42, 0.03)' },
+                          '&:hover': { borderColor: 'primary.main', bgcolor: 'rgba(47, 43, 74, 0.03)' },
                         }}
                       >
                         <ListItemText

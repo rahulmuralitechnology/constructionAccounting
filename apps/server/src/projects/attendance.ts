@@ -9,6 +9,8 @@ import {
   normalizeLabourAttendanceInput,
   validateLabourAttendance,
   formatHoursCenti,
+  formatPaise,
+  labourWages,
   type CompanySummary,
   type IsoDate,
   type LabourAttendance,
@@ -72,6 +74,11 @@ export async function loadAttendanceByProjectInTx(
       workers: row.workers,
       hoursCenti: row.hoursCenti,
       notes: row.notes,
+      ratePaise: row.ratePaise,
+      otWorkers: row.otWorkers,
+      otHoursCenti: row.otHoursCenti,
+      otRatePaise: row.otRatePaise,
+      amountPaise: row.amountPaise,
       createdAt: row.createdAt.toISOString(),
       status: row.status === 'approved' ? 'approved' : 'pending',
       isBillable: Boolean(row.isBillable),
@@ -136,6 +143,10 @@ export async function createAttendanceInTx(
     hoursCenti: Number(payload.hoursCenti),
     notes: typeof payload.notes === 'string' ? payload.notes : '',
     isBillable: Boolean(payload.isBillable),
+    ratePaise: Number(payload.ratePaise ?? 0),
+    otWorkers: Number(payload.otWorkers ?? 0),
+    otHoursCenti: Number(payload.otHoursCenti ?? 0),
+    otRatePaise: Number(payload.otRatePaise ?? 0),
   });
   const partyRows = UUID_RE.test(input.contractorId)
     ? await tx
@@ -160,6 +171,7 @@ export async function createAttendanceInTx(
   const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const party = partyRows[0]!;
   const id = entityId ?? uuidv7();
+  const wages = labourWages(input);
   await tx.insert(labourAttendance).values({
     id,
     companyId: company.id,
@@ -172,6 +184,11 @@ export async function createAttendanceInTx(
     hoursCenti: input.hoursCenti,
     notes: input.notes ?? '',
     isBillable: Boolean(input.isBillable),
+    ratePaise: input.ratePaise ?? 0,
+    otWorkers: input.otWorkers ?? 0,
+    otHoursCenti: input.otHoursCenti ?? 0,
+    otRatePaise: input.otRatePaise ?? 0,
+    amountPaise: wages.totalPaise,
     createdBy: actor.id,
   });
   await recordAudit(tx, {
@@ -180,7 +197,7 @@ export async function createAttendanceInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Recorded attendance on ${input.workDate}: ${party.code} · ${party.name} at ${site.code}, ${input.activity}, ${input.workers} workers, ${formatHoursCenti(input.hoursCenti)} hours.`,
+    summary: `Recorded attendance on ${input.workDate}: ${party.code} · ${party.name} at ${site.code}, ${input.activity}, ${input.workers} workers, ${formatHoursCenti(input.hoursCenti)} hours${wages.totalPaise ? `, wages ${formatPaise(wages.totalPaise)}` : ''}.`,
   });
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;
