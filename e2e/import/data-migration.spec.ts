@@ -148,7 +148,7 @@ test.describe('F8.03 Data migration', () => {
       buffer: xmlBytes,
     });
 
-    await expect(appPage.getByText(/Validated .*5 new ledgers, 2 new parties, 0 new projects/)).toBeVisible();
+    await expect(appPage.getByText(/Validated .*5 new ledgers, 2 new parties, 1 new projects/)).toBeVisible();
     await appPage.getByRole('button', { name: 'Commit migration & reconcile' }).click();
 
     await expect(

@@ -81,8 +81,7 @@ test.describe('F7.10 Bulk import', () => {
     auditor = createUser('imp-auditor');
     grantCompany(accountant.email, company.code, 'accountant');
     grantCompany(pm.email, company.code, 'accountant');
-    grantCompany(cashier.email, company.code, 'accountant');
-    grantCompany(auditor.email, company.code, 'accountant');
+    // Two-role model: the cashier and auditor stand for users without access to the company.
 
     accountantApi = await loginApi(playwright.request, accountant);
     cashierApi = await loginApi(playwright.request, cashier);
@@ -374,14 +373,15 @@ test.describe('F7.10 Bulk import', () => {
   test('projects: enforces permissions, blocks error files, and imports clean xlsx with budgets', async ({
     appPage,
   }) => {
-    // Permission checks via API.
-    const accForbidden = await accountantApi.post(`/api/c/${company.id}/import/projects/commit`, {
+    // Permission checks via API: accountants may import projects (preview only here), users
+    // without access to the company may not.
+    const accPreview = await accountantApi.post(`/api/c/${company.id}/import/projects/preview`, {
       data: {
         fileName: 'p.csv',
         csvText: 'code,name\nPRJ-X,Test',
       },
     });
-    expect(accForbidden.status()).toBe(403);
+    expect(accPreview.status(), await accPreview.text()).toBe(200);
 
     const cashForbidden = await cashierApi.post(
       `/api/c/${company.id}/import/opening_balances/commit`,

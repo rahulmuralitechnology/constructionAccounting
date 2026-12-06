@@ -40,7 +40,6 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
   let accountant: TestUser;
   let cashier: TestUser;
   let pm: TestUser;
-  let approver: TestUser;
 
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('hlp-owner', { owner: true });
@@ -50,7 +49,6 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
     accountant = createUser('hlp-accountant');
     cashier = createUser('hlp-cashier');
     pm = createUser('hlp-pm');
-    approver = createUser('hlp-approver', { owner: true });
 
     grantCompany(accountant.email, company.code, 'accountant');
     grantCompany(cashier.email, company.code, 'accountant');
@@ -61,7 +59,7 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
     await ownerApi?.dispose();
   });
 
-  test('each role sees its own guide set', async ({ appPage }) => {
+  test('Owner and Accountant each see their own guide set', async ({ appPage }) => {
     const cases: Array<{
       user: TestUser;
       roleLabel: string;
@@ -74,8 +72,12 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
         expectedVisible: [
           'Owner Dashboard & Multi-Company Consolidation',
           'Backups, Security & Financial Governance',
+          'Approval Inbox & Edit Request Review',
         ],
-        expectedHidden: ['Site Petty Cash & Imprest Verification'],
+        expectedHidden: [
+          'Site Petty Cash & Imprest Verification',
+          'Double-Entry Vouchers & Ledger Controls',
+        ],
       },
       {
         user: accountant,
@@ -83,44 +85,13 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
         expectedVisible: [
           'Double-Entry Vouchers & Ledger Controls',
           'Supplier Bills, GST Input Credit & TDS Returns',
-          'Legacy Tally & Excel Data Migration',
+          'Site Petty Cash & Imprest Verification',
+          'Project Budgets, Materials & Cost Tracking',
         ],
         expectedHidden: [
           'Owner Dashboard & Multi-Company Consolidation',
-          'Site Petty Cash & Imprest Verification',
-        ],
-      },
-      {
-        user: cashier,
-        roleLabel: 'Role view: Cashier',
-        expectedVisible: [
-          'Site Petty Cash & Imprest Verification',
-          'Cash Receipts, Reimbursements & Cheque Register',
-        ],
-        expectedHidden: [
-          'Double-Entry Vouchers & Ledger Controls',
-          'Approval Inbox & Sign-Off Thresholds',
-        ],
-      },
-      {
-        user: pm,
-        roleLabel: 'Role view: Project Manager',
-        expectedVisible: [
-          'Project Budgets, Materials & Cost Tracking',
-          'RA Client Billing, Milestones & Variations',
-        ],
-        expectedHidden: [
           'Backups, Security & Financial Governance',
-          'Double-Entry Vouchers & Ledger Controls',
-        ],
-      },
-      {
-        user: approver,
-        roleLabel: 'Role view: Approver',
-        expectedVisible: ['Approval Inbox & Sign-Off Thresholds'],
-        expectedHidden: [
-          'Site Petty Cash & Imprest Verification',
-          'Supplier Bills, GST Input Credit & TDS Returns',
+          'Approval Inbox & Edit Request Review',
         ],
       },
     ];

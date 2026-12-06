@@ -77,7 +77,7 @@ test.describe('F0.13 App navigation and company switcher', () => {
 
     await switchTo(appPage, beta);
     await expect(appPage.getByRole('heading', { level: 1, name: 'All Accounts' })).toBeVisible();
-    await expect(appPage.getByLabel('Your role')).toHaveText('Read-only Auditor');
+    await expect(appPage.getByLabel('Your role')).toHaveText('Accountant');
     await expect(ledgerGrid(appPage)).toContainText(betaLedger);
     await expect(ledgerGrid(appPage)).not.toContainText(alphaLedger);
     await expect(sideNav(appPage)).toContainText(beta.legalName);
@@ -120,12 +120,14 @@ test.describe('F0.13 App navigation and company switcher', () => {
     await expect(sideNav(appPage).getByRole('list', { name: 'Workspace' }).getByRole('link')).toHaveText([
       'Overview',
       'Projects',
+      'Approvals',
       'Contacts',
     ]);
     await expect(
       sideNav(appPage).getByRole('list', { name: 'Daily Operations' }).getByRole('link'),
     ).toHaveText(['Purchases', 'Sales', 'Expenses', 'Banking', 'Money In / Out & Journals']);
-    await expect(sideNav(appPage).getByRole('button', { name: 'Settings & Setup' })).toHaveCount(0);
+    // Accountants administer the company in the two-role model.
+    await expect(sideNav(appPage).getByRole('button', { name: 'Settings & Setup' })).toBeVisible();
     await openSideNavItem(appPage, 'Group', 'Security settings');
     await expect(appPage.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
     // Outside a company there is no current company to show.
