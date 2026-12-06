@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Box from '@mui/material/Box';
 import MenuItem from '@mui/material/MenuItem';
@@ -17,6 +18,13 @@ import {
 } from '@ledgerworks/domain';
 
 type WorkBookTab = 'labour' | 'materials' | 'equipment';
+
+/** Cost drill-downs link to `#materials-heading` etc.; open the matching tab. */
+const TAB_FOR_HASH: Record<string, WorkBookTab> = {
+  '#attendance-heading': 'labour',
+  '#materials-heading': 'materials',
+  '#equipment-heading': 'equipment',
+};
 
 function Stat({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
   return (
@@ -50,7 +58,13 @@ export function DailyWorkBook({
   materials: ReactNode;
   equipment: ReactNode;
 }) {
-  const [tab, setTab] = useState<WorkBookTab>('labour');
+  const { hash } = useLocation();
+  const [tab, setTab] = useState<WorkBookTab>(TAB_FOR_HASH[hash] ?? 'labour');
+  const [seenHash, setSeenHash] = useState(hash);
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    if (TAB_FOR_HASH[hash]) setTab(TAB_FOR_HASH[hash]);
+  }
   const [date, setDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [siteId, setSiteId] = useState('');
   const iso = date && date.isValid() ? date.format('YYYY-MM-DD') : todayInIndia();

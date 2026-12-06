@@ -135,7 +135,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await expect(attSection.getByLabel(/^Site row /)).toHaveCount(0);
 
     // Quick add contractor inline
-    await attSection.getByRole('button', { name: '+ Quick add contractor' }).click();
+    await attSection.getByRole('button', { name: '+ New labour / contractor' }).click();
     const contactDialog = appPage.getByRole('dialog', { name: 'Quick add contact' });
     await contactDialog.getByLabel(/^Contact name/).fill('Shankar Labour Gang');
     await contactDialog.getByRole('button', { name: 'Add contact' }).click();
@@ -154,6 +154,8 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     );
 
     // Materials: Quick add material + Receive stock + Issue to site (without creating any sub-site)
+    const workBookTabs = appPage.getByRole('tablist', { name: 'Daily work book sections' });
+    await workBookTabs.getByRole('tab', { name: 'Materials', exact: true }).click();
     const matSection = appPage.getByRole('region', { name: 'Materials' });
     await matSection.getByRole('button', { name: '+ Quick add material' }).click();
     const matDialog = appPage.getByRole('dialog');
@@ -178,6 +180,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await expect(matSection.getByLabel('Material issued to project')).toHaveText('₹8,000.00');
 
     // Equipment Hire inline grid
+    await workBookTabs.getByRole('tab', { name: 'Equipment', exact: true }).click();
     const equipSection = appPage.getByRole('region', { name: 'Equipment hire' });
     await equipSection.getByLabel('Equipment row 1').fill('Concrete Mixer');
     await equipSection.getByLabel('Hire rate row 1').fill('1500');
@@ -188,6 +191,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     );
 
     // 3. Copy Yesterday + Needs review guard + atomic batch validation
+    await workBookTabs.getByRole('tab', { name: 'Labour', exact: true }).click();
     await attSection.getByRole('button', { name: 'Copy Yesterday' }).click();
     await expect(attSection.getByText('Needs review', { exact: true })).toBeVisible();
 
@@ -201,6 +205,8 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await appPage.getByRole('option', { name: /Shankar Labour Gang/ }).click();
     await attSection.getByLabel('Workers row 2').fill('5');
     await attSection.getByLabel('Hours row 2', { exact: true }).fill('40');
+    // Picking the contractor fills in their last work; clear it to leave row 2 incomplete.
+    await attSection.getByLabel('Activity row 2').fill('');
 
     // Atomic validation failure leaves valid row 1 intact
     await attSection.getByRole('button', { name: 'Save attendance' }).click();
