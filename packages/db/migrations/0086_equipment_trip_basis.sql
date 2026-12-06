@@ -1,0 +1,2 @@
+ALTER TABLE "equipment_hires" DROP CONSTRAINT "equipment_hires_rate_basis_valid";--> statement-breakpoint
+ALTER TABLE "equipment_hires" ADD CONSTRAINT "equipment_hires_rate_basis_valid" CHECK ("equipment_hires"."rate_basis" in ('day', 'hour', 'trip'));

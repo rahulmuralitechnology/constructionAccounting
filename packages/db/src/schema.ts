@@ -2821,7 +2821,7 @@ export const equipmentHires = pgTable(
     index('equipment_hires_project_idx').on(table.projectId, table.startDate),
     index('equipment_hires_company_idx').on(table.companyId),
     index('equipment_hires_billed_invoice_idx').on(table.billedInvoiceId),
-    check('equipment_hires_rate_basis_valid', sql`${table.rateBasis} in ('day', 'hour')`),
+    check('equipment_hires_rate_basis_valid', sql`${table.rateBasis} in ('day', 'hour', 'trip')`),
     check('equipment_hires_duration_positive', sql`${table.durationMilli} > 0`),
     check('equipment_hires_amount_non_negative', sql`${table.amountPaise} >= 0`),
     check(

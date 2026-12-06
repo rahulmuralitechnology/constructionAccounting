@@ -15,16 +15,18 @@ import type { ProjectSite } from './project';
  *   their normal cost treatment.
  */
 
-export type EquipmentRateBasis = 'day' | 'hour';
+export type EquipmentRateBasis = 'day' | 'hour' | 'trip';
 
 export const EQUIPMENT_RATE_BASIS_LABELS: Record<EquipmentRateBasis, string> = {
   day: 'Per day',
   hour: 'Per hour',
+  trip: 'Per trip',
 };
 
 export const EQUIPMENT_DURATION_UNITS: Record<EquipmentRateBasis, string> = {
   day: 'days',
   hour: 'hours',
+  trip: 'trips',
 };
 
 export interface EquipmentHire {
@@ -73,7 +75,7 @@ const isDate = (value: string) => ISO_DATE.test(value) && !Number.isNaN(Date.par
 const MAX_PAISE = 10_000_000_000_000;
 
 export const isEquipmentRateBasis = (value: unknown): value is EquipmentRateBasis =>
-  value === 'day' || value === 'hour';
+  value === 'day' || value === 'hour' || value === 'trip';
 
 export function equipmentHireAmountPaise(durationMilli: number, ratePaise: number): number {
   return Math.round((durationMilli * ratePaise) / QUANTITY_SCALE);
@@ -103,7 +105,8 @@ export function validateEquipmentHire(
       errors.endDate = 'End date cannot be before the start date.';
     }
   }
-  if (!isEquipmentRateBasis(input.rateBasis)) errors.rateBasis = 'Choose per day or per hour.';
+  if (!isEquipmentRateBasis(input.rateBasis))
+    errors.rateBasis = 'Choose per day, per hour or per trip.';
   if (!Number.isInteger(input.ratePaise) || input.ratePaise <= 0 || input.ratePaise > MAX_PAISE) {
     errors.ratePaise = 'Enter a rate greater than zero.';
   }

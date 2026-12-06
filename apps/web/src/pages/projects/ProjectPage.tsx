@@ -97,6 +97,7 @@ import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { AgreedRateSection } from './AgreedRateSection';
 import { AttendanceSection } from './AttendanceSection';
+import { DailyWorkBook } from './DailyWorkBook';
 import { BudgetVsActualSection } from './BudgetVsActualSection';
 import { MaterialsSection } from './MaterialsSection';
 import { EquipmentHireSection } from './EquipmentHireSection';
@@ -1280,34 +1281,41 @@ export function ProjectPage() {
 
         {activeTab === 'operations' && (
           <Stack spacing={3} role="tabpanel" aria-label="Site Operations">
-        <AttendanceSection
-          companyId={company.id}
+        <DailyWorkBook
           project={project}
-          contractors={contractors ?? []}
-          canRecord={canEdit}
-          canApprove={can(company.role, 'projects', 'approve')}
-          canBill={can(company.role, 'accounting', 'create')}
-          onRecorded={() => revalidator.revalidate()}
-        />
-
-        <MaterialsSection
-          companyId={company.id}
-          project={project}
-          materials={materials ?? []}
-          suppliers={suppliers ?? []}
-          bills={bills ?? []}
-          taxCodes={taxCodes ?? []}
-          canRecord={canEdit}
-          onRecorded={() => revalidator.revalidate()}
-        />
-
-        <EquipmentHireSection
-          companyId={company.id}
-          project={project}
-          suppliers={suppliers ?? []}
-          bills={bills ?? []}
-          canRecord={canEdit}
-          onRecorded={() => revalidator.revalidate()}
+          labour={
+            <AttendanceSection
+              companyId={company.id}
+              project={project}
+              contractors={contractors ?? []}
+              canRecord={canEdit}
+              canApprove={can(company.role, 'projects', 'approve')}
+              canBill={can(company.role, 'accounting', 'create')}
+              onRecorded={() => revalidator.revalidate()}
+            />
+          }
+          materials={
+            <MaterialsSection
+              companyId={company.id}
+              project={project}
+              materials={materials ?? []}
+              suppliers={suppliers ?? []}
+              bills={bills ?? []}
+              taxCodes={taxCodes ?? []}
+              canRecord={canEdit}
+              onRecorded={() => revalidator.revalidate()}
+            />
+          }
+          equipment={
+            <EquipmentHireSection
+              companyId={company.id}
+              project={project}
+              suppliers={suppliers ?? []}
+              bills={bills ?? []}
+              canRecord={canEdit}
+              onRecorded={() => revalidator.revalidate()}
+            />
+          }
         />
           </Stack>
         )}

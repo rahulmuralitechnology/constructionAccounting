@@ -80,3 +80,4 @@ export * from './help';
 export * from './desktop-update';
 export * from './remote-access';
 export * from './mcp';
+export * from './work-book';

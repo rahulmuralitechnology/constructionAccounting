@@ -82,7 +82,7 @@ export async function loadEquipmentHiresByProjectInTx(
       billId: r.row.billId,
       startDate: r.row.startDate as IsoDate,
       endDate: (r.row.endDate as IsoDate | null) ?? null,
-      rateBasis: r.row.rateBasis === 'hour' ? 'hour' : 'day',
+      rateBasis: isEquipmentRateBasis(r.row.rateBasis) ? r.row.rateBasis : 'day',
       ratePaise: r.row.ratePaise,
       durationMilli: r.row.durationMilli,
       amountPaise: r.row.amountPaise,
@@ -153,7 +153,7 @@ export async function listBillableEquipmentHireItemsInTx(
       billId: r.row.billId,
       startDate: r.row.startDate as IsoDate,
       endDate: (r.row.endDate as IsoDate | null) ?? null,
-      rateBasis: r.row.rateBasis === 'hour' ? 'hour' : 'day',
+      rateBasis: isEquipmentRateBasis(r.row.rateBasis) ? r.row.rateBasis : 'day',
       ratePaise: r.row.ratePaise,
       durationMilli: r.row.durationMilli,
       amountPaise: r.row.amountPaise,
@@ -167,8 +167,7 @@ export async function listBillableEquipmentHireItemsInTx(
     const item = equipmentHireToBillableCostItem(hire, {
       name: `${r.projectCode} · ${r.projectName}`,
       clientId: r.clientId,
-      clientName:
-        r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
+      clientName: r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
     });
     if (item) items.push(item);
   }
@@ -212,7 +211,8 @@ export async function recordEquipmentHireInTx(
   };
   const fieldErrors = validateEquipmentHire(input, resolvedSite.sites);
   if (input.isBillable && !project.clientId) {
-    fieldErrors.isBillable = 'Link a client to this project before marking equipment hire billable.';
+    fieldErrors.isBillable =
+      'Link a client to this project before marking equipment hire billable.';
   }
 
   let supplier: { id: string; code: string; name: string } | null = null;

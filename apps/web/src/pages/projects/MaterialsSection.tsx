@@ -29,6 +29,7 @@ import {
   MATERIAL_MOVEMENT_KIND_LABELS,
   materialLabel,
   parseQuantity,
+  receiptValuePaise,
   rupeesToPaise,
   sortMaterialMovements,
   taxCodeLabel,
@@ -42,6 +43,7 @@ import {
   type TaxCode,
 } from '@ledgerworks/domain';
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
+import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 import {
   ApiError,
   createMaterial,
@@ -84,6 +86,14 @@ interface IssueGridRow {
   quantity: string;
   activity: string;
   isBillable: boolean;
+}
+
+/** Quantity × rate for a receipt row, or null until both are valid. */
+function receiptRowAmount(row: ReceiptGridRow): number | null {
+  const qtyMilli = parseQuantity(row.quantity);
+  const ratePaise = rupeesToPaise(row.rate);
+  if (!Number.isFinite(qtyMilli) || !Number.isFinite(ratePaise) || qtyMilli <= 0) return null;
+  return receiptValuePaise(qtyMilli, ratePaise);
 }
 
 let nextMatRowSeq = 1;
@@ -223,7 +233,7 @@ export function MaterialsSection({
   companyId,
   project,
   materials: initialMaterials,
-  suppliers,
+  suppliers: initialSuppliers,
   bills: _bills,
   taxCodes = [],
   canRecord,
@@ -239,6 +249,15 @@ export function MaterialsSection({
   onRecorded: () => void;
 }) {
   void _bills;
+  const [addedSuppliers, setAddedSuppliers] = useState<Party[]>([]);
+  const [supplierDialogOpen, setSupplierDialogOpen] = useState(false);
+  const suppliers = useMemo(
+    () => [
+      ...addedSuppliers,
+      ...initialSuppliers.filter((p) => !addedSuppliers.some((a) => a.id === p.id)),
+    ],
+    [initialSuppliers, addedSuppliers],
+  );
   const [addedMaterials, setAddedMaterials] = useState<Material[]>([]);
   const [materialDialogOpen, setMaterialDialogOpen] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -482,7 +501,11 @@ export function MaterialsSection({
                 onChange={(e) => updateReceiptRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Receipt site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: {
+                    SelectDisplayProps: { 'aria-label': `Receipt site row ${rowIndex + 1}` },
+                  },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -509,7 +532,9 @@ export function MaterialsSection({
           onChange={(e) => updateReceiptRow(rowIndex, { materialId: e.target.value })}
           error={Boolean(ctx.fieldErrors.materialId)}
           helperText={ctx.fieldErrors.materialId}
-          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Material row ${rowIndex + 1}` } } }}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Material row ${rowIndex + 1}` } },
+          }}
         >
           {materials.map((m) => (
             <MenuItem key={m.id} value={m.id}>
@@ -596,7 +621,9 @@ export function MaterialsSection({
           value={row.supplierId}
           disabled={savingReceipts}
           onChange={(e) => updateReceiptRow(rowIndex, { supplierId: e.target.value })}
-          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Supplier row ${rowIndex + 1}` } } }}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Supplier row ${rowIndex + 1}` } },
+          }}
         >
           <MenuItem value="">Optional</MenuItem>
           {suppliers.map((p) => (
@@ -607,7 +634,22 @@ export function MaterialsSection({
         </TextField>
       ),
     },
+    {
+      key: 'amount',
+      label: 'Amount ₹',
+      width: 120,
+      align: 'right',
+      renderCell: (row) => {
+        const amount = receiptRowAmount(row);
+        return (
+          <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>
+            {amount === null ? '—' : formatPaise(amount)}
+          </Typography>
+        );
+      },
+    },
   ];
+  const receiptEntryTotal = receiptRows.reduce((sum, r) => sum + (receiptRowAmount(r) ?? 0), 0);
 
   const issueColumns: QuickEntryColumn<IssueGridRow>[] = [
     ...(showSite
@@ -627,7 +669,11 @@ export function MaterialsSection({
                 onChange={(e) => updateIssueRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Issue site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: {
+                    SelectDisplayProps: { 'aria-label': `Issue site row ${rowIndex + 1}` },
+                  },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -1014,7 +1060,23 @@ export function MaterialsSection({
                       setReceiptErrors({});
                     }}
                   />
-                  <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+                  <Stack
+                    direction="row"
+                    spacing={2}
+                    sx={{ justifyContent: 'flex-end', alignItems: 'center' }}
+                  >
+                    <Button
+                      type="button"
+                      size="small"
+                      startIcon={<AddIcon />}
+                      disabled={savingReceipts}
+                      onClick={() => setSupplierDialogOpen(true)}
+                    >
+                      New supplier
+                    </Button>
+                    <Typography variant="subtitle1" aria-label="Receipt entry total">
+                      {`Total for this entry: ${formatPaise(receiptEntryTotal)}`}
+                    </Typography>
                     <Button
                       type="button"
                       variant="contained"
@@ -1117,6 +1179,23 @@ export function MaterialsSection({
           />
         )}
       </Dialog>
+
+      <QuickAddContactDialog
+        open={supplierDialogOpen}
+        companyId={companyId}
+        defaultType="supplier"
+        onClose={() => setSupplierDialogOpen(false)}
+        onCreated={(party) => {
+          setSupplierDialogOpen(false);
+          setAddedSuppliers((prev) => [party, ...prev]);
+          setReceiptRows((curr) => {
+            const idx = curr.findIndex((r) => !r.supplierId);
+            if (idx === -1) return curr;
+            return curr.map((r, i) => (i === idx ? { ...r, supplierId: party.id } : r));
+          });
+          setToast(`Supplier ${party.name} added.`);
+        }}
+      />
 
       <Snackbar
         open={Boolean(toast)}

@@ -24,6 +24,7 @@ import {
   formatPaise,
   formatQuantity,
   parseQuantity,
+  equipmentHireAmountPaise,
   rupeesToPaise,
   todayInIndia,
   type BillSummary,
@@ -56,6 +57,16 @@ interface EquipmentGridRow {
   rate: string;
   duration: string;
   isBillable: boolean;
+}
+
+/** Quantity × rate for a grid row, or null until both are valid. */
+function hireRowAmount(row: EquipmentGridRow): number | null {
+  const durationMilli = parseQuantity(row.duration);
+  const ratePaise = rupeesToPaise(row.rate);
+  if (!Number.isFinite(durationMilli) || !Number.isFinite(ratePaise) || durationMilli <= 0) {
+    return null;
+  }
+  return equipmentHireAmountPaise(durationMilli, ratePaise);
 }
 
 let nextEquipRowSeq = 1;
@@ -295,7 +306,9 @@ export function EquipmentHireSection({
                 onChange={(e) => updateRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Hire site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: { SelectDisplayProps: { 'aria-label': `Hire site row ${rowIndex + 1}` } },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -363,10 +376,10 @@ export function EquipmentHireSection({
           fullWidth
           value={row.rateBasis}
           disabled={savingBatch}
-          onChange={(e) =>
-            updateRow(rowIndex, { rateBasis: e.target.value as EquipmentRateBasis })
-          }
-          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Basis row ${rowIndex + 1}` } } }}
+          onChange={(e) => updateRow(rowIndex, { rateBasis: e.target.value as EquipmentRateBasis })}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Basis row ${rowIndex + 1}` } },
+          }}
         >
           {(Object.keys(EQUIPMENT_RATE_BASIS_LABELS) as EquipmentRateBasis[]).map((b) => (
             <MenuItem key={b} value={b}>
@@ -400,7 +413,7 @@ export function EquipmentHireSection({
     },
     {
       key: 'duration',
-      label: 'Hrs / Days',
+      label: 'Qty (hrs / days / trips)',
       width: 110,
       align: 'right',
       required: true,
@@ -410,9 +423,7 @@ export function EquipmentHireSection({
           fullWidth
           value={row.duration}
           disabled={savingBatch}
-          onChange={(e) =>
-            updateRow(rowIndex, { duration: e.target.value }, { clearReview: true })
-          }
+          onChange={(e) => updateRow(rowIndex, { duration: e.target.value }, { clearReview: true })}
           onKeyDown={ctx.onKeyDown}
           error={Boolean(ctx.fieldErrors.duration)}
           helperText={ctx.fieldErrors.duration}
@@ -424,6 +435,20 @@ export function EquipmentHireSection({
           }}
         />
       ),
+    },
+    {
+      key: 'amount',
+      label: 'Amount ₹',
+      width: 120,
+      align: 'right',
+      renderCell: (row) => {
+        const amount = hireRowAmount(row);
+        return (
+          <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>
+            {amount === null ? '—' : formatPaise(amount)}
+          </Typography>
+        );
+      },
     },
     {
       key: 'isBillable',
@@ -482,7 +507,8 @@ export function EquipmentHireSection({
       headerName: 'Rate',
       ...money,
       width: 130,
-      valueGetter: (_v, r) => `${formatPaise(r.ratePaise)}/${r.rateBasis === 'day' ? 'day' : 'hr'}`,
+      valueGetter: (_v, r) =>
+        `${formatPaise(r.ratePaise)}/${r.rateBasis === 'hour' ? 'hr' : r.rateBasis}`,
     },
     {
       field: 'amountPaise',
@@ -657,7 +683,16 @@ export function EquipmentHireSection({
                 }}
               />
 
-              <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{ justifyContent: 'flex-end', alignItems: 'center' }}
+              >
+                <Typography variant="subtitle1" aria-label="Hire entry total">
+                  {`Total for this entry: ${formatPaise(
+                    rows.reduce((sum, r) => sum + (hireRowAmount(r) ?? 0), 0),
+                  )}`}
+                </Typography>
                 <Button
                   type="button"
                   variant="contained"
