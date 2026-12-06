@@ -170,7 +170,7 @@ export function UserPage() {
                     <TableCell>Role</TableCell>
                     <TableCell align="right">Approval limit</TableCell>
                     {canEditAccess && (
-                      <TableCell align="right">
+                      <TableCell align="right" sx={{ position: 'relative' }}>
                         <Box component="span" sx={visuallyHidden}>
                           Actions
                         </Box>
@@ -342,10 +342,13 @@ export function UserPage() {
   );
 }
 
+
+
+// Pixel strings, not numbers: in MUI's sx a bare 1 means 100%, which made this label full-width.
 const visuallyHidden = {
   position: 'absolute',
-  width: 1,
-  height: 1,
+  width: '1px',
+  height: '1px',
   overflow: 'hidden',
   clip: 'rect(0 0 0 0)',
   whiteSpace: 'nowrap',

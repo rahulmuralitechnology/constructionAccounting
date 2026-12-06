@@ -308,12 +308,23 @@ export const theme = createTheme({
       },
     },
     MuiTabs: {
+      // Tab strips scroll sideways with arrows on every screen instead of being cut off at the edges.
+      defaultProps: { variant: 'scrollable', scrollButtons: 'auto', allowScrollButtonsMobile: true },
       styleOverrides: {
+        scrollButtons: {
+          width: 32,
+          borderRadius: 8,
+          '&.Mui-disabled': { opacity: 0, width: 0 },
+        },
         indicator: {
           height: 2.5,
           borderRadius: '2px 2px 0 0',
         },
       },
+    },
+    MuiAutocomplete: {
+      // Multi-pickers (company lists) show a few chips and a "+N" count instead of every selection.
+      defaultProps: { limitTags: 2 },
     },
     MuiTab: {
       styleOverrides: {

@@ -101,13 +101,13 @@ function writeReconciliationGuideDismissed(dismissed: boolean): void {
 const HiddenFileInput = styled('input')({
   clip: 'rect(0 0 0 0)',
   clipPath: 'inset(50%)',
-  height: 1,
+  height: '1px',
   overflow: 'hidden',
   position: 'absolute',
   bottom: 0,
   left: 0,
   whiteSpace: 'nowrap',
-  width: 1,
+  width: '1px',
 });
 
 function ReportStat({

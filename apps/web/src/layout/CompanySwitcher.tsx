@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import type { Theme } from '@mui/material/styles';
 import type { CompanySummary } from '@ledgerworks/domain';
 
 /** Company sections a user can stay on when switching company; detail pages go to their list. */
@@ -70,6 +72,8 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  // Phones have room for the short company code only; the full name would be cut to a few letters.
+  const compact = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
   const choices = companies.filter(
     (company) => company.status === 'active' || company.id === current.id,
   );
@@ -86,7 +90,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         }}
         noWrap
       >
-        {current.legalName}
+        {compact ? current.code : current.legalName}
       </Typography>
     );
   }
@@ -104,13 +108,15 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         select: {
           onOpen: () => setMenuOpen(true),
           onClose: () => setMenuOpen(false),
+          renderValue: () => (compact ? current.code : current.legalName),
         },
       }}
       sx={{
         minWidth: { xs: 84, sm: 136, md: 190, lg: 240 },
-        maxWidth: { xs: 112, sm: 185, md: 260, lg: 360 },
+        maxWidth: { xs: 124, sm: 185, md: 260, lg: 360 },
         flexShrink: 1,
         '& .MuiSelect-select': {
+          pl: { xs: 1.25, sm: 1.75 },
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
