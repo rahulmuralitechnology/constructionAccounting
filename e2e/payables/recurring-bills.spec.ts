@@ -81,8 +81,8 @@ test.describe('F2.13 Recurring expense bills', () => {
     company = await createCompanyViaApi(ownerApi, 'Recurring bills');
     accountant = createUser('rb-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const auditor = createUser('rb-auditor');
-    grantCompany(auditor.email, company.code, 'accountant');
+    // Two-role model: no read-only role, so the outsider has no access to this company.
+    const auditor = createUser('rb-outsider');
     accountantApi = await login(accountant);
     auditorApi = await login(auditor);
 
@@ -269,15 +269,18 @@ test.describe('F2.13 Recurring expense bills', () => {
       totalPaise: 5_310_000,
     });
 
-    // Auditors see reminders but cannot add templates or generate bills.
+    // Accountants see reminders; a user without access to the company sees and does nothing.
     const nextRent = occurrenceDate(rentStart, 'monthly', 1);
-    const reminders = await auditorApi.get(`${base}/reminders?asOf=${addDays(nextRent, -3)}`);
+    const reminders = await accountantApi.get(`${base}/reminders?asOf=${addDays(nextRent, -3)}`);
     expect(reminders.status()).toBe(200);
     expect(
       ((await reminders.json()) as RecurringBillReminder[]).find(
         (reminder) => reminder.recurringBillId === rent.id,
       ),
     ).toMatchObject({ kind: 'upcoming', date: nextRent, action: 'draft' });
+    expect(
+      (await auditorApi.get(`${base}/reminders?asOf=${addDays(nextRent, -3)}`)).status(),
+    ).toBe(403);
     expect((await auditorApi.post(`${base}/run`, { data: { asOf: today } })).status()).toBe(403);
     const { id: _id, ...input } = rent;
     void _id;

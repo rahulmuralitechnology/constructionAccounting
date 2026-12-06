@@ -424,7 +424,7 @@ test.describe('Chapters 16-19: Banking, Reconciliation, Approvals & General Ledg
           await lines.getByLabel('Credit for line 2').fill('5000.50');
           await expect(page.getByRole('status', { name: 'Plain-English summary' })).toBeVisible();
           await page.getByRole('button', { name: 'Post voucher' }).click();
-          await expect(page.getByLabel('Status')).toHaveText('Confirmed');
+          await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
           await expect(page.getByRole('button', { name: 'Cancel & Fix Entry' })).toBeVisible();
         },
       );

@@ -531,7 +531,7 @@ test.describe('User Guides 16-19: Banking, Reconciliation, Approvals & General L
         why: 'Confirms the double-entry journal immediately into Trial Balance and P&L.',
         narration: 'Click Post voucher. The voucher confirms immediately in the General Ledger.',
       });
-      await expect(page.getByLabel('Status')).toHaveText('Confirmed');
+      await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     } finally {
       await fx.acctApi.dispose();
       await fx.ownerApi.dispose();

@@ -251,7 +251,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: sourceVoucherNumber }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     const linesA = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(linesA.getByRole('row', { name: new RegExp(electricityA.name) })).toContainText(
       formatPaise(800_000),
@@ -312,7 +312,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: targetVoucherNumber }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     const linesB = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(linesB.getByRole('row', { name: new RegExp(electricityB.name) })).toContainText(
       formatPaise(400_000),

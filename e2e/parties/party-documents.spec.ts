@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import type { APIRequestContext, Page } from '@playwright/test';
 import {
   EMPTY_PARTY,
-  forbiddenMessage,
   formatFileSize,
   type Company,
   type Party,
@@ -60,8 +59,9 @@ test.describe('F2.02 Party document storage', () => {
     company = await createCompanyViaApi(ownerApi, 'Party documents');
     accountant = createUser('pdoc-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    manager = createUser('pdoc-manager');
-    grantCompany(manager.email, company.code, 'accountant');
+    // Two-role model: every company role may see documents, so the user who must not is one
+    // without access to this company.
+    manager = createUser('pdoc-outsider');
     accountantApi = await login(accountant);
     managerApi = await login(manager);
 
@@ -143,21 +143,20 @@ test.describe('F2.02 Party document storage', () => {
     expect(refused.status()).toBe(400);
   });
 
-  test('a user without document permission cannot see them', async ({ appPage }) => {
+  test('a user without access to the company cannot see them', async ({ appPage }) => {
     const listed = (await (
       await accountantApi.get(`/api/c/${company.id}/parties/${party.id}/documents`)
     ).json()) as StoredDocument[];
     const stored = listed.find((document) => document.fileName === contract.name)!;
     expect(stored).toBeDefined();
 
-    // The project manager can open the party but sees no documents.
+    // The outsider cannot open the party page...
     await signInUi(appPage, manager);
-    await openParty(appPage, company, party);
-    await expect(appPage.getByRole('region', { name: 'Documents' })).toHaveCount(0);
+    await appPage.goto(`/c/${company.id}/parties/${party.id}`);
     await expect(appPage.getByText(contract.name)).toHaveCount(0);
 
-    // Nor can they list or download them through the API.
-    const message = forbiddenMessage('project_manager', 'documents', 'view');
+    // ...nor list, download or upload documents through the API.
+    const message = 'You do not have access to this company.';
     const list = await managerApi.get(`/api/c/${company.id}/parties/${party.id}/documents`);
     expect(list.status()).toBe(403);
     expect(await list.json()).toMatchObject({ message });

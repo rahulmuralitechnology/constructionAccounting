@@ -224,7 +224,7 @@ test.describe('F2.01 Party master records', () => {
     await expect(listbox.getByRole('option', { name: /OLD-1/ })).toHaveCount(0);
     await listbox.getByRole('option', { name: 'ACT-1 · Ganesh Steel' }).click();
     await appPage.getByRole('button', { name: 'Save draft' }).click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Draft');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Draft');
     await expect(lines.getByRole('row', { name: new RegExp(creditors.name) })).toContainText(
       'ACT-1 · Ganesh Steel',
     );

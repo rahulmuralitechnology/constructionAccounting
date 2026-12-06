@@ -172,7 +172,7 @@ test.describe('F4.01 Office expense management', () => {
     await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
     await expect(
       appPage.getByRole('region', { name: 'Approval' }).getByLabel('Approval status'),
-    ).toHaveText('Awaiting approval');
+    ).toHaveText('Pending Approval');
     await signOutUi(appPage);
 
     // Approver opens the expense from the Approvals inbox and approves it.

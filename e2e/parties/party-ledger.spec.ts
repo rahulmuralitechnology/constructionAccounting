@@ -10,6 +10,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi } from '../support/ui';
@@ -81,7 +82,7 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
       expect(response.status()).toBe(201);
       const draft = (await response.json()) as Voucher;
       if (post) {
-        const posted = await accountantApi.post(`/api/c/${company.id}/vouchers/${draft.id}/post`);
+        const posted = await postVoucherWithApproval(accountantApi, ownerApi, company.id, draft.id);
         expect(posted.ok()).toBe(true);
       }
     };
@@ -140,7 +141,7 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
 
     // Opening an entry shows its voucher.
     await bill.click();
-    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Narration', { exact: true })).toHaveText(
       'RCC work bill for slab 3',
     );

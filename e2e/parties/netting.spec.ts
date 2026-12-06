@@ -15,6 +15,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import {
@@ -156,9 +157,7 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     });
     expect(voucherRes.status(), await voucherRes.text()).toBe(201);
     const draftVoucher = (await voucherRes.json()) as Voucher;
-    const postVoucherRes = await accountantApi.post(
-      `/api/c/${company.id}/vouchers/${draftVoucher.id}/post`,
-    );
+    const postVoucherRes = await postVoucherWithApproval(accountantApi, ownerApi, company.id, draftVoucher.id);
     expect(postVoucherRes.ok(), await postVoucherRes.text()).toBe(true);
     cementVoucher = (await postVoucherRes.json()) as Voucher;
   });
@@ -243,7 +242,7 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     await expect(appPage.getByLabel('Netting status')).toHaveText('Submitted');
     await expect(appPage.getByRole('button', { name: 'Post netting' })).toHaveCount(0);
     const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await expect(approvalRegion.getByLabel('Approval status')).toHaveText('Awaiting approval');
+    await expect(approvalRegion.getByLabel('Approval status')).toHaveText('Pending Approval');
 
     const postSubmittedAttempt = await accountantApi.post(
       `/api/c/${company.id}/netting/${nettingId}/post`,

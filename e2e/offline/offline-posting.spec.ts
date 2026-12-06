@@ -12,6 +12,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
@@ -321,7 +322,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await expect(page.getByRole('note', { name: 'Queued for approval' })).toBeVisible();
         await expect(
           page.getByRole('region', { name: 'Approval' }).getByLabel('Approval status'),
-        ).toHaveText('Awaiting approval');
+        ).toHaveText('Pending Approval');
 
         // Over-limit queued voucher does NOT move offline Trial Balance (still ₹20,000, not ₹95,000).
         await openCompanySection(page, company, 'Trial Balance');
@@ -458,9 +459,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
       });
       expect(onlineDraftRes.status()).toBe(201);
       const onlineDraft = (await onlineDraftRes.json()) as Voucher;
-      const onlinePostedRes = await accountantApi.post(
-        `/api/c/${company.id}/vouchers/${onlineDraft.id}/post`,
-      );
+      const onlinePostedRes = await postVoucherWithApproval(accountantApi, ownerApi, company.id, onlineDraft.id);
       expect(onlinePostedRes.status()).toBe(200);
       expect(((await onlinePostedRes.json()) as Voucher).number).toBe(`${jvPrefix}0001`);
 

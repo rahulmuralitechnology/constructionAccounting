@@ -14,6 +14,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
@@ -349,9 +350,7 @@ test.describe('F7.09 Global search', () => {
     });
     expect(vchDraftRes.status(), await vchDraftRes.text()).toBe(201);
     const vchDraft = (await vchDraftRes.json()) as Voucher;
-    const vchPostRes = await accountantApi.post(
-      `/api/c/${companyA.id}/vouchers/${vchDraft.id}/post`,
-    );
+    const vchPostRes = await postVoucherWithApproval(accountantApi, ownerApi, companyA.id, vchDraft.id);
     expect(vchPostRes.status(), await vchPostRes.text()).toBe(200);
     voucherA = (await vchPostRes.json()) as Voucher;
 
@@ -582,7 +581,8 @@ test.describe('F7.09 Global search', () => {
     await expect(appPage).toHaveURL(new RegExp(`/c/${companyA.id}/parties/${employeeA.id}`));
     await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // 3. Project Manager (scoped to Project 1 only) sees Project 1 and NEVER unassigned Project 2 or Project 2 invoice
+    // 3. Two-role model: access is per company, not per project. The former project manager is an
+    //    accountant of company A and sees all of A's projects, but never company B's records.
     const pmContext = await playwright.chromium.launch({ headless });
     try {
       const pmPage = await pmContext.newPage({ baseURL: DEPLOY_URL, ignoreHTTPSErrors: true });
@@ -595,15 +595,11 @@ test.describe('F7.09 Global search', () => {
 
       await pmInput.fill('PRJ-');
       await expect(pmResults).toContainText('PRJ-1 · Skybridge Tower Sahyadri');
-      await expect(pmResults).not.toContainText('PRJ-2');
-      await expect(pmResults).not.toContainText('Secret Metro Wing');
+      await expect(pmResults).toContainText('PRJ-2');
       await expect(pmResults).not.toContainText('PRJ-SECRET-B');
 
-      await pmInput.fill('PRJ-2');
-      await expect(pmDialog.getByText(/No matching records found/)).toBeVisible();
-
       await pmInput.fill(invoiceA2Unassigned.invoiceNumber);
-      await expect(pmDialog.getByText(/No matching records found/)).toBeVisible();
+      await expect(pmResults).toContainText(invoiceA2Unassigned.invoiceNumber);
 
       await pmInput.fill(invoiceA1.invoiceNumber);
       await expect(pmResults).toContainText(invoiceA1.invoiceNumber);
@@ -611,7 +607,7 @@ test.describe('F7.09 Global search', () => {
       await pmInput.fill('North Pier');
       await expect(pmResults).toContainText('SITE-NW · North Pier Sahyadri');
 
-      await pmInput.fill('Unassigned South Pier');
+      await pmInput.fill('PRJ-SECRET-B');
       await expect(pmDialog.getByText(/No matching records found/)).toBeVisible();
     } finally {
       await pmContext.close();
