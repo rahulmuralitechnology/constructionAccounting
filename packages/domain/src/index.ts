@@ -82,3 +82,4 @@ export * from './remote-access';
 export * from './mcp';
 export * from './work-book';
 export * from './work-statement';
+export * from './client-statement';

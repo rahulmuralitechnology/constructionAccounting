@@ -66,6 +66,7 @@ import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
 import { PartyNettingsSection } from './PartyNettingsSection';
 import { PartyWorkStatementSection } from './PartyWorkStatementSection';
+import { ClientBillsSection } from '../../components/ClientBillsSection';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
@@ -680,6 +681,17 @@ function PartyForm({
             </Button>
           </Stack>
         </Paper>
+      )}
+      {party && party.type === 'customer' && (
+        <Box sx={{ mt: 3 }}>
+          <ClientBillsSection
+            key={party.id}
+            companyId={company.id}
+            partyId={party.id}
+            projectId={null}
+            canCreate={!isOfflineReadOnly && can(company.role, 'accounting', 'create')}
+          />
+        </Box>
       )}
       {party && party.type !== 'customer' && (
         <Box sx={{ mt: 3 }}>

@@ -213,6 +213,9 @@ import type {
   PartyDuplicate,
   PartyInput,
   PartyLedger,
+  ClientBill,
+  ClientBillRequest,
+  ClientStatement,
   WorkCreditRequest,
   WorkStatement,
   StoredDocument,
@@ -2898,6 +2901,32 @@ export function exportReportFile(
     `${params.report}.${params.format}`,
   );
 }
+
+export const previewClientBill = (companyId: string, request: ClientBillRequest) =>
+  call<ClientStatement>({
+    method: 'POST',
+    path: `${companyPath(companyId)}/client-bills/preview`,
+    body: request,
+  });
+
+export const createClientBill = (companyId: string, request: ClientBillRequest) =>
+  call<ClientBill>({ method: 'POST', path: `${companyPath(companyId)}/client-bills`, body: request });
+
+export const listClientBills = (
+  companyId: string,
+  filters: { partyId?: string; projectId?: string },
+) =>
+  call<ClientBill[]>({
+    method: 'GET',
+    path: `${companyPath(companyId)}/client-bills${queryString(filters)}`,
+  });
+
+export const downloadClientBillPdf = (companyId: string, bill: Pick<ClientBill, 'id' | 'number'>) =>
+  fetchExportFile(
+    `${companyPath(companyId)}/client-bills/${bill.id}/pdf`,
+    {},
+    `client-bill-${bill.number}.pdf`,
+  );
 
 export function exportDocumentPdf(
   companyId: string,

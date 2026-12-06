@@ -24,6 +24,7 @@ import { nettingApprovalEffect, registerNettingRoutes } from './netting/routes';
 import { registerPaymentRoutes } from './payments/routes';
 import { registerPettyCashRoutes } from './petty-cash/routes';
 import { registerReceiptRoutes } from './receipts/routes';
+import { registerClientBillRoutes } from './client-bills/routes';
 import { registerRecurringBillRoutes } from './recurring-bills/routes';
 import { registerReimbursementRoutes } from './reimbursements/routes';
 import { registerChartRoutes } from './chart/routes';
@@ -183,6 +184,7 @@ export function buildApp({
       registerRecurringBillRoutes(scope, { db: auth.db, companyAccess });
       registerInvoiceRoutes(scope, { db: auth.db, companyAccess, files });
       registerReceiptRoutes(scope, { db: auth.db, companyAccess, files });
+      registerClientBillRoutes(scope, { db: auth.db, companyAccess });
       registerNettingRoutes(scope, { db: auth.db, companyAccess });
       registerExpenseRoutes(scope, { db: auth.db, companyAccess, files });
       registerExpensePolicyRoutes(scope, { db: auth.db, companyAccess });

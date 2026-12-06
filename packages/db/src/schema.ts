@@ -2707,6 +2707,47 @@ export const labourAttendance = pgTable(
   ],
 );
 
+/**
+ * Client period bill: work done (debit), money received (credit) and CP on the period's work.
+ * `statement` is a snapshot so the bill always prints the same.
+ */
+export const clientBills = pgTable(
+  'client_bills',
+  {
+    id: uuid('id').primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    number: text('number').notNull(),
+    partyId: uuid('party_id')
+      .notNull()
+      .references(() => parties.id, { onDelete: 'restrict' }),
+    /** One project, or null for all of the client's projects. */
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
+    periodFrom: date('period_from', { mode: 'string' }).notNull(),
+    periodTo: date('period_to', { mode: 'string' }).notNull(),
+    detail: text('detail').notNull().default('day'),
+    cpRateBp: integer('cp_rate_bp').notNull(),
+    cpPaise: bigint('cp_paise', { mode: 'number' }).notNull(),
+    workPaise: bigint('work_paise', { mode: 'number' }).notNull(),
+    receivedPaise: bigint('received_paise', { mode: 'number' }).notNull(),
+    openingPaise: bigint('opening_paise', { mode: 'number' }).notNull(),
+    closingPaise: bigint('closing_paise', { mode: 'number' }).notNull(),
+    statement: jsonb('statement').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('client_bills_company_number_key').on(table.companyId, table.number),
+    index('client_bills_party_idx').on(table.partyId, table.periodTo),
+    index('client_bills_project_idx').on(table.projectId, table.periodTo),
+    check('client_bills_period_order', sql`${table.periodTo} >= ${table.periodFrom}`),
+    check('client_bills_cp_non_negative', sql`${table.cpPaise} >= 0 and ${table.cpRateBp} >= 0`),
+    check('client_bills_detail_valid', sql`${table.detail} in ('day', 'item')`),
+    companyIsolation('client_bills'),
+  ],
+);
+
 /** Company material master (F5.06). Quantities elsewhere are thousandths of `unit`. */
 export const materials = pgTable(
   'materials',

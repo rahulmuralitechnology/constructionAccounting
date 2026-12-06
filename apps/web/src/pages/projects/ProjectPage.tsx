@@ -99,6 +99,7 @@ import { AgreedRateSection } from './AgreedRateSection';
 import { AttendanceSection } from './AttendanceSection';
 import { DailyWorkBook } from './DailyWorkBook';
 import { ProjectReceiptsSection } from './ProjectReceiptsSection';
+import { ClientBillsSection } from '../../components/ClientBillsSection';
 import { BudgetVsActualSection } from './BudgetVsActualSection';
 import { MaterialsSection } from './MaterialsSection';
 import { EquipmentHireSection } from './EquipmentHireSection';
@@ -1185,6 +1186,12 @@ export function ProjectPage() {
           companyId={company.id}
           project={project}
           canReceive={can(company.role, 'accounting', 'post')}
+        />
+        <ClientBillsSection
+          companyId={company.id}
+          partyId={project.clientId ?? null}
+          projectId={project.id}
+          canCreate={can(company.role, 'accounting', 'create')}
         />
         <MilestonesSection
           companyId={company.id}

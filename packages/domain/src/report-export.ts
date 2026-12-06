@@ -15,6 +15,7 @@ import {
   type Bill,
 } from './bill';
 import type { CompanyCashFlowReport, CashFlowSection } from './cash-flow';
+import { formatCpRate, type ClientBill } from './client-statement';
 import {
   CLAIM_LINE_TYPE_LABELS,
   CLAIM_METHOD_LABELS,
@@ -34,7 +35,7 @@ import {
   REIMBURSEMENT_ROW_STATUS_LABELS,
   type ExpenseReport,
 } from './expense-report';
-import { formatIsoDate } from './financial-year';
+import { formatIsoDate, type IsoDate } from './financial-year';
 import { resolveStoredGstSplit } from './gst';
 import { stateName } from './india';
 import { formatRetentionRate, INVOICE_STATUS_LABELS, invoiceNetReceivable, type Invoice } from './invoice';
@@ -1979,6 +1980,65 @@ export function sampleDocumentPdf(
 
   return {
     filename: `template-${documentType}-preview.pdf`,
+    contentType: 'application/pdf',
+    bytes,
+  };
+}
+
+/** Generates the client period bill PDF: statement rows, CP and closing balance. */
+export function clientBillToDocumentPdf(
+  bill: ClientBill,
+  company: Parameters<typeof toDocumentCompany>[0],
+  options: {
+    party?: Pick<Party, 'address' | 'stateCode' | 'pincode' | 'pan' | 'gstin'> | null;
+    template?: DocumentPdfTemplate;
+  } = {},
+): ExportFilePayload {
+  const s = bill.statement;
+  const balance = (paise: number) =>
+    paise < 0 ? `${inrPdf(-paise)} Cr` : `${inrPdf(paise)} Dr`;
+  const bytes = buildDocumentPdf({
+    documentType: 'Client Bill',
+    documentNumber: bill.number,
+    company: toDocumentCompany(company),
+    party: toDocumentParty('Bill To', bill.partyName, options.party?.gstin, options.party),
+    documentDate: formatIsoDate(bill.to as IsoDate),
+    projectLabel: bill.projectLabel ?? 'All projects',
+    metadataLines: [
+      {
+        label: 'Period',
+        value: `${formatIsoDate(s.from as IsoDate)} to ${formatIsoDate(s.to as IsoDate)}`,
+      },
+    ],
+    columns: [
+      { header: 'Date', widthWeight: 0.9 },
+      { header: 'Particulars', widthWeight: 3.2 },
+      { header: 'Debit', align: 'right', widthWeight: 1.1 },
+      { header: 'Credit', align: 'right', widthWeight: 1.1 },
+      { header: 'Balance', align: 'right', widthWeight: 1.3 },
+    ],
+    rows: s.rows.map((row) => [
+      formatIsoDate(row.date as IsoDate),
+      pdfSafeText(row.particulars),
+      row.debitPaise ? inrPdf(row.debitPaise) : '',
+      row.creditPaise ? inrPdf(row.creditPaise) : '',
+      balance(row.balancePaise),
+    ]),
+    summaryLines: [
+      { label: 'Opening balance', value: balance(s.openingPaise) },
+      { label: 'Work done this period', value: inrPdf(s.workPaise) },
+      {
+        label: s.cpOverridden ? 'CP' : `CP @ ${formatCpRate(s.cpRateBp)} (excl. opening balance)`,
+        value: inrPdf(s.cpPaise),
+      },
+      { label: 'Total debit', value: inrPdf(s.totalDebitPaise) },
+      { label: 'Received (credit)', value: inrPdf(s.receivedPaise) },
+      { label: 'Closing balance', value: balance(s.closingPaise), bold: true },
+    ],
+    template: options.template,
+  });
+  return {
+    filename: `client-bill-${safeSegment(bill.number, bill.id)}.pdf`,
     contentType: 'application/pdf',
     bytes,
   };
