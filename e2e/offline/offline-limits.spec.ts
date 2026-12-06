@@ -17,6 +17,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
+import { postDraftVoucherPageWithApproval } from '../support/approvals';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
@@ -517,9 +518,8 @@ test.describe('F3.07 Offline time limits', () => {
           .getByRole('row', { name: new RegExp(day7DraftNarration) })
           .click();
         await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Post voucher' })).toBeEnabled();
-        await page.getByRole('button', { name: 'Post voucher' }).click();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+        // Online, an accountant's draft goes to the Owner for approval before it posts.
+        await postDraftVoucherPageWithApproval(page, ownerApi, company.id);
       } finally {
         await desktop.close();
       }

@@ -180,6 +180,7 @@ test.describe('F4.12 Expense policy controls', () => {
 
   test('claim missing required receipt cannot be submitted; over-limit claim with receipt submits and shows policy flag to approver', async ({
     appPage,
+    target,
   }) => {
     const pngBuffer = makeReceiptPng();
     const yearMonth = todayInIndia().slice(0, 7);
@@ -328,15 +329,21 @@ test.describe('F4.12 Expense policy controls', () => {
     await expect(savedLine2Row).not.toContainText('Receipt required');
 
     // 5. Attempting to submit the claim missing a required receipt is blocked (HTTP 400 POLICY_VIOLATION).
-    const blockedSubmitPromise = appPage.waitForResponse(
-      (res) => res.url().includes('/claims/') && res.url().endsWith('/submit'),
-    );
+    // The desktop app talks to the server over its bridge, so the HTTP response is checked on web.
+    const blockedSubmitPromise =
+      target === 'web'
+        ? appPage.waitForResponse(
+            (res) => res.url().includes('/claims/') && res.url().endsWith('/submit'),
+          )
+        : null;
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    const blockedSubmitRes = await blockedSubmitPromise;
-    expect(blockedSubmitRes.status()).toBe(400);
-    const blockedBody = (await blockedSubmitRes.json()) as { code: string; message: string };
-    expect(blockedBody.code).toBe('POLICY_VIOLATION');
-    expect(blockedBody.message).toContain(receiptReqMsg);
+    if (blockedSubmitPromise) {
+      const blockedSubmitRes = await blockedSubmitPromise;
+      expect(blockedSubmitRes.status()).toBe(400);
+      const blockedBody = (await blockedSubmitRes.json()) as { code: string; message: string };
+      expect(blockedBody.code).toBe('POLICY_VIOLATION');
+      expect(blockedBody.message).toContain(receiptReqMsg);
+    }
 
     await expect(appPage.getByRole('alert').filter({ hasText: receiptReqMsg }).first()).toBeVisible();
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
@@ -395,9 +402,7 @@ test.describe('F4.12 Expense policy controls', () => {
     await signOutUi(appPage);
   });
 
-  test('office expense category policy blocks unreceipted submission and flags over-limit expense to approver', async ({
-    appPage,
-  }) => {
+  test('office expense category policy blocks unreceipted submission and flags over-limit expense to approver', async ({ appPage, target }) => {
     const pngBuffer = makeReceiptPng();
 
     await signInUi(appPage, accountant);
@@ -433,12 +438,14 @@ test.describe('F4.12 Expense policy controls', () => {
     await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
 
     // Submitting without receipt is rejected with 400 POLICY_VIOLATION.
-    const blockedResPromise = appPage.waitForResponse(
-      (res) => res.url().includes('/expenses/') && res.url().endsWith('/submit'),
-    );
+    const blockedResPromise =
+      target === 'web'
+        ? appPage.waitForResponse(
+            (res) => res.url().includes('/expenses/') && res.url().endsWith('/submit'),
+          )
+        : null;
     await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    const blockedRes = await blockedResPromise;
-    expect(blockedRes.status()).toBe(400);
+    if (blockedResPromise) expect((await blockedResPromise).status()).toBe(400);
     await expect(appPage.getByRole('alert').filter({ hasText: receiptReqMsg }).first()).toBeVisible();
     await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
 

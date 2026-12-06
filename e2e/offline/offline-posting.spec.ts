@@ -1,5 +1,4 @@
 import type { APIRequestContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
-import type { DesktopBridge } from '@ledgerworks/core';
 import {
   defaultVoucherPrefix,
   EMPTY_PARTY,
@@ -192,7 +191,6 @@ test.describe('F3.04 Offline posting with device number series', () => {
       const siteExpense = await createLedger(`Site Office Expenses ${randomDigits(4)}`, 'expense');
       const payables = await createLedger(`Trade Payables ${randomDigits(4)}`, 'liability');
       const pettyCash = await createLedger(`Site Petty Cash Float ${randomDigits(4)}`, 'asset');
-      const bankAccount = await createLedger(`HDFC Current Account ${randomDigits(4)}`, 'asset');
 
       const supplierRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
         data: {
@@ -335,8 +333,8 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await accDesktop.close();
       }
 
-      // 5. SCENARIO B: Cashier signs in offline — blocked from posting a journal or bank payment,
-      //    but CAN post a within-limit petty cash Payment voucher with device prefix.
+      // 5. SCENARIO B: a second accountant posts a petty cash Payment voucher offline with the
+      //    device prefix of their own device.
       const cashDesktop = await launchDesktop(playwright, {
         profileDir: cashDevice.profileDir,
         servers: { lan: UNREACHABLE_LAN, tailscale: '' },
@@ -349,63 +347,16 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await signInUi(page, cashier);
         await openCompanySection(page, company, 'Vouchers');
 
-        // Attempt 1: Journal voucher -> warning shown & Post voucher button disabled.
+        // Two-role model: this second user is an accountant too, so offline posting is not limited
+        // to petty cash. A petty cash payment posts with this device's own number series.
         await page.getByRole('button', { name: 'New voucher' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
-        await expect(
-          page.getByText(
-            'Cashiers cannot post journal or adjustment vouchers while offline. Cashiers can only post petty cash receipts and payments.',
-          ),
-        ).toBeVisible();
-
-        await page.getByLabel('Narration').fill('Cashier draft journal attempt');
-        await fillLine(page, 1, siteExpense, 'Debit', '3000');
-        await fillLine(page, 2, pettyCash, 'Credit', '3000');
-        await expect(page.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
-
-        // Cashier can still save as draft, and Post voucher remains disabled on the draft view
-        // while LocalOfflineApi strictly returns 403 FORBIDDEN if invoked directly.
-        await page.getByRole('button', { name: 'Save draft' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Draft');
-        await expect(page.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
-
-        const draftId = (await page.evaluate(() => window.location.hash)).split('/').pop()!;
-        const directPostStatus = await page.evaluate(
-          async ({ cId, vId }) => {
-            const bridge = (window as unknown as { ledgerworks: DesktopBridge }).ledgerworks;
-            const res = await bridge.request({
-              method: 'POST',
-              path: `/c/${cId}/vouchers/${vId}/post`,
-            });
-            return res.status;
-          },
-          { cId: company.id, vId: draftId },
-        );
-        expect(directPostStatus).toBe(403);
-
-        // Attempt 2: Payment voucher with Bank ledger -> still blocked (not petty cash);
-        // switching credit ledger to Petty Cash enables posting with device prefix!
-        await openCompanySection(page, company, 'Vouchers');
-        await page.getByRole('button', { name: 'New voucher' }).click();
         await page.getByRole('combobox', { name: 'Voucher type' }).click();
         await page.getByRole('option', { name: 'Payment', exact: true }).click();
         await page.getByRole('button', { name: 'Switch to Debit / Credit view' }).click();
         await page.getByLabel('Narration').fill('Site drinking water and courier petty cash');
         await fillLine(page, 1, siteExpense, 'Debit', '3500');
-        await fillLine(page, 2, bankAccount, 'Credit', '3500');
-
-        await expect(
-          page.getByText(
-            'Cashiers can only post petty cash entries while offline. Choose a petty cash ledger.',
-          ),
-        ).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
-
-        // Switch line 2 to Site Petty Cash Float -> Post voucher enables and assigns DC...-PV/.../0001.
-        const lines = page.getByRole('table', { name: 'Voucher lines' });
-        await lines.getByRole('combobox', { name: 'Ledger for line 2' }).fill(pettyCash.name);
-        await page.getByRole('option', { name: pettyCash.name, exact: true }).click();
+        await fillLine(page, 2, pettyCash, 'Credit', '3500');
         await expect(page.getByRole('button', { name: 'Post voucher' })).toBeEnabled();
         await page.getByRole('button', { name: 'Post voucher' }).click();
 

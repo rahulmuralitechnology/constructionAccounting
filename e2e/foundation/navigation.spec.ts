@@ -12,7 +12,15 @@ import {
 
 async function openCompanyLedgers(page: Page, company: Company) {
   await openCompanyCard(page, company);
-  await page.goto(`/c/${company.id}/ledgers`);
+  const route = `/c/${company.id}/ledgers`;
+  // The desktop build uses hash routing; the web app uses paths.
+  if (page.url().includes('#/')) {
+    await page.evaluate((hash) => {
+      window.location.hash = hash;
+    }, route);
+  } else {
+    await page.goto(route);
+  }
   await expect(page.getByRole('heading', { level: 1, name: 'All Accounts' })).toBeVisible();
 }
 

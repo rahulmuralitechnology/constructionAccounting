@@ -487,7 +487,8 @@ async function runPullChangesJourney(
       await pmDesktop.close();
     }
 
-    // 8. Relaunch PM's Desktop OFFLINE and verify project-scoped isolation!
+    // 8. Relaunch PM's Desktop OFFLINE. Two-role model: access is per company, so every project
+    //    and bill of the permitted company synced to this accountant's device.
     pmDesktop = await launchDesktop(playwright, {
       profileDir: pmProfileDir,
       servers: { lan: UNREACHABLE_LAN, tailscale: '' },
@@ -496,16 +497,14 @@ async function runPullChangesJourney(
       const { page } = pmDesktop;
       await signInUi(page, manager);
 
-      // Check Projects offline: ONLY `projAllowed` appears.
       await openCompanySection(page, permittedCo, 'Projects');
-      await expect(page.getByText('You see only the projects you are assigned to.')).toBeVisible();
       const projGrid = page.getByRole('grid', { name: 'Projects' });
       await expect(projGrid.getByRole('row').filter({ hasText: projAllowed.name })).toHaveCount(1);
       await expect(projGrid.getByRole('row').filter({ hasText: projRestricted.name })).toHaveCount(
-        0,
+        1,
       );
       await expect(projGrid.getByRole('row').filter({ hasText: unassignedProjName })).toHaveCount(
-        0,
+        1,
       );
 
       // Check Purchase Bills offline (`Purchases` sidebar link is hidden for PMs in Phase 9, so open route directly):
@@ -520,9 +519,9 @@ async function runPullChangesJourney(
       ).toHaveCount(1);
       await expect(
         pmBillsGrid.getByRole('row').filter({ hasText: restrictedIncInvoiceNo }),
-      ).toHaveCount(0);
+      ).toHaveCount(1);
 
-      // Direct offline IPC lookup for restricted bill ID and restricted project ID must not return data.
+      // Direct offline lookups for the other project's bill and project return data too.
       const pmRestrictedStatuses = await page.evaluate(
         async ({ companyId, billId, projectId }) => {
           const bridge = (window as unknown as { ledgerworks: DesktopBridge }).ledgerworks;
@@ -542,8 +541,8 @@ async function runPullChangesJourney(
           projectId: projRestricted.id,
         },
       );
-      expect(pmRestrictedStatuses.billStatus).toBe(404);
-      expect(pmRestrictedStatuses.projStatus).toBe(404);
+      expect(pmRestrictedStatuses.billStatus).toBe(200);
+      expect(pmRestrictedStatuses.projStatus).toBe(200);
     } finally {
       await pmDesktop.close();
     }

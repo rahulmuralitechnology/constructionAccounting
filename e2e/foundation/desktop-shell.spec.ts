@@ -124,18 +124,14 @@ test.describe('F0.12 Windows app shell (online)', () => {
     await openHome(web);
     const webMenu = await mainMenu(web).getByRole('button').allInnerTexts();
     await browser.close();
-    expect(webMenu).toEqual(expect.arrayContaining(['Users', 'Security settings']));
+    // Two-role model: managing users is owner-only, so the accountant's menu has no Users item.
+    expect(webMenu).toEqual(expect.arrayContaining(['Security settings']));
+    expect(webMenu).not.toContain('Users');
 
     // Desktop: signs in over the bridge and shows the same menu.
     await signIn(appPage, admin);
     await openHome(appPage);
     expect(await mainMenu(appPage).getByRole('button').allInnerTexts()).toEqual(webMenu);
-
-    await mainMenu(appPage).getByRole('button', { name: 'Users' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
-    await expect(appPage.getByRole('grid', { name: 'Users' })).toBeVisible();
-    await appPage.goBack();
-    await openHome(appPage);
 
     await mainMenu(appPage).getByRole('button', { name: 'Security settings' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();

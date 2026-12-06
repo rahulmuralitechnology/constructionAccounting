@@ -5,7 +5,6 @@ import {
   closedPeriodMessage,
   defaultVoucherPrefix,
   EMPTY_PARTY,
-  forbiddenMessage,
   formatIsoDate,
   formatPaise,
   type Bill,
@@ -473,8 +472,8 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
     }
 
     // 9. Revoked permission scenario:
-    //    Relaunch Desktop offline, queue a new draft supplier bill as Accountant, downgrade
-    //    Accountant to read-only Auditor on Web while offline, reconnect Desktop, verify
+    //    Relaunch Desktop offline, queue a new draft supplier bill as Accountant, remove the
+    //    Accountant's company access on Web while offline, reconnect Desktop, verify
     //    "Permission revoked" appears in Sync issues inbox, and clear via "Discard offline change".
     const revokedInvoiceNo = `KRM/REV/2026/${randomDigits(4)}`;
     rmSync(path.join(profileDir, 'server.json'), { force: true });
@@ -524,14 +523,12 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
         webPage.getByRole('heading', { level: 1, name: accountant.displayName }),
       ).toBeVisible();
 
-      await selectOption(webPage, 'Company', new RegExp(company.legalName));
-      await selectOption(webPage, 'Role', 'Auditor');
-      await webPage.getByRole('button', { name: 'Save access' }).click();
-      await expect(
-        webPage.getByRole('table', { name: 'Company access' }).getByRole('row', {
-          name: new RegExp(company.legalName),
-        }),
-      ).toContainText('Auditor');
+      // Two-role model: there is no read-only role to downgrade to, so the Owner removes the
+      // accountant's access to the company.
+      await webPage
+        .getByRole('button', { name: `Remove access to ${company.legalName}` })
+        .click();
+      await expect(webPage.getByText(`Removed access to ${company.legalName}.`)).toBeVisible();
 
       // Reconnect Desktop -> queued bill.create is rejected with FORBIDDEN.
       await reconnectAndSyncDesktop(page);
@@ -548,7 +545,6 @@ async function runSyncIssuesJourney(playwright: PlaywrightWorkerArgs['playwright
       });
       await expect(revokedCard).toBeVisible();
       await expect(revokedCard).toContainText('Permission revoked');
-      await expect(revokedCard).toContainText(forbiddenMessage('auditor', 'accounting', 'create'));
 
       await revokedCard.getByRole('button', { name: 'Discard offline change' }).click();
       await expect(page.getByText('Discarded rejected offline change.')).toBeVisible();

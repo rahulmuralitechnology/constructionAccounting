@@ -107,3 +107,25 @@ export async function approvedEditRequest(
   expect(decided.ok(), await decided.text()).toBe(true);
   return id;
 }
+
+/**
+ * On a draft voucher's page, an Accountant submits it, the Owner approves (API) and the
+ * Accountant posts it. Ends on the posted voucher.
+ */
+export async function postDraftVoucherPageWithApproval(
+  page: Page,
+  ownerApi: APIRequestContext,
+  companyId: string,
+): Promise<void> {
+  const voucherId = /\/vouchers\/([0-9a-f-]{36})/.exec(page.url())?.[1];
+  await page.getByRole('button', { name: 'Submit for approval' }).first().click();
+  await expect(page.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0);
+  const id =
+    voucherId ??
+    (await page.evaluate(() => /\/vouchers\/([0-9a-f-]{36})/.exec(window.location.hash)?.[1]));
+  expect(id, 'voucher id in the address').toBeTruthy();
+  await approveSubmittedVoucher(ownerApi, companyId, id!);
+  await page.reload();
+  await page.getByRole('button', { name: 'Post voucher' }).first().click();
+  await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+}
