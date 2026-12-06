@@ -570,7 +570,7 @@ test.describe('F5.14 — Non-billable work', () => {
       await appPage.getByRole('option', { name: new RegExp(contractor.name) }).click();
       await attSection.getByLabel('Activity row 1').fill('NB Site Housekeeping Gang');
       await attSection.getByLabel('Workers row 1').fill('5');
-      await attSection.getByLabel('Hours row 1').fill('40');
+      await attSection.getByLabel('Hours row 1', { exact: true }).fill('40');
       await expect(attSection.getByRole('checkbox', { name: 'Billable row 1' })).not.toBeChecked();
       await attSection.getByRole('button', { name: 'Save attendance' }).click();
       await expect(attSection.getByText('NB Site Housekeeping Gang')).toBeVisible();

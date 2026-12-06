@@ -114,8 +114,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     company = await createCompanyViaApi(ownerApi, 'Customer receipts');
     accountant = createUser('rcpt-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('rcpt-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('rcpt-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

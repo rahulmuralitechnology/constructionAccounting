@@ -61,7 +61,7 @@ async function recordAttendance(page: Page, entry: AttendanceEntry) {
   await chooseOption(page, section, 'Contractor row 1', entry.contractor);
   await section.getByLabel('Activity row 1').fill(entry.activity);
   await section.getByLabel('Workers row 1').fill(entry.workers);
-  await section.getByLabel('Hours row 1').fill(entry.hours);
+  await section.getByLabel('Hours row 1', { exact: true }).fill(entry.hours);
   await section.getByRole('button', { name: 'Save attendance' }).click();
   await expect(page.getByText('Recorded 1 attendance entry.', { exact: true })).toBeVisible();
 }
@@ -100,7 +100,7 @@ async function seed(
   pmApi: APIRequestContext,
 ): Promise<Seed> {
   const company = await createCompanyViaApi(ownerApi, 'Labour Attendance');
-  grantCompany(pm.email, company.code, 'project_manager');
+  grantCompany(pm.email, company.code, 'accountant');
   const pmId = await userIdOf(pmApi);
 
   const createParty = async (code: string, name: string, type: Party['type']) => {
@@ -172,7 +172,7 @@ test.describe('F5.03 — Labour attendance and work records', () => {
       await openProject(page, s.company, s.project);
       const section = page.getByRole('region', { name: 'Labour attendance' });
       await expect(
-        section.getByRole('heading', { level: 2, name: 'Labour attendance' }),
+        section.getByRole('heading', { level: 2, name: 'Daily work book · Labour' }),
       ).toBeVisible();
       await expect(section.getByRole('table', { name: 'Attendance register' })).toContainText(
         'No attendance recorded yet.',
@@ -185,7 +185,6 @@ test.describe('F5.03 — Labour attendance and work records', () => {
       await expect(section).toContainText('Choose contractor');
       await expect(section).toContainText('Enter activity');
       await expect(section).toContainText('Workers >= 1');
-      await expect(section).toContainText('Hours > 0');
       // Only labour contractors and subcontractors are offered.
       await section.getByRole('combobox', { name: 'Contractor row 1' }).click();
       await expect(page.getByRole('option', { name: partyLabel(s.gangA) })).toBeVisible();

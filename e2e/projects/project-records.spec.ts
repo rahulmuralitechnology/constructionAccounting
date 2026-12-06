@@ -81,10 +81,10 @@ test.describe('F5.01 — Project and site records', () => {
     company = await createCompanyViaApi(ownerApi, 'Project and site records');
 
     projectManager = createUser('f501-pm');
-    grantCompany(projectManager.email, company.code, 'project_manager');
+    grantCompany(projectManager.email, company.code, 'accountant');
 
     siteSupervisor = createUser('f501-site-mgr');
-    grantCompany(siteSupervisor.email, company.code, 'project_manager');
+    grantCompany(siteSupervisor.email, company.code, 'accountant');
 
     accountant = createUser('f501-accountant');
     grantCompany(accountant.email, company.code, 'accountant');

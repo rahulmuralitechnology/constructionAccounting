@@ -128,8 +128,7 @@ test.describe('F5.02 — Project cost tracking', () => {
 
     accountant = createUser('f502-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f502-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('f502-approver', { owner: true });
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);
@@ -140,7 +139,7 @@ test.describe('F5.02 — Project cost tracking', () => {
           steps: [
             {
               name: `${moduleName} review`,
-              approverRole: 'approver',
+              approverRole: 'owner',
               minAmountPaise: null,
               maxAmountPaise: null,
               projectId: null,

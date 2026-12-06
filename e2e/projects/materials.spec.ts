@@ -59,7 +59,7 @@ interface Seed {
 
 async function seed(ownerApi: APIRequestContext, pm: TestUser, pmApi: APIRequestContext) {
   const company = await createCompanyViaApi(ownerApi, 'Material Tracking');
-  grantCompany(pm.email, company.code, 'project_manager');
+  grantCompany(pm.email, company.code, 'accountant');
   const pmId = await userIdOf(pmApi);
   const supplierRes = await ownerApi.post(`/api/c/${company.id}/parties`, {
     data: {
@@ -140,6 +140,7 @@ test.describe('F5.06 — Material tracking', () => {
       await expectMaterialCost(page, 0);
 
       await openWorkspaceTab(page, 'Site Operations');
+      await page.getByRole('tab', { name: 'Materials', exact: true }).click();
       const section = page.getByRole('region', { name: 'Materials' });
       await expect(section.getByRole('heading', { level: 2, name: 'Materials' })).toBeVisible();
       await expect(section.getByRole('grid', { name: 'Site stock' })).toContainText(
@@ -187,6 +188,7 @@ test.describe('F5.06 — Material tracking', () => {
 
       // Over-issue is refused; then issue 60 bags for slab casting at weighted average ₹390.
       await openWorkspaceTab(page, 'Site Operations');
+      await page.getByRole('tab', { name: 'Materials', exact: true }).click();
       await section.getByRole('tab', { name: 'Issue to site' }).click();
       await chooseOption(page, section, 'Issue site row 1', s.north);
       await chooseOption(page, section, 'Issue material row 1', material);
@@ -231,6 +233,7 @@ test.describe('F5.06 — Material tracking', () => {
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: s.project.name })).toBeVisible();
       await openWorkspaceTab(page, 'Site Operations');
+      await page.getByRole('tab', { name: 'Materials', exact: true }).click();
       await expect(
         page.getByRole('region', { name: 'Materials' }).getByLabel('Site stock value'),
       ).toHaveText(rupees(35_100));
@@ -318,6 +321,7 @@ test.describe('F5.06 — Material tracking', () => {
         await openProject(page, s.company, s.project);
 
         await openWorkspaceTab(page, 'Site Operations');
+        await page.getByRole('tab', { name: 'Materials', exact: true }).click();
         const section = page.getByRole('region', { name: 'Materials' });
         await expectStockRow(section.getByRole('grid', { name: 'Site stock' }), 'TMT-12', [
           'South Wing',

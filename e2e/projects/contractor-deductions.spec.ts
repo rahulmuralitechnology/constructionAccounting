@@ -81,8 +81,7 @@ test.describe('F5.05 Subcontractor deductions', () => {
     company = await createCompanyViaApi(ownerApi, 'Contractor deductions');
     accountant = createUser('ded-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('ded-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('ded-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 

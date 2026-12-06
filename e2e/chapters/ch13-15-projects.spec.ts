@@ -157,7 +157,7 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
           await page.getByRole('option', { name: new RegExp(contractor.name) }).click();
           await attSection.getByLabel('Activity row 1').fill('Footing concreting');
           await attSection.getByLabel('Workers row 1').fill('8');
-          await attSection.getByLabel('Hours row 1').fill('64');
+          await attSection.getByLabel('Hours row 1', { exact: true }).fill('64');
           await attSection.getByRole('button', { name: 'Save attendance' }).click();
           await expect(attSection.getByRole('table', { name: 'Attendance register' })).toContainText(
             'Footing concreting',

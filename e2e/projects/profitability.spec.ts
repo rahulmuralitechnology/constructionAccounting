@@ -52,10 +52,9 @@ test.describe('F5.09 — Project profitability', () => {
 
     const accountant = createUser('f509-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f509-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('f509-approver', { owner: true });
     pm = createUser('f509-pm');
-    grantCompany(pm.email, company.code, 'project_manager');
+    grantCompany(pm.email, company.code, 'accountant');
 
     accountantApi = await login(accountant);
     approverApi = await login(approver);

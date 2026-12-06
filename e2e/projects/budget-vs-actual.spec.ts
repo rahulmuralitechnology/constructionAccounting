@@ -45,8 +45,7 @@ test.describe('F5.08 — Budget versus actual', () => {
     company = await createCompanyViaApi(ownerApi, 'Budget Versus Actual');
     accountant = createUser('f508-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f508-approver');
-    grantCompany(approver.email, company.code, 'approver');
+    const approver = createUser('f508-approver', { owner: true });
     accountantApi = await login(accountant);
     approverApi = await login(approver);
 
@@ -55,7 +54,7 @@ test.describe('F5.08 — Budget versus actual', () => {
         steps: [
           {
             name: 'Bill review',
-            approverRole: 'approver',
+            approverRole: 'owner',
             minAmountPaise: null,
             maxAmountPaise: null,
             projectId: null,

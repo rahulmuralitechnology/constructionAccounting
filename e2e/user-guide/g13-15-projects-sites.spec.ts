@@ -168,7 +168,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         narration: 'Enter 14 workers.',
       });
 
-      await guide.explainAndFill(att.getByLabel('Hours row 1'), '112', {
+      await guide.explainAndFill(att.getByLabel('Hours row 1', { exact: true }), '112', {
         label: 'Total man-hours',
         why: 'Drives labour cost comparison against budget.',
         narration: 'Enter 112 total hours and save attendance.',

@@ -143,7 +143,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
 
     await attSection.getByLabel('Activity row 1').fill('Footing PCC');
     await attSection.getByLabel('Workers row 1').fill('10');
-    await attSection.getByLabel('Hours row 1').fill('80');
+    await attSection.getByLabel('Hours row 1', { exact: true }).fill('80');
     await attSection.getByRole('button', { name: 'Save attendance' }).click();
 
     await expect(attSection.getByRole('table', { name: 'Attendance register' })).toContainText(
@@ -200,7 +200,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await attSection.getByRole('combobox', { name: 'Contractor row 2' }).click();
     await appPage.getByRole('option', { name: /Shankar Labour Gang/ }).click();
     await attSection.getByLabel('Workers row 2').fill('5');
-    await attSection.getByLabel('Hours row 2').fill('40');
+    await attSection.getByLabel('Hours row 2', { exact: true }).fill('40');
 
     // Atomic validation failure leaves valid row 1 intact
     await attSection.getByRole('button', { name: 'Save attendance' }).click();

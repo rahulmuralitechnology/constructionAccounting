@@ -66,7 +66,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
     await page.goto('/');
     try {
       const company = await createCompanyViaApi(ownerApi, 'Equipment Hire');
-      grantCompany(pm.email, company.code, 'project_manager');
+      grantCompany(pm.email, company.code, 'accountant');
       const pmId = await userIdOf(pmApi);
       const supplierRes = await ownerApi.post(`/api/c/${company.id}/parties`, {
         data: {
@@ -121,6 +121,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       await expect(costSection.getByLabel('Total actual cost')).toHaveText(rupees(0));
 
       await openWorkspaceTab(page, 'Site Operations');
+      await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
       const section = page.getByRole('region', { name: 'Equipment hire' });
       await expect(
         section.getByRole('heading', { level: 2, name: 'Equipment hire' }),
@@ -177,6 +178,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
       await openWorkspaceTab(page, 'Site Operations');
+      await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
       await expect(
         page.getByRole('region', { name: 'Equipment hire' }).getByLabel('Equipment hire cost'),
       ).toHaveText(rupees(45_000));
@@ -202,6 +204,7 @@ test.describe('F5.07 — Equipment and hire costs', () => {
       await page.reload();
       await expect(page.getByRole('heading', { level: 1, name: project.name })).toBeVisible();
       await openWorkspaceTab(page, 'Site Operations');
+      await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
       await expect(
         page
           .getByRole('region', { name: 'Equipment hire' })

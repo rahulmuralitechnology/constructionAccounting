@@ -505,7 +505,7 @@ test.describe('F7.11 Responsive interface', () => {
     await appPage.getByRole('option', { name: `${contractor.code} · ${contractor.name}` }).click();
     await attendanceSection.getByLabel('Activity row 1').fill('Shuttering');
     await attendanceSection.getByLabel('Workers row 1').fill('8');
-    await attendanceSection.getByLabel('Hours row 1').fill('64');
+    await attendanceSection.getByLabel('Hours row 1', { exact: true }).fill('64');
     await attendanceSection.getByRole('button', { name: 'Save attendance' }).click();
     await expect(appPage.getByText('Recorded 1 attendance entry.', { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(appPage);
