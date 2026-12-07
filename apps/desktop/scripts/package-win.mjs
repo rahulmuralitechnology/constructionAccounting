@@ -19,7 +19,7 @@ if ((!certFile || !certPass) && !allowUnsigned) {
 
 execFileSync(
   'pnpm',
-  ['exec', 'electron-builder', '--win', 'nsis', '--config', 'electron-builder.yml', '--publish', 'never'],
+  ['exec', 'electron-builder', '--win', 'nsis', '--x64', '--config', 'electron-builder.yml', '--publish', 'never'],
   {
     cwd: desktopDir,
     stdio: 'inherit',

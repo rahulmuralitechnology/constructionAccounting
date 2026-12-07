@@ -8,6 +8,7 @@ directories:
 files:
   - dist/**
   - renderer/**
+  - assets/**
   - package.json
   - "!**/node_modules/*/{README.md,README,readme.md,CHANGELOG.md,LICENSE}"
   - "!**/*.test.*"
@@ -16,14 +17,17 @@ win:
     - target: nsis
       arch:
         - x64
-  signingHashAlgorithms:
-    - sha256
   verifyUpdateCodeSignature: true
-  publisherName:
-    - LedgerWorks Construction Accounting
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
+    publisherName:
+      - LedgerWorks Construction Accounting
   artifactName: LedgerWorks-Setup-${version}.${ext}
 nsis:
   oneClick: false
+  installerLanguages:
+    - en_US
   perMachine: false
   allowElevation: true
   allowToChangeInstallationDirectory: true
