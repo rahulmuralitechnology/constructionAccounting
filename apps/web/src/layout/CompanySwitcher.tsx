@@ -101,11 +101,12 @@ export const CompanySwitcher = memo(function CompanySwitcher({
     <TextField
       select
       size="small"
-      label="Current company"
       value={current.id}
       onChange={(event) => navigate(`/c/${event.target.value}/${section}`)}
       slotProps={{
+        // Named for screen readers; a floating label is cut off by the top bar.
         select: {
+          SelectDisplayProps: { 'aria-label': 'Current company', 'aria-labelledby': undefined },
           onOpen: () => setMenuOpen(true),
           onClose: () => setMenuOpen(false),
           renderValue: () => (compact ? current.code : current.legalName),

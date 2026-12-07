@@ -232,6 +232,10 @@ export const theme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: 9,
+          // Short labels stay on one line; full-width buttons may wrap inside their column.
+          '@media (min-width:600px)': {
+            '&:not(.MuiButton-fullWidth)': { whiteSpace: 'nowrap', flexShrink: 0 },
+          },
           transition: 'background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease, transform 120ms ease',
         },
         containedPrimary: {
@@ -412,6 +416,10 @@ export const theme = createTheme({
         }),
       },
     },
+    MuiStack: {
+      // Real gaps, not margins: wrapped rows stay aligned with the first row.
+      defaultProps: { useFlexGap: true },
+    },
     MuiDialogTitle: {
       styleOverrides: {
         root: ({ theme: muiTheme }) => ({
@@ -430,6 +438,8 @@ export const theme = createTheme({
     MuiDialogContent: {
       styleOverrides: {
         root: ({ theme: muiTheme }) => ({
+          // MUI removes the top padding after a title, which cuts off the first field's label.
+          '.MuiDialogTitle-root + &.MuiDialogContent-root': { paddingTop: 8 },
           [muiTheme.breakpoints.down('sm')]: {
             paddingLeft: muiTheme.spacing(2),
             paddingRight: muiTheme.spacing(2),
@@ -446,6 +456,7 @@ export const theme = createTheme({
           paddingTop: 12,
           gap: 8,
           flexWrap: 'wrap',
+          '& > :not(style) ~ :not(style)': { marginLeft: 0 },
           [muiTheme.breakpoints.down('sm')]: {
             paddingLeft: muiTheme.spacing(2),
             paddingRight: muiTheme.spacing(2),

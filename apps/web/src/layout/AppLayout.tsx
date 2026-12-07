@@ -688,11 +688,11 @@ export function AppLayout() {
         <TextField
           size="small"
           fullWidth
-          label="Filter menu"
           placeholder="Filter menu..."
           value={menuFilter}
           onChange={(event) => setMenuFilter(event.target.value)}
           slotProps={{
+            htmlInput: { 'aria-label': 'Filter menu' },
             input: {
               startAdornment: (
                 <InputAdornment position="start">

@@ -10,7 +10,6 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import {
-  approvalDocumentLabel,
   validateCreateEditRequest,
   type ApprovalDocumentType,
   type EditRequest,
@@ -98,7 +97,7 @@ export function RequestEditDialog({
         <DialogContent>
           <Stack spacing={2.5} sx={{ mt: 0.5 }}>
             <DialogContentText>
-              This {approvalDocumentLabel(documentType).toLowerCase()} is{' '}
+              This entry is{' '}
               {isPosted ? 'posted' : 'approved'} and protected. Submit an edit request to the Owner
               explaining what needs to change. Until approved, the existing entry stays unchanged.
             </DialogContentText>

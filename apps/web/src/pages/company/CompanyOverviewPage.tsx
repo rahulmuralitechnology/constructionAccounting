@@ -6,6 +6,7 @@ import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardActionArea from '@mui/material/CardActionArea';
 import CardContent from '@mui/material/CardContent';
+import Container from '@mui/material/Container';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
@@ -317,685 +318,687 @@ export function CompanyOverviewPage() {
     draftInvoices.length;
 
   return (
-    <Stack spacing={3}>
-      <CompanyHeader
-        company={company}
-        title="Overview"
-        subtitle="Daily balances, pending work, and one-click shortcuts for this company."
-        actions={
-          (showSetupStrip && dismissed) || dailyGuideDismissed ? (
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              {showSetupStrip && dismissed && (
-                <Button size="small" variant="outlined" onClick={() => handleDismissSetup(false)}>
-                  Show setup checklist ({completedSetupCount}/{setupItems.length})
-                </Button>
-              )}
-              {dailyGuideDismissed && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  onClick={() => handleDismissDailyGuide(false)}
-                >
-                  Show daily guide
-                </Button>
-              )}
-            </Stack>
-          ) : undefined
-        }
-      />
-
-      {/* Setup progress strip: visible until completed (or dismissed) */}
-      {canViewAccounting && !isPm && !dismissed && (
-        <Paper
-          variant="outlined"
-          sx={{
-            p: { xs: 2, sm: 2.5 },
-            borderRadius: 1.5,
-            borderColor: allSetupDone ? 'rgba(5, 150, 105, 0.25)' : 'divider',
-            bgcolor: allSetupDone ? 'rgba(5, 150, 105, 0.03)' : 'background.paper',
-          }}
-        >
-          <Stack spacing={1.75}>
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
-            >
-              <Box sx={{ minWidth: 0 }}>
-                <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
-                  {allSetupDone
-                    ? 'Company setup ready'
-                    : `Setup progress: ${completedSetupCount} of ${setupItems.length} ready`}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {allSetupDone
-                    ? 'Starter Accounts, GST slabs, TDS sections, Bank/Cash, Contacts, and Projects are configured.'
-                    : 'Starter Accounts, GST slabs (0%–28%), and TDS sections were set up automatically. Complete the remaining basics below.'}
-                </Typography>
-              </Box>
-              <IconButton
-                size="small"
-                aria-label="Dismiss setup checklist"
-                onClick={() => handleDismissSetup(true)}
-              >
-                <CloseIcon fontSize="small" />
-              </IconButton>
-            </Stack>
-            <LinearProgress
-              variant="determinate"
-              value={(completedSetupCount / setupItems.length) * 100}
-              color={allSetupDone ? 'success' : 'primary'}
-              aria-label="Company setup progress"
-            />
-            <Grid container spacing={1.5}>
-              {setupItems.map((item) => (
-                <Grid key={item.id} size={{ xs: 12, sm: 6, lg: 3 }}>
-                  <Button
-                    component={RouterLink}
-                    to={item.to}
-                    fullWidth
-                    variant={item.done ? 'outlined' : 'contained'}
-                    color={item.done ? 'success' : 'primary'}
-                    size="small"
-                    startIcon={
-                      item.done ? (
-                        <CheckCircleIcon fontSize="small" />
-                      ) : (
-                        <RadioButtonUncheckedIcon fontSize="small" />
-                      )
-                    }
-                    sx={{
-                      height: '100%',
-                      justifyContent: 'flex-start',
-                      textAlign: 'left',
-                      py: 1,
-                      px: 1.5,
-                    }}
-                  >
-                    {item.label}
+    <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
+      <Stack spacing={3}>
+        <CompanyHeader
+          company={company}
+          title="Overview"
+          subtitle="Daily balances, pending work, and one-click shortcuts for this company."
+          actions={
+            (showSetupStrip && dismissed) || dailyGuideDismissed ? (
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                {showSetupStrip && dismissed && (
+                  <Button size="small" variant="outlined" onClick={() => handleDismissSetup(false)}>
+                    Show setup checklist ({completedSetupCount}/{setupItems.length})
                   </Button>
-                </Grid>
-              ))}
-            </Grid>
-            {allSetupDone && bills.length === 0 && invoices.length === 0 && canCreateAccounting && (
+                )}
+                {dailyGuideDismissed && (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => handleDismissDailyGuide(false)}
+                  >
+                    Show daily guide
+                  </Button>
+                )}
+              </Stack>
+            ) : undefined
+          }
+        />
+
+        {/* Setup progress strip: visible until completed (or dismissed) */}
+        {canViewAccounting && !isPm && !dismissed && (
+          <Paper
+            variant="outlined"
+            sx={{
+              p: { xs: 2, sm: 2.5 },
+              borderRadius: 1.5,
+              borderColor: allSetupDone ? 'rgba(5, 150, 105, 0.25)' : 'divider',
+              bgcolor: allSetupDone ? 'rgba(5, 150, 105, 0.03)' : 'background.paper',
+            }}
+          >
+            <Stack spacing={1.75}>
               <Stack
                 direction="row"
                 spacing={1}
-                useFlexGap
-                sx={{ flexWrap: 'wrap', alignItems: 'center', pt: 0.5 }}
+                sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}
               >
-                <Typography variant="body2" color="text.secondary">
-                  Next: record your first transaction:
-                </Typography>
-                <Button
-                  component={RouterLink}
-                  to={`${base}/bills/new`}
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
+                    {allSetupDone
+                      ? 'Company setup ready'
+                      : `Setup progress: ${completedSetupCount} of ${setupItems.length} ready`}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {allSetupDone
+                      ? 'Starter Accounts, GST slabs, TDS sections, Bank/Cash, Contacts, and Projects are configured.'
+                      : 'Starter Accounts, GST slabs (0%–28%), and TDS sections were set up automatically. Complete the remaining basics below.'}
+                  </Typography>
+                </Box>
+                <IconButton
                   size="small"
-                  variant="contained"
+                  aria-label="Dismiss setup checklist"
+                  onClick={() => handleDismissSetup(true)}
                 >
-                  Record first Purchase Bill
-                </Button>
-                <Button
-                  component={RouterLink}
-                  to={`${base}/invoices/new`}
-                  size="small"
-                  variant="outlined"
-                >
-                  Create first Client Invoice
-                </Button>
+                  <CloseIcon fontSize="small" />
+                </IconButton>
               </Stack>
-            )}
-          </Stack>
-        </Paper>
-      )}
-
-      {/* Role-tailored daily workflow guide */}
-      <DailyWorkflowGuide
-        company={company}
-        pendingApprovalsCount={approvals.length}
-        hasContacts={parties.length > 0}
-        hasProjects={projects.length > 0}
-        onOpenTaskChooser={() => setTaskChooserOpen(true)}
-        dismissed={dailyGuideDismissed}
-        onDismiss={() => handleDismissDailyGuide(true)}
-      />
-
-      {/* One-click quick actions */}
-      {(canViewProjects || canCreateAccounting) && (
-        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 1.5 }}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 1.5 }}
-          >
-            <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
-              Quick actions
-            </Typography>
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-              <Button
-                size="small"
-                variant="text"
-                startIcon={<PlayCircleOutlineIcon />}
-                onClick={() => setTourOpen(true)}
-              >
-                2-min tour
-              </Button>
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<HelpOutlineIcon />}
-                onClick={() => setTaskChooserOpen(true)}
-              >
-                What happened today?
-              </Button>
-            </Stack>
-          </Stack>
-          <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
-            {canViewProjects && (
-              <>
-                <Button
-                  variant="contained"
-                  color="primary"
-                  startIcon={<EngineeringIcon />}
-                  onClick={handleAttendanceClick}
-                >
-                  Mark Today&apos;s Attendance
-                </Button>
-                <Menu
-                  anchorEl={attendanceAnchor}
-                  open={Boolean(attendanceAnchor)}
-                  onClose={() => setAttendanceAnchor(null)}
-                >
-                  {activeProjects.map((project) => (
-                    <MenuItem
-                      key={project.id}
-                      onClick={() => {
-                        setAttendanceAnchor(null);
-                        navigate(`${base}/projects/${project.id}`);
-                      }}
-                    >
-                      {project.name}
-                    </MenuItem>
-                  ))}
-                  <Divider />
-                  <MenuItem
-                    onClick={() => {
-                      setAttendanceAnchor(null);
-                      navigate(`${base}/projects`);
-                    }}
-                  >
-                    All projects
-                  </MenuItem>
-                </Menu>
-              </>
-            )}
-            {canCreateAccounting && (
-              <Button
-                variant="outlined"
-                startIcon={<ReceiptIcon />}
-                onClick={() => navigate(`${base}/expenses/new`)}
-              >
-                Quick Expense
-              </Button>
-            )}
-            {canCreateAccounting && !isPm && (
-              <>
-                <Button
-                  variant="outlined"
-                  startIcon={<RequestQuoteIcon />}
-                  onClick={() => navigate(`${base}/bills/new`)}
-                >
-                  New Purchase Bill
-                </Button>
-                <Button
-                  variant="outlined"
-                  startIcon={<DescriptionIcon />}
-                  onClick={() => navigate(`${base}/invoices/new`)}
-                >
-                  New Client Invoice
-                </Button>
-                <Button
-                  variant="outlined"
-                  startIcon={<PaymentsIcon />}
-                  onClick={() => navigate(`${base}/payments/new`)}
-                >
-                  Record Payment
-                </Button>
-                <Button
-                  variant="outlined"
-                  startIcon={<AccountBalanceIcon />}
-                  onClick={() => navigate(`${base}/receipts/new`)}
-                >
-                  Money Received
-                </Button>
-              </>
-            )}
-            {canCreateAccounting && !isPm && (
-              <Button
-                variant="text"
-                startIcon={<GroupAddIcon />}
-                onClick={() => navigate(`${base}/parties/new`)}
-              >
-                New Contact
-              </Button>
-            )}
-            {canCreateProjects && (
-              <Button
-                variant="text"
-                startIcon={<AddIcon />}
-                onClick={() => navigate(`${base}/projects?new=1`)}
-              >
-                New Project
-              </Button>
-            )}
-          </Stack>
-        </Paper>
-      )}
-
-      {/* Plain-English KPI cards */}
-      <Grid container spacing={2}>
-        {canViewAccounting && (
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-            <Card variant="outlined" sx={{ height: '100%' }}>
-              <CardActionArea
-                component={RouterLink}
-                to={`${base}/cash-position`}
-                sx={{ height: '100%' }}
-              >
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack
-                    direction="row"
-                    sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
-                  >
-                    <Typography variant="overline" color="text.secondary">
-                      Cash &amp; Bank
-                    </Typography>
-                    <Box
-                      aria-hidden="true"
+              <LinearProgress
+                variant="determinate"
+                value={(completedSetupCount / setupItems.length) * 100}
+                color={allSetupDone ? 'success' : 'primary'}
+                aria-label="Company setup progress"
+              />
+              <Grid container spacing={1.5}>
+                {setupItems.map((item) => (
+                  <Grid key={item.id} size={{ xs: 12, sm: 6, lg: 3 }}>
+                    <Button
+                      component={RouterLink}
+                      to={item.to}
+                      fullWidth
+                      variant={item.done ? 'outlined' : 'contained'}
+                      color={item.done ? 'success' : 'primary'}
+                      size="small"
+                      startIcon={
+                        item.done ? (
+                          <CheckCircleIcon fontSize="small" />
+                        ) : (
+                          <RadioButtonUncheckedIcon fontSize="small" />
+                        )
+                      }
                       sx={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 2,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        bgcolor: 'rgba(5, 150, 105, 0.1)',
-                        color: 'success.main',
+                        height: '100%',
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        py: 1,
+                        px: 1.5,
                       }}
                     >
-                      <AccountBalanceIcon fontSize="small" />
-                    </Box>
-                  </Stack>
-                  <Typography
-                    variant="h5"
-                    sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
+                      {item.label}
+                    </Button>
+                  </Grid>
+                ))}
+              </Grid>
+              {allSetupDone && bills.length === 0 && invoices.length === 0 && canCreateAccounting && (
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: 'center', pt: 0.5 }}
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    Next: record your first transaction:
+                  </Typography>
+                  <Button
+                    component={RouterLink}
+                    to={`${base}/bills/new`}
+                    size="small"
+                    variant="contained"
                   >
-                    {formatPaise(cashTotalPaise)}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {bankAccounts.length === 1
-                      ? '1 bank or cash account'
-                      : `${bankAccounts.length} bank & cash accounts`}
-                  </Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          </Grid>
-        )}
-
-        {canViewAccounting && !isPm && (
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-            <Card variant="outlined" sx={{ height: '100%' }}>
-              <CardActionArea
-                component={RouterLink}
-                to={`${base}/invoices`}
-                sx={{ height: '100%' }}
-              >
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack
-                    direction="row"
-                    sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
+                    Record first Purchase Bill
+                  </Button>
+                  <Button
+                    component={RouterLink}
+                    to={`${base}/invoices/new`}
+                    size="small"
+                    variant="outlined"
                   >
-                    <Typography variant="overline" color="text.secondary">
-                      To Collect
-                    </Typography>
-                    <Box
-                      aria-hidden="true"
-                      sx={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 2,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        bgcolor: 'rgba(37, 99, 235, 0.1)',
-                        color: 'info.main',
-                      }}
-                    >
-                      <DescriptionIcon fontSize="small" />
-                    </Box>
-                  </Stack>
-                  <Typography
-                    variant="h5"
-                    sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {formatPaise(receivableStats.totalPaise)}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {receivableStats.openCount === 1
-                      ? '1 unpaid client invoice'
-                      : `${receivableStats.openCount} unpaid client invoices`}
-                  </Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          </Grid>
-        )}
-
-        {canViewAccounting && !isPm && (
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-            <Card variant="outlined" sx={{ height: '100%' }}>
-              <CardActionArea
-                component={RouterLink}
-                to={`${base}/payables`}
-                sx={{ height: '100%' }}
-              >
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack
-                    direction="row"
-                    sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
-                  >
-                    <Typography variant="overline" color="text.secondary">
-                      To Pay
-                    </Typography>
-                    <Box
-                      aria-hidden="true"
-                      sx={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 2,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        bgcolor: 'rgba(217, 119, 6, 0.12)',
-                        color: 'warning.main',
-                      }}
-                    >
-                      <RequestQuoteIcon fontSize="small" />
-                    </Box>
-                  </Stack>
-                  <Typography
-                    variant="h5"
-                    sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {formatPaise(payableStats.totalPaise)}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {payableStats.openCount === 1
-                      ? '1 unpaid purchase bill'
-                      : `${payableStats.openCount} unpaid purchase bills`}
-                  </Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          </Grid>
-        )}
-
-        {canViewProjects && (
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-            <Card variant="outlined" sx={{ height: '100%' }}>
-              <CardActionArea
-                component={RouterLink}
-                to={`${base}/projects`}
-                sx={{ height: '100%' }}
-              >
-                <CardContent sx={{ p: 2.5 }}>
-                  <Stack
-                    direction="row"
-                    sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
-                  >
-                    <Typography variant="overline" color="text.secondary">
-                      Active Projects
-                    </Typography>
-                    <Box
-                      aria-hidden="true"
-                      sx={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 2,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        bgcolor: 'rgba(47, 43, 74, 0.08)',
-                        color: 'primary.main',
-                      }}
-                    >
-                      <EngineeringIcon fontSize="small" />
-                    </Box>
-                  </Stack>
-                  <Typography
-                    variant="h5"
-                    sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {activeProjects.length}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {projects.length === 1
-                      ? '1 total project'
-                      : `${projects.length} total projects`}
-                  </Typography>
-                </CardContent>
-              </CardActionArea>
-            </Card>
-          </Grid>
-        )}
-      </Grid>
-
-      {/* Pending items & Active projects */}
-      <Grid container spacing={3}>
-        <Grid size={{ xs: 12, md: 7 }}>
-          <Paper variant="outlined" sx={{ height: '100%', borderRadius: 1.5, overflow: 'hidden' }}>
-            <Stack
-              direction="row"
-              sx={{ px: 2.5, py: 2, justifyContent: 'space-between', alignItems: 'center' }}
-            >
-              <Typography variant="h6" component="h2">
-                Pending items
-              </Typography>
-              {pendingCount > 0 && (
-                <Chip size="small" color="warning" label={`${pendingCount} open`} />
+                    Create first Client Invoice
+                  </Button>
+                </Stack>
               )}
             </Stack>
-            <Divider />
-            {pendingCount === 0 ? (
-              <Box sx={{ px: 2.5, pb: 2.5 }}>
-                <Alert severity="success" variant="outlined">
-                  Everything is up to date — no approvals, drafts, or overdue items right now.
-                </Alert>
-              </Box>
-            ) : (
-              <List aria-label="Pending items" disablePadding>
-                {approvals.length > 0 && (
-                  <ListItemButton component={RouterLink} to={`${base}/approvals`}>
-                    <ListItemIcon>
-                      <FactCheckIcon color="warning" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={`${approvals.length} approval${approvals.length === 1 ? '' : 's'} awaiting action`}
-                      secondary="Review and approve or return submitted bills, invoices, and claims"
-                    />
-                    <ArrowForwardIcon fontSize="small" color="action" />
-                  </ListItemButton>
-                )}
-
-                {payableStats.overdueCount > 0 && (
-                  <ListItemButton component={RouterLink} to={`${base}/payables`}>
-                    <ListItemIcon>
-                      <ScheduleIcon color="error" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={`${payableStats.overdueCount} overdue purchase bill${payableStats.overdueCount === 1 ? '' : 's'}`}
-                      secondary={`${formatPaise(payableStats.overduePaise)} past due date`}
-                    />
-                    <ArrowForwardIcon fontSize="small" color="action" />
-                  </ListItemButton>
-                )}
-
-                {receivableStats.overdueCount > 0 && (
-                  <ListItemButton component={RouterLink} to={`${base}/invoices`}>
-                    <ListItemIcon>
-                      <ScheduleIcon color="warning" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={`${receivableStats.overdueCount} overdue client invoice${receivableStats.overdueCount === 1 ? '' : 's'}`}
-                      secondary={`${formatPaise(receivableStats.overduePaise)} past due date`}
-                    />
-                    <ArrowForwardIcon fontSize="small" color="action" />
-                  </ListItemButton>
-                )}
-
-                {dueRecurring.length > 0 && (
-                  <ListItemButton component={RouterLink} to={`${base}/recurring-bills`}>
-                    <ListItemIcon>
-                      <EventRepeatIcon color="primary" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={`${dueRecurring.length} due recurring bill${dueRecurring.length === 1 ? '' : 's'}`}
-                      secondary="Generate or review scheduled recurring supplier bills"
-                    />
-                    <ArrowForwardIcon fontSize="small" color="action" />
-                  </ListItemButton>
-                )}
-
-                {draftBills.slice(0, 3).map((bill) => (
-                  <ListItemButton
-                    key={bill.id}
-                    component={RouterLink}
-                    to={`${base}/bills/${bill.id}`}
-                  >
-                    <ListItemIcon>
-                      <RequestQuoteIcon color="action" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={`Draft bill ${bill.supplierInvoiceNumber || '(No number)'} · ${bill.partyName}`}
-                      secondary={`${formatIsoDate(bill.invoiceDate)} · ${formatPaise(bill.totalPaise)}`}
-                    />
-                    <Chip
-                      size="small"
-                      label={bill.status === 'rejected' ? 'Returned' : 'Draft'}
-                      color={bill.status === 'rejected' ? 'error' : 'default'}
-                    />
-                  </ListItemButton>
-                ))}
-
-                {draftInvoices.slice(0, 3).map((invoice) => (
-                  <ListItemButton
-                    key={invoice.id}
-                    component={RouterLink}
-                    to={`${base}/invoices/${invoice.id}`}
-                  >
-                    <ListItemIcon>
-                      <DescriptionIcon color="action" />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={`Draft invoice ${invoice.invoiceNumber} · ${invoice.partyName}`}
-                      secondary={`${formatIsoDate(invoice.invoiceDate)} · ${formatPaise(invoice.totalPaise)}`}
-                    />
-                    <Chip
-                      size="small"
-                      label={invoice.status === 'rejected' ? 'Returned' : 'Draft'}
-                      color={invoice.status === 'rejected' ? 'error' : 'default'}
-                    />
-                  </ListItemButton>
-                ))}
-              </List>
-            )}
           </Paper>
-        </Grid>
+        )}
 
-        {canViewProjects && (
-          <Grid size={{ xs: 12, md: 5 }}>
-            <Paper
-              variant="outlined"
-              sx={{ height: '100%', borderRadius: 1.5, overflow: 'hidden' }}
+        {/* Role-tailored daily workflow guide */}
+        <DailyWorkflowGuide
+          company={company}
+          pendingApprovalsCount={approvals.length}
+          hasContacts={parties.length > 0}
+          hasProjects={projects.length > 0}
+          onOpenTaskChooser={() => setTaskChooserOpen(true)}
+          dismissed={dailyGuideDismissed}
+          onDismiss={() => handleDismissDailyGuide(true)}
+        />
+
+        {/* One-click quick actions */}
+        {(canViewProjects || canCreateAccounting) && (
+          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 1.5 }}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 1.5 }}
             >
-              <Stack
-                direction="row"
-                sx={{
-                  px: 2.5,
-                  py: 2,
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <Typography variant="h6" component="h2">
-                  Active projects
-                </Typography>
-                <Button size="small" component={RouterLink} to={`${base}/projects`}>
-                  All projects
+              <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
+                Quick actions
+              </Typography>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Button
+                  size="small"
+                  variant="text"
+                  startIcon={<PlayCircleOutlineIcon />}
+                  onClick={() => setTourOpen(true)}
+                >
+                  2-min tour
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<HelpOutlineIcon />}
+                  onClick={() => setTaskChooserOpen(true)}
+                >
+                  What happened today?
                 </Button>
               </Stack>
-              <Divider />
-              {activeProjects.length === 0 ? (
-                <Box sx={{ px: 2.5, pb: 2.5 }}>
-                  <Typography color="text.secondary" variant="body2" sx={{ mb: 1.5 }}>
-                    No active projects yet. Create a project to track site costs, attendance, and
-                    client billing.
-                  </Typography>
-                  {canCreateProjects && (
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<AddIcon />}
-                      onClick={() => navigate(`${base}/projects?new=1`)}
+            </Stack>
+            <Stack direction="row" spacing={1.25} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              {canViewProjects && (
+                <>
+                  <Button
+                    variant="contained"
+                    color="primary"
+                    startIcon={<EngineeringIcon />}
+                    onClick={handleAttendanceClick}
+                  >
+                    Mark Today&apos;s Attendance
+                  </Button>
+                  <Menu
+                    anchorEl={attendanceAnchor}
+                    open={Boolean(attendanceAnchor)}
+                    onClose={() => setAttendanceAnchor(null)}
+                  >
+                    {activeProjects.map((project) => (
+                      <MenuItem
+                        key={project.id}
+                        onClick={() => {
+                          setAttendanceAnchor(null);
+                          navigate(`${base}/projects/${project.id}`);
+                        }}
+                      >
+                        {project.name}
+                      </MenuItem>
+                    ))}
+                    <Divider />
+                    <MenuItem
+                      onClick={() => {
+                        setAttendanceAnchor(null);
+                        navigate(`${base}/projects`);
+                      }}
                     >
-                      New Project
-                    </Button>
-                  )}
+                      All projects
+                    </MenuItem>
+                  </Menu>
+                </>
+              )}
+              {canCreateAccounting && (
+                <Button
+                  variant="outlined"
+                  startIcon={<ReceiptIcon />}
+                  onClick={() => navigate(`${base}/expenses/new`)}
+                >
+                  Quick Expense
+                </Button>
+              )}
+              {canCreateAccounting && !isPm && (
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<RequestQuoteIcon />}
+                    onClick={() => navigate(`${base}/bills/new`)}
+                  >
+                    New Purchase Bill
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    startIcon={<DescriptionIcon />}
+                    onClick={() => navigate(`${base}/invoices/new`)}
+                  >
+                    New Client Invoice
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    startIcon={<PaymentsIcon />}
+                    onClick={() => navigate(`${base}/payments/new`)}
+                  >
+                    Record Payment
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    startIcon={<AccountBalanceIcon />}
+                    onClick={() => navigate(`${base}/receipts/new`)}
+                  >
+                    Money Received
+                  </Button>
+                </>
+              )}
+              {canCreateAccounting && !isPm && (
+                <Button
+                  variant="text"
+                  startIcon={<GroupAddIcon />}
+                  onClick={() => navigate(`${base}/parties/new`)}
+                >
+                  New Contact
+                </Button>
+              )}
+              {canCreateProjects && (
+                <Button
+                  variant="text"
+                  startIcon={<AddIcon />}
+                  onClick={() => navigate(`${base}/projects?new=1`)}
+                >
+                  New Project
+                </Button>
+              )}
+            </Stack>
+          </Paper>
+        )}
+
+        {/* Plain-English KPI cards */}
+        <Grid container spacing={2}>
+          {canViewAccounting && (
+            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+              <Card variant="outlined" sx={{ height: '100%' }}>
+                <CardActionArea
+                  component={RouterLink}
+                  to={`${base}/cash-position`}
+                  sx={{ height: '100%' }}
+                >
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Stack
+                      direction="row"
+                      sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
+                    >
+                      <Typography variant="overline" color="text.secondary">
+                        Cash &amp; Bank
+                      </Typography>
+                      <Box
+                        aria-hidden="true"
+                        sx={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 2,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: 'rgba(5, 150, 105, 0.1)',
+                          color: 'success.main',
+                        }}
+                      >
+                        <AccountBalanceIcon fontSize="small" />
+                      </Box>
+                    </Stack>
+                    <Typography
+                      variant="h5"
+                      sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {formatPaise(cashTotalPaise)}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      {bankAccounts.length === 1
+                        ? '1 bank or cash account'
+                        : `${bankAccounts.length} bank & cash accounts`}
+                    </Typography>
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            </Grid>
+          )}
+
+          {canViewAccounting && !isPm && (
+            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+              <Card variant="outlined" sx={{ height: '100%' }}>
+                <CardActionArea
+                  component={RouterLink}
+                  to={`${base}/invoices`}
+                  sx={{ height: '100%' }}
+                >
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Stack
+                      direction="row"
+                      sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
+                    >
+                      <Typography variant="overline" color="text.secondary">
+                        To Collect
+                      </Typography>
+                      <Box
+                        aria-hidden="true"
+                        sx={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 2,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: 'rgba(37, 99, 235, 0.1)',
+                          color: 'info.main',
+                        }}
+                      >
+                        <DescriptionIcon fontSize="small" />
+                      </Box>
+                    </Stack>
+                    <Typography
+                      variant="h5"
+                      sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {formatPaise(receivableStats.totalPaise)}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      {receivableStats.openCount === 1
+                        ? '1 unpaid client invoice'
+                        : `${receivableStats.openCount} unpaid client invoices`}
+                    </Typography>
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            </Grid>
+          )}
+
+          {canViewAccounting && !isPm && (
+            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+              <Card variant="outlined" sx={{ height: '100%' }}>
+                <CardActionArea
+                  component={RouterLink}
+                  to={`${base}/payables`}
+                  sx={{ height: '100%' }}
+                >
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Stack
+                      direction="row"
+                      sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
+                    >
+                      <Typography variant="overline" color="text.secondary">
+                        To Pay
+                      </Typography>
+                      <Box
+                        aria-hidden="true"
+                        sx={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 2,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: 'rgba(217, 119, 6, 0.12)',
+                          color: 'warning.main',
+                        }}
+                      >
+                        <RequestQuoteIcon fontSize="small" />
+                      </Box>
+                    </Stack>
+                    <Typography
+                      variant="h5"
+                      sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {formatPaise(payableStats.totalPaise)}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      {payableStats.openCount === 1
+                        ? '1 unpaid purchase bill'
+                        : `${payableStats.openCount} unpaid purchase bills`}
+                    </Typography>
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            </Grid>
+          )}
+
+          {canViewProjects && (
+            <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+              <Card variant="outlined" sx={{ height: '100%' }}>
+                <CardActionArea
+                  component={RouterLink}
+                  to={`${base}/projects`}
+                  sx={{ height: '100%' }}
+                >
+                  <CardContent sx={{ p: 2.5 }}>
+                    <Stack
+                      direction="row"
+                      sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}
+                    >
+                      <Typography variant="overline" color="text.secondary">
+                        Active Projects
+                      </Typography>
+                      <Box
+                        aria-hidden="true"
+                        sx={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: 2,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: 'rgba(47, 43, 74, 0.08)',
+                          color: 'primary.main',
+                        }}
+                      >
+                        <EngineeringIcon fontSize="small" />
+                      </Box>
+                    </Stack>
+                    <Typography
+                      variant="h5"
+                      sx={{ fontWeight: 700, fontSize: '1.5rem', fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {activeProjects.length}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      {projects.length === 1
+                        ? '1 total project'
+                        : `${projects.length} total projects`}
+                    </Typography>
+                  </CardContent>
+                </CardActionArea>
+              </Card>
+            </Grid>
+          )}
+        </Grid>
+
+        {/* Pending items & Active projects */}
+        <Grid container spacing={3}>
+          <Grid size={{ xs: 12, md: 7 }}>
+            <Paper variant="outlined" sx={{ height: '100%', borderRadius: 1.5, overflow: 'hidden' }}>
+              <Stack
+                direction="row"
+                sx={{ px: 2.5, py: 2, justifyContent: 'space-between', alignItems: 'center' }}
+              >
+                <Typography variant="h6" component="h2">
+                  Pending items
+                </Typography>
+                {pendingCount > 0 && (
+                  <Chip size="small" color="warning" label={`${pendingCount} open`} />
+                )}
+              </Stack>
+              <Divider />
+              {pendingCount === 0 ? (
+                <Box sx={{ px: 2.5, pb: 2.5 }}>
+                  <Alert severity="success" variant="outlined">
+                    Everything is up to date — no approvals, drafts, or overdue items right now.
+                  </Alert>
                 </Box>
               ) : (
-                <List aria-label="Active projects" disablePadding>
-                  {activeProjects.slice(0, 5).map((project) => (
-                    <ListItemButton
-                      key={project.id}
-                      component={RouterLink}
-                      to={`${base}/projects/${project.id}`}
-                    >
+                <List aria-label="Pending items" disablePadding>
+                  {approvals.length > 0 && (
+                    <ListItemButton component={RouterLink} to={`${base}/approvals`}>
+                      <ListItemIcon>
+                        <FactCheckIcon color="warning" />
+                      </ListItemIcon>
                       <ListItemText
-                        primary={project.name}
-                        secondary={
-                          project.clientName
-                            ? `${project.clientName} · ${project.code}`
-                            : project.code
-                        }
+                        primary={`${approvals.length} approval${approvals.length === 1 ? '' : 's'} awaiting action`}
+                        secondary="Review and approve or return submitted bills, invoices, and claims"
                       />
-                      <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
-                        {formatPaise(project.contractValuePaise)}
-                      </Typography>
+                      <ArrowForwardIcon fontSize="small" color="action" />
+                    </ListItemButton>
+                  )}
+
+                  {payableStats.overdueCount > 0 && (
+                    <ListItemButton component={RouterLink} to={`${base}/payables`}>
+                      <ListItemIcon>
+                        <ScheduleIcon color="error" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={`${payableStats.overdueCount} overdue purchase bill${payableStats.overdueCount === 1 ? '' : 's'}`}
+                        secondary={`${formatPaise(payableStats.overduePaise)} past due date`}
+                      />
+                      <ArrowForwardIcon fontSize="small" color="action" />
+                    </ListItemButton>
+                  )}
+
+                  {receivableStats.overdueCount > 0 && (
+                    <ListItemButton component={RouterLink} to={`${base}/invoices`}>
+                      <ListItemIcon>
+                        <ScheduleIcon color="warning" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={`${receivableStats.overdueCount} overdue client invoice${receivableStats.overdueCount === 1 ? '' : 's'}`}
+                        secondary={`${formatPaise(receivableStats.overduePaise)} past due date`}
+                      />
+                      <ArrowForwardIcon fontSize="small" color="action" />
+                    </ListItemButton>
+                  )}
+
+                  {dueRecurring.length > 0 && (
+                    <ListItemButton component={RouterLink} to={`${base}/recurring-bills`}>
+                      <ListItemIcon>
+                        <EventRepeatIcon color="primary" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={`${dueRecurring.length} due recurring bill${dueRecurring.length === 1 ? '' : 's'}`}
+                        secondary="Generate or review scheduled recurring supplier bills"
+                      />
+                      <ArrowForwardIcon fontSize="small" color="action" />
+                    </ListItemButton>
+                  )}
+
+                  {draftBills.slice(0, 3).map((bill) => (
+                    <ListItemButton
+                      key={bill.id}
+                      component={RouterLink}
+                      to={`${base}/bills/${bill.id}`}
+                    >
+                      <ListItemIcon>
+                        <RequestQuoteIcon color="action" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={`Draft bill ${bill.supplierInvoiceNumber || '(No number)'} · ${bill.partyName}`}
+                        secondary={`${formatIsoDate(bill.invoiceDate)} · ${formatPaise(bill.totalPaise)}`}
+                      />
+                      <Chip
+                        size="small"
+                        label={bill.status === 'rejected' ? 'Returned' : 'Draft'}
+                        color={bill.status === 'rejected' ? 'error' : 'default'}
+                      />
+                    </ListItemButton>
+                  ))}
+
+                  {draftInvoices.slice(0, 3).map((invoice) => (
+                    <ListItemButton
+                      key={invoice.id}
+                      component={RouterLink}
+                      to={`${base}/invoices/${invoice.id}`}
+                    >
+                      <ListItemIcon>
+                        <DescriptionIcon color="action" />
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={`Draft invoice ${invoice.invoiceNumber} · ${invoice.partyName}`}
+                        secondary={`${formatIsoDate(invoice.invoiceDate)} · ${formatPaise(invoice.totalPaise)}`}
+                      />
+                      <Chip
+                        size="small"
+                        label={invoice.status === 'rejected' ? 'Returned' : 'Draft'}
+                        color={invoice.status === 'rejected' ? 'error' : 'default'}
+                      />
                     </ListItemButton>
                   ))}
                 </List>
               )}
             </Paper>
           </Grid>
-        )}
-      </Grid>
 
-      <TaskChooserDialog
-        open={taskChooserOpen}
-        onClose={() => setTaskChooserOpen(false)}
-        companyId={company.id}
-        canCreateAccounting={canCreateAccounting}
-        canViewProjects={canViewProjects}
-        canCreateProjects={canCreateProjects}
-        activeProjects={activeProjects}
-      />
+          {canViewProjects && (
+            <Grid size={{ xs: 12, md: 5 }}>
+              <Paper
+                variant="outlined"
+                sx={{ height: '100%', borderRadius: 1.5, overflow: 'hidden' }}
+              >
+                <Stack
+                  direction="row"
+                  sx={{
+                    px: 2.5,
+                    py: 2,
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <Typography variant="h6" component="h2">
+                    Active projects
+                  </Typography>
+                  <Button size="small" component={RouterLink} to={`${base}/projects`}>
+                    All projects
+                  </Button>
+                </Stack>
+                <Divider />
+                {activeProjects.length === 0 ? (
+                  <Box sx={{ px: 2.5, pb: 2.5 }}>
+                    <Typography color="text.secondary" variant="body2" sx={{ mb: 1.5 }}>
+                      No active projects yet. Create a project to track site costs, attendance, and
+                      client billing.
+                    </Typography>
+                    {canCreateProjects && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<AddIcon />}
+                        onClick={() => navigate(`${base}/projects?new=1`)}
+                      >
+                        New Project
+                      </Button>
+                    )}
+                  </Box>
+                ) : (
+                  <List aria-label="Active projects" disablePadding>
+                    {activeProjects.slice(0, 5).map((project) => (
+                      <ListItemButton
+                        key={project.id}
+                        component={RouterLink}
+                        to={`${base}/projects/${project.id}`}
+                      >
+                        <ListItemText
+                          primary={project.name}
+                          secondary={
+                            project.clientName
+                              ? `${project.clientName} · ${project.code}`
+                              : project.code
+                          }
+                        />
+                        <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+                          {formatPaise(project.contractValuePaise)}
+                        </Typography>
+                      </ListItemButton>
+                    ))}
+                  </List>
+                )}
+              </Paper>
+            </Grid>
+          )}
+        </Grid>
 
-      <GettingStartedDialog
-        open={tourOpen}
-        onClose={() => setTourOpen(false)}
-        isOwner={company.role === null}
-      />
-    </Stack>
+        <TaskChooserDialog
+          open={taskChooserOpen}
+          onClose={() => setTaskChooserOpen(false)}
+          companyId={company.id}
+          canCreateAccounting={canCreateAccounting}
+          canViewProjects={canViewProjects}
+          canCreateProjects={canCreateProjects}
+          activeProjects={activeProjects}
+        />
+
+        <GettingStartedDialog
+          open={tourOpen}
+          onClose={() => setTourOpen(false)}
+          isOwner={company.role === null}
+        />
+      </Stack>
+    </Container>
   );
 }
