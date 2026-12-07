@@ -21,14 +21,12 @@ import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import EditIcon from '@mui/icons-material/Edit';
-import SendIcon from '@mui/icons-material/Send';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import type { SessionInfo } from '@ledgerworks/core';
 import {
   INTERCOMPANY_STATUS_LABELS,
   can,
   canEditIntercompany,
-  canSubmitIntercompany,
   formatBalance,
   formatIsoDate,
   formatPaise,
@@ -47,7 +45,6 @@ import {
   approveIntercompanyTransaction,
   getIntercompanyTransaction,
   rejectIntercompanyTransaction,
-  submitIntercompanyTransaction,
 } from '../../api';
 import { InterCompanyDialog } from './InterCompanyDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
@@ -187,7 +184,7 @@ export function InterCompanyPage() {
       sortable: false,
       filterable: false,
       renderCell: ({ row }) => {
-        if (!row.sourceVoucher && !row.targetVoucher) return 'Pending approval';
+        if (!row.sourceVoucher && !row.targetVoucher) return 'Not posted';
         return (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
             {row.sourceVoucher && (
@@ -417,10 +414,6 @@ function InterCompanyDetailDialog({
     detail?.status === 'draft' &&
     Boolean(srcSummary && tgtSummary) &&
     (session.user.isOwner || canEditIntercompany(srcSummary!.role, tgtSummary!.role));
-  const canSubmit =
-    detail?.status === 'draft' &&
-    Boolean(srcSummary && tgtSummary) &&
-    (session.user.isOwner || canSubmitIntercompany(srcSummary!.role, tgtSummary!.role));
   const approvalBlocker = detail
     ? intercompanyApprovalBlocker({
         status: detail.status,
@@ -432,21 +425,6 @@ function InterCompanyDetailDialog({
       })
     : null;
 
-  async function handleSubmitForApproval() {
-    if (!detail) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const updated = await submitIntercompanyTransaction(detail.id);
-      setDetail(updated);
-      onUpdated(updated, `${updated.documentNumber} submitted for approval.`);
-    } catch (err) {
-      setError(messageOf(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleApproveAndPost() {
     if (!detail) return;
     setBusy(true);
@@ -456,7 +434,7 @@ function InterCompanyDetailDialog({
       setDetail(updated);
       onUpdated(
         updated,
-        `${updated.documentNumber} approved and posted (${updated.sourceVoucher?.number ?? ''} & ${updated.targetVoucher?.number ?? ''}).`,
+        `${updated.documentNumber} posted (${updated.sourceVoucher?.number ?? ''} & ${updated.targetVoucher?.number ?? ''}).`,
       );
     } catch (err) {
       setError(messageOf(err));
@@ -783,17 +761,7 @@ function InterCompanyDetailDialog({
             Edit draft
           </Button>
         )}
-        {canSubmit && detail && (
-          <Button
-            variant="contained"
-            startIcon={<SendIcon />}
-            onClick={() => void handleSubmitForApproval()}
-            disabled={busy}
-          >
-            Submit for approval
-          </Button>
-        )}
-        {detail?.status === 'submitted' && !approvalBlocker && !rejecting && (
+        {detail && !approvalBlocker && !rejecting && (
           <>
             <Button
               variant="outlined"
@@ -801,7 +769,7 @@ function InterCompanyDetailDialog({
               onClick={() => setRejecting(true)}
               disabled={busy}
             >
-              Reject
+              Cancel transaction
             </Button>
             <Button
               variant="contained"
@@ -810,7 +778,7 @@ function InterCompanyDetailDialog({
               onClick={() => void handleApproveAndPost()}
               disabled={busy}
             >
-              Approve & post
+              Post to both companies
             </Button>
           </>
         )}

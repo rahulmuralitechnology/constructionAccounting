@@ -1,4 +1,5 @@
-import type { ApprovalDocumentType } from './approval';
+/** Owner permission is only asked for data already on a client's bill. */
+export type EditRequestDocumentType = 'client_bill';
 
 export type EditRequestStatus = 'pending' | 'approved' | 'rejected' | 'completed';
 
@@ -25,6 +26,8 @@ export interface EditRequestSnapshot {
   partyName?: string | null;
   narration?: string | null;
   voucherId?: string | null;
+  partyId?: string | null;
+  projectId?: string | null;
   lines: EditRequestSnapshotLine[];
 }
 
@@ -33,7 +36,7 @@ export interface EditRequest {
   companyId: string;
   companyCode?: string;
   companyName?: string;
-  documentType: ApprovalDocumentType;
+  documentType: EditRequestDocumentType;
   documentId: string;
   documentTitle: string;
   originalSnapshot: EditRequestSnapshot;
@@ -51,7 +54,7 @@ export interface EditRequest {
 }
 
 export interface CreateEditRequestInput {
-  documentType: ApprovalDocumentType;
+  documentType: EditRequestDocumentType;
   documentId: string;
   requestedChanges: string;
   reason: string;
@@ -69,7 +72,7 @@ export function validateCreateEditRequest(input: {
   const reason = input.reason.trim();
   if (!changes) errors.requestedChanges = 'Describe the changes you need to make.';
   else if (changes.length > 2000) errors.requestedChanges = 'Use at most 2000 characters.';
-  if (!reason) errors.reason = 'Explain why this approved entry needs to be edited.';
+  if (!reason) errors.reason = 'Explain why this bill needs to be edited.';
   else if (reason.length > 1000) errors.reason = 'Use at most 1000 characters.';
   return errors;
 }

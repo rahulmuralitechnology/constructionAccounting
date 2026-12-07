@@ -3,7 +3,6 @@ import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   accountingPeriods,
-  approvalWorkflows,
   dimensionValues,
   financialYears,
   ledgerGroups,
@@ -21,7 +20,6 @@ import {
   closedPeriodMessage,
   describeDimensions,
   diffRecords,
-  exceedsOfflineApprovalLimit,
   formatIsoDate,
   hasDeviceNumberPrefix,
   lockedPeriodMessage,
@@ -38,7 +36,6 @@ import {
   reversalLines,
   reversalNarration,
   validateReversal,
-  voucherApprovalTitle,
   type ReversalInput,
   type VoucherLineInput,
   isVoucherType,
@@ -53,12 +50,8 @@ import {
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
-import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
-import {
-  completeApprovedEditRequestInTx,
-  completeEditRequestByIdInTx,
-  findApprovedEditRequestForVoucherInTx,
-} from '../approvals/edit-request-store';
+import { latestRequest } from '../approvals/engine';
+import { findVoucherBillLockInTx } from '../client-bills/lock';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
@@ -309,7 +302,7 @@ export async function deleteDraftVoucherInTx(
 
 export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRouteOptions) {
   const { db, companyAccess } = options;
-  const allowed = (action: 'view' | 'create' | 'edit' | 'post' | 'approve' | 'admin') => ({
+  const allowed = (action: 'view' | 'create' | 'edit' | 'post' | 'admin') => ({
     preHandler: [...companyAccess, requirePermission('accounting', action)],
   });
 
@@ -524,23 +517,6 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
         if (voucher.status === 'posted') {
           throw new PostingError(409, 'VOUCHER_ALREADY_POSTED', 'This voucher is already posted.');
         }
-        if (voucher.status === 'submitted') {
-          throw new PostingError(
-            409,
-            'CONFLICT',
-            'This voucher is waiting for approval before it can be posted.',
-          );
-        }
-        if (voucher.status === 'rejected') {
-          throw new PostingError(409, 'CONFLICT', 'Rejected vouchers cannot be posted.');
-        }
-        if (voucher.status === 'draft' && request.company!.role !== null) {
-          throw new PostingError(
-            403,
-            'FORBIDDEN',
-            'Draft vouchers must be submitted for Owner approval before posting.',
-          );
-        }
         if (!voucher.reversalOfId) {
           const draftLines = await tx
             .select({ projectId: voucherLines.projectId, siteId: voucherLines.siteId })
@@ -585,18 +561,8 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
             'Only posted vouchers can be reversed. Edit or delete the draft instead.',
           );
         }
-        let approvedEditRequestId: string | null = null;
-        if (request.company!.role !== null) {
-          const approvedEdit = await findApprovedEditRequestForVoucherInTx(tx, original.id);
-          if (!approvedEdit) {
-            throw new PostingError(
-              403,
-              'FORBIDDEN',
-              'An Owner-approved edit request is required before reversing a posted voucher.',
-            );
-          }
-          approvedEditRequestId = approvedEdit.id;
-        }
+        const billLock = await findVoucherBillLockInTx(tx, request.company!.role, original.id);
+        if (billLock) throw new PostingError(409, billLock.code, billLock.message);
         if (original.reversalOfId) {
           throw new PostingError(
             409,
@@ -670,9 +636,6 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
           summary: `Reversed by ${number}`,
           changes: [{ field: 'reversedBy', label: 'Reversed by', before: null, after: number }],
         });
-        if (approvedEditRequestId) {
-          await completeEditRequestByIdInTx(tx, approvedEditRequestId);
-        }
         return (await loadVoucher(tx, id))!;
       });
       return reply.code(201).send(reversal);
@@ -690,7 +653,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
     }
   });
 
-  /** Asks to post a draft into a closed month; someone else must approve it. */
+  /** Records why a draft is being posted into a closed month, which allows it to be posted. */
   app.post(
     '/c/:companyId/vouchers/:voucherId/late-entry',
     allowed('post'),
@@ -737,57 +700,6 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
               lateEntryRequestedBy: actor.displayName,
               lateEntryRequestedById: actor.id,
               lateEntryRequestedAt: new Date(),
-              lateEntryApprovedBy: null,
-              lateEntryApprovedAt: null,
-              updatedAt: new Date(),
-            })
-            .where(eq(vouchers.id, voucher.id));
-          await recordAudit(tx, {
-            companyId,
-            entityType: 'voucher',
-            entityId: voucher.id,
-            action: 'edit',
-            actor,
-            summary: `Late entry requested: ${reason}`,
-          });
-          return (await loadVoucher(tx, voucher.id))!;
-        });
-      } catch (error) {
-        if (error instanceof PostingError) {
-          return send(reply, error.status, error.code, error.message);
-        }
-        throw error;
-      }
-    },
-  );
-
-  app.post(
-    '/c/:companyId/vouchers/:voucherId/late-entry/approve',
-    allowed('approve'),
-    async (request, reply) => {
-      const params = voucherParams.safeParse(request.params);
-      if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
-      const companyId = request.company!.id;
-      const actor = request.auth!.user;
-      try {
-        return await withCompany(db, companyId, async (tx) => {
-          const voucher = await lockDraft(tx, params.data.voucherId, 'edited');
-          if (!voucher.lateEntryRequestedBy) {
-            throw new PostingError(409, 'NOT_FOUND', 'No late entry has been requested.');
-          }
-          if (voucher.lateEntryApprovedAt) {
-            throw new PostingError(409, 'CONFLICT', 'This late entry is already approved.');
-          }
-          if (voucher.lateEntryRequestedById === actor.id) {
-            throw new PostingError(
-              403,
-              'FORBIDDEN',
-              'You requested this late entry, so someone else must approve it.',
-            );
-          }
-          await tx
-            .update(vouchers)
-            .set({
               lateEntryApprovedBy: actor.displayName,
               lateEntryApprovedAt: new Date(),
               updatedAt: new Date(),
@@ -797,9 +709,9 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
             companyId,
             entityType: 'voucher',
             entityId: voucher.id,
-            action: 'approve',
+            action: 'edit',
             actor,
-            summary: 'Late entry approved',
+            summary: `Late entry allowed: ${reason}`,
           });
           return (await loadVoucher(tx, voucher.id))!;
         });
@@ -990,38 +902,8 @@ async function lockDraft(tx: Transaction, voucherId: string, verb: 'edited' | 'd
       `Posted vouchers cannot be ${verb}. Reverse the voucher instead.`,
     );
   }
-  if (voucher.status !== 'draft' && voucher.status !== 'rejected') {
-    throw new PostingError(409, 'CONFLICT', `Only draft or rejected vouchers can be ${verb}.`);
-  }
   return voucher;
 }
-
-const VOUCHER_APPROVAL_OUTCOMES = {
-  advanced: { status: null, action: 'approve' },
-  approved: { status: 'approved', action: 'approve' },
-  returned: { status: 'draft', action: 'return' },
-  rejected: { status: 'rejected', action: 'reject' },
-} as const;
-
-/** Moves a submitted voucher along with its approval decision: approved, back to draft, or rejected. */
-export const journalApprovalEffect: ApprovalEffect = async (tx, context) => {
-  const { status, action } = VOUCHER_APPROVAL_OUTCOMES[context.outcome];
-  if (status) {
-    await tx
-      .update(vouchers)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(vouchers.id, context.request.documentId));
-  }
-  const comment = context.comment ? `: ${context.comment}` : '';
-  await recordAudit(tx, {
-    companyId: context.companyId,
-    entityType: 'voucher',
-    entityId: context.request.documentId,
-    action,
-    actor: context.actor,
-    summary: `${context.stepName} step${comment}`,
-  });
-};
 
 async function validateLinesAndDimensionsForPosting(
   tx: Transaction,
@@ -1125,17 +1007,15 @@ export async function submitDraftVoucherInTx(
     .where(eq(vouchers.id, voucherId))
     .for('update');
   if (!voucher) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
-  if (voucher.status === 'submitted') {
-    return (await loadVoucher(tx, voucher.id))!;
-  }
-  if (voucher.status !== 'draft' && voucher.status !== 'rejected') {
+  if (voucher.status === 'approved') return (await loadVoucher(tx, voucher.id))!;
+  if (voucher.status === 'posted') {
     throw new PostingError(
       409,
       'CONFLICT',
-      'Only draft or rejected vouchers can be submitted for approval.',
+      'This voucher is already posted.',
     );
   }
-  const { lines, debitTotalPaise } = await validateLinesAndDimensionsForPosting(tx, voucher);
+  const { lines } = await validateLinesAndDimensionsForPosting(tx, voucher);
   if (!voucher.reversalOfId) {
     const closedBlock = await findClosedCostBlockInTx(tx, { pairs: lines });
     if (closedBlock) {
@@ -1143,35 +1023,17 @@ export async function submitDraftVoucherInTx(
     }
   }
   await validatePeriodAndYearForPosting(tx, voucher);
-  const projectIds = [
-    ...new Set(lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
-  ];
   await tx
     .update(vouchers)
-    .set({ status: 'submitted', updatedAt: new Date() })
+    .set({ status: 'approved', updatedAt: new Date() })
     .where(eq(vouchers.id, voucher.id));
-  await completeApprovedEditRequestInTx(tx, 'journal', voucher.id);
-  await submitForApproval(tx, {
-    companyId,
-    documentType: 'journal',
-    documentId: voucher.id,
-    title: voucherApprovalTitle({
-      type: voucher.type,
-      voucherDate: voucher.voucherDate,
-      narration: voucher.narration,
-    }),
-    amountPaise: debitTotalPaise,
-    projectIds,
-    actor,
-  });
   await recordAudit(tx, {
     companyId,
     entityType: 'voucher',
     entityId: voucher.id,
     action: 'submit',
     actor,
-    summary: 'Submitted for approval',
-    changes: [{ field: 'status', label: 'Status', before: 'Draft', after: 'Submitted' }],
+    summary: 'Marked ready to post',
   });
   return (await loadVoucher(tx, voucher.id))!;
 }
@@ -1219,15 +1081,8 @@ export async function postVoucherFromDeviceInTx(
     }
     throw new PostingError(409, 'VOUCHER_ALREADY_POSTED', 'This voucher is already posted.');
   }
-  if (voucher.status !== 'draft') {
-    throw new PostingError(
-      409,
-      'CONFLICT',
-      'Only draft vouchers can be posted from an offline device.',
-    );
-  }
 
-  const { lines, debitTotalPaise, ledgerById } = await validateLinesAndDimensionsForPosting(
+  const { lines, ledgerById } = await validateLinesAndDimensionsForPosting(
     tx,
     voucher,
   );
@@ -1258,34 +1113,6 @@ export async function postVoucherFromDeviceInTx(
   );
   if (roleError) {
     throw new PostingError(403, 'FORBIDDEN', roleError);
-  }
-
-  const workflowRows = await tx
-    .select({
-      documentType: approvalWorkflows.documentType,
-      steps: approvalWorkflows.steps,
-    })
-    .from(approvalWorkflows);
-  const workflows = workflowRows.map((row) => ({
-    documentType: row.documentType,
-    configured: true,
-    steps: row.steps,
-  }));
-
-  if (
-    exceedsOfflineApprovalLimit({
-      role: membership.role,
-      memberApprovalLimitPaise: membership.approvalLimitPaise ?? null,
-      workflows,
-      voucherType: voucher.type,
-      amountPaise: debitTotalPaise,
-    })
-  ) {
-    throw new PostingError(
-      422,
-      'CONFLICT',
-      'This voucher exceeds your offline approval limit and must be queued for approval.',
-    );
   }
 
   await validatePeriodAndYearForPosting(tx, voucher);

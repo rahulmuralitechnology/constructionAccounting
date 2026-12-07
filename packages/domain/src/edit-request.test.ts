@@ -5,7 +5,7 @@ describe('edit request validation', () => {
   it('requires both requestedChanges and reason', () => {
     expect(validateCreateEditRequest({ requestedChanges: '', reason: '' })).toEqual({
       requestedChanges: 'Describe the changes you need to make.',
-      reason: 'Explain why this approved entry needs to be edited.',
+      reason: 'Explain why this bill needs to be edited.',
     });
     expect(
       validateCreateEditRequest({

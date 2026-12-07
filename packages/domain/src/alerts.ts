@@ -443,7 +443,7 @@ export function evaluatePendingApprovalAlerts(input: {
         companyCode: company.code,
         companyName: company.legalName,
         title: `Edit request: ${editReq.documentTitle}`,
-        message: `${approvalDocumentLabel(editReq.documentType)} edit requested by ${editReq.requestedByName}: ${editReq.reason}`,
+        message: `Client bill edit requested by ${editReq.requestedByName}: ${editReq.reason}`,
         metricLabel: 'Edit request',
         amountPaise: editReq.originalSnapshot.amountPaise ?? null,
         date: /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : null,

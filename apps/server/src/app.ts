@@ -8,6 +8,7 @@ import { registerDeviceRoutes } from './devices/routes';
 import { registerDimensionRoutes } from './dimensions/routes';
 import { registerAdvanceRoutes } from './advances/routes';
 import { registerApprovalRoutes } from './approvals/routes';
+import { registerCancelRoutes } from './approvals/cancel';
 import { registerEditRequestRoutes } from './approvals/edit-requests';
 import { registerBankAccountRoutes } from './banking/accounts';
 import { registerBankReconciliationRoutes } from './banking/reconciliation';
@@ -52,7 +53,7 @@ import { registerOwnerDashboardRoutes } from './group/owner-dashboard';
 import { registerTaxSignoffRoutes } from './tax/signoff';
 import { registerTaxCodeRoutes } from './tax/tax-codes';
 import { registerTdsRoutes } from './tax/tds';
-import { journalApprovalEffect, registerVoucherRoutes } from './vouchers/routes';
+import { registerVoucherRoutes } from './vouchers/routes';
 import { registerProjectRoutes } from './projects/routes';
 import { registerBulkImportRoutes } from './import/bulk-import';
 import { registerDataMigrationRoutes } from './import/data-migration';
@@ -193,17 +194,16 @@ export function buildApp({
       registerReimbursementRoutes(scope, { db: auth.db, companyAccess });
       registerPettyCashRoutes(scope, { db: auth.db, companyAccess, files });
       registerBillableCostRoutes(scope, { db: auth.db, companyAccess });
-      registerApprovalRoutes(scope, {
+      registerApprovalRoutes(scope, { db: auth.db, requireSession });
+      registerCancelRoutes(scope, {
         db: auth.db,
         companyAccess,
-        requireSession,
         effects: {
-          bill: billApprovalEffect,
-          invoice: invoiceApprovalEffect,
+          bills: billApprovalEffect,
+          invoices: invoiceApprovalEffect,
           netting: nettingApprovalEffect,
-          journal: journalApprovalEffect,
-          expense: expenseApprovalEffect,
-          claim: claimApprovalEffect,
+          expenses: expenseApprovalEffect,
+          claims: claimApprovalEffect,
         },
       });
       registerEditRequestRoutes(scope, { db: auth.db, companyAccess });

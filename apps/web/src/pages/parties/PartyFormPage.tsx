@@ -685,6 +685,7 @@ function PartyForm({
       {party && party.type === 'customer' && (
         <Box sx={{ mt: 3 }}>
           <ClientBillsSection
+          isOwner={company.role === null}
             key={party.id}
             companyId={company.id}
             partyId={party.id}

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -31,7 +31,6 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ReplayIcon from '@mui/icons-material/Replay';
-import SendIcon from '@mui/icons-material/Send';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   can,
@@ -53,15 +52,7 @@ import {
   type VoucherLink,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import {
-  ApiError,
-  approveLateEntry,
-  deleteVoucher,
-  postVoucher,
-  requestLateEntry,
-  reverseVoucher,
-  submitVoucher,
-} from '../../api';
+import { ApiError, deleteVoucher, postVoucher, requestLateEntry, reverseVoucher } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
 import {
@@ -72,8 +63,6 @@ import {
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
-import { ApprovalPanel } from '../approvals/ApprovalPanel';
-import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { VoucherTotals } from './VoucherTotals';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
@@ -102,7 +91,6 @@ function VoucherView({
   company,
   voucher,
   history,
-  userId,
   ledgers,
   ledgerGroups,
   offline,
@@ -118,20 +106,12 @@ function VoucherView({
   const [periodClosed, setPeriodClosed] = useState(initial?.postErrorCode === 'PERIOD_CLOSED');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<'delete' | 'reverse' | 'cancelFix' | 'late' | null>(null);
-  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
-  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
-    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
-  }, []);
-  const isDraft = voucher.status === 'draft';
+  const isDraft = voucher.status !== 'posted' && voucher.status !== 'rejected';
   const isPosted = voucher.status === 'posted';
-  const isSubmitted = voucher.status === 'submitted';
-  const isApproved = voucher.status === 'approved';
   const isRejected = voucher.status === 'rejected';
-  const isOwner = company.role === null;
   const balanced = voucherTotals(voucher.lines).balanced;
   const vouchersPath = `/c/${company.id}/vouchers`;
-  const allowed = (action: 'create' | 'edit' | 'post' | 'approve') =>
-    can(company.role, 'accounting', action);
+  const allowed = (action: 'create' | 'edit' | 'post') => can(company.role, 'accounting', action);
   const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker =
     offline && isDraft
@@ -145,30 +125,18 @@ function VoucherView({
       : null;
   const canPostHere = offline
     ? isDraft && canRolePostOffline(company.role)
-    : (isApproved || (isDraft && isOwner)) && allowed('post');
-  const canSubmitHere = !offline && (isDraft || isRejected) && allowed('create');
+    : isDraft && allowed('post');
   const lateEntry = voucher.lateEntry;
-  const canRequestLate = !offline && isDraft && allowed('post') && !lateEntry && periodClosed;
-  const canApproveLate =
-    !offline && isDraft && allowed('approve') && lateEntry && !lateEntry.approvedAt;
+  const canRequestLate =
+    !offline && isDraft && allowed('post') && !lateEntry?.approvedAt && periodClosed;
   const canReverse =
-    !offline &&
-    isPosted &&
-    !voucher.reversalOf &&
-    !voucher.reversedBy &&
-    allowed('post') &&
-    (isOwner || hasApprovedEditRequest);
+    !offline && isPosted && !voucher.reversalOf && !voucher.reversedBy && allowed('post');
   const headingText = isPosted
     ? (voucher.number ?? 'Posted voucher')
-    : isSubmitted
-      ? 'Submitted voucher'
-      : isApproved
-        ? 'Approved voucher'
-        : isRejected
-          ? 'Rejected voucher'
-          : 'Draft voucher';
-  const statusChipColor =
-    isPosted || isApproved ? 'success' : isSubmitted ? 'warning' : isRejected ? 'error' : 'default';
+    : isRejected
+      ? 'Rejected voucher'
+      : 'Draft voucher';
+  const statusChipColor = isPosted ? 'success' : isRejected ? 'error' : 'default';
 
   async function post() {
     setBusy(true);
@@ -185,36 +153,7 @@ function VoucherView({
     }
   }
 
-  async function submit() {
-    setBusy(true);
-    setError(null);
-    try {
-      await submitVoucher(company.id, voucher.id);
-      navigate('.', { replace: true, state: null });
-      setNotice('Submitted for Owner approval.');
-      await revalidator.revalidate();
-    } catch (err) {
-      setError(messageOf(err));
-      setPeriodClosed(err instanceof ApiError && err.code === 'PERIOD_CLOSED');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function approveLate() {
-    setBusy(true);
-    setError(null);
-    try {
-      await approveLateEntry(company.id, voucher.id);
-      await revalidator.revalidate();
-    } catch (err) {
-      setError(messageOf(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const voucherActiveStep = isDraft ? 0 : isSubmitted || isRejected ? 1 : isApproved ? 2 : 3;
+  const voucherActiveStep = isPosted ? 2 : 0;
   const voucherLinkedDocs: LinkedDocLink[] = [
     ...(voucher.reversalOf
       ? [
@@ -261,7 +200,12 @@ function VoucherView({
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   {headingText}
                 </Typography>
@@ -345,16 +289,6 @@ function VoucherView({
                   </Button>
                 </>
               )}
-              {canSubmitHere && (
-                <Button
-                  variant={isOwner && isDraft ? 'outlined' : 'contained'}
-                  startIcon={<SendIcon />}
-                  onClick={() => void submit()}
-                  disabled={busy || !balanced || isOfflineReadOnly}
-                >
-                  Submit for approval
-                </Button>
-              )}
               {canPostHere && (
                 <Button
                   variant="contained"
@@ -368,17 +302,7 @@ function VoucherView({
               )}
               {canRequestLate && (
                 <Button variant="outlined" color="warning" onClick={() => setDialog('late')}>
-                  Request late entry
-                </Button>
-              )}
-              {canApproveLate && (
-                <Button
-                  variant="outlined"
-                  color="warning"
-                  onClick={() => void approveLate()}
-                  disabled={busy}
-                >
-                  Approve late entry
+                  Allow late entry
                 </Button>
               )}
               {voucher.reversedBy && allowed('create') && (
@@ -414,7 +338,7 @@ function VoucherView({
         <DocumentFlowStepper
           steps={VOUCHER_LIFECYCLE_STEPS}
           activeStep={voucherActiveStep}
-          errorStep={isRejected ? 1 : null}
+          errorStep={isRejected ? 0 : null}
           statusSummary={
             voucher.reversedBy
               ? `Reversed by ${voucher.reversedBy.number ?? 'another voucher'}.`
@@ -422,13 +346,9 @@ function VoucherView({
                 ? `Confirmed reversal of ${voucher.reversalOf.number ?? 'original voucher'}.`
                 : isDraft
                   ? 'Draft voucher — review the lines and confirm (post to accounts) when ready.'
-                  : isSubmitted
-                    ? 'Waiting for approval before it can be posted into accounts.'
-                    : isApproved
-                      ? 'Approved and ready to be posted into accounts.'
-                      : isRejected
-                        ? 'Rejected during approval.'
-                        : 'Confirmed (Posted to accounts) and included in ledger balances.'
+                  : isRejected
+                    ? 'Cancelled. Edit it to bring it back.'
+                    : 'Confirmed (Posted to accounts) and included in ledger balances.'
           }
           nextAction={
             canPostHere ? (
@@ -441,16 +361,6 @@ function VoucherView({
                 }
               >
                 Confirm (Post to accounts)
-              </Button>
-            ) : canSubmitHere ? (
-              <Button
-                variant="contained"
-                size="small"
-                startIcon={<SendIcon />}
-                onClick={() => void submit()}
-                disabled={busy || !balanced || isOfflineReadOnly}
-              >
-                Submit for approval
               </Button>
             ) : voucher.reversedBy && allowed('create') ? (
               <Button
@@ -465,21 +375,9 @@ function VoucherView({
           }
           linkedDocs={voucherLinkedDocs}
         />
-        {isSubmitted && (
-          <Alert severity="info" role="note" aria-label="Queued for approval">
-            Queued for approval — this voucher requires approval before it can be posted and does
-            not affect ledger balances yet.
-          </Alert>
-        )}
-        {isApproved && (
-          <Alert severity="success" role="note" aria-label="Approved">
-            Approved — this voucher can now be posted.
-          </Alert>
-        )}
         {isRejected && (
           <Alert severity="error" role="note" aria-label="Rejected">
-            This voucher was rejected during approval. Review the feedback below, edit the voucher,
-            and resubmit it for approval.
+            This voucher was cancelled. Edit it to bring it back.
           </Alert>
         )}
         {isPosted && (
@@ -488,15 +386,9 @@ function VoucherView({
           </Alert>
         )}
         {lateEntry && (
-          <Alert
-            severity={lateEntry.approvedAt ? 'success' : 'warning'}
-            role="note"
-            aria-label="Late entry"
-          >
-            Late entry requested by {lateEntry.requestedBy}: {lateEntry.reason}.{' '}
-            {lateEntry.approvedAt
-              ? `Approved by ${lateEntry.approvedBy}, so it can be posted into the closed month.`
-              : 'Waiting for another user to approve it.'}
+          <Alert severity="success" role="note" aria-label="Late entry">
+            Late entry by {lateEntry.requestedBy}: {lateEntry.reason}. It can be posted into the
+            closed month.
           </Alert>
         )}
         {voucher.reversalOf && (
@@ -562,24 +454,6 @@ function VoucherView({
         </Paper>
 
         <VoucherTotals lines={voucher.lines} />
-        {voucher.approval && (
-          <ApprovalPanel
-            company={company}
-            userId={userId}
-            request={voucher.approval}
-            noun="voucher"
-            onDecided={(message) => setNotice(message)}
-          />
-        )}
-        <EditRequestPanel
-          company={company}
-          documentType="journal"
-          documentId={voucher.id}
-          documentTitle={headingText}
-          documentStatus={voucher.status}
-          onChanged={() => void revalidator.revalidate()}
-          onRequestsLoaded={handleEditRequestsLoaded}
-        />
         <RecordHistory entries={history} />
       </Stack>
 
@@ -821,13 +695,12 @@ function LateEntryDialog({
 
   return (
     <Dialog open onClose={onClose} aria-labelledby="late-entry-title" fullWidth maxWidth="sm">
-      <DialogTitle id="late-entry-title">Request late entry</DialogTitle>
+      <DialogTitle id="late-entry-title">Allow late entry</DialogTitle>
       <DialogContent>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <DialogContentText>
-            The voucher is dated in a closed month. Another user with approval rights must approve
-            the late entry before it can be posted.
+            The voucher is dated in a closed month. Say why it is late, then post it.
           </DialogContentText>
           <TextField
             label="Reason"
@@ -846,7 +719,7 @@ function LateEntryDialog({
           Cancel
         </Button>
         <Button variant="contained" color="warning" onClick={() => void request()} disabled={busy}>
-          Request late entry
+          Allow late entry
         </Button>
       </DialogActions>
     </Dialog>

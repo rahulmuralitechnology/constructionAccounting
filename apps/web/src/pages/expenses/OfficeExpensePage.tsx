@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -34,7 +34,6 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import ReplayIcon from '@mui/icons-material/Replay';
-import SendIcon from '@mui/icons-material/Send';
 import {
   can,
   expensePayeeLabel,
@@ -54,7 +53,6 @@ import {
   ApiError,
   getOfficeExpenseAttachmentContent,
   postOfficeExpense,
-  submitOfficeExpense,
   uploadOfficeExpenseAttachment,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
@@ -67,11 +65,10 @@ import {
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
-import { ApprovalPanel } from '../approvals/ApprovalPanel';
-import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from './PolicyFlagsAlert';
+import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface OfficeExpenseData {
@@ -94,7 +91,6 @@ export function OfficeExpensePage() {
     expense,
     history,
     attachments,
-    userId,
     ledgers,
     reversedBy = null,
   } = useLoaderData() as OfficeExpenseData;
@@ -105,53 +101,26 @@ export function OfficeExpensePage() {
 
   const [posting, setPosting] = useState(false);
   const [cancellingFix, setCancellingFix] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
 
   const expensesPath = `/c/${company.id}/expenses`;
-  const returned =
-    expense.status === 'draft' && expense.approval?.status === 'returned'
-      ? expense.approval.events.at(-1)
-      : undefined;
-
-  async function submit() {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await submitOfficeExpense(company.id, expense.id);
-      await revalidator.revalidate();
-      setNotice('Submitted for approval.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : UNREACHABLE);
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  const canPostNow =
+    expense.status !== 'posted' &&
+    expense.status !== 'rejected' &&
+    can(company.role, 'accounting', 'post');
 
   const payee = expensePayeeLabel(expense);
-  const expenseActiveStep =
-    expense.status === 'draft'
-      ? 0
-      : expense.status === 'submitted' || expense.status === 'rejected'
-        ? 1
-        : expense.status === 'approved'
-          ? 2
-          : 3;
-  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
-  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
-    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
-  }, []);
+  const expenseActiveStep = expense.status === 'posted' ? 2 : 0;
   const canCancelAndFix =
     !syncStatus?.offline &&
     !isOfflinePostingBlocked &&
     expense.status === 'posted' &&
     Boolean(expense.voucher) &&
     !reversedBy &&
-    can(company.role, 'accounting', 'post') &&
-    (company.role === null || hasApprovedEditRequest);
+    can(company.role, 'accounting', 'post');
   const expenseLinkedDocs: LinkedDocLink[] = [
     ...(expense.voucher
       ? [
@@ -207,7 +176,12 @@ export function OfficeExpensePage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   Office expense {expense.expenseNumber}
                 </Typography>
@@ -243,7 +217,7 @@ export function OfficeExpensePage() {
               <PageHelpLine />
             </Box>
 
-            {expense.status === 'approved' && can(company.role, 'accounting', 'post') && (
+            {canPostNow && (
               <Button
                 variant="contained"
                 startIcon={<PostAddIcon />}
@@ -265,17 +239,24 @@ export function OfficeExpensePage() {
               </Button>
             )}
 
-            {(expense.status === 'draft' || expense.status === 'rejected') &&
-              can(company.role, 'accounting', 'edit') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly}
-                  onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
-                >
-                  Edit expense
-                </Button>
-              )}
+            {canPostNow && (
+              <CancelDraftButton
+                companyId={company.id}
+                kind="expenses"
+                id={expense.id}
+                onError={setError}
+              />
+            )}
+            {expense.status !== 'posted' && can(company.role, 'accounting', 'edit') && (
+              <Button
+                variant="outlined"
+                startIcon={<EditIcon />}
+                disabled={isOfflineReadOnly}
+                onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
+              >
+                Edit expense
+              </Button>
+            )}
           </Stack>
         </Box>
 
@@ -302,36 +283,18 @@ export function OfficeExpensePage() {
         <DocumentFlowStepper
           steps={VOUCHER_LIFECYCLE_STEPS}
           activeStep={expenseActiveStep}
-          errorStep={expense.status === 'rejected' ? 1 : null}
+          errorStep={expense.status === 'rejected' ? 0 : null}
           statusSummary={
             reversedBy
               ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
-              : expense.status === 'draft'
-                ? returned
-                  ? 'Returned for correction. Fix the details and submit again.'
-                  : 'Draft saved. Submit this office expense for approval when ready.'
-                : expense.status === 'submitted'
-                  ? 'Waiting for approval before it can be confirmed into accounts.'
-                  : expense.status === 'rejected'
-                    ? 'Rejected during approval.'
-                    : expense.status === 'approved'
-                      ? 'Approved. Confirm (Post to accounts) to record it in the ledgers.'
-                      : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
+              : expense.status === 'rejected'
+                ? 'Cancelled. Edit it to bring it back.'
+                : expense.status !== 'posted'
+                  ? 'Draft saved. Confirm (Post to accounts) to record it in the ledgers.'
+                  : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
           }
           nextAction={
-            reversedBy ? undefined : (expense.status === 'draft' ||
-                expense.status === 'rejected') &&
-              can(company.role, 'accounting', 'create') ? (
-              <Button
-                variant="contained"
-                size="small"
-                startIcon={<SendIcon />}
-                disabled={submitting || isOfflineReadOnly}
-                onClick={() => void submit()}
-              >
-                Submit for approval
-              </Button>
-            ) : expense.status === 'approved' && can(company.role, 'accounting', 'post') ? (
+            reversedBy ? undefined : canPostNow ? (
               <Button
                 variant="contained"
                 size="small"
@@ -345,13 +308,6 @@ export function OfficeExpensePage() {
           }
           linkedDocs={expenseLinkedDocs}
         />
-
-        {returned && (
-          <Alert severity="warning" aria-label="Returned for correction">
-            Returned by {returned.actorName} at {returned.stepName}: “{returned.comment}”. Correct
-            the expense and submit it again.
-          </Alert>
-        )}
 
         {expense.inputTaxEligible === false && (
           <Alert severity="warning" aria-label="Ineligible input tax">
@@ -483,26 +439,6 @@ export function OfficeExpensePage() {
             </Table>
           </TableContainer>
         </Paper>
-
-        {expense.approval && (
-          <ApprovalPanel
-            company={company}
-            userId={userId}
-            request={expense.approval}
-            noun="expense"
-            onDecided={setNotice}
-          />
-        )}
-
-        <EditRequestPanel
-          company={company}
-          documentType="expense"
-          documentId={expense.id}
-          documentTitle={`${expense.expenseNumber} — ${payee}`}
-          documentStatus={expense.status}
-          onChanged={() => void revalidator.revalidate()}
-          onRequestsLoaded={handleEditRequestsLoaded}
-        />
 
         <AttachmentsSection
           title="Attachments"

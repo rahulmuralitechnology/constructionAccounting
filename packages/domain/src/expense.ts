@@ -82,9 +82,9 @@ export type OfficeExpenseStatus = 'draft' | 'submitted' | 'approved' | 'rejected
 
 export const OFFICE_EXPENSE_STATUS_LABELS: Record<OfficeExpenseStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  submitted: 'Draft',
+  approved: 'Ready to post',
+  rejected: 'Cancelled',
   posted: 'Posted',
 };
 

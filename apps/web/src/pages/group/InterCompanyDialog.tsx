@@ -391,7 +391,7 @@ export function InterCompanyDialog({
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <DialogContentText>
               Record a shared expense, loan, fund transfer, or cross-charge between two group
-              companies. Approval is required before linked vouchers are posted in both books.
+              companies. Post it to create linked vouchers in both books.
             </DialogContentText>
 
             {errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -710,7 +710,7 @@ export function InterCompanyDialog({
             {previewText && (
               <Alert severity="info" aria-label="Posting preview">
                 <Typography variant="subtitle2" component="p">
-                  Dual-company posting preview (posted on approval)
+                  Dual-company posting preview (not posted yet)
                 </Typography>
                 <Typography variant="body2">{previewText}</Typography>
               </Alert>

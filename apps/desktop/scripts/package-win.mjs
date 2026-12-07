@@ -4,9 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const pkg = JSON.parse(readFileSync(path.join(desktopDir, 'package.json'), 'utf8')) as {
-  version: string;
-};
+const pkg = JSON.parse(readFileSync(path.join(desktopDir, 'package.json'), 'utf8'));
 
 const certFile = process.env.CSC_LINK ?? process.env.WIN_CSC_LINK ?? '';
 const certPass = process.env.CSC_KEY_PASSWORD ?? process.env.WIN_CSC_KEY_PASSWORD ?? '';

@@ -417,7 +417,9 @@ export async function createWorkEntryInTx(
     workDate: input.workDate,
     description: input.description,
     quantityMilli: input.quantityMilli,
-    status: 'draft',
+    status: 'approved',
+    approvedBy: actor.id,
+    approvedAt: new Date(),
     isBillable: input.isBillable,
     createdBy: actor.id,
   });
@@ -465,12 +467,6 @@ export async function updateWorkEntryInTx(
     throw new AgreedRateError(409, {
       code: 'CONFLICT',
       message: 'This work entry is already billed and cannot be edited.',
-    });
-  }
-  if (existing.status !== 'draft') {
-    throw new AgreedRateError(409, {
-      code: 'CONFLICT',
-      message: 'Approved work entries cannot be edited.',
     });
   }
 

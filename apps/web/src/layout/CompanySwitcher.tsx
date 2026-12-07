@@ -50,7 +50,6 @@ const SECTIONS = [
   'petty-cash',
   'billable-costs',
   'approvals',
-  'approval-workflows',
   'document-templates',
   'period-close',
   'financial-years',

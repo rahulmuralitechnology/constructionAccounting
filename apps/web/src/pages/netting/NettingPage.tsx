@@ -19,7 +19,6 @@ import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
 import PostAddIcon from '@mui/icons-material/PostAdd';
-import SendIcon from '@mui/icons-material/Send';
 import {
   can,
   formatIsoDate,
@@ -30,10 +29,9 @@ import {
   type Netting,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import { ApiError, postNetting, submitNetting } from '../../api';
+import { ApiError, postNetting } from '../../api';
 import { DocumentStatusChip } from '../../components/StatusChip';
-import { ApprovalPanel } from '../approvals/ApprovalPanel';
-import { EditRequestPanel } from '../approvals/EditRequestPanel';
+import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface NettingData {
@@ -60,7 +58,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 export function NettingPage() {
-  const { company, netting, history, userId } = useLoaderData() as NettingData;
+  const { company, netting, history } = useLoaderData() as NettingData;
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const location = useLocation();
@@ -68,14 +66,13 @@ export function NettingPage() {
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [posting, setPosting] = useState(false);
 
   const nettingsPath = `/c/${company.id}/netting`;
-  const returned =
-    netting.status === 'draft' && netting.approval?.status === 'returned'
-      ? netting.approval.events.at(-1)
-      : undefined;
+  const canPostNow =
+    netting.status !== 'posted' &&
+    netting.status !== 'rejected' &&
+    can(company.role, 'accounting', 'post');
 
   const payableHref =
     netting.payable.source === 'bill' && netting.payable.billId
@@ -86,20 +83,6 @@ export function NettingPage() {
     netting.receivable.source === 'invoice' && netting.receivable.invoiceId
       ? `/c/${company.id}/invoices/${netting.receivable.invoiceId}`
       : `/c/${company.id}/vouchers/${netting.receivable.voucherId}`;
-
-  async function submit() {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await submitNetting(company.id, netting.id);
-      await revalidator.revalidate();
-      setNotice('Submitted for approval.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : UNREACHABLE);
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   async function post() {
     setPosting(true);
@@ -135,7 +118,12 @@ export function NettingPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   Balance adjustment {netting.nettingNumber}
                 </Typography>
@@ -147,7 +135,7 @@ export function NettingPage() {
               </Stack>
               <PageHelpLine />
             </Box>
-            {netting.status === 'approved' && can(company.role, 'accounting', 'post') && (
+            {canPostNow && (
               <Button
                 variant="contained"
                 startIcon={<PostAddIcon />}
@@ -157,7 +145,7 @@ export function NettingPage() {
                 Post netting
               </Button>
             )}
-            {(netting.status === 'draft' || netting.status === 'rejected') && (
+            {netting.status !== 'posted' && (
               <Stack direction="row" spacing={1.5}>
                 {can(company.role, 'accounting', 'edit') && (
                   <Button
@@ -168,15 +156,13 @@ export function NettingPage() {
                     Edit netting
                   </Button>
                 )}
-                {can(company.role, 'accounting', 'create') && (
-                  <Button
-                    variant="contained"
-                    startIcon={<SendIcon />}
-                    disabled={submitting}
-                    onClick={() => void submit()}
-                  >
-                    Submit for approval
-                  </Button>
+                {canPostNow && (
+                  <CancelDraftButton
+                    companyId={company.id}
+                    kind="netting"
+                    id={netting.id}
+                    onError={setError}
+                  />
                 )}
               </Stack>
             )}
@@ -184,13 +170,6 @@ export function NettingPage() {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
-        {returned && (
-          <Alert severity="warning" aria-label="Returned for correction">
-            Returned by {returned.actorName} at {returned.stepName}: “{returned.comment}”. Correct
-            the netting document and submit it again.
-          </Alert>
-        )}
-
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 6, md: 4 }}>
@@ -313,25 +292,6 @@ export function NettingPage() {
             </Grid>
           </Grid>
         </Paper>
-
-        {netting.approval && (
-          <ApprovalPanel
-            company={company}
-            userId={userId}
-            request={netting.approval}
-            noun="netting"
-            onDecided={(message) => setNotice(message)}
-          />
-        )}
-
-        <EditRequestPanel
-          company={company}
-          documentType="netting"
-          documentId={netting.id}
-          documentTitle={`${netting.nettingNumber} — ${netting.partyName}`}
-          documentStatus={netting.status}
-          onChanged={() => void revalidator.revalidate()}
-        />
 
         <RecordHistory entries={history} />
       </Stack>

@@ -381,15 +381,15 @@ describe('intercompany domain', () => {
       expect(canCreateIntercompany('accountant', 'accountant')).toBe(true);
       expect(canEditIntercompany('accountant', 'accountant')).toBe(true);
       expect(canSubmitIntercompany('accountant', 'accountant')).toBe(true);
-      expect(canApproveIntercompany('accountant', 'accountant')).toBe(false);
-      expect(canApproveIntercompany(null, 'accountant')).toBe(false);
+      expect(canApproveIntercompany('accountant', 'accountant')).toBe(true);
+      expect(canApproveIntercompany(null, 'accountant')).toBe(true);
       expect(canApproveIntercompany(null, null)).toBe(true);
     });
 
-    it('blocks non-owners and drafts while allowing owner', () => {
+    it('lets anyone with both companies post, and blocks everyone else', () => {
       expect(
         intercompanyApprovalBlocker({
-          status: 'draft',
+          status: 'posted',
           sourceRole: null,
           targetRole: null,
           submittedById: 'u1',
@@ -402,7 +402,7 @@ describe('intercompany domain', () => {
         intercompanyApprovalBlocker({
           status: 'submitted',
           sourceRole: 'accountant',
-          targetRole: 'accountant',
+          targetRole: undefined,
           submittedById: 'u1',
           actorId: 'u2',
           isOwner: false,
@@ -417,8 +417,8 @@ describe('intercompany domain', () => {
           submittedById: 'u1',
           actorId: 'u1',
           isOwner: false,
-        })?.code,
-      ).toBe('FORBIDDEN');
+        }),
+      ).toBeNull();
 
       expect(
         intercompanyApprovalBlocker({

@@ -299,7 +299,7 @@ function groupItems(
             keywords: ['kpi', 'group'],
           },
           {
-            label: 'Owner approvals',
+            label: 'Edit requests',
             to: '/owner-approvals',
             icon: <FactCheckIcon />,
             keywords: ['approvals', 'edit requests', 'pending'],

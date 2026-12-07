@@ -82,8 +82,7 @@ import {
   storeAttachment,
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
-import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
-import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
+import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { listAllowedTdsSectionsInTx } from '../tax/tds';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
@@ -938,16 +937,16 @@ export const billApprovalEffect: ApprovalEffect = async (tx, context) => {
     await tx
       .update(bills)
       .set({ status, updatedAt: new Date() })
-      .where(eq(bills.id, context.request.documentId));
+      .where(eq(bills.id, context.documentId));
   }
   const comment = context.comment ? `: ${context.comment}` : '';
   await recordAudit(tx, {
     companyId: context.companyId,
     entityType: 'bill',
-    entityId: context.request.documentId,
+    entityId: context.documentId,
     action,
     actor: context.actor,
-    summary: `${context.stepName} step${comment}`,
+    summary: `${context.stepName}${comment}`,
   });
 };
 
@@ -997,10 +996,10 @@ export async function updateDraftBillInTx(
   if (!current) throw new BillError(404, NOT_FOUND);
   const allowedTdsSections = await listAllowedTdsSectionsInTx(tx, current.tdsSection);
   const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
-  if (current.status !== 'draft' && current.status !== 'rejected') {
+  if (current.status === 'posted') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Only draft or rejected bills can be edited.',
+      message: 'Posted bills cannot be changed. Reverse the posting instead.',
     });
   }
   const billedLines = await tx
@@ -1071,10 +1070,10 @@ export async function submitDraftBillInTx(
 ): Promise<Bill> {
   const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
   if (!current) throw new BillError(404, NOT_FOUND);
-  if (current.status !== 'draft' && current.status !== 'rejected') {
+  if (current.status === 'posted') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Only draft or rejected bills can be submitted for approval.',
+      message: 'Posted bills cannot be changed. Reverse the posting instead.',
     });
   }
   const bill = (await loadBill(tx, current.id))!;
@@ -1084,29 +1083,17 @@ export async function submitDraftBillInTx(
   if (block) {
     throw new BillError(409, { code: block.code, message: block.message });
   }
-  await submitForApproval(tx, {
-    companyId,
-    documentType: 'bill',
-    documentId: bill.id,
-    title: `${bill.partyName} — ${bill.supplierInvoiceNumber}`,
-    amountPaise: bill.totalPaise,
-    projectIds: [
-      ...new Set(bill.lines.flatMap((line) => (line.projectId ? [line.projectId] : []))),
-    ],
-    actor,
-  });
   await tx
     .update(bills)
-    .set({ status: 'submitted', updatedAt: new Date() })
+    .set({ status: 'approved', updatedAt: new Date() })
     .where(eq(bills.id, bill.id));
-  await completeApprovedEditRequestInTx(tx, 'bill', bill.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'bill',
     entityId: bill.id,
     action: 'submit',
     actor,
-    summary: 'Submitted for approval',
+    summary: 'Marked ready to post',
   });
   return (await loadBill(tx, bill.id))!;
 }
@@ -1265,13 +1252,13 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
           .where(eq(bills.id, params.data.billId))
           .for('update');
         if (!current) throw new BillError(404, NOT_FOUND);
-        if (current.status !== 'approved') {
+        if (current.status === 'posted' || current.status === 'rejected') {
           throw new BillError(409, {
             code: 'CONFLICT',
             message:
               current.status === 'posted'
                 ? 'This bill is already posted.'
-                : 'Only approved bills can be posted.',
+                : 'This entry was cancelled. Edit it before posting.',
           });
         }
         const bill = (await loadBill(tx, current.id))!;

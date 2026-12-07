@@ -84,9 +84,7 @@ import {
   checkTdsThreshold,
   createBill,
   createPayment,
-  decideApproval,
   postBill,
-  submitBill,
   updateBill,
   type TdsThresholdCheckResult,
 } from '../../api';
@@ -326,7 +324,7 @@ export function BillFormPage() {
   const defaultPayableLedger = useMemo(() => findPayableLedger(ledgers), [ledgers]);
   const canRecordInstantPayment =
     !draft &&
-    company.role === null &&
+    can(company.role, 'accounting', 'post') &&
     activeBankAccounts.length > 0 &&
     Boolean(defaultPayableLedger);
   const [alreadyPaid, setAlreadyPaid] = useState(false);
@@ -757,7 +755,7 @@ export function BillFormPage() {
     };
   }
 
-  async function save(allowDuplicate: boolean, andSubmit = false) {
+  async function save(allowDuplicate: boolean) {
     let latestThreshold = activeThreshold;
     if (configuredTds && invoiceDateIso && !tdsRateManual && !latestThreshold) {
       latestThreshold = await checkTdsThreshold(company.id, {
@@ -853,23 +851,6 @@ export function BillFormPage() {
         : await createBill(company.id, input, allowDuplicate);
       if (alreadyPaid && defaultPayableLedger) {
         try {
-          const submitted = await submitBill(company.id, saved.id);
-          if (submitted.status === 'submitted' && submitted.approval?.id) {
-            let approvalReq = await decideApproval(
-              company.id,
-              submitted.approval.id,
-              'approve',
-              'Confirmed in 1 step',
-            );
-            while (approvalReq.status === 'pending') {
-              approvalReq = await decideApproval(
-                company.id,
-                approvalReq.id,
-                'approve',
-                'Confirmed in 1 step',
-              );
-            }
-          }
           const posted = await postBill(company.id, saved.id, {
             payableLedgerId: defaultPayableLedger.id,
             taxLedgerId: totals.taxPaise > 0 ? (defaultInputGstLedger?.id ?? null) : null,
@@ -914,15 +895,10 @@ export function BillFormPage() {
           return;
         }
       }
-      if (andSubmit) {
-        await submitBill(company.id, saved.id);
-      }
       navigate(`/c/${company.id}/bills/${saved.id}`, {
         replace: true,
         state: {
-          notice: andSubmit
-            ? 'Purchase bill saved and submitted for approval.'
-            : draft
+          notice: draft
               ? 'Bill saved.'
               : 'Bill created.',
         },
@@ -943,7 +919,7 @@ export function BillFormPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void save(false, false);
+    void save(false);
   }
 
   const netPayablePaise = totals.totalPaise - totals.tdsPaise - (totals.deductionsPaise ?? 0);
@@ -1019,7 +995,7 @@ export function BillFormPage() {
                     color="inherit"
                     size="small"
                     disabled={saving || isOfflineReadOnly}
-                    onClick={() => void save(true, false)}
+                    onClick={() => void save(true)}
                   >
                     Save anyway
                   </Button>
@@ -1942,9 +1918,7 @@ export function BillFormPage() {
               hint={
                 alreadyPaid
                   ? 'Saving confirms this bill into accounts and marks it Paid in one step.'
-                  : company.role !== null
-                    ? 'Saving a draft lets you edit later; Save & submit sends this bill to the Owner for approval before it enters accounts.'
-                    : 'Saving a draft lets you edit later; Save & submit sends this bill for confirmation into accounts.'
+                  : 'Saving keeps a draft you can still edit; post it to accounts from the next page.'
               }
             >
               {alreadyPaid ? 'Recording & paying ' : 'You will owe '}
@@ -1983,24 +1957,15 @@ export function BillFormPage() {
                     type="button"
                     variant="contained"
                     disabled={saving || isOfflineReadOnly}
-                    onClick={() => void save(false, false)}
+                    onClick={() => void save(false)}
                   >
                     Save, confirm &amp; record payment
                   </Button>
                 ) : (
-                  <>
-                    <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                                      <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
                       {draft ? 'Save changes' : 'Save bill'}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="contained"
-                      disabled={saving || isOfflineReadOnly}
-                      onClick={() => void save(false, true)}
-                    >
-                      Save &amp; submit
-                    </Button>
-                  </>
+
                 )}
               </>
             }

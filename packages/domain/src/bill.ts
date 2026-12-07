@@ -18,9 +18,9 @@ export type BillStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'post
 
 export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  submitted: 'Draft',
+  approved: 'Ready to post',
+  rejected: 'Cancelled',
   posted: 'Posted',
 };
 

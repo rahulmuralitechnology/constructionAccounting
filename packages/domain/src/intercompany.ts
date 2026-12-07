@@ -155,7 +155,7 @@ export const canSubmitIntercompany = (
 export const canApproveIntercompany = (
   sourceRole: CompanyRole | null,
   targetRole: CompanyRole | null,
-): boolean => can(sourceRole, 'accounting', 'approve') && can(targetRole, 'accounting', 'approve');
+): boolean => can(sourceRole, 'accounting', 'post') && can(targetRole, 'accounting', 'post');
 
 export function intercompanyApprovalBlocker(input: {
   status: IntercompanyStatus;
@@ -165,13 +165,13 @@ export function intercompanyApprovalBlocker(input: {
   actorId: string;
   isOwner: boolean;
 }): { code: 'FORBIDDEN' | 'CONFLICT'; message: string } | null {
-  if (input.status !== 'submitted') {
+  if (input.status !== 'submitted' && input.status !== 'draft') {
     return {
       code: 'CONFLICT',
       message:
         input.status === 'posted'
           ? 'This inter-company transaction is already posted.'
-          : 'Submit this inter-company transaction for approval before deciding it.',
+          : 'This inter-company transaction cannot be posted.',
     };
   }
   if (
@@ -183,13 +183,6 @@ export function intercompanyApprovalBlocker(input: {
       code: 'FORBIDDEN',
       message:
         'You need approval permission in both companies (or be the group owner) to approve or reject inter-company transactions.',
-    };
-  }
-  if (!input.isOwner && input.submittedById && input.submittedById === input.actorId) {
-    return {
-      code: 'FORBIDDEN',
-      message:
-        'You submitted this inter-company transaction, so the Owner must approve or reject it.',
     };
   }
   return null;

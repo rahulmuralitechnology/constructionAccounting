@@ -87,9 +87,6 @@ import {
   listPayables,
   getPayment,
   getPaymentHistory,
-  listApprovalInbox,
-  listApprovalWorkflows,
-  listCompanyApprovals,
   listEditRequests,
   listOwnerApprovals,
   getInvoice,
@@ -179,6 +176,7 @@ import { DevicesPage, type DevicesData } from './pages/devices/DevicesPage';
 import { DeviceRegistrationRoute } from './pages/devices/DeviceRegistrationRoute';
 import {
   can,
+  canPostClaim,
   canManagePettyCashFund,
   canRecordPettyCash,
   currentPeriod,
@@ -209,10 +207,6 @@ import {
   OwnerApprovalsPage,
   type OwnerApprovalsData,
 } from './pages/approvals/OwnerApprovalsPage';
-import {
-  ApprovalWorkflowsPage,
-  type ApprovalWorkflowsData,
-} from './pages/approvals/ApprovalWorkflowsPage';
 import { BillFormPage, type BillFormData } from './pages/bills/BillFormPage';
 import { BillPage, type BillData } from './pages/bills/BillPage';
 import { BillsPage, type BillsData } from './pages/bills/BillsPage';
@@ -1300,7 +1294,6 @@ const routes: RouteObject[] = [
                 company,
                 ledgers,
                 ledgerGroups,
-                approvalWorkflows,
                 dimensionValues,
                 parties,
                 copyOf,
@@ -1309,7 +1302,6 @@ const routes: RouteObject[] = [
                 getCompanySummary(params.companyId!),
                 listLedgers(params.companyId!, { includeBalances: false }),
                 listLedgerGroups(params.companyId!),
-                listApprovalWorkflows(params.companyId!),
                 listDimensionValues(params.companyId!),
                 listParties(params.companyId!),
                 copyOfId ? getVoucher(params.companyId!, copyOfId) : null,
@@ -1323,7 +1315,6 @@ const routes: RouteObject[] = [
                 company,
                 ledgers,
                 ledgerGroups,
-                approvalWorkflows,
                 offline: Boolean(syncStatus?.offline),
                 projects,
                 dimensionValues,
@@ -1342,7 +1333,6 @@ const routes: RouteObject[] = [
                 company,
                 ledgers,
                 ledgerGroups,
-                approvalWorkflows,
                 dimensionValues,
                 parties,
                 draft,
@@ -1351,14 +1341,13 @@ const routes: RouteObject[] = [
                 getCompanySummary(params.companyId!),
                 listLedgers(params.companyId!, { includeBalances: false }),
                 listLedgerGroups(params.companyId!),
-                listApprovalWorkflows(params.companyId!),
                 listDimensionValues(params.companyId!),
                 listParties(params.companyId!),
                 getVoucher(params.companyId!, params.voucherId!),
                 window.ledgerworks ? getSyncStatus().catch(() => null) : null,
               ]);
               if (
-                (draft.status !== 'draft' && draft.status !== 'rejected') ||
+                draft.status === 'posted' ||
                 !can(company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${company.id}/vouchers/${draft.id}`);
@@ -1368,7 +1357,6 @@ const routes: RouteObject[] = [
                 company,
                 ledgers,
                 ledgerGroups,
-                approvalWorkflows,
                 offline: Boolean(syncStatus?.offline),
                 projects,
                 dimensionValues,
@@ -1695,7 +1683,9 @@ const routes: RouteObject[] = [
                   ? listInvoices(companyId, { limit: 200 }).catch(() => [])
                   : Promise.resolve([]),
                 canViewProj ? listProjects(companyId).catch(() => []) : Promise.resolve([]),
-                canApprove ? listApprovalInbox(companyId).catch(() => []) : Promise.resolve([]),
+                canApprove
+ ? listEditRequests(companyId, { status: 'pending' }).catch(() => [])
+ : Promise.resolve([]),
                 canViewAcct && !isPm
                   ? listRecurringReminders(companyId, today).catch(() => [])
                   : Promise.resolve([]),
@@ -2004,7 +1994,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await billFormData(params.companyId!, params.billId!);
               if (
-                (data.draft?.status !== 'draft' && data.draft?.status !== 'rejected') ||
+                data.draft?.status === 'posted' ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/bills/${params.billId}`);
@@ -2026,7 +2016,7 @@ const routes: RouteObject[] = [
                 listTdsSections(id).catch(() => []),
               ]);
               const [ledgers, postedVoucher] = await Promise.all([
-                (bill.status === 'approved' || bill.status === 'posted') &&
+                bill.status !== 'rejected' &&
                   can(company.role, 'accounting', 'post')
                   ? listLedgers(id)
                   : [],
@@ -2086,7 +2076,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await invoiceFormData(params.companyId!, params.invoiceId!);
               if (
-                (data.draft?.status !== 'draft' && data.draft?.status !== 'rejected') ||
+                data.draft?.status === 'posted' ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/invoices/${params.invoiceId}`);
@@ -2110,7 +2100,7 @@ const routes: RouteObject[] = [
                   listBankAccounts(id, { activeOnly: true, accountType: 'bank' }).catch(() => null),
                 ]);
               const [ledgers, unallocatedReceipts, postedVoucher] = await Promise.all([
-                (invoice.status === 'approved' || invoice.status === 'posted') &&
+                invoice.status !== 'rejected' &&
                   can(company.role, 'accounting', 'post')
                   ? listLedgers(id)
                   : [],
@@ -2266,7 +2256,7 @@ const routes: RouteObject[] = [
                 getNetting(id, params.nettingId!),
               ]);
               if (
-                (draft.status !== 'draft' && draft.status !== 'rejected') ||
+                draft.status === 'posted' ||
                 !can(company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${company.id}/netting/${params.nettingId}`);
@@ -2387,7 +2377,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await officeExpenseFormData(params.companyId!, params.expenseId!);
               if (
-                (data.draft?.status !== 'draft' && data.draft?.status !== 'rejected') ||
+                data.draft?.status === 'posted' ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/expenses/${params.expenseId}`);
@@ -2498,7 +2488,7 @@ const routes: RouteObject[] = [
                 getDocumentTemplate(id, 'expense_claim').catch(() => null),
               ]);
               const employeeAdvances =
-                canPost && claim.status === 'approved'
+                canPost && canPostClaim(claim.status)
                   ? await listEmployeeAdvances(id, { employeeId: claim.employeeId })
                   : [];
               return {
@@ -2783,24 +2773,11 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<ApprovalsData> => {
               await requireSession();
               const companyId = params.companyId!;
-              const [company, entries, editRequests] = await Promise.all([
+              const [company, editRequests] = await Promise.all([
                 getCompanySummary(companyId),
-                listCompanyApprovals(companyId, 'all'),
                 listEditRequests(companyId),
               ]);
-              return { company, entries, editRequests };
-            },
-          },
-          {
-            path: '/c/:companyId/approval-workflows',
-            element: <ApprovalWorkflowsPage />,
-            loader: async ({ params }): Promise<ApprovalWorkflowsData> => {
-              await requireSession();
-              const [company, workflows] = await Promise.all([
-                getCompanySummary(params.companyId!),
-                listApprovalWorkflows(params.companyId!),
-              ]);
-              return { company, workflows, projects: await projectsFor(company) };
+              return { company, editRequests };
             },
           },
           {

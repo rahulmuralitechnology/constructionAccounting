@@ -28,9 +28,9 @@ export type InvoiceStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'p
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  submitted: 'Draft',
+  approved: 'Ready to post',
+  rejected: 'Cancelled',
   posted: 'Posted',
 };
 

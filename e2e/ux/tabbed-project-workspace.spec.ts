@@ -153,7 +153,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
       'Shankar Labour Gang',
     );
 
-    // Materials: Quick add material + Receive stock + Issue to site (without creating any sub-site)
+    // Materials: Quick add material + materials received (without creating any sub-site)
     const workBookTabs = appPage.getByRole('tablist', { name: 'Daily work book sections' });
     await workBookTabs.getByRole('tab', { name: 'Materials', exact: true }).click();
     const matSection = appPage.getByRole('region', { name: 'Materials' });
@@ -169,15 +169,10 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await matSection.getByLabel('Receipt rate row 1').fill('400');
     await matSection.getByLabel('GRN reference row 1').fill('GRN-F905');
     await matSection.getByRole('button', { name: 'Save receipts' }).click();
-    await expect(matSection.getByRole('grid', { name: 'Site stock' })).toContainText('OPC Cement 53');
-
-    await matSection.getByRole('tab', { name: 'Issue to site' }).click();
-    await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
-    await appPage.getByRole('option', { name: /OPC Cement 53/ }).click();
-    await matSection.getByLabel('Issue qty row 1').fill('20');
-    await matSection.getByLabel('Issue activity row 1').fill('Foundation pour');
-    await matSection.getByRole('button', { name: 'Save issues' }).click();
-    await expect(matSection.getByLabel('Material issued to project')).toHaveText('₹8,000.00');
+    await expect(matSection.getByRole('grid', { name: 'Material entries' })).toContainText(
+      'OPC Cement 53',
+    );
+    await expect(matSection.getByLabel('Total material cost')).toHaveText('₹40,000.00');
 
     // Equipment Hire inline grid
     await workBookTabs.getByRole('tab', { name: 'Equipment', exact: true }).click();

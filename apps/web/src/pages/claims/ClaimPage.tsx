@@ -47,13 +47,11 @@ import EditIcon from '@mui/icons-material/Edit';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import PostAddIcon from '@mui/icons-material/PostAdd';
-import SendIcon from '@mui/icons-material/Send';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import {
   can,
   canPostClaim,
   canSettleClaim,
-  canSubmitClaim,
   CLAIM_LINE_TYPE_LABELS,
   CLAIM_METHOD_LABELS,
   CLAIM_STATUS_LABELS,
@@ -97,7 +95,6 @@ import {
   postExpenseClaim,
   settleClaimWithAdvance,
   settleExpenseClaim,
-  submitExpenseClaim,
   uploadClaimLineReceipt,
   uploadExpenseClaimAttachment,
 } from '../../api';
@@ -105,8 +102,6 @@ import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
-import { ApprovalPanel } from '../approvals/ApprovalPanel';
-import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { HelpLink } from '../help/HelpLink';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { CameraCaptureDialog } from '../attachments/CameraCaptureDialog';
@@ -115,6 +110,7 @@ import { readBase64, saveFile } from '../attachments/file-utils';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from '../expenses/PolicyFlagsAlert';
 import { claimStatusChipProps } from './claimStatusChip';
+import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ClaimData {
@@ -139,7 +135,6 @@ export function ClaimPage() {
     claim,
     history,
     attachments,
-    userId,
     ledgers,
     openAdvances,
     template = null,
@@ -154,7 +149,6 @@ export function ClaimPage() {
   const [posting, setPosting] = useState(false);
   const [settlingAdvance, setSettlingAdvance] = useState(false);
   const [settling, setSettling] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
   const [uploadingLineNo, setUploadingLineNo] = useState<number | null>(null);
   const [capturingLineNo, setCapturingLineNo] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,31 +160,6 @@ export function ClaimPage() {
   const claimsPath = `/c/${company.id}/claims`;
   const editable = isClaimEditable(claim.status);
   const lifecycle = claimLifecycleSteps(claim.status);
-  const returned =
-    claim.status === 'returned' && claim.approval
-      ? ([...claim.approval.events].reverse().find((event) => event.action === 'return') ??
-        claim.approval.events.at(-1))
-      : undefined;
-  const rejected =
-    claim.status === 'rejected' && claim.approval
-      ? ([...claim.approval.events].reverse().find((event) => event.action === 'reject') ??
-        claim.approval.events.at(-1))
-      : undefined;
-
-  async function submit() {
-    const wasReturned = claim.status === 'returned';
-    setSubmitting(true);
-    setError(null);
-    try {
-      await submitExpenseClaim(company.id, claim.id);
-      await revalidator.revalidate();
-      setNotice(wasReturned ? 'Resubmitted for approval.' : 'Submitted for approval.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : UNREACHABLE);
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   async function handleLineReceiptUpload(lineNo: number, file: File) {
     const problems = validateDocumentUpload({
@@ -470,17 +439,13 @@ export function ClaimPage() {
                       Edit claim
                     </Button>
                   )}
-                  {canSubmitClaim(claim.status) && can(company.role, 'accounting', 'create') && (
-                    <Button
-                      variant="contained"
-                      startIcon={<SendIcon />}
-                      disabled={submitting || isOfflineReadOnly}
-                      onClick={() => void submit()}
-                    >
-                      {claim.status === 'returned'
-                        ? 'Resubmit for approval'
-                        : 'Submit for approval'}
-                    </Button>
+                  {canPostClaim(claim.status) && (
+                    <CancelDraftButton
+                      companyId={company.id}
+                      kind="claims"
+                      id={claim.id}
+                      onError={setError}
+                    />
                   )}
                 </>
               )}
@@ -490,18 +455,9 @@ export function ClaimPage() {
 
         {error && <Alert severity="error">{error}</Alert>}
 
-        {returned && (
-          <Alert severity="warning" aria-label="Returned for correction">
-            Returned by {returned.actorName} at {returned.stepName}: “{returned.comment}”. Correct
-            the claim and submit it again.
-          </Alert>
-        )}
-
         {claim.status === 'rejected' && (
           <Alert severity="error" aria-label="Claim rejected">
-            {rejected
-              ? `Rejected by ${rejected.actorName} at ${rejected.stepName}: “${rejected.comment}”. Edit the claim details and resubmit for Owner approval.`
-              : 'This claim was rejected. Edit the claim details and resubmit for Owner approval.'}
+            This claim was cancelled. Edit it to bring it back.
           </Alert>
         )}
 
@@ -892,25 +848,6 @@ export function ClaimPage() {
             </Table>
           </TableContainer>
         </Paper>
-
-        {claim.approval && (
-          <ApprovalPanel
-            company={company}
-            userId={userId}
-            request={claim.approval}
-            noun="claim"
-            onDecided={setNotice}
-          />
-        )}
-
-        <EditRequestPanel
-          company={company}
-          documentType="claim"
-          documentId={claim.id}
-          documentTitle={`${claim.claimNumber} — ${claimEmployeeLabel(claim)}`}
-          documentStatus={claim.status}
-          onChanged={() => void revalidator.revalidate()}
-        />
 
         <AttachmentsSection
           title="Supporting documents"

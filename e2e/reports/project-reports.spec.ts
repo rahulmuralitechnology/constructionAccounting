@@ -338,7 +338,7 @@ test.describe('F5.16 — Project reports', () => {
       return (await postRes.json()) as Invoice;
     };
 
-    // 1. Material receipt (GRN ₹40,000, not a direct cost) & billable material issue at Site North (₹16,000, Period 1)
+    // 1. Billable material received at Site North (₹16,000, Period 1)
     const matRes = await ownerApi.post(`/api/c/${company.id}/materials`, {
       data: { code: 'CEM50', name: 'OPC Cement 50kg', unit: 'bag' },
     });
@@ -351,31 +351,18 @@ test.describe('F5.16 — Project reports', () => {
         data: {
           siteId: siteNorth.id,
           materialId: cement.id,
-          movementDate: `${ym1}-03`,
-          quantityMilli: 100_000,
+          movementDate: `${ym1}-05`,
+          quantityMilli: 40_000, // 40 bags * ₹400 = ₹16,000
           ratePaise: rupees(400),
           supplierId: supplier.id,
           reference: 'GRN-516',
+          isBillable: true,
         },
       },
     );
     expect(grnRes.status(), await grnRes.text()).toBe(201);
 
-    const issueRes = await ownerApi.post(
-      `/api/c/${company.id}/projects/${projectAlpha.id}/materials/issues`,
-      {
-        data: {
-          siteId: siteNorth.id,
-          materialId: cement.id,
-          movementDate: `${ym1}-05`,
-          quantityMilli: 40_000, // 40 bags * ₹400 = ₹16,000
-          activity: 'Pier cap concreting',
-          isBillable: true,
-        },
-      },
-    );
-    expect(issueRes.status(), await issueRes.text()).toBe(201);
-    const issueProj = (await issueRes.json()) as ProjectDetail;
+    const issueProj = (await grnRes.json()) as ProjectDetail;
     const materialIssue = issueProj.materialMovements!.find((m) => m.kind === 'issue')!;
 
     // 2. Posted Material Supplier Bill (₹80,000 at Site South, Period 1) - ₹10,000 Debit Note = ₹70,000 net Material

@@ -92,8 +92,7 @@ import {
   storeAttachment,
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
-import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
-import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
+import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
@@ -1293,48 +1292,48 @@ export const invoiceApprovalEffect: ApprovalEffect = async (tx, context) => {
     await tx
       .update(invoices)
       .set({ status, updatedAt: new Date() })
-      .where(eq(invoices.id, context.request.documentId));
+      .where(eq(invoices.id, context.documentId));
   }
   const comment = context.comment ? `: ${context.comment}` : '';
   await recordAudit(tx, {
     companyId: context.companyId,
     entityType: 'invoice',
-    entityId: context.request.documentId,
+    entityId: context.documentId,
     action,
     actor: context.actor,
-    summary: `${context.stepName} step${comment}`,
+    summary: `${context.stepName}${comment}`,
   });
   if (context.outcome === 'rejected') {
     const [inv] = await tx
       .select({ invoiceNumber: invoices.invoiceNumber })
       .from(invoices)
-      .where(eq(invoices.id, context.request.documentId));
-    const invoiceNumber = inv?.invoiceNumber ?? context.request.documentId;
+      .where(eq(invoices.id, context.documentId));
+    const invoiceNumber = inv?.invoiceNumber ?? context.documentId;
     await releaseBilledCostsForInvoiceInTx(
       tx,
       context.companyId,
-      context.request.documentId,
+      context.documentId,
       invoiceNumber,
       context.actor,
     );
     await releaseBilledWorkEntriesForInvoiceInTx(
       tx,
       context.companyId,
-      context.request.documentId,
+      context.documentId,
       invoiceNumber,
       context.actor,
     );
     await releaseBilledMilestonesForInvoiceInTx(
       tx,
       context.companyId,
-      context.request.documentId,
+      context.documentId,
       invoiceNumber,
       context.actor,
     );
     await releaseBilledVariationsForInvoiceInTx(
       tx,
       context.companyId,
-      context.request.documentId,
+      context.documentId,
       invoiceNumber,
       context.actor,
     );
@@ -1441,8 +1440,8 @@ export async function updateDraftInvoiceInTx(
 ): Promise<Invoice> {
   const input = validatedInvoice(body);
   const current = await lockInvoiceRow(tx, invoiceId);
-  if (current.status !== 'draft' && current.status !== 'rejected') {
-    throw invoiceConflict('Only draft or rejected invoices can be edited.');
+  if (current.status === 'posted') {
+    throw invoiceConflict('Posted invoices cannot be changed. Reverse the posting instead.');
   }
   const linkedCosts = await loadBilledCostsForInvoiceInTx(tx, current.id);
   if (linkedCosts.length > 0) {
@@ -1533,31 +1532,21 @@ export async function submitDraftInvoiceInTx(
   actor: AuthUser,
 ): Promise<Invoice> {
   const current = await lockInvoiceRow(tx, invoiceId);
-  if (current.status !== 'draft' && current.status !== 'rejected') {
-    throw invoiceConflict('Only draft or rejected invoices can be submitted for approval.');
+  if (current.status === 'posted') {
+    throw invoiceConflict('Posted invoices cannot be changed. Reverse the posting instead.');
   }
   const invoice = (await loadInvoice(tx, current.id))!;
-  await submitForApproval(tx, {
-    companyId,
-    documentType: 'invoice',
-    documentId: invoice.id,
-    title: `${invoice.invoiceNumber} — ${invoice.partyName}`,
-    amountPaise: invoice.totalPaise,
-    projectIds: invoice.projectId ? [invoice.projectId] : [],
-    actor,
-  });
   await tx
     .update(invoices)
-    .set({ status: 'submitted', updatedAt: new Date() })
+    .set({ status: 'approved', updatedAt: new Date() })
     .where(eq(invoices.id, invoice.id));
-  await completeApprovedEditRequestInTx(tx, 'invoice', invoice.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'invoice',
     entityId: invoice.id,
     action: 'submit',
     actor,
-    summary: 'Submitted for approval',
+    summary: 'Marked ready to post',
   });
   return (await loadInvoice(tx, invoice.id))!;
 }
@@ -1708,11 +1697,11 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
     try {
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockInvoice(tx, params.data.invoiceId);
-        if (current.status !== 'approved') {
+        if (current.status === 'posted' || current.status === 'rejected') {
           throw conflict(
             current.status === 'posted'
               ? 'This invoice is already posted.'
-              : 'Only approved invoices can be posted.',
+              : 'This entry was cancelled. Edit it before posting.',
           );
         }
         const invoice = (await loadInvoice(tx, current.id))!;

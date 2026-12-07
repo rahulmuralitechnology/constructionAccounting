@@ -11,7 +11,7 @@ import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import {
   validateCreateEditRequest,
-  type ApprovalDocumentType,
+  type EditRequestDocumentType,
   type EditRequest,
 } from '@ledgerworks/domain';
 import { ApiError, createEditRequest } from '../../api';
@@ -19,10 +19,9 @@ import { ApiError, createEditRequest } from '../../api';
 export interface RequestEditDialogProps {
   open: boolean;
   companyId: string;
-  documentType: ApprovalDocumentType;
+  documentType: EditRequestDocumentType;
   documentId: string;
   documentTitle: string;
-  isPosted?: boolean;
   onClose: () => void;
   onSubmitted: (editRequest: EditRequest) => void | Promise<void>;
 }
@@ -36,7 +35,6 @@ export function RequestEditDialog({
   documentType,
   documentId,
   documentTitle,
-  isPosted = false,
   onClose,
   onSubmitted,
 }: RequestEditDialogProps) {
@@ -97,9 +95,8 @@ export function RequestEditDialog({
         <DialogContent>
           <Stack spacing={2.5} sx={{ mt: 0.5 }}>
             <DialogContentText>
-              This entry is{' '}
-              {isPosted ? 'posted' : 'approved'} and protected. Submit an edit request to the Owner
-              explaining what needs to change. Until approved, the existing entry stays unchanged.
+              This data is already on a client bill, so the Owner must allow changes to it. Until
+              then the bill and its entries stay as they are.
             </DialogContentText>
             {serverError && <Alert severity="error">{serverError}</Alert>}
             <TextField
@@ -110,7 +107,7 @@ export function RequestEditDialog({
               fullWidth
               autoFocus
               error={Boolean(errors.reason)}
-              helperText={errors.reason ?? 'Why this entry needs to be changed.'}
+              helperText={errors.reason ?? 'Why the bill needs to change.'}
             />
             <TextField
               label="Requested changes"
@@ -122,8 +119,7 @@ export function RequestEditDialog({
               minRows={3}
               error={Boolean(errors.requestedChanges)}
               helperText={
-                errors.requestedChanges ??
-                'Describe the exact amounts, accounts, dates, tax details, or narration changes required.'
+                errors.requestedChanges ?? 'Say which day, person or amount needs to change.'
               }
             />
           </Stack>

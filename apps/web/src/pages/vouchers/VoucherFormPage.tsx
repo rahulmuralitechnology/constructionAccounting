@@ -35,13 +35,11 @@ import {
   missingDimensions,
   partyLabel,
   projectOptionLabel,
-  resolveOfflineApprovalLimit,
   rupeesToPaise,
   todayInIndia,
   validateVoucher,
   VOUCHER_TYPES,
   voucherTotals,
-  type ApprovalWorkflow,
   type CompanySummary,
   type DimensionKey,
   type DimensionKind,
@@ -71,7 +69,6 @@ export interface VoucherFormData {
   company: CompanySummary;
   ledgers: Ledger[];
   ledgerGroups: LedgerGroup[];
-  approvalWorkflows: ApprovalWorkflow[];
   offline: boolean;
   projects: Project[];
   dimensionValues: DimensionValue[];
@@ -136,7 +133,6 @@ export function VoucherFormPage() {
     company,
     ledgers,
     ledgerGroups,
-    approvalWorkflows,
     offline,
     projects,
     dimensionValues,
@@ -198,7 +194,7 @@ export function VoucherFormPage() {
   const totals = voucherTotals(counted);
   const canPost = offline
     ? canRolePostOffline(company.role)
-    : company.role === null && can(company.role, 'accounting', 'post');
+    : can(company.role, 'accounting', 'post');
   const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker = offline
     ? checkOfflineVoucherRolePermission(
@@ -217,19 +213,6 @@ export function VoucherFormPage() {
   const showOfflineRoleWarning =
     Boolean(offlineRoleBlocker) &&
     (type === 'journal' || type === 'adjustment' || hasSelectedLedger);
-  const offlineApprovalLimit = offline
-    ? resolveOfflineApprovalLimit({
-        role: company.role,
-        memberApprovalLimitPaise: company.approvalLimitPaise ?? null,
-        workflows: approvalWorkflows,
-        voucherType: type,
-      })
-    : null;
-  const exceedsOfflineLimit =
-    offline &&
-    !offlineRoleBlocker &&
-    offlineApprovalLimit !== null &&
-    totals.debit > offlineApprovalLimit.maxPostablePaise;
 
   const update = (key: number, change: Partial<LineDraft>) =>
     setLines((current) =>
@@ -443,13 +426,6 @@ export function VoucherFormPage() {
             </Alert>
           )}
           {showOfflineRoleWarning && <Alert severity="warning">{offlineRoleBlocker}</Alert>}
-          {exceedsOfflineLimit && offlineApprovalLimit && (
-            <Alert severity="info">
-              This amount exceeds your offline approval limit of{' '}
-              {formatPaise(offlineApprovalLimit.displayLimitPaise)}. Posting will queue this voucher
-              for approval instead of assigning a device voucher number.
-            </Alert>
-          )}
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
           <Paper variant="outlined" sx={{ p: 3 }}>
@@ -907,7 +883,7 @@ export function VoucherFormPage() {
           <VoucherTotals lines={counted} />
 
           {(totals.debit > 0 || totals.credit > 0) && (
-            <PlainMoneySummary hint="Save draft keeps this entry editable; Owner approval is required before posting to accounts.">
+            <PlainMoneySummary hint="Save draft keeps this entry editable until you post it to accounts.">
               {guidedActive ? (
                 guidedKind === 'payment' ? (
                   <>

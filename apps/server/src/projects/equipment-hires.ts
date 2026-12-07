@@ -26,6 +26,7 @@ import {
   type ProjectDetail,
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
+import { findCreditedBillBlockInTx, findWorkBillLockInTx } from '../client-bills/lock';
 import { recordAudit } from '../audit/audit';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
@@ -177,10 +178,11 @@ export async function listBillableEquipmentHireItemsInTx(
 /** Records an equipment hire and posts its amount to the project as equipment cost. */
 export async function recordEquipmentHireInTx(
   tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
+  company: Pick<CompanySummary, 'id' | 'role'>,
   actor: AuthUser,
   project: ProjectDetail,
   rawBody: unknown,
+  entityId?: string,
 ): Promise<ProjectDetail> {
   if (project.status === 'closed') {
     throw new EquipmentHireError(400, {
@@ -255,10 +257,12 @@ export async function recordEquipmentHireInTx(
     });
   }
 
+  const lock = await findWorkBillLockInTx(tx, company.role, project.id, input.startDate);
+  if (lock) throw new EquipmentHireError(409, lock);
   const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const amountPaise = equipmentHireAmountPaise(input.durationMilli, input.ratePaise);
   await tx.insert(equipmentHires).values({
-    id: uuidv7(),
+    id: entityId ?? uuidv7(),
     companyId: company.id,
     projectId: project.id,
     siteId: site.id,
@@ -284,6 +288,55 @@ export async function recordEquipmentHireInTx(
     actor,
     summary: `Hired ${input.equipment} at ${site.code} for ${formatQuantity(input.durationMilli)} ${EQUIPMENT_DURATION_UNITS[input.rateBasis]} × ${formatPaise(input.ratePaise)} = ${formatPaise(amountPaise)}${supplier ? ` from ${supplier.code} · ${supplier.name}` : ''}${bill ? ` against bill ${bill.supplierInvoiceNumber}` : ''}.`,
   });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
+/** Removes an equipment hire, or replaces it with corrected details when a body is given. */
+export async function changeEquipmentHireInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id' | 'role'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  hireId: string,
+  rawBody?: unknown,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new EquipmentHireError(409, { code: 'CONFLICT', message: 'This project is closed.' });
+  }
+  const [row] = UUID_RE.test(hireId)
+    ? await tx
+        .select()
+        .from(equipmentHires)
+        .where(and(eq(equipmentHires.id, hireId), eq(equipmentHires.projectId, project.id)))
+        .for('update')
+    : [];
+  if (!row) {
+    throw new EquipmentHireError(404, { code: 'NOT_FOUND', message: 'Equipment hire not found.' });
+  }
+  const block =
+    (await findWorkBillLockInTx(tx, company.role, project.id, row.startDate)) ??
+    (await findCreditedBillBlockInTx(tx, row.billId));
+  if (block) throw new EquipmentHireError(409, block);
+  if (row.billedInvoiceId) {
+    throw new EquipmentHireError(409, {
+      code: 'CONFLICT',
+      message: 'This equipment hire is already billed on a client invoice.',
+    });
+  }
+  await tx.delete(equipmentHires).where(eq(equipmentHires.id, row.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'edit',
+    actor,
+    summary: `${rawBody ? 'Corrected' : 'Removed'} equipment hire on ${row.startDate}: ${row.equipment} worth ${formatPaise(row.amountPaise)}.`,
+  });
+  if (rawBody) {
+    const body = { notes: row.notes, reference: row.reference, ...(rawBody as object) };
+    return recordEquipmentHireInTx(tx, company, actor, project, body, row.id);
+  }
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;
 }

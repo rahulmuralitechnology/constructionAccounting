@@ -816,7 +816,7 @@ export function collectProjectCosts(inputs: ProjectCostInputs): ProjectCostEntry
       partyName: null,
       ledgerId: null,
       ledgerName: null,
-      description: `${movement.materialCode} · ${movement.materialName} issued for ${movement.activity}`,
+      description: `${movement.materialCode} · ${movement.materialName}${movement.activity ? ` issued for ${movement.activity}` : ''}`,
       amountPaise: movement.valuePaise,
     });
   }

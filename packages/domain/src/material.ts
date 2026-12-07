@@ -5,13 +5,11 @@ import type { ProjectSite } from './project';
 /**
  * Material tracking (F5.06, Req 9.5).
  *
- * Valuation & cost rule:
- * - A goods receipt (GRN) puts material into **site stock** at its receipt value (qty × rate).
- *   It is NOT a project cost.
- * - A site issue moves stock to the project at the site's **weighted average** rate; the issue
- *   value is the project's `material` cost (source `material_issue`).
- * - A supplier bill linked to a GRN funds stock, so it is excluded from project cost tracking to
- *   avoid counting the same material twice. Unlinked bills keep their normal cost treatment.
+ * No stock is kept: material received at site is used there in full.
+ * - A receipt (GRN, qty × rate) is stored with a paired `issue` of the same quantity and value,
+ *   which is the project's `material` cost (source `material_issue`).
+ * - A supplier bill linked to a receipt is excluded from project cost tracking to avoid counting
+ *   the same material twice. Unlinked bills keep their normal cost treatment.
  */
 
 export interface Material {
@@ -35,11 +33,6 @@ export interface MaterialInput {
 
 export type MaterialMovementKind = 'receipt' | 'issue';
 
-export const MATERIAL_MOVEMENT_KIND_LABELS: Record<MaterialMovementKind, string> = {
-  receipt: 'Receipt (GRN)',
-  issue: 'Issue to project',
-};
-
 export interface MaterialMovement {
   id: string;
   projectId: string;
@@ -59,6 +52,8 @@ export interface MaterialMovement {
   supplierId: string | null;
   supplierName: string | null;
   billId: string | null;
+  /** On an issue: the receipt it was created with; null for older standalone issues. */
+  receiptId?: string | null;
   /** GRN / challan number for receipts. */
   reference: string;
   /** Activity the material was issued for. */
@@ -81,33 +76,8 @@ export interface MaterialReceiptInput {
   billId?: string | null;
   reference: string;
   notes?: string;
-}
-
-export interface MaterialIssueInput {
-  siteId: string;
-  materialId: string;
-  movementDate: string;
-  quantityMilli: number;
-  activity: string;
-  notes?: string;
+  /** Whether the client is billed for this material (stored on the paired issue). */
   isBillable?: boolean;
-}
-
-export interface SiteStockRow {
-  id: string;
-  siteId: string;
-  siteCode: string;
-  siteName: string;
-  materialId: string;
-  materialCode: string;
-  materialName: string;
-  unit: string;
-  receivedMilli: number;
-  issuedMilli: number;
-  quantityMilli: number;
-  valuePaise: number;
-  /** Weighted average rate per unit of the remaining stock. */
-  averageRatePaise: number;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -162,65 +132,6 @@ export function sortMaterialMovements<T extends MaterialMovement>(rows: readonly
   return [...rows].sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
 }
 
-/**
- * Site stock per (site, material) using a running weighted average: receipts add qty & value,
- * issues remove qty at their recorded value.
- */
-export function computeSiteStock(movements: readonly MaterialMovement[]): SiteStockRow[] {
-  const rows = new Map<string, SiteStockRow>();
-  const ordered = [...movements].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
-  for (const m of ordered) {
-    const key = `${m.siteId}:${m.materialId}`;
-    let row = rows.get(key);
-    if (!row) {
-      row = {
-        id: key,
-        siteId: m.siteId,
-        siteCode: m.siteCode,
-        siteName: m.siteName,
-        materialId: m.materialId,
-        materialCode: m.materialCode,
-        materialName: m.materialName,
-        unit: m.unit,
-        receivedMilli: 0,
-        issuedMilli: 0,
-        quantityMilli: 0,
-        valuePaise: 0,
-        averageRatePaise: 0,
-      };
-      rows.set(key, row);
-    }
-    if (m.kind === 'receipt') {
-      row.receivedMilli += m.quantityMilli;
-      row.quantityMilli += m.quantityMilli;
-      row.valuePaise += m.valuePaise;
-    } else {
-      row.issuedMilli += m.quantityMilli;
-      row.quantityMilli -= m.quantityMilli;
-      row.valuePaise -= m.valuePaise;
-    }
-    if (row.quantityMilli <= 0) row.valuePaise = 0;
-    row.averageRatePaise =
-      row.quantityMilli > 0 ? Math.round((row.valuePaise * QUANTITY_SCALE) / row.quantityMilli) : 0;
-  }
-  return [...rows.values()].sort(
-    (a, b) => a.siteCode.localeCompare(b.siteCode) || a.materialCode.localeCompare(b.materialCode),
-  );
-}
-
-/**
- * Value of issuing `quantityMilli` from a stock position at weighted average; issuing the whole
- * remaining quantity takes the whole remaining value so no rounding residue is left behind.
- */
-export function issueValuePaise(
-  stock: Pick<SiteStockRow, 'quantityMilli' | 'valuePaise'>,
-  quantityMilli: number,
-): number {
-  if (stock.quantityMilli <= 0) return 0;
-  if (quantityMilli >= stock.quantityMilli) return stock.valuePaise;
-  return Math.round((stock.valuePaise * quantityMilli) / stock.quantityMilli);
-}
-
 export function validateMaterialReceipt(
   input: MaterialReceiptInput,
   sites: readonly Pick<ProjectSite, 'id' | 'status'>[],
@@ -246,40 +157,7 @@ export function validateMaterialReceipt(
   return errors;
 }
 
-export function validateMaterialIssue(
-  input: MaterialIssueInput,
-  sites: readonly Pick<ProjectSite, 'id' | 'status'>[],
-  stock: readonly SiteStockRow[],
-): Record<string, string> {
-  const errors: Record<string, string> = {};
-  if (!isDate(input.movementDate)) errors.movementDate = 'Enter the issue date.';
-  const site = sites.find((s) => s.id === input.siteId);
-  if (!site) errors.siteId = 'Choose the site.';
-  else if (site.status === 'closed') errors.siteId = 'This site is closed.';
-  if (!input.materialId) errors.materialId = 'Choose the material.';
-  if (!String(input.activity ?? '').trim()) errors.activity = 'Enter the activity.';
-  if (!Number.isSafeInteger(input.quantityMilli) || input.quantityMilli <= 0) {
-    errors.quantityMilli = 'Enter the quantity issued.';
-  } else if (!errors.siteId && !errors.materialId) {
-    const row = stock.find((r) => r.siteId === input.siteId && r.materialId === input.materialId);
-    const available = row?.quantityMilli ?? 0;
-    if (input.quantityMilli > available) {
-      const unit = row ? ` ${row.unit}` : '';
-      errors.quantityMilli = `Only ${formatMilli(available)}${unit} in stock at this site.`;
-    }
-  }
-  return errors;
-}
-
-function formatMilli(quantityMilli: number): string {
-  const whole = Math.trunc(quantityMilli / QUANTITY_SCALE);
-  const fraction = String(Math.abs(quantityMilli % QUANTITY_SCALE))
-    .padStart(3, '0')
-    .replace(/0+$/, '');
-  return fraction ? `${whole}.${fraction}` : String(whole);
-}
-
-/** Bill ids funded into site stock through a GRN; excluded from project cost tracking. */
+/** Bill ids linked to a material receipt; excluded from project cost tracking. */
 export function stockBillIds(movements: readonly Pick<MaterialMovement, 'billId'>[]): Set<string> {
   const ids = new Set<string>();
   for (const m of movements) if (m.billId) ids.add(m.billId);

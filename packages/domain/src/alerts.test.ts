@@ -183,7 +183,7 @@ describe('alerts evaluators', () => {
     const editReq = {
       id: 'er-1',
       companyId: 'comp-1',
-      documentType: 'bill' as const,
+      documentType: 'client_bill' as const,
       documentId: 'bill-9',
       documentTitle: 'SUP/009 — Steel Traders',
       requestedById: 'user-acct',

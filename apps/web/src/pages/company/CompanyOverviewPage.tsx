@@ -43,7 +43,7 @@ import {
   formatIsoDate,
   formatPaise,
   todayInIndia,
-  type ApprovalRequest,
+  type EditRequest,
   type BankAccount,
   type BillSummary,
   type CompanyCashPosition,
@@ -68,7 +68,7 @@ export interface CompanyOverviewData {
   bills: BillSummary[];
   invoices: InvoiceSummary[];
   projects: Project[];
-  approvals: ApprovalRequest[];
+  approvals: EditRequest[];
   recurringReminders: RecurringBillReminder[];
   bankAccounts: BankAccount[];
   parties: Party[];
@@ -824,7 +824,7 @@ export function CompanyOverviewPage() {
                       </ListItemIcon>
                       <ListItemText
                         primary={`${approvals.length} approval${approvals.length === 1 ? '' : 's'} awaiting action`}
-                        secondary="Review and approve or return submitted bills, invoices, and claims"
+                        secondary="Accountants asking to change data already on a client bill"
                       />
                       <ArrowForwardIcon fontSize="small" color="action" />
                     </ListItemButton>
@@ -884,7 +884,7 @@ export function CompanyOverviewPage() {
                       />
                       <Chip
                         size="small"
-                        label={bill.status === 'rejected' ? 'Returned' : 'Draft'}
+                        label={bill.status === 'rejected' ? 'Cancelled' : 'Draft'}
                         color={bill.status === 'rejected' ? 'error' : 'default'}
                       />
                     </ListItemButton>
@@ -905,7 +905,7 @@ export function CompanyOverviewPage() {
                       />
                       <Chip
                         size="small"
-                        label={invoice.status === 'rejected' ? 'Returned' : 'Draft'}
+                        label={invoice.status === 'rejected' ? 'Cancelled' : 'Draft'}
                         color={invoice.status === 'rejected' ? 'error' : 'default'}
                       />
                     </ListItemButton>

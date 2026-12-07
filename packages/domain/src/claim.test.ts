@@ -153,8 +153,8 @@ describe('claim domain helpers', () => {
     expect(isClaimEditable('draft')).toBe(true);
     expect(isClaimEditable('returned')).toBe(true);
     expect(isClaimEditable('rejected')).toBe(true);
-    expect(isClaimEditable('submitted')).toBe(false);
-    expect(isClaimEditable('approved')).toBe(false);
+    expect(isClaimEditable('submitted')).toBe(true);
+    expect(isClaimEditable('approved')).toBe(true);
 
     expect(expenseClaimVoucherType('asset')).toBe('payment');
     expect(expenseClaimVoucherType('liability')).toBe('journal');
@@ -388,10 +388,10 @@ describe('claim domain helpers', () => {
   it('tracks all 7 claim statuses, lifecycle steps, action guards, and settlement voucher lines (F4.06)', () => {
     expect(CLAIM_STATUS_LABELS).toEqual({
       draft: 'Draft',
-      submitted: 'Submitted',
+      submitted: 'Draft',
       returned: 'Returned for correction',
-      approved: 'Approved',
-      rejected: 'Rejected',
+      approved: 'Ready to post',
+      rejected: 'Cancelled',
       posted: 'Posted',
       settled: 'Settled',
     });
@@ -400,10 +400,10 @@ describe('claim domain helpers', () => {
     for (const status of ['draft', 'returned', 'rejected'] as const) {
       expect(isClaimEditable(status)).toBe(true);
       expect(canSubmitClaim(status)).toBe(true);
-      expect(canPostClaim(status)).toBe(false);
+      expect(canPostClaim(status)).toBe(status !== 'rejected');
       expect(canSettleClaim(status)).toBe(false);
     }
-    for (const status of ['submitted', 'settled'] as const) {
+    for (const status of ['settled'] as const) {
       expect(isClaimEditable(status)).toBe(false);
       expect(canSubmitClaim(status)).toBe(false);
       expect(canPostClaim(status)).toBe(false);
@@ -415,26 +415,12 @@ describe('claim domain helpers', () => {
     expect(canSettleClaim('posted')).toBe(true);
 
     // Lifecycle progression across returned, rejected, posted, and settled states.
-    const returnedLifecycle = claimLifecycleSteps('returned');
-    expect(returnedLifecycle.activeStep).toBe(1);
-    expect(returnedLifecycle.steps[0]).toMatchObject({ label: 'Draft', completed: true });
-    expect(returnedLifecycle.steps[1]).toMatchObject({
-      label: 'Returned for correction',
-      active: true,
-      error: true,
-    });
-
+    expect(claimLifecycleSteps('returned').activeStep).toBe(0);
     const rejectedLifecycle = claimLifecycleSteps('rejected');
-    expect(rejectedLifecycle.activeStep).toBe(2);
-    expect(rejectedLifecycle.steps[2]).toMatchObject({
-      label: 'Rejected',
-      active: true,
-      error: true,
-      completed: false,
-    });
+    expect(rejectedLifecycle.steps[0]).toMatchObject({ label: 'Cancelled', error: true });
 
     const settledLifecycle = claimLifecycleSteps('settled');
-    expect(settledLifecycle.activeStep).toBe(5);
+    expect(settledLifecycle.activeStep).toBe(3);
     expect(settledLifecycle.steps.every((s) => s.completed && !s.error)).toBe(true);
 
     // Settlement validation for liability-posted claims vs direct asset-posted claims.

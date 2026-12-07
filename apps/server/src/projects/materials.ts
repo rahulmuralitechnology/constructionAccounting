@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
   bills,
@@ -13,28 +13,25 @@ import {
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
-  computeSiteStock,
   formatPaise,
   formatQuantity,
-  issueValuePaise,
   materialIssueToBillableCostItem,
   materialLabel,
   normalizeMaterialInput,
   receiptValuePaise,
   validateMaterial,
-  validateMaterialIssue,
   validateMaterialReceipt,
   type BillableCostItem,
   type CompanySummary,
   type IsoDate,
   type Material,
   type MaterialInput,
-  type MaterialIssueInput,
   type MaterialMovement,
   type MaterialReceiptInput,
   type ProjectDetail,
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
+import { findCreditedBillBlockInTx, findWorkBillLockInTx } from '../client-bills/lock';
 import { recordAudit } from '../audit/audit';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 import { resolveOptionalProjectSiteInTx } from './default-site';
@@ -240,6 +237,7 @@ export async function loadMaterialMovementsByProjectInTx(
       supplierName:
         r.supplierCode && r.supplierName ? `${r.supplierCode} · ${r.supplierName}` : null,
       billId: r.row.billId,
+      receiptId: r.row.receiptId,
       reference: r.row.reference,
       activity: r.row.activity,
       notes: r.row.notes,
@@ -317,6 +315,7 @@ export async function listBillableMaterialIssueItemsInTx(
       supplierName:
         r.supplierCode && r.supplierName ? `${r.supplierCode} · ${r.supplierName}` : null,
       billId: r.row.billId,
+      receiptId: r.row.receiptId,
       reference: r.row.reference,
       activity: r.row.activity,
       notes: r.row.notes,
@@ -353,13 +352,14 @@ function validationFailed(fieldErrors: Record<string, string>): never {
   });
 }
 
-/** Records a goods receipt (GRN) of material into site stock. Not a project cost by itself. */
+/** Records material received (GRN) and used at site: a receipt plus its paired issue (the cost). */
 export async function recordMaterialReceiptInTx(
   tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
+  company: Pick<CompanySummary, 'id' | 'role'>,
   actor: AuthUser,
   project: ProjectDetail,
   rawBody: unknown,
+  entityId?: string,
 ): Promise<ProjectDetail> {
   assertOpen(project);
   const body = (rawBody ?? {}) as Partial<MaterialReceiptInput>;
@@ -379,11 +379,15 @@ export async function recordMaterialReceiptInTx(
     billId: typeof body.billId === 'string' && body.billId ? body.billId : null,
     reference: String(body.reference ?? '').trim(),
     notes: typeof body.notes === 'string' ? body.notes.trim() : '',
+    isBillable: Boolean(body.isBillable),
   };
   const materialRows = UUID_RE.test(input.materialId)
     ? await tx.select().from(materials).where(eq(materials.id, input.materialId))
     : [];
   const fieldErrors = validateMaterialReceipt(input, resolvedSite.sites, materialRows);
+  if (input.isBillable && !project.clientId) {
+    fieldErrors.isBillable = 'Link a client to this project before marking materials billable.';
+  }
 
   let supplier: { id: string; code: string; name: string } | null = null;
   let bill: { id: string; partyId: string; supplierInvoiceNumber: string } | null = null;
@@ -419,11 +423,13 @@ export async function recordMaterialReceiptInTx(
   }
   if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
 
+  const lock = await findWorkBillLockInTx(tx, company.role, project.id, input.movementDate);
+  if (lock) throw new MaterialError(409, lock);
   const material = materialRows[0]!;
   const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const valuePaise = receiptValuePaise(input.quantityMilli, input.ratePaise);
-  await tx.insert(materialMovements).values({
-    id: uuidv7(),
+  const receipt = {
+    id: entityId ?? uuidv7(),
     companyId: company.id,
     projectId: project.id,
     siteId: site.id,
@@ -438,6 +444,15 @@ export async function recordMaterialReceiptInTx(
     reference: input.reference,
     notes: input.notes ?? '',
     createdBy: actor.id,
+  };
+  await tx.insert(materialMovements).values(receipt);
+  await tx.insert(materialMovements).values({
+    ...receipt,
+    id: uuidv7(),
+    kind: 'issue',
+    billId: null,
+    receiptId: receipt.id,
+    isBillable: Boolean(input.isBillable),
   });
   await recordAudit(tx, {
     companyId: company.id,
@@ -451,107 +466,95 @@ export async function recordMaterialReceiptInTx(
   return detail!;
 }
 
-/** Issues material from site stock to the project at weighted-average value (project material cost). */
-export async function recordMaterialIssueInTx(
+/** Removes a material movement, or replaces it with corrected details when a body is given. */
+export async function changeMaterialMovementInTx(
   tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
+  company: Pick<CompanySummary, 'id' | 'role'>,
   actor: AuthUser,
   project: ProjectDetail,
-  rawBody: unknown,
+  movementId: string,
+  rawBody?: unknown,
 ): Promise<ProjectDetail> {
   assertOpen(project);
-  const body = (rawBody ?? {}) as Partial<MaterialIssueInput>;
-  const resolvedSite = await resolveOptionalProjectSiteInTx(
-    tx,
-    company.id,
-    project,
-    String(body.siteId ?? ''),
-  );
-  const input: MaterialIssueInput = {
-    siteId: resolvedSite.siteId,
-    materialId: String(body.materialId ?? ''),
-    movementDate: String(body.movementDate ?? ''),
-    quantityMilli: Number(body.quantityMilli),
-    activity: String(body.activity ?? '').trim(),
-    notes: typeof body.notes === 'string' ? body.notes.trim() : '',
-    isBillable: Boolean(body.isBillable),
-  };
-  const [material] = UUID_RE.test(input.materialId)
-    ? await tx.select().from(materials).where(eq(materials.id, input.materialId)).for('update')
+  const [row] = UUID_RE.test(movementId)
+    ? await tx
+        .select()
+        .from(materialMovements)
+        .where(
+          and(eq(materialMovements.id, movementId), eq(materialMovements.projectId, project.id)),
+        )
+        .for('update')
     : [];
-  if (!material) input.materialId = '';
-  // Stock is recomputed after locking the material so concurrent issues cannot overdraw it.
-  const siteInProject = resolvedSite.sites.some((s) => s.id === input.siteId);
-  const movementRows =
-    material && siteInProject
-      ? await tx
-          .select()
-          .from(materialMovements)
-          .where(
-            and(
-              eq(materialMovements.siteId, input.siteId),
-              eq(materialMovements.materialId, material.id),
-            ),
-          )
-      : [];
-  const stock = computeSiteStock(
-    movementRows.map((row) => ({
-      id: row.id,
-      projectId: row.projectId,
-      siteId: row.siteId,
-      siteCode: '',
-      siteName: '',
-      materialId: row.materialId,
-      materialCode: material!.code,
-      materialName: material!.name,
-      unit: material!.unit,
-      kind: row.kind === 'issue' ? 'issue' : 'receipt',
-      movementDate: row.movementDate as IsoDate,
-      quantityMilli: row.quantityMilli,
-      ratePaise: row.ratePaise,
-      valuePaise: row.valuePaise,
-      supplierId: null,
-      supplierName: null,
-      billId: null,
-      reference: '',
-      activity: '',
-      notes: '',
-      createdAt: row.createdAt.toISOString(),
-    })),
-  );
-  const fieldErrors = validateMaterialIssue(input, resolvedSite.sites, stock);
-  if (input.isBillable && !project.clientId) {
-    fieldErrors.isBillable = 'Link a client to this project before marking material issues billable.';
+  if (!row) {
+    throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material movement not found.' });
   }
-  if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
-
-  const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
-  const position = stock[0]!;
-  const valuePaise = issueValuePaise(position, input.quantityMilli);
-  await tx.insert(materialMovements).values({
-    id: uuidv7(),
-    companyId: company.id,
-    projectId: project.id,
-    siteId: site.id,
-    materialId: material!.id,
-    kind: 'issue',
-    movementDate: input.movementDate,
-    quantityMilli: input.quantityMilli,
-    ratePaise: position.averageRatePaise,
-    valuePaise,
-    activity: input.activity,
-    notes: input.notes ?? '',
-    isBillable: Boolean(input.isBillable),
-    createdBy: actor.id,
-  });
+  if (row.receiptId || (row.kind === 'issue' && rawBody)) {
+    throw new MaterialError(409, {
+      code: 'CONFLICT',
+      message: 'Change the material received entry instead.',
+    });
+  }
+  const [pairedIssue] = await tx
+    .select()
+    .from(materialMovements)
+    .where(eq(materialMovements.receiptId, row.id))
+    .for('update');
+  await tx
+    .select({ id: materials.id })
+    .from(materials)
+    .where(eq(materials.id, row.materialId))
+    .for('update');
+  const block =
+    row.kind === 'receipt'
+      ? ((await findWorkBillLockInTx(tx, company.role, project.id, row.movementDate)) ??
+        (await findCreditedBillBlockInTx(tx, row.billId)))
+      : null;
+  if (block) throw new MaterialError(409, block);
+  if (row.billedInvoiceId || pairedIssue?.billedInvoiceId) {
+    throw new MaterialError(409, {
+      code: 'CONFLICT',
+      message: 'This material is already billed on a client invoice.',
+    });
+  }
+  // The paired issue goes with its receipt (on delete cascade).
+  await tx.delete(materialMovements).where(eq(materialMovements.id, row.id));
   await recordAudit(tx, {
     companyId: company.id,
     entityType: 'project',
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Issued ${formatQuantity(input.quantityMilli)} ${material!.unit} of ${materialLabel(material!)} at ${site.code} for ${input.activity} worth ${formatPaise(valuePaise)}.`,
+    summary: `${rawBody ? 'Corrected' : 'Removed'} material ${row.kind} on ${row.movementDate}: ${formatQuantity(row.quantityMilli)} worth ${formatPaise(row.valuePaise)}${row.reference ? ` (GRN ${row.reference})` : ''}.`,
   });
+  if (rawBody) {
+    const body = {
+      notes: row.notes,
+      isBillable: pairedIssue?.isBillable ?? false,
+      ...(rawBody as object),
+    };
+    await recordMaterialReceiptInTx(tx, company, actor, project, body, row.id);
+  }
+  // Older standalone issues already count part of what was received as cost; never exceed it.
+  if (row.kind === 'receipt') {
+    const [stock] = await tx
+      .select({
+        onHand: sql<string>`coalesce(sum(case when ${materialMovements.kind} = 'receipt' then ${materialMovements.quantityMilli} else -${materialMovements.quantityMilli} end), 0)`,
+      })
+      .from(materialMovements)
+      .where(
+        and(
+          eq(materialMovements.siteId, row.siteId),
+          eq(materialMovements.materialId, row.materialId),
+        ),
+      );
+    if (Number(stock?.onHand ?? 0) < 0) {
+      throw new MaterialError(409, {
+        code: 'CONFLICT',
+        message:
+          'This material also has older “Used at site” entries. Delete those first, then change this entry.',
+      });
+    }
+  }
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;
 }
@@ -606,7 +609,7 @@ export async function toggleMaterialIssueBillableInTx(
       entityId: project.id,
       action: 'edit',
       actor,
-      summary: `Marked material issue "${row.activity}" on ${row.movementDate} as ${body.isBillable ? 'Billable' : 'Non-billable'}.`,
+      summary: `Marked material ${row.reference || row.activity} on ${row.movementDate} as ${body.isBillable ? 'Billable' : 'Non-billable'}.`,
     });
   }
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);

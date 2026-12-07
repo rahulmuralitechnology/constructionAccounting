@@ -1182,7 +1182,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
         const check = assertCompanyInScope(ctx, args.companyId);
         if (!check.ok) return check.result;
         const [approvalsRes, notifRes] = await Promise.all([
-          fetchLedgerWorksGet(ctx, `/c/${check.company.id}/approvals`),
+          fetchLedgerWorksGet(ctx, `/c/${check.company.id}/edit-requests?status=pending`),
           fetchLedgerWorksGet(ctx, '/notifications', { companyId: check.company.id }),
         ]);
         if (!approvalsRes.ok) return approvalsRes.result;

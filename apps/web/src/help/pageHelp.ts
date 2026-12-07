@@ -61,7 +61,7 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/owner-dashboard',
     'A quick look across all your companies: cash, money owed to you and money you owe.',
   ],
-  ['/owner-approvals', 'Items from all your companies that are waiting for your OK.'],
+  ['/owner-approvals', 'Requests from all your companies to change data already on a client bill.'],
   [
     '/cash-position',
     'How much money is in your bank and cash accounts across all companies today.',
@@ -98,11 +98,7 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
   ],
   [
     '/c/:companyId/approvals',
-    'Items waiting for someone to say OK before they count. Approve or send back with a note.',
-  ],
-  [
-    '/c/:companyId/approval-workflows',
-    'Rules for who must approve what, for example bills above ₹50,000 need the owner’s OK.',
+    'Requests to change data already on a client bill. The Owner allows or refuses each one.',
   ],
 
   // Contacts

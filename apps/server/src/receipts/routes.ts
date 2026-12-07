@@ -37,6 +37,7 @@ import {
   type ReceiptSummary,
 } from '@ledgerworks/domain';
 import type { Database, FileStore } from '../services';
+import { findReceiptBillLockInTx } from '../client-bills/lock';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import {
   decodeUpload,
@@ -482,6 +483,12 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
           }
         }
         if (Object.keys(errors).length > 0) throw invalid(errors);
+        const billLock = await findReceiptBillLockInTx(tx, request.company!.role, {
+          partyId: party!.id,
+          projectId: input.projectId ?? null,
+          date: input.receiptDate,
+        });
+        if (billLock) throw new ReceiptError(409, billLock);
 
         const allocations = input.allocations.filter((allocation) => allocation.amountPaise > 0);
         const allocatedPaise = receiptAllocatedTotal(allocations);

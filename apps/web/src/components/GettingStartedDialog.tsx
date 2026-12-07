@@ -21,7 +21,7 @@ import { useTheme } from '@mui/material/styles';
 const TOUR_STEPS = [
   '1. Core basics',
   '2. Which screen?',
-  '3. Approvals & fixes',
+  '3. Billing & fixes',
   '4. Speed tips',
 ] as const;
 
@@ -162,18 +162,17 @@ export function GettingStartedDialog({
           {activeStep === 2 && (
             <Stack spacing={2}>
               <Typography variant="h6" component="h2">
-                How approvals and mistake fixes stay safe
+                How billed data and mistake fixes stay safe
               </Typography>
               <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                 <Chip label="Draft" variant="outlined" />
-                <Chip label="→ Waiting for Approval" color="warning" variant="outlined" />
                 <Chip label="→ Confirmed (In Accounts)" color="success" />
                 <Chip label="→ Paid / Settled" color="success" variant="outlined" />
               </Stack>
               <Alert severity="info">
                 {isOwner
-                  ? 'As the Owner, you can review pending items in one click from Approvals, or toggle "Already paid?" right on a new Purchase Bill or Client Invoice to confirm and mark it paid in a single step.'
-                  : 'Accountants prepare drafts and click Submit for approval. Once the Owner approves and confirms an entry, it stays locked so books cannot be changed silently — use Request edit whenever you need to unlock or Cancel & Fix Entry.'}
+ ? 'Accountants can record, edit and post everything. Once a client bill is generated, its data is locked: they must ask you before changing it.'
+ : 'You can record, edit and post everything. Once a client bill is generated, its data is locked: use Request edit on the bill to ask the Owner.'}
               </Alert>
               <Typography variant="body2" color="text.secondary">
                 Made a mistake on a Confirmed entry? Click <strong>Cancel &amp; Fix Entry</strong>{' '}

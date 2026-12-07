@@ -142,7 +142,7 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
       : []),
     {
       id: 'approvals',
-      label: 'Approvals',
+      label: 'Edit Requests',
       path: 'approvals',
       keywords: ['inbox', 'pending', 'approve', 'edit requests', 'history'],
       iconKey: 'approvals' as const,
@@ -363,8 +363,8 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             id: 'numbering-workflows',
             label: 'Numbering & Workflows',
             path: 'voucher-numbering',
-            matchPaths: ['voucher-numbering', 'approval-workflows', 'document-templates'],
-            keywords: ['voucher numbering', 'approval workflows', 'templates'],
+            matchPaths: ['voucher-numbering', 'document-templates'],
+            keywords: ['voucher numbering', 'templates'],
             iconKey: 'workflows' as const,
           },
           {
@@ -532,7 +532,6 @@ const WORKSPACES: WorkspaceDefinition[] = [
         tooltip: 'Optional tags like Department, Cost Code, and Cost Centre (hidden until enabled)',
       },
       { label: 'Numbering', path: 'voucher-numbering' },
-      { label: 'Approval Workflows', path: 'approval-workflows' },
       { label: 'Templates', path: 'document-templates' },
       { label: 'Financial Years', path: 'financial-years' },
       {
@@ -746,7 +745,7 @@ export function getQuickJumpPages(
         },
         {
           id: 'group-owner-approvals',
-          label: 'Owner Approvals',
+          label: 'Edit Requests',
           section: 'Group',
           to: '/owner-approvals',
           keywords: ['owner', 'approvals', 'edit requests', 'pending'],

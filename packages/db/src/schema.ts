@@ -2541,7 +2541,7 @@ export const editRequests = pgTable(
     companyId: uuid('company_id')
       .notNull()
       .references(() => companies.id),
-    documentType: approvalDocumentType('document_type').notNull(),
+    documentType: text('document_type').notNull(),
     documentId: uuid('document_id').notNull(),
     documentTitle: text('document_title').notNull(),
     originalSnapshot: jsonb('original_snapshot').$type<Record<string, unknown>>().notNull(),
@@ -2772,8 +2772,8 @@ export const materials = pgTable(
 );
 
 /**
- * Material receipts (GRN) into site stock and issues from site stock to the project (F5.06).
- * Value is integer paise: receipt = qty × rate; issue = weighted-average stock value.
+ * Materials received at site (F5.06). No stock is kept: each receipt is used in full, recorded as a
+ * paired 'issue' row (`receipt_id`) of the same value, which is the project's material cost.
  */
 export const materialMovements = pgTable(
   'material_movements',
@@ -2798,6 +2798,10 @@ export const materialMovements = pgTable(
     valuePaise: bigint('value_paise', { mode: 'number' }).notNull(),
     supplierId: uuid('supplier_id').references(() => parties.id, { onDelete: 'restrict' }),
     billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
+    /** On an issue: the receipt it was created with. */
+    receiptId: uuid('receipt_id').references((): AnyPgColumn => materialMovements.id, {
+      onDelete: 'cascade',
+    }),
     reference: text('reference').notNull().default(''),
     activity: text('activity').notNull().default(''),
     notes: text('notes').notNull().default(''),
@@ -2812,6 +2816,7 @@ export const materialMovements = pgTable(
     index('material_movements_project_idx').on(table.projectId, table.movementDate),
     index('material_movements_site_material_idx').on(table.siteId, table.materialId),
     index('material_movements_company_idx').on(table.companyId),
+    uniqueIndex('material_movements_receipt_key').on(table.receiptId),
     index('material_movements_billed_invoice_idx').on(table.billedInvoiceId),
     check('material_movements_kind_valid', sql`${table.kind} in ('receipt', 'issue')`),
     check('material_movements_quantity_positive', sql`${table.quantityMilli} > 0`),

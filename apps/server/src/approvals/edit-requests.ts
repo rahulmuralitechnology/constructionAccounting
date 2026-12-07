@@ -1,16 +1,12 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { editRequests, uuidv7 } from '@ledgerworks/db';
+import { clientBills, editRequests, uuidv7 } from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
-  APPROVAL_DOCUMENT_TYPES,
   EDIT_REQUEST_STATUS_LABELS,
-  isApprovalDocumentType,
   validateCreateEditRequest,
   validateEditRequestDecision,
-  type ApprovalDocumentType,
-  type AuditEntityType,
   type EditRequestSnapshot,
   type EditRequestStatus,
   type PermissionAction,
@@ -18,30 +14,16 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
-import { loadBill } from '../bills/routes';
-import { loadExpenseClaim } from '../claims/routes';
-import { loadOfficeExpense } from '../expenses/routes';
-import { loadInvoice } from '../invoices/routes';
-import { loadNetting } from '../netting/routes';
-import { loadVoucher } from '../vouchers/routes';
-import {
-  listEditRequestsInTx,
-  toEditRequestDto,
-  unlockApprovedDocumentToDraftInTx,
-} from './edit-request-store';
+import { loadClientBills } from '../client-bills/routes';
+import { listEditRequestsInTx, toEditRequestDto } from './edit-request-store';
 
 export interface EditRequestRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
 }
 
-const docTypes = APPROVAL_DOCUMENT_TYPES.map((item) => item.value) as [
-  ApprovalDocumentType,
-  ...ApprovalDocumentType[],
-];
-
 const createBody = z.object({
-  documentType: z.enum(docTypes),
+  documentType: z.literal('client_bill'),
   documentId: z.uuid(),
   requestedChanges: z.string().max(4000).default(''),
   reason: z.string().max(2000).default(''),
@@ -56,7 +38,7 @@ const editRequestParams = z.object({ editRequestId: z.uuid() });
 
 const listQuerySchema = z.object({
   status: z.enum(['all', 'pending', 'approved', 'rejected', 'completed']).optional(),
-  documentType: z.enum(docTypes).optional(),
+  documentType: z.literal('client_bill').optional(),
   documentId: z.uuid().optional(),
 });
 
@@ -66,190 +48,29 @@ function sendError(reply: FastifyReply, status: number, body: ApiErrorBody) {
   return reply.code(status).send(body);
 }
 
-function auditEntityForDocument(documentType: ApprovalDocumentType): AuditEntityType {
-  return documentType === 'journal' ? 'voucher' : documentType;
-}
-
-export interface LoadedDocumentForEditRequest {
-  status: string;
-  title: string;
-  amountPaise: number;
-  voucherId: string | null;
-  snapshot: EditRequestSnapshot;
-}
-
-export async function loadDocumentForEditRequest(
-  tx: Transaction,
-  documentType: ApprovalDocumentType,
-  documentId: string,
-): Promise<LoadedDocumentForEditRequest | null> {
-  switch (documentType) {
-    case 'journal': {
-      const voucher = await loadVoucher(tx, documentId);
-      if (!voucher) return null;
-      const voucherId = voucher.status === 'posted' ? voucher.id : null;
-      return {
-        status: voucher.status,
-        title: voucher.number
-          ? `${voucher.number} (${voucher.voucherDate})`
-          : `Journal (${voucher.voucherDate})`,
-        amountPaise: voucher.totalPaise,
-        voucherId,
-        snapshot: {
-          documentNumber: voucher.number,
-          documentDate: voucher.voucherDate,
-          amountPaise: voucher.totalPaise,
-          status: voucher.status,
-          partyName: null,
-          narration: voucher.narration,
-          voucherId,
-          lines: voucher.lines.map((line) => ({
-            description: line.partyName ?? line.ledgerName,
-            accountOrCategory: line.ledgerName,
-            amountPaise: line.debitPaise > 0 ? line.debitPaise : line.creditPaise,
-            debitPaise: line.debitPaise,
-            creditPaise: line.creditPaise,
-          })),
-        },
-      };
-    }
-    case 'bill': {
-      const bill = await loadBill(tx, documentId);
-      if (!bill) return null;
-      const voucherId = bill.voucher?.id ?? null;
-      return {
-        status: bill.status,
-        title: `${bill.supplierInvoiceNumber} — ${bill.partyName}`,
-        amountPaise: bill.totalPaise,
-        voucherId,
-        snapshot: {
-          documentNumber: bill.supplierInvoiceNumber,
-          documentDate: bill.invoiceDate,
-          amountPaise: bill.totalPaise,
-          status: bill.status,
-          partyName: bill.partyName,
-          narration: bill.narration,
-          voucherId,
-          lines: bill.lines.map((line) => ({
-            description: line.description,
-            accountOrCategory: line.ledgerName,
-            amountPaise: line.amountPaise + line.taxPaise,
-          })),
-        },
-      };
-    }
-    case 'invoice': {
-      const invoice = await loadInvoice(tx, documentId);
-      if (!invoice) return null;
-      const voucherId = invoice.voucher?.id ?? null;
-      return {
-        status: invoice.status,
-        title: `${invoice.invoiceNumber} — ${invoice.partyName}`,
-        amountPaise: invoice.totalPaise,
-        voucherId,
-        snapshot: {
-          documentNumber: invoice.invoiceNumber,
-          documentDate: invoice.invoiceDate,
-          amountPaise: invoice.totalPaise,
-          status: invoice.status,
-          partyName: invoice.partyName,
-          narration: invoice.narration,
-          voucherId,
-          lines: invoice.lines.map((line) => ({
-            description: line.description,
-            accountOrCategory: line.ledgerName,
-            amountPaise: line.amountPaise + line.taxPaise,
-          })),
-        },
-      };
-    }
-    case 'expense': {
-      const expense = await loadOfficeExpense(tx, documentId);
-      if (!expense) return null;
-      const voucherId = expense.voucher?.id ?? null;
-      return {
-        status: expense.status,
-        title: `${expense.expenseNumber} — ${expense.payeeLabel}`,
-        amountPaise: expense.totalPaise,
-        voucherId,
-        snapshot: {
-          documentNumber: expense.expenseNumber,
-          documentDate: expense.expenseDate,
-          amountPaise: expense.totalPaise,
-          status: expense.status,
-          partyName: expense.payeeLabel,
-          narration: expense.narration || expense.description,
-          voucherId,
-          lines: [
-            {
-              description: expense.description,
-              accountOrCategory: `${expense.categoryName} · ${expense.expenseLedgerName}`,
-              amountPaise: expense.totalPaise,
-            },
-          ],
-        },
-      };
-    }
-    case 'claim': {
-      const claim = await loadExpenseClaim(tx, documentId);
-      if (!claim) return null;
-      const voucherId = claim.voucher?.id ?? null;
-      return {
-        status: claim.status,
-        title: `${claim.claimNumber} — ${claim.employeeName}`,
-        amountPaise: claim.totalPaise,
-        voucherId,
-        snapshot: {
-          documentNumber: claim.claimNumber,
-          documentDate: claim.fromDate,
-          amountPaise: claim.totalPaise,
-          status: claim.status,
-          partyName: claim.employeeName,
-          narration: claim.purpose,
-          voucherId,
-          lines: claim.lines.map((line) => ({
-            description: line.description,
-            accountOrCategory: line.ledgerName ?? line.lineType,
-            amountPaise: line.amountPaise,
-          })),
-        },
-      };
-    }
-    case 'netting': {
-      const netting = await loadNetting(tx, documentId);
-      if (!netting) return null;
-      const voucherId = netting.voucher?.id ?? null;
-      return {
-        status: netting.status,
-        title: `${netting.nettingNumber} — ${netting.partyName}`,
-        amountPaise: netting.amountPaise,
-        voucherId,
-        snapshot: {
-          documentNumber: netting.nettingNumber,
-          documentDate: netting.nettingDate,
-          amountPaise: netting.amountPaise,
-          status: netting.status,
-          partyName: netting.partyName,
-          narration: netting.narration,
-          voucherId,
-          lines: [
-            {
-              description: `Payable: ${netting.payable.label}`,
-              accountOrCategory: netting.payable.ledgerName,
-              amountPaise: netting.amountPaise,
-            },
-            {
-              description: `Receivable: ${netting.receivable.label}`,
-              accountOrCategory: netting.receivable.ledgerName,
-              amountPaise: netting.amountPaise,
-            },
-          ],
-        },
-      };
-    }
-    default:
-      return null;
-  }
+async function loadBillForEditRequest(tx: Transaction, billId: string) {
+  const [bill] = await loadClientBills(tx, and(eq(clientBills.id, billId)));
+  if (!bill) return null;
+  const snapshot: EditRequestSnapshot = {
+    documentNumber: bill.number,
+    documentDate: bill.to,
+    amountPaise: bill.closingPaise,
+    status: 'billed',
+    partyName: bill.partyName,
+    partyId: bill.partyId,
+    projectId: bill.projectId,
+    narration: `${bill.from} to ${bill.to}`,
+    lines: [
+      { description: 'Work done', accountOrCategory: 'Debit', amountPaise: bill.workPaise },
+      { description: 'CP', accountOrCategory: 'Debit', amountPaise: bill.cpPaise },
+      { description: 'Received', accountOrCategory: 'Credit', amountPaise: bill.receivedPaise },
+    ],
+  };
+  return {
+    title: `${bill.number} — ${bill.partyName}${bill.projectLabel ? ` · ${bill.projectLabel}` : ''}`,
+    partyId: bill.partyId,
+    snapshot,
+  };
 }
 
 export function registerEditRequestRoutes(app: FastifyInstance, options: EditRequestRouteOptions) {
@@ -266,13 +87,12 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
         message: 'Invalid edit request filter.',
       });
     }
-    const { status, documentType, documentId } = parsedQuery.data;
+    const { status, documentId } = parsedQuery.data;
     const statusFilter: EditRequestStatus | undefined =
       status && status !== 'all' ? status : undefined;
     return withCompany(db, request.company!.id, (tx) =>
       listEditRequestsInTx(tx, {
         status: statusFilter,
-        documentType,
         documentId,
       }),
     );
@@ -280,10 +100,10 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
 
   app.post('/c/:companyId/edit-requests', allowed('edit'), async (request, reply) => {
     const parsed = createBody.safeParse(request.body);
-    if (!parsed.success || !isApprovalDocumentType(parsed.data.documentType)) {
+    if (!parsed.success) {
       return sendError(reply, 400, {
         code: 'VALIDATION_FAILED',
-        message: 'Choose a valid approved or posted entry to request edits for.',
+        message: 'Choose the client bill to edit.',
       });
     }
 
@@ -303,21 +123,10 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
     const actor = request.auth!.user;
 
     const outcome = await withCompany(db, companyId, async (tx) => {
-      const doc = await loadDocumentForEditRequest(tx, documentType, documentId);
+      const doc = await loadBillForEditRequest(tx, documentId);
       if (!doc) {
         return { kind: 'error' as const, status: 404, body: NOT_FOUND };
       }
-      if (doc.status !== 'approved' && doc.status !== 'posted') {
-        return {
-          kind: 'error' as const,
-          status: 409,
-          body: {
-            code: 'CONFLICT',
-            message: 'Edit requests can only be submitted for approved or posted entries.',
-          } satisfies ApiErrorBody,
-        };
-      }
-
       const [existingActive] = await tx
         .select({ id: editRequests.id, status: editRequests.status })
         .from(editRequests)
@@ -363,8 +172,8 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
 
       await recordAudit(tx, {
         companyId,
-        entityType: auditEntityForDocument(documentType),
-        entityId: documentId,
+        entityType: 'party',
+        entityId: doc.partyId,
         action: 'edit',
         actor,
         summary: `Submitted edit request (${EDIT_REQUEST_STATUS_LABELS.pending}): ${reason}`,
@@ -436,32 +245,6 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
 
         const now = new Date();
         if (parsed.data.decision === 'approve') {
-          const doc = await loadDocumentForEditRequest(tx, locked.documentType, locked.documentId);
-          if (!doc) {
-            return {
-              kind: 'error' as const,
-              status: 404,
-              body: {
-                code: 'NOT_FOUND',
-                message: 'The underlying entry no longer exists.',
-              } satisfies ApiErrorBody,
-            };
-          }
-          if (doc.status !== 'approved' && doc.status !== 'posted') {
-            return {
-              kind: 'error' as const,
-              status: 409,
-              body: {
-                code: 'CONFLICT',
-                message: 'The underlying entry is no longer in approved or posted status.',
-              } satisfies ApiErrorBody,
-            };
-          }
-
-          if (doc.status === 'approved') {
-            await unlockApprovedDocumentToDraftInTx(tx, locked.documentType, locked.documentId);
-          }
-
           const [updated] = await tx
             .update(editRequests)
             .set({
@@ -477,14 +260,11 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
 
           await recordAudit(tx, {
             companyId,
-            entityType: auditEntityForDocument(locked.documentType),
-            entityId: locked.documentId,
+            entityType: 'party',
+            entityId: String(locked.originalSnapshot.partyId),
             action: 'approve',
             actor,
-            summary:
-              doc.status === 'approved'
-                ? `Approved edit request (unlocked to Draft): ${locked.reason}${comment ? ` — ${comment}` : ''}`
-                : `Approved edit request (unlocked reversal): ${locked.reason}${comment ? ` — ${comment}` : ''}`,
+            summary: `Approved edit of ${locked.documentTitle}: ${locked.reason}${comment ? ` — ${comment}` : ''}`,
           });
 
           return { kind: 'ok' as const, editRequest: toEditRequestDto(updated!) };
@@ -505,8 +285,8 @@ export function registerEditRequestRoutes(app: FastifyInstance, options: EditReq
 
         await recordAudit(tx, {
           companyId,
-          entityType: auditEntityForDocument(locked.documentType),
-          entityId: locked.documentId,
+          entityType: 'party',
+          entityId: String(locked.originalSnapshot.partyId),
           action: 'reject',
           actor,
           summary: `Rejected edit request: ${comment}`,

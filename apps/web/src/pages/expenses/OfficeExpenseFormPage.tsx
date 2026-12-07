@@ -76,7 +76,6 @@ import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import {
   ApiError,
   createOfficeExpense,
-  submitOfficeExpense,
   updateOfficeExpense,
   uploadOfficeExpenseAttachment,
 } from '../../api';
@@ -373,7 +372,7 @@ export function OfficeExpenseFormPage() {
     });
   }
 
-  async function saveSingle(andSubmit = false) {
+  async function saveSingle() {
     const input = toInput();
     const fieldErrors = validateOfficeExpense(input);
     if (resolvedTax.missingForDate && resolvedTax.helperText) {
@@ -416,16 +415,11 @@ export function OfficeExpenseFormPage() {
           dataBase64: await readBase64(file),
         });
       }
-      if (andSubmit) {
-        await submitOfficeExpense(company.id, saved.id);
-      }
 
       navigate(`/c/${company.id}/expenses/${saved.id}`, {
         replace: true,
         state: {
-          notice: andSubmit
-            ? 'Office expense saved and submitted.'
-            : draft
+          notice: draft
               ? 'Office expense saved.'
               : 'Office expense created.',
         },
@@ -442,7 +436,7 @@ export function OfficeExpenseFormPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void saveSingle(false);
+    void saveSingle();
   }
 
   function buildBatchInput(row: BatchExpenseRow): OfficeExpenseInput {
@@ -849,7 +843,7 @@ export function OfficeExpenseFormPage() {
                 }
               />
               {totals.totalPaise > 0 && (
-                <PlainMoneySummary hint="Save expense keeps a draft; Save & submit sends it for approval.">
+                <PlainMoneySummary hint="Saving keeps a draft you can still edit; post it to accounts from the next page.">
                   Recording{' '}
                   <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
                   {category ? `under ${category.name} ` : ''}({formatPaise(totals.amountPaise)} base
@@ -1623,7 +1617,7 @@ export function OfficeExpenseFormPage() {
               </Paper>
 
               {totals.totalPaise > 0 && (
-                <PlainMoneySummary hint="Save expense keeps a draft; Save & submit sends it for approval.">
+                <PlainMoneySummary hint="Saving keeps a draft you can still edit; post it to accounts from the next page.">
                   Recording{' '}
                   <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
                   {category ? `under ${category.name} ` : ''}({formatPaise(totals.amountPaise)} base
@@ -1655,16 +1649,8 @@ export function OfficeExpenseFormPage() {
                     >
                       Cancel
                     </Button>
-                    <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                    <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
                       Save expense
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="contained"
-                      disabled={saving || isOfflineReadOnly}
-                      onClick={() => void saveSingle(true)}
-                    >
-                      Save &amp; submit
                     </Button>
                   </>
                 }

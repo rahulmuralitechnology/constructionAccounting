@@ -23,7 +23,6 @@ import {
   diffRecords,
   evaluateOfficeExpensePolicy,
   EXPENSE_CATEGORY_AUDIT_FIELDS,
-  expenseApprovalTitle,
   expenseCategoryAuditView,
   expensePayeeLabel,
   expenseTotals,
@@ -67,8 +66,7 @@ import {
 import type { Database, FileStore } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listExpensePoliciesInTx } from './policy-routes';
-import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
-import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
+import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import {
   decodeUpload,
   listAttachments,
@@ -1184,10 +1182,10 @@ export async function updateDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status !== 'draft' && current.status !== 'rejected') {
+  if (current.status === 'posted') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Only draft or rejected office expenses can be edited.',
+      message: 'Posted office expenses cannot be changed. Reverse the posting instead.',
     });
   }
   if (current.billedInvoiceId) {
@@ -1318,10 +1316,10 @@ export async function submitDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status !== 'draft' && current.status !== 'rejected') {
+  if (current.status === 'posted') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Only draft or rejected office expenses can be submitted for approval.',
+      message: 'Posted office expenses cannot be changed. Reverse the posting instead.',
     });
   }
 
@@ -1347,33 +1345,23 @@ export async function submitDraftExpenseInTx(
       },
     });
   }
-  await submitForApproval(tx, {
-    companyId,
-    documentType: 'expense',
-    documentId: expense.id,
-    title: expenseApprovalTitle(expense),
-    amountPaise: expense.totalPaise,
-    projectIds: expense.projectId ? [expense.projectId] : [],
-    actor,
-  });
   await tx
     .update(officeExpenses)
-    .set({ status: 'submitted', updatedAt: new Date() })
+    .set({ status: 'approved', updatedAt: new Date() })
     .where(eq(officeExpenses.id, expense.id));
-  await completeApprovedEditRequestInTx(tx, 'expense', expense.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'expense',
     entityId: expense.id,
     action: 'submit',
     actor,
-    summary: 'Submitted for approval',
+    summary: 'Marked ready to post',
     changes: [
       {
         field: 'status',
         label: 'Status',
         before: OFFICE_EXPENSE_STATUS_LABELS.draft,
-        after: OFFICE_EXPENSE_STATUS_LABELS.submitted,
+        after: OFFICE_EXPENSE_STATUS_LABELS.approved,
       },
     ],
   });
@@ -1394,16 +1382,16 @@ export const expenseApprovalEffect: ApprovalEffect = async (tx, context) => {
     await tx
       .update(officeExpenses)
       .set({ status, updatedAt: new Date() })
-      .where(eq(officeExpenses.id, context.request.documentId));
+      .where(eq(officeExpenses.id, context.documentId));
   }
   const comment = context.comment ? `: ${context.comment}` : '';
   await recordAudit(tx, {
     companyId: context.companyId,
     entityType: 'expense',
-    entityId: context.request.documentId,
+    entityId: context.documentId,
     action,
     actor: context.actor,
-    summary: `${context.stepName} step${comment}`,
+    summary: `${context.stepName}${comment}`,
   });
 };
 
@@ -1615,17 +1603,31 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
           .where(eq(officeExpenses.id, params.data.expenseId))
           .for('update');
         if (!current) throw new ExpenseError(404, NOT_FOUND);
-        if (current.status !== 'approved') {
+        if (current.status === 'posted' || current.status === 'rejected') {
           throw new ExpenseError(409, {
             code: 'CONFLICT',
             message:
               current.status === 'posted'
                 ? 'This office expense is already posted.'
-                : 'Approve the office expense before posting it.',
+                : 'This entry was cancelled. Edit it before posting.',
           });
         }
 
         const expense = (await loadOfficeExpense(tx, current.id))!;
+        if (current.status !== 'approved') {
+          const policyEval = evaluateOfficeExpensePolicy(
+            expense,
+            await listExpensePoliciesInTx(tx),
+            expense.attachmentCount ?? 0,
+          );
+          if (!policyEval.canSubmit) {
+            throw new ExpenseError(400, {
+              code: 'POLICY_VIOLATION',
+              message: policyEval.blockingReasons[0]!,
+              fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
+            });
+          }
+        }
         const closedBlock = await findClosedCostBlockInTx(tx, {
           pairs: [{ projectId: expense.projectId, siteId: expense.siteId }],
         });

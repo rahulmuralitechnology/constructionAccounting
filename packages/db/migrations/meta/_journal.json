@@ -624,6 +624,20 @@
       "when": 1796543959963,
       "tag": "0088_client_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796643959963,
+      "tag": "0089_bill_edit_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796643959964,
+      "tag": "0090_material_receipt_used",
+      "breakpoints": true
     }
   ]
 }

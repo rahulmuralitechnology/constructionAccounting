@@ -8,9 +8,9 @@ export type NettingStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'p
 
 export const NETTING_STATUS_LABELS: Record<NettingStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  submitted: 'Draft',
+  approved: 'Ready to post',
+  rejected: 'Cancelled',
   posted: 'Posted',
 };
 

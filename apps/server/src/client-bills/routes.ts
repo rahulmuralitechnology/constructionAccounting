@@ -1,6 +1,6 @@
 import { deflateSync, inflateSync } from 'node:zlib';
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
-import { and, desc, eq, gte, lt, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm';
 import {
   clientBills,
   companies,
@@ -8,6 +8,8 @@ import {
   parties,
   projects,
   uuidv7,
+  editRequests,
+  vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
@@ -151,6 +153,7 @@ async function computeInTx(tx: Transaction, request: ClientBillRequest) {
     .leftJoin(projects, eq(projects.id, customerReceipts.projectId))
     .where(
       and(
+        sql`not exists (select 1 from ${vouchers} reversal where reversal.reversal_of_id = ${customerReceipts.voucherId})`,
         eq(customerReceipts.partyId, party.id),
         lte(customerReceipts.receiptDate, request.to),
         request.projectId ? eq(customerReceipts.projectId, request.projectId) : undefined,
@@ -209,7 +212,7 @@ function toClientBill(
   };
 }
 
-async function loadClientBills(tx: Transaction, where: ReturnType<typeof and>) {
+export async function loadClientBills(tx: Transaction, where: ReturnType<typeof and>) {
   const rows = await tx
     .select({
       bill: clientBills,
@@ -223,18 +226,33 @@ async function loadClientBills(tx: Transaction, where: ReturnType<typeof and>) {
     .leftJoin(projects, eq(projects.id, clientBills.projectId))
     .where(where)
     .orderBy(desc(clientBills.periodTo), desc(clientBills.createdAt));
-  return rows.map((r) =>
-    toClientBill(
-      r.bill,
-      partyLabel({ code: r.partyCode, name: r.partyName }),
-      r.projectCode ? `${r.projectCode} · ${r.projectName}` : null,
-    ),
-  );
+  const active = rows.length
+    ? await tx
+        .select({ billId: editRequests.documentId, status: editRequests.status })
+        .from(editRequests)
+        .where(
+          and(
+            eq(editRequests.documentType, 'client_bill'),
+            inArray(editRequests.status, ['pending', 'approved']),
+          ),
+        )
+    : [];
+  return rows.map((r) => {
+    const status = active.find((a) => a.billId === r.bill.id)?.status;
+    return {
+      ...toClientBill(
+        r.bill,
+        partyLabel({ code: r.partyCode, name: r.partyName }),
+        r.projectCode ? `${r.projectCode} · ${r.projectName}` : null,
+      ),
+      editStatus: status === 'pending' || status === 'approved' ? status : null,
+    };
+  });
 }
 
 export function registerClientBillRoutes(app: FastifyInstance, options: ClientBillRouteOptions) {
   const { db, companyAccess } = options;
-  const allowed = (action: 'view' | 'create') => ({
+  const allowed = (action: 'view' | 'create' | 'edit') => ({
     preHandler: [...companyAccess, requirePermission('accounting', action)],
   });
   const base = '/c/:companyId/client-bills';
@@ -326,6 +344,82 @@ export function registerClientBillRoutes(app: FastifyInstance, options: ClientBi
         return (await loadClientBills(tx, and(eq(clientBills.id, id))))[0]!;
       });
       return reply.code(201).send(bill);
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  /** Recalculates a saved bill from the corrected entries and locks them again. */
+  app.post(`${base}/:billId/update`, allowed('edit'), async (request, reply) => {
+    const { billId } = request.params as { billId: string };
+    if (!UUID_RE.test(billId)) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      return await withCompany(db, companyId, async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(clientBills)
+          .where(eq(clientBills.id, billId))
+          .for('update');
+        if (!row) throw new ClientBillError(404, NOT_FOUND);
+        const now = new Date();
+        const unlocked = await tx
+          .update(editRequests)
+          .set({ status: 'completed', completedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(editRequests.documentType, 'client_bill'),
+              eq(editRequests.documentId, billId),
+              eq(editRequests.status, 'approved'),
+            ),
+          )
+          .returning({ id: editRequests.id });
+        if (request.company!.role !== null && unlocked.length === 0) {
+          throw new ClientBillError(403, {
+            code: 'FORBIDDEN',
+            message: 'The Owner must approve an edit request before this bill can be updated.',
+          });
+        }
+        const previous = row.statement as ClientStatement;
+        const body = (request.body ?? {}) as Record<string, unknown>;
+        const { party, statement } = await computeInTx(
+          tx,
+          parseRequest({
+            cpRateBp: row.cpRateBp,
+            cpPaiseOverride: previous.cpOverridden ? row.cpPaise : null,
+            ...('cpRateBp' in body
+              ? { cpRateBp: body.cpRateBp, cpPaiseOverride: body.cpPaiseOverride }
+              : {}),
+            partyId: row.partyId,
+            projectId: row.projectId,
+            from: row.periodFrom,
+            to: row.periodTo,
+            detail: row.detail,
+          }),
+        );
+        await tx
+          .update(clientBills)
+          .set({
+            cpRateBp: statement.cpRateBp,
+            cpPaise: statement.cpPaise,
+            workPaise: statement.workPaise,
+            receivedPaise: statement.receivedPaise,
+            openingPaise: statement.openingPaise,
+            closingPaise: statement.closingPaise,
+            statement,
+          })
+          .where(eq(clientBills.id, billId));
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'party',
+          entityId: party.id,
+          action: 'edit',
+          actor,
+          summary: `Client bill ${row.number} updated: closing ${formatPaise(row.closingPaise)} → ${formatPaise(statement.closingPaise)}.`,
+        });
+        return (await loadClientBills(tx, and(eq(clientBills.id, billId))))[0]!;
+      });
     } catch (error) {
       return fail(reply, error);
     }

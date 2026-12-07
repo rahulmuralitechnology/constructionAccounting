@@ -18,6 +18,7 @@ import {
   type ProjectDetail,
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
+import { findCreditedBillBlockInTx, findWorkBillLockInTx } from '../client-bills/lock';
 import { recordAudit } from '../audit/audit';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
@@ -80,7 +81,7 @@ export async function loadAttendanceByProjectInTx(
       otRatePaise: row.otRatePaise,
       amountPaise: row.amountPaise,
       createdAt: row.createdAt.toISOString(),
-      status: row.status === 'approved' ? 'approved' : 'pending',
+      status: 'approved',
       isBillable: Boolean(row.isBillable),
       approvedAt: row.approvedAt ? row.approvedAt.toISOString() : null,
       billedBillId: row.billedBillId,
@@ -168,6 +169,8 @@ export async function createAttendanceInTx(
       fieldErrors,
     });
   }
+  const lock = await findWorkBillLockInTx(tx, company.role, project.id, input.workDate);
+  if (lock) throw new AttendanceError(409, lock);
   const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
   const party = partyRows[0]!;
   const id = entityId ?? uuidv7();
@@ -189,6 +192,9 @@ export async function createAttendanceInTx(
     otHoursCenti: input.otHoursCenti ?? 0,
     otRatePaise: input.otRatePaise ?? 0,
     amountPaise: wages.totalPaise,
+    status: 'approved',
+    approvedBy: actor.id,
+    approvedAt: new Date(),
     createdBy: actor.id,
   });
   await recordAudit(tx, {
@@ -209,6 +215,51 @@ export async function attendanceExistsInTx(tx: Transaction, id: string): Promise
     .from(labourAttendance)
     .where(and(eq(labourAttendance.id, id)));
   return rows.length > 0;
+}
+
+/** Removes an attendance entry, or replaces it with corrected details when a body is given. */
+export async function changeAttendanceInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id' | 'role'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  attendanceId: string,
+  rawBody?: unknown,
+): Promise<ProjectDetail> {
+  const [row] = UUID_RE.test(attendanceId)
+    ? await tx
+        .select()
+        .from(labourAttendance)
+        .where(
+          and(eq(labourAttendance.id, attendanceId), eq(labourAttendance.projectId, project.id)),
+        )
+        .for('update')
+    : [];
+  if (!row) throw new AttendanceError(404, { code: 'NOT_FOUND', message: 'Attendance not found.' });
+  const block =
+    (await findWorkBillLockInTx(tx, company.role, project.id, row.workDate)) ??
+    (await findCreditedBillBlockInTx(tx, row.billedBillId));
+  if (block) throw new AttendanceError(409, block);
+  await tx.delete(labourAttendance).where(eq(labourAttendance.id, row.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'edit',
+    actor,
+    summary: `${rawBody ? 'Corrected' : 'Removed'} attendance on ${row.workDate}: ${row.activity}, ${row.workers} workers, wages ${formatPaise(row.amountPaise)}.`,
+  });
+  if (rawBody) {
+    return createAttendanceInTx(
+      tx,
+      company,
+      actor,
+      { notes: row.notes, ...(rawBody as object), projectId: project.id },
+      row.id,
+    );
+  }
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
 }
 
 /** Toggles whether a daily labour activity is billable to the client (F5.14). */

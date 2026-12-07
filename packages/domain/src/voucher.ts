@@ -100,9 +100,9 @@ export type VoucherStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'p
 
 export const VOUCHER_STATUS_LABELS: Record<VoucherStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  submitted: 'Draft',
+  approved: 'Ready to post',
+  rejected: 'Cancelled',
   posted: 'Posted',
 };
 

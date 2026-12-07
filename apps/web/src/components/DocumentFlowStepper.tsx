@@ -20,14 +20,12 @@ export interface LifecycleStepDef {
 
 export const STANDARD_LIFECYCLE_STEPS: readonly LifecycleStepDef[] = [
   { key: 'draft', label: 'Draft' },
-  { key: 'approval', label: 'Waiting for Approval' },
   { key: 'confirmed', label: 'Confirmed', tooltip: 'Posted to accounts' },
   { key: 'settled', label: 'Paid / Settled' },
 ];
 
 export const VOUCHER_LIFECYCLE_STEPS: readonly LifecycleStepDef[] = [
   { key: 'draft', label: 'Draft' },
-  { key: 'approval', label: 'Waiting for Approval' },
   { key: 'confirmed', label: 'Confirmed', tooltip: 'Posted to accounts' },
 ];
 

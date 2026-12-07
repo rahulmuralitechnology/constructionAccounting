@@ -223,6 +223,8 @@ export function validateClientBillRequest(request: ClientBillRequest): Record<st
 
 /** Saved client bill (its statement is a snapshot, so the PDF never changes). */
 export interface ClientBill {
+  /** An edit request on this bill: waiting for the Owner, or approved (unlocked). */
+  editStatus?: 'pending' | 'approved' | null;
   id: string;
   number: string;
   partyId: string;

@@ -75,7 +75,6 @@ import {
   ApiError,
   createExpenseClaim,
   getExpenseClaimAttachmentContent,
-  submitExpenseClaim,
   updateExpenseClaim,
   uploadClaimLineReceipt,
 } from '../../api';
@@ -478,7 +477,7 @@ export function ClaimFormPage() {
     };
   }
 
-  async function save(andSubmit = false) {
+  async function save() {
     const input = toInput();
     const fieldErrors = validateExpenseClaim(input, {
       grade: selectedGrade,
@@ -524,16 +523,11 @@ export function ClaimFormPage() {
           });
         }
       }
-      if (andSubmit) {
-        await submitExpenseClaim(company.id, saved.id);
-      }
 
       navigate(`/c/${company.id}/claims/${saved.id}`, {
         replace: true,
         state: {
-          notice: andSubmit
-            ? 'Travel & Site Claim saved and submitted.'
-            : draft
+          notice: draft
               ? 'Travel & Site Claim saved.'
               : 'Travel & Site Claim created.',
         },
@@ -550,7 +544,7 @@ export function ClaimFormPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void save(false);
+    void save();
   }
 
   function copyLastTrip() {
@@ -1481,16 +1475,8 @@ export function ClaimFormPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
                   {draft ? 'Save changes' : 'Save claim'}
-                </Button>
-                <Button
-                  type="button"
-                  variant="contained"
-                  disabled={saving || isOfflineReadOnly}
-                  onClick={() => void save(true)}
-                >
-                  Save &amp; submit
                 </Button>
               </>
             }

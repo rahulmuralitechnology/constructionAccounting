@@ -1188,6 +1188,7 @@ export function ProjectPage() {
           canReceive={can(company.role, 'accounting', 'post')}
         />
         <ClientBillsSection
+          isOwner={company.role === null}
           companyId={company.id}
           partyId={project.clientId ?? null}
           projectId={project.id}
@@ -1200,7 +1201,7 @@ export function ProjectPage() {
           incomeLedgers={incomeLedgers ?? []}
           companyStateCode={companyStateCode ?? ''}
           canEdit={canEdit}
-          canApprove={can(company.role, 'projects', 'approve')}
+          canApprove={canEdit}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
         />
@@ -1212,7 +1213,7 @@ export function ProjectPage() {
           incomeLedgers={incomeLedgers ?? []}
           companyStateCode={companyStateCode ?? ''}
           canEdit={canEdit}
-          canApprove={can(company.role, 'projects', 'approve')}
+          canApprove={canEdit}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
         />
@@ -1224,7 +1225,7 @@ export function ProjectPage() {
           incomeLedgers={incomeLedgers ?? []}
           companyStateCode={companyStateCode ?? ''}
           canEdit={canEdit}
-          canApprove={can(company.role, 'projects', 'approve')}
+          canApprove={canEdit}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
         />
@@ -1302,7 +1303,6 @@ export function ProjectPage() {
               project={project}
               contractors={contractors ?? []}
               canRecord={canEdit}
-              canApprove={can(company.role, 'projects', 'approve')}
               canBill={can(company.role, 'accounting', 'create')}
               onRecorded={() => revalidator.revalidate()}
             />

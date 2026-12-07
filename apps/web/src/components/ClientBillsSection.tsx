@@ -47,7 +47,10 @@ import {
   listProjects,
   previewClientBill,
   triggerBlobDownload,
+  updateClientBill,
 } from '../api';
+import { useRevalidator } from 'react-router';
+import { RequestEditDialog } from '../pages/approvals/RequestEditDialog';
 
 const iso = (d: Dayjs | null) => (d?.isValid() ? d.format('YYYY-MM-DD') : '');
 const balance = (paise: number) =>
@@ -298,8 +301,11 @@ export function ClientBillsSection({
   partyId,
   projectId,
   canCreate,
+  isOwner,
 }: {
   companyId: string;
+  /** The Owner may change billed data without asking. */
+  isOwner: boolean;
   partyId: string | null;
   /** Fixed project (project page), or null to choose on the client page. */
   projectId: string | null;
@@ -320,6 +326,8 @@ export function ClientBillsSection({
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [requesting, setRequesting] = useState<ClientBill | null>(null);
+  const revalidator = useRevalidator();
 
   const load = useCallback(() => {
     if (!partyId) return;
@@ -333,6 +341,19 @@ export function ClientBillsSection({
   const defaultFrom = lastTo
     ? dayjs(lastTo).add(1, 'day').format('YYYY-MM-DD')
     : dayjs(todayInIndia()).startOf('month').format('YYYY-MM-DD');
+
+  async function update(bill: ClientBill) {
+    setDownloading(bill.id);
+    try {
+      await updateClientBill(companyId, bill.id);
+      load();
+      void revalidator.revalidate();
+    } catch (caught) {
+      setError(errorText(caught));
+    } finally {
+      setDownloading(null);
+    }
+  }
 
   async function download(bill: ClientBill) {
     setDownloading(bill.id);
@@ -415,7 +436,26 @@ export function ClientBillsSection({
                     <TableCell align="right">{formatPaise(bill.cpPaise)}</TableCell>
                     <TableCell align="right">{formatPaise(bill.receivedPaise)}</TableCell>
                     <TableCell align="right">{balance(bill.closingPaise)}</TableCell>
-                    <TableCell align="right">
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                      {canCreate && !isOwner && bill.editStatus === 'pending' && (
+                        <Typography component="span" variant="caption" color="text.secondary">
+                          Edit waiting for Owner
+                        </Typography>
+                      )}
+                      {canCreate && !isOwner && !bill.editStatus && (
+                        <Button size="small" onClick={() => setRequesting(bill)}>
+                          Request edit
+                        </Button>
+                      )}
+                      {canCreate && (isOwner || bill.editStatus === 'approved') && (
+                        <Button
+                          size="small"
+                          disabled={downloading !== null}
+                          onClick={() => void update(bill)}
+                        >
+                          Update bill
+                        </Button>
+                      )}
                       <Button
                         size="small"
                         startIcon={<PictureAsPdfIcon />}
@@ -431,12 +471,29 @@ export function ClientBillsSection({
             </Table>
           </TableContainer>
         )}
+        {!isOwner && bills?.some((bill) => bill.editStatus === 'approved') && (
+          <Alert severity="success">
+            The Owner allowed changes. Correct the entries, then press Update bill to lock them
+            again.
+          </Alert>
+        )}
         {bills && bills.length === 0 && (
           <Typography variant="body2" color="text.secondary">
             No client bills yet.
           </Typography>
         )}
       </Stack>
+      {requesting && (
+        <RequestEditDialog
+          open
+          companyId={companyId}
+          documentType="client_bill"
+          documentId={requesting.id}
+          documentTitle={requesting.number}
+          onClose={() => setRequesting(null)}
+          onSubmitted={load}
+        />
+      )}
       <Dialog open={open} onClose={() => setOpen(false)} fullWidth maxWidth="md">
         {open && partyId && (
           <GenerateDialog

@@ -12,15 +12,15 @@ export function statusTooltip(status: string): string | null {
     case 'posted':
       return 'Posted to accounts';
     case 'draft':
-      return 'Saved as a draft — not yet sent for approval or counted in accounts';
+      return 'Saved as a draft — not yet counted in accounts';
     case 'submitted':
-      return 'Waiting for the Owner to review and approve';
+      return 'Saved as a draft — not yet counted in accounts';
     case 'approved':
-      return 'Approved by the Owner — ready to confirm into accounts (locked from direct edits)';
+      return 'Ready to confirm into accounts';
     case 'rejected':
-      return 'Sent back by the Owner — check the review comment, edit, and submit again';
+      return 'Cancelled — edit it to bring it back';
     case 'returned':
-      return 'Returned for correction — edit and submit again';
+      return 'Needs correction — edit it and post';
     case 'settled':
     case 'paid':
       return 'Fully paid and settled';

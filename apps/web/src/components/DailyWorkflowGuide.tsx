@@ -57,8 +57,8 @@ export function DailyWorkflowGuide({
         },
         {
           step: 2,
-          title: 'Review Approvals',
-          description: 'Approve or send back items submitted by your team.',
+          title: 'Review Edit Requests',
+          description: 'Allow or refuse changes to data already on a client bill.',
           badge: pendingApprovalsCount > 0 ? `${pendingApprovalsCount} waiting` : undefined,
           onClick: () => navigate('/owner-approvals'),
         },
@@ -91,10 +91,9 @@ export function DailyWorkflowGuide({
         },
         {
           step: 3,
-          title: 'Send to Owner',
-          description: 'Submit drafts so the Owner can review and approve them.',
-          badge: pendingApprovalsCount > 0 ? `${pendingApprovalsCount} waiting` : undefined,
-          onClick: () => navigate(`${base}/approvals`),
+          title: 'Bill the Client',
+          description: 'Generate the month’s client bill from the project page.',
+          onClick: () => navigate(`${base}/projects`),
         },
         {
           step: 4,
@@ -123,7 +122,7 @@ export function DailyWorkflowGuide({
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {isOwnerView
-                ? 'Your 4-step Owner routine: monitor cash, approve pending entries, and check project profits.'
+                ? 'Your 4-step Owner routine: monitor cash, review edit requests, and check project profits.'
                 : 'Your 4-step Accountant routine: add contacts, record daily work, send to Owner, and settle payments.'}
             </Typography>
           </Box>

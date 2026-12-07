@@ -237,7 +237,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
       });
       await guide.explainAndFill(mat.getByLabel('Receipt rate row 1'), '410', {
         label: 'Unit rate (₹)',
-        why: 'Values inventory cleanly at ₹410 per bag.',
+        why: 'Values the material at ₹410 per bag.',
         narration: 'Enter four hundred ten rupees per bag.',
       });
       await guide.explainAndFill(mat.getByLabel('GRN reference row 1'), 'GRN-BKC-089', {
@@ -251,55 +251,20 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         {
           label: 'Supplier',
           valueDisplay: fx.supplier.name,
-          why: 'Links stock intake to supplier deliveries.',
+          why: 'Links the material to supplier deliveries.',
           narration: 'Select Ultratech Agencies as the supplier and save receipts.',
         },
       );
       await guide.explainAndClick(mat.getByRole('button', { name: 'Save receipts' }), {
         label: 'Save receipts',
-        why: 'Adds 250 bags into live Site Stock balance.',
-        narration: 'Click Save receipts. Live site stock now shows 250 bags.',
+        why: 'Charges 250 bags to the project as material cost.',
+        narration: 'Click Save receipts. The 250 bags are now project material cost.',
       });
 
       await guide.section(
-        'Step 3 · Issue Material to Site & Log Equipment Hire',
-        'Issue 60 cement bags for column casting and record JCB excavator hours.',
+        'Step 3 · Log Equipment Hire',
+        'Record JCB excavator hours.',
       );
-
-      await guide.explainAndClick(mat.getByRole('tab', { name: 'Issue to site' }), {
-        label: 'Issue to site tab',
-        why: 'Switches from Receiving to Site Consumption tracking.',
-        narration: 'Switch to Issue to site to draw 60 bags from store.',
-      });
-      await guide.explainAndSelect(
-        mat.getByRole('combobox', { name: 'Issue material row 1' }),
-        page.getByRole('option', { name: /OPC 53 Cement 50kg Bag/ }),
-        {
-          label: 'Material to issue',
-          valueDisplay: 'OPC 53 Cement 50kg Bag',
-          why: 'Verifies sufficient available stock before charging cost.',
-          narration: 'Pick OPC 53 Cement.',
-        },
-      );
-      await guide.explainAndFill(mat.getByLabel('Issue qty row 1'), '60', {
-        label: 'Issue quantity',
-        why: 'Deducts 60 bags leaving 190 bags remaining.',
-        narration: 'Enter 60 bags issued.',
-      });
-      await guide.explainAndFill(
-        mat.getByLabel('Issue activity row 1'),
-        'Ground Floor Columns C1-C12',
-        {
-          label: 'Consumption activity',
-          why: 'Records exact structural work consuming the cement.',
-          narration: 'Enter Ground Floor Columns and click Save issues.',
-        },
-      );
-      await guide.explainAndClick(mat.getByRole('button', { name: 'Save issues' }), {
-        label: 'Save issues',
-        why: 'Updates stock balance to 190 bags and charges material cost to project.',
-        narration: 'Click Save issues.',
-      });
 
       await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
       const eq = page.getByRole('region', { name: 'Equipment hire' });

@@ -45,10 +45,10 @@ export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
+  submitted: 'Draft',
   returned: 'Returned for correction',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  approved: 'Ready to post',
+  rejected: 'Cancelled',
   posted: 'Posted',
   settled: 'Settled',
 };
@@ -104,7 +104,7 @@ export function isClaimLineType(value: string): value is ClaimLineType {
 }
 
 export function isClaimEditable(status: ClaimStatus): boolean {
-  return status === 'draft' || status === 'returned' || status === 'rejected';
+  return status !== 'posted' && status !== 'settled';
 }
 
 export function canSubmitClaim(status: ClaimStatus): boolean {
@@ -112,7 +112,7 @@ export function canSubmitClaim(status: ClaimStatus): boolean {
 }
 
 export function canPostClaim(status: ClaimStatus): boolean {
-  return status === 'approved';
+  return status !== 'posted' && status !== 'settled' && status !== 'rejected';
 }
 
 export function canSettleClaim(status: ClaimStatus): boolean {
@@ -120,48 +120,31 @@ export function canSettleClaim(status: ClaimStatus): boolean {
 }
 
 export interface ClaimLifecycleStep {
-  key: 'draft' | 'submitted' | 'approved' | 'posted' | 'settled';
+  key: 'draft' | 'posted' | 'settled';
   label: string;
   completed: boolean;
   active: boolean;
   error: boolean;
 }
 
-/**
- * Computes the 5-stage claim status progression for any of the 7 claim statuses
- * (surfacing "Returned for correction" at submission stage and "Rejected" at approval stage).
- */
+/** The claim's progress: draft, posted to accounts, settled. */
 export function claimLifecycleSteps(status: ClaimStatus): {
   activeStep: number;
   steps: ClaimLifecycleStep[];
 } {
-  const activeStep =
-    status === 'draft'
-      ? 0
-      : status === 'submitted' || status === 'returned'
-        ? 1
-        : status === 'approved' || status === 'rejected'
-          ? 2
-          : status === 'posted'
-            ? 3
-            : 5;
+  const activeStep = status === 'settled' ? 3 : status === 'posted' ? 1 : 0;
 
   const baseSteps: { key: ClaimLifecycleStep['key']; label: string }[] = [
-    { key: 'draft', label: CLAIM_STATUS_LABELS.draft },
     {
-      key: 'submitted',
-      label: status === 'returned' ? CLAIM_STATUS_LABELS.returned : CLAIM_STATUS_LABELS.submitted,
-    },
-    {
-      key: 'approved',
-      label: status === 'rejected' ? CLAIM_STATUS_LABELS.rejected : CLAIM_STATUS_LABELS.approved,
+      key: 'draft',
+      label: status === 'rejected' ? CLAIM_STATUS_LABELS.rejected : CLAIM_STATUS_LABELS.draft,
     },
     { key: 'posted', label: CLAIM_STATUS_LABELS.posted },
     { key: 'settled', label: CLAIM_STATUS_LABELS.settled },
   ];
 
   const steps = baseSteps.map((step, index): ClaimLifecycleStep => {
-    const error = (status === 'returned' && index === 1) || (status === 'rejected' && index === 2);
+    const error = status === 'rejected' && index === 0;
     const completed = status === 'settled' || (!error && index < activeStep);
     const active = status !== 'settled' && index === activeStep;
     return {

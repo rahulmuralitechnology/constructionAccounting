@@ -832,7 +832,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     expect(() => parseRequest({ method: 'POST', path: '/sync/session', body: {} })).toThrow();
   });
 
-  it('posts within-limit vouchers offline with consecutive device numbers, updates balances, and queues over-limit vouchers for approval', async () => {
+  it('posts within-limit vouchers offline with consecutive device numbers, and updates balances, whatever the amount', async () => {
     const dir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
     const companyId = bootstrap.companies[0]!.summary.id;
@@ -904,7 +904,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       body: { email: bootstrap.user.email, password: 'CorrectHorseBattery99!' },
     });
 
-    // 2. Over-limit voucher (₹75,000 > ₹50,000) queues for approval instead of consuming a device number.
+    // 2. Over-limit voucher (₹75,000 > ₹50,000) posts like any other.
     const createOver = await api2.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
@@ -928,17 +928,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     expect(postOver.status).toBe(200);
     expect(postOver.body).toMatchObject({
       id: vOver.id,
-      status: 'submitted',
-      number: null,
-      postedAt: null,
-      approval: expect.objectContaining({
-        documentType: 'journal',
-        documentId: vOver.id,
-        status: 'pending',
-      }),
+      status: 'posted',
+      number: 'SITE04-JV/26-27/0002',
     });
 
-    // 3. Second within-limit voucher gets consecutive number SITE04-JV/26-27/0002 (no gap from over-limit).
+    // 3. Second within-limit voucher gets consecutive number SITE04-JV/26-27/0003.
     const create2 = await api2.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
@@ -963,11 +957,10 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     expect(post2.body).toMatchObject({
       id: v2.id,
       status: 'posted',
-      number: 'SITE04-JV/26-27/0002',
+      number: 'SITE04-JV/26-27/0003',
     });
 
-    // 4. Trial Balance includes initial ₹7,500 + ₹12,000 + ₹8,000 = ₹27,500 (2_750_000 paise),
-    //    and strictly excludes the ₹75,000 submitted voucher!
+    // 4. Trial Balance includes initial ₹7,500 + ₹12,000 + ₹8,000 + ₹75,000 = ₹1,02,500.
     const tbRes = await api2.handle({
       method: 'GET',
       path: `/c/${companyId}/trial-balance?year=fy-1`,
@@ -975,20 +968,20 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     expect(tbRes.status).toBe(200);
     const tb = tbRes.body as TrialBalance;
     const steelRow = tb.rows.find((row) => row.ledgerId === 'led-steel');
-    expect(steelRow?.debitPaise).toBe(2_750_000);
+    expect(steelRow?.debitPaise).toBe(10_250_000);
 
-    // 5. Outbox commands contain voucher.post with exact device numbers and voucher.submit for over-limit.
+    // 5. Outbox commands contain voucher.post with exact device numbers.
     const outbox = store2.listOutboxCommands();
     expect(outbox.map((cmd) => cmd.commandType)).toEqual([
       'voucher.create',
       'voucher.post',
       'voucher.create',
-      'voucher.submit',
+      'voucher.post',
       'voucher.create',
       'voucher.post',
     ]);
     expect(outbox[1]!.payload).toMatchObject({ number: 'SITE04-JV/26-27/0001' });
-    expect(outbox[5]!.payload).toMatchObject({ number: 'SITE04-JV/26-27/0002' });
+    expect(outbox[5]!.payload).toMatchObject({ number: 'SITE04-JV/26-27/0003' });
 
     store2.close();
   });

@@ -30,7 +30,7 @@ import {
   CLAIM_STATUS_LABELS,
   claimAdvanceSettlementNarration,
   claimAdvanceSettlementPostingLines,
-  claimApprovalTitle,
+  canPostClaim,
   claimEmployeeLabel,
   claimRouteLabel,
   claimSettlementPayablePaise,
@@ -96,8 +96,7 @@ import { requirePermission, withCompany, type Transaction } from '../companies/c
 import { loadEmployeeAdvance } from '../advances/routes';
 import { listExpensePoliciesInTx } from '../expenses/policy-routes';
 import { insertReimbursementPaymentRecordInTx } from '../reimbursements/routes';
-import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
-import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
+import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import {
   decodeUpload,
   listAttachments,
@@ -1457,33 +1456,23 @@ export async function submitDraftClaimInTx(
     });
   }
   const previousStatus = current.status;
-  await submitForApproval(tx, {
-    companyId,
-    documentType: 'claim',
-    documentId: claim.id,
-    title: claimApprovalTitle(claim),
-    amountPaise: claim.totalPaise,
-    projectIds: claim.projectId ? [claim.projectId] : [],
-    actor,
-  });
   await tx
     .update(expenseClaims)
-    .set({ status: 'submitted', updatedAt: new Date() })
+    .set({ status: 'approved', updatedAt: new Date() })
     .where(eq(expenseClaims.id, claim.id));
-  await completeApprovedEditRequestInTx(tx, 'claim', claim.id);
   await recordAudit(tx, {
     companyId,
     entityType: 'claim',
     entityId: claim.id,
     action: 'submit',
     actor,
-    summary: previousStatus === 'returned' ? 'Resubmitted for approval' : 'Submitted for approval',
+    summary: 'Marked ready to post',
     changes: [
       {
         field: 'status',
         label: 'Status',
         before: CLAIM_STATUS_LABELS[previousStatus],
-        after: CLAIM_STATUS_LABELS.submitted,
+        after: CLAIM_STATUS_LABELS.approved,
       },
     ],
   });
@@ -1503,21 +1492,21 @@ export const claimApprovalEffect: ApprovalEffect = async (tx, context) => {
   const [beforeRow] = await tx
     .select({ status: expenseClaims.status })
     .from(expenseClaims)
-    .where(eq(expenseClaims.id, context.request.documentId));
+    .where(eq(expenseClaims.id, context.documentId));
   if (status) {
     await tx
       .update(expenseClaims)
       .set({ status, updatedAt: new Date() })
-      .where(eq(expenseClaims.id, context.request.documentId));
+      .where(eq(expenseClaims.id, context.documentId));
   }
   const comment = context.comment ? `: ${context.comment}` : '';
   await recordAudit(tx, {
     companyId: context.companyId,
     entityType: 'claim',
-    entityId: context.request.documentId,
+    entityId: context.documentId,
     action,
     actor: context.actor,
-    summary: `${context.stepName} step${comment}`,
+    summary: `${context.stepName}${comment}`,
     ...(status && beforeRow && beforeRow.status !== status
       ? {
           changes: [
@@ -1701,7 +1690,7 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
           .where(eq(expenseClaims.id, params.data.claimId))
           .for('update');
         if (!current) throw new ClaimError(404, NOT_FOUND);
-        if (current.status !== 'approved') {
+        if (!canPostClaim(current.status)) {
           throw new ClaimError(409, {
             code: 'CONFLICT',
             message:
@@ -1709,11 +1698,25 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
                 ? 'This TA/DA claim is already posted.'
                 : current.status === 'rejected'
                   ? 'This TA/DA claim was rejected and cannot be posted.'
-                  : 'Approve the TA/DA claim before posting it.',
+                  : 'This TA/DA claim cannot be posted.',
           });
         }
 
         const claim = (await loadExpenseClaim(tx, current.id))!;
+        if (current.status !== 'approved') {
+          const policyEval = evaluateClaimPolicy(
+            claim,
+            claim.employeeGradeId,
+            await listExpensePoliciesInTx(tx),
+          );
+          if (!policyEval.canSubmit) {
+            throw new ClaimError(400, {
+              code: 'POLICY_VIOLATION',
+              message: policyEval.blockingReasons[0]!,
+              fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
+            });
+          }
+        }
         const closedBlock = await findClosedCostBlockInTx(tx, {
           pairs: [{ projectId: claim.projectId, siteId: claim.siteId }],
         });
@@ -1853,7 +1856,7 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
             throw new ClaimError(404, NOT_FOUND);
           }
 
-          if (current.status !== 'approved') {
+          if (!canPostClaim(current.status)) {
             throw new ClaimError(409, {
               code: 'CONFLICT',
               message:
@@ -1861,11 +1864,25 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
                   ? 'This TA/DA claim is already posted.'
                   : current.status === 'rejected'
                     ? 'This TA/DA claim was rejected and cannot be settled.'
-                    : 'Approve the TA/DA claim before settling it against an advance.',
+                    : 'This TA/DA claim cannot be posted.',
             });
           }
 
           const claim = (await loadExpenseClaim(tx, current.id))!;
+        if (current.status !== 'approved') {
+          const policyEval = evaluateClaimPolicy(
+            claim,
+            claim.employeeGradeId,
+            await listExpensePoliciesInTx(tx),
+          );
+          if (!policyEval.canSubmit) {
+            throw new ClaimError(400, {
+              code: 'POLICY_VIOLATION',
+              message: policyEval.blockingReasons[0]!,
+              fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
+            });
+          }
+        }
           const uuid = z.uuid();
 
           const [advanceRow] =

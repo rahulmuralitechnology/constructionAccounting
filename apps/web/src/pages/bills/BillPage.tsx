@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -35,7 +35,6 @@ import EditIcon from '@mui/icons-material/Edit';
 import PaymentIcon from '@mui/icons-material/Payment';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import ReplayIcon from '@mui/icons-material/Replay';
-import SendIcon from '@mui/icons-material/Send';
 import {
   BILL_PAYMENT_STATE_LABELS,
   BILL_STATUS_LABELS,
@@ -61,13 +60,7 @@ import {
   tdsSectionConfigLabel,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import {
-  ApiError,
-  getBillAttachmentContent,
-  postBill,
-  submitBill,
-  uploadBillAttachment,
-} from '../../api';
+import { ApiError, getBillAttachmentContent, postBill, uploadBillAttachment } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
 import {
@@ -86,14 +79,13 @@ import {
   findTdsPayableLedger,
 } from '../../components/defaultLedgers';
 import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
-import { ApprovalPanel } from '../approvals/ApprovalPanel';
-import { EditRequestPanel } from '../approvals/EditRequestPanel';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { BillTotals } from './BillTotals';
 import { BillPaymentsSection } from '../payments/BillPaymentsSection';
 import { DebitNotesSection } from './DebitNotesSection';
 import { RetentionPayableSection } from './RetentionPayableSection';
+import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface BillData {
@@ -117,7 +109,6 @@ export function BillPage() {
     bill,
     history,
     attachments,
-    userId,
     ledgers,
     tdsSections = [],
     reversedBy = null,
@@ -128,30 +119,16 @@ export function BillPage() {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const returned =
-    bill.status === 'draft' && bill.approval?.status === 'returned'
-      ? bill.approval.events.at(-1)
-      : undefined;
 
-  async function submit() {
-    setSubmitting(true);
-    setError(null);
-    try {
-      await submitBill(company.id, bill.id);
-      await revalidator.revalidate();
-      setNotice('Submitted for approval.');
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : UNREACHABLE);
-    } finally {
-      setSubmitting(false);
-    }
-  }
   const location = useLocation();
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
   const billsPath = `/c/${company.id}/bills`;
+  const canPostNow =
+    bill.status !== 'posted' &&
+    bill.status !== 'rejected' &&
+    can(company.role, 'accounting', 'post');
   const hasBillableLines = bill.lines.some(
     (line) =>
       (line.billableStatus && line.billableStatus !== 'non_billable') ||
@@ -159,20 +136,7 @@ export function BillPage() {
   );
   const remainingPayable = billOutstanding(bill);
   const billSettled = bill.status === 'posted' && remainingPayable <= 0;
-  const billActiveStep =
-    bill.status === 'draft'
-      ? 0
-      : bill.status === 'submitted' || bill.status === 'rejected'
-        ? 1
-        : bill.status === 'approved'
-          ? 2
-          : billSettled
-            ? 4
-            : 3;
-  const [hasApprovedEditRequest, setHasApprovedEditRequest] = useState(false);
-  const handleEditRequestsLoaded = useCallback((reqs: { status: string }[]) => {
-    setHasApprovedEditRequest(reqs.some((req) => req.status === 'approved'));
-  }, []);
+  const billActiveStep = bill.status !== 'posted' ? 0 : billSettled ? 3 : 2;
   const canCancelAndFix =
     !isOfflinePostingBlocked &&
     bill.status === 'posted' &&
@@ -180,8 +144,7 @@ export function BillPage() {
     !reversedBy &&
     bill.paidPaise + bill.nettedPaise === 0 &&
     bill.debitNotes.length === 0 &&
-    can(company.role, 'accounting', 'post') &&
-    (company.role === null || hasApprovedEditRequest);
+    can(company.role, 'accounting', 'post');
 
   const linkedDocs: LinkedDocLink[] = [
     ...(bill.voucher
@@ -234,7 +197,12 @@ export function BillPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   Bill {bill.supplierInvoiceNumber}
                 </Typography>
@@ -385,7 +353,7 @@ export function BillPage() {
                 })()}
                 onExported={() => void revalidator.revalidate()}
               />
-              {bill.status === 'approved' && can(company.role, 'accounting', 'post') && (
+              {canPostNow && (
                 <Button
                   variant="contained"
                   startIcon={<PostAddIcon />}
@@ -405,17 +373,24 @@ export function BillPage() {
                   Cancel &amp; Fix Entry
                 </Button>
               )}
-              {(bill.status === 'draft' || bill.status === 'rejected') &&
-                can(company.role, 'accounting', 'edit') && (
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    disabled={isOfflineReadOnly}
-                    onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
-                  >
-                    Edit bill
-                  </Button>
-                )}
+              {canPostNow && (
+                <CancelDraftButton
+                  companyId={company.id}
+                  kind="bills"
+                  id={bill.id}
+                  onError={setError}
+                />
+              )}
+              {bill.status !== 'posted' && can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={isOfflineReadOnly}
+                  onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
+                >
+                  Edit bill
+                </Button>
+              )}
             </Stack>
           </Stack>
         </Box>
@@ -443,37 +418,20 @@ export function BillPage() {
         <DocumentFlowStepper
           steps={STANDARD_LIFECYCLE_STEPS}
           activeStep={billActiveStep}
-          errorStep={bill.status === 'rejected' ? 1 : null}
+          errorStep={bill.status === 'rejected' ? 0 : null}
           statusSummary={
             reversedBy
               ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
-              : bill.status === 'draft'
-                ? returned
-                  ? 'Returned for correction. Fix the details and submit again.'
-                  : 'Draft saved. Submit this purchase bill for approval when ready.'
-                : bill.status === 'submitted'
-                  ? 'Waiting for approval before it can be confirmed into accounts.'
-                  : bill.status === 'rejected'
-                    ? 'Rejected during approval.'
-                    : bill.status === 'approved'
-                      ? 'Approved. Confirm (Post to accounts) to record it in the ledgers.'
-                      : billSettled
-                        ? 'Confirmed (Posted to accounts) and paid in full.'
-                        : `Confirmed (Posted to accounts). ${formatPaise(remainingPayable)} remaining to pay.`
+              : bill.status === 'rejected'
+                ? 'Cancelled. Edit it to bring it back.'
+                : bill.status !== 'posted'
+                  ? 'Draft saved. Confirm (Post to accounts) to record it in the ledgers.'
+                  : billSettled
+                    ? 'Confirmed (Posted to accounts) and paid in full.'
+                    : `Confirmed (Posted to accounts). ${formatPaise(remainingPayable)} remaining to pay.`
           }
           nextAction={
-            reversedBy ? undefined : (bill.status === 'draft' || bill.status === 'rejected') &&
-              can(company.role, 'accounting', 'create') ? (
-              <Button
-                variant="contained"
-                size="small"
-                startIcon={<SendIcon />}
-                disabled={submitting || isOfflineReadOnly}
-                onClick={() => void submit()}
-              >
-                Submit for approval
-              </Button>
-            ) : bill.status === 'approved' && can(company.role, 'accounting', 'post') ? (
+            reversedBy ? undefined : canPostNow ? (
               <Button
                 variant="contained"
                 size="small"
@@ -520,16 +478,9 @@ export function BillPage() {
             }
           >
             Generated from a recurring bill. Enter the supplier&apos;s invoice number, check the
-            amount, then submit it for approval.
+            amount, then post it.
           </Alert>
         )}
-        {returned && (
-          <Alert severity="warning" aria-label="Returned for correction">
-            Returned by {returned.actorName} at {returned.stepName}: “{returned.comment}”. Correct
-            the bill and submit it again.
-          </Alert>
-        )}
-
         {bill.inputTaxEligible === false && (
           <Alert severity="warning" aria-label="Ineligible input tax">
             Input tax credit (ITC) of {formatPaise(bill.taxPaise)} is marked ineligible.
@@ -712,26 +663,6 @@ export function BillPage() {
             canPay={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
           />
         )}
-
-        {bill.approval && (
-          <ApprovalPanel
-            company={company}
-            userId={userId}
-            request={bill.approval}
-            noun="bill"
-            onDecided={setNotice}
-          />
-        )}
-
-        <EditRequestPanel
-          company={company}
-          documentType="bill"
-          documentId={bill.id}
-          documentTitle={`${bill.supplierInvoiceNumber} — ${bill.partyName}`}
-          documentStatus={bill.status}
-          onChanged={() => void revalidator.revalidate()}
-          onRequestsLoaded={handleEditRequestsLoaded}
-        />
 
         <AttachmentsSection
           title="Attachments"

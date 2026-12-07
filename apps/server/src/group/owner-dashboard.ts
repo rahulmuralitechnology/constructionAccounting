@@ -14,7 +14,6 @@ import {
 } from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
-  approvalDocumentLabel,
   buildCompanyCashPosition,
   buildOwnerDashboard,
   buildProjectProfitability,
@@ -33,7 +32,7 @@ import {
   type OwnerDashboardResponse,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { pendingRequests } from '../approvals/engine';
+import { listPendingEditRequestsInTx } from '../approvals/edit-request-store';
 import { listBankAccountsInTx } from '../banking/accounts';
 import { mapCompaniesWithConcurrency, withCompany, type Transaction } from '../companies/context';
 import { listFinancialYears } from '../financial-years/years';
@@ -398,7 +397,7 @@ export function registerOwnerDashboardRoutes(
                 })
                 .from(projects)
                 .orderBy(asc(projects.code)),
-              pendingRequests(tx),
+              listPendingEditRequestsInTx(tx),
             ]);
 
           const cashPosition = buildCompanyCashPosition({ company, accounts, asAtDate });
@@ -426,9 +425,9 @@ export function registerOwnerDashboardRoutes(
           const pendingActions: OwnerDashboardPendingAction[] = pendingApprovalItems.map((req) => ({
             id: req.id,
             kind: 'approval' as const,
-            title: req.title,
-            subtitle: `${approvalDocumentLabel(req.documentType)} · Submitted by ${req.submittedByName}`,
-            amountPaise: req.amountPaise,
+            title: req.documentTitle,
+            subtitle: `Client bill edit · Requested by ${req.requestedByName}`,
+            amountPaise: req.originalSnapshot.amountPaise,
             path: `/c/${company.id}/approvals`,
           }));
 

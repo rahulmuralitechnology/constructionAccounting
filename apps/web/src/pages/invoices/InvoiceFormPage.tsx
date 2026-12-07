@@ -73,9 +73,7 @@ import {
   ApiError,
   createInvoice,
   createReceipt,
-  decideApproval,
   postInvoice,
-  submitInvoice,
   updateInvoice,
 } from '../../api';
 import {
@@ -230,7 +228,7 @@ export function InvoiceFormPage() {
   const defaultReceivableLedger = findReceivableLedger(allLedgers);
   const canRecordInstantReceipt =
     !draft &&
-    company.role === null &&
+    can(company.role, 'accounting', 'post') &&
     activeBankAccounts.length > 0 &&
     Boolean(defaultReceivableLedger);
   const [clientAlreadyPaid, setClientAlreadyPaid] = useState(false);
@@ -437,7 +435,7 @@ export function InvoiceFormPage() {
     };
   }
 
-  async function save(andSubmit = false) {
+  async function save() {
     const input = toInput();
     const fieldErrors = validateInvoice(input);
     resolvedLines.forEach((resolved, index) => {
@@ -493,23 +491,6 @@ export function InvoiceFormPage() {
         : await createInvoice(company.id, input);
       if (clientAlreadyPaid && defaultReceivableLedger) {
         try {
-          const submitted = await submitInvoice(company.id, saved.id);
-          if (submitted.status === 'submitted' && submitted.approval?.id) {
-            let approvalReq = await decideApproval(
-              company.id,
-              submitted.approval.id,
-              'approve',
-              'Confirmed in 1 step',
-            );
-            while (approvalReq.status === 'pending') {
-              approvalReq = await decideApproval(
-                company.id,
-                approvalReq.id,
-                'approve',
-                'Confirmed in 1 step',
-              );
-            }
-          }
           const posted = await postInvoice(company.id, saved.id, {
             receivableLedgerId: defaultReceivableLedger.id,
             taxLedgerId: totals.taxPaise > 0 ? (defaultOutputGstLedger?.id ?? null) : null,
@@ -549,15 +530,10 @@ export function InvoiceFormPage() {
           return;
         }
       }
-      if (andSubmit) {
-        await submitInvoice(company.id, saved.id);
-      }
       navigate(`/c/${company.id}/invoices/${saved.id}`, {
         replace: true,
         state: {
-          notice: andSubmit
-            ? `Invoice ${saved.invoiceNumber} saved and submitted for approval.`
-            : draft
+          notice: draft
               ? 'Invoice saved.'
               : `Invoice ${saved.invoiceNumber} created.`,
         },
@@ -574,7 +550,7 @@ export function InvoiceFormPage() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void save(false);
+    void save();
   }
 
   const isLockedBillableCosts = Boolean(draft?.billedCosts?.length);
@@ -1324,9 +1300,7 @@ export function InvoiceFormPage() {
               hint={
                 clientAlreadyPaid
                   ? 'Saving confirms this invoice into accounts and marks it Paid in one step.'
-                  : company.role !== null
-                    ? 'Save & submit sends this invoice to the Owner for approval before sending to the client.'
-                    : 'Save & submit sends this invoice for confirmation into accounts.'
+                  : 'Saving keeps a draft you can still edit; post it to accounts from the next page.'
               }
             >
               <strong>{customer?.name || 'This client'}</strong>{' '}
@@ -1364,24 +1338,15 @@ export function InvoiceFormPage() {
                     type="button"
                     variant="contained"
                     disabled={saving || isOfflineReadOnly}
-                    onClick={() => void save(false)}
+                    onClick={() => void save()}
                   >
                     Save, confirm &amp; record receipt
                   </Button>
                 ) : (
-                  <>
-                    <Button type="submit" variant="outlined" disabled={saving || isOfflineReadOnly}>
+                                      <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
                       {draft ? 'Save changes' : 'Save invoice'}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="contained"
-                      disabled={saving || isOfflineReadOnly}
-                      onClick={() => void save(true)}
-                    >
-                      Save &amp; submit
-                    </Button>
-                  </>
+
                 )}
               </>
             }

@@ -36,6 +36,7 @@ import {
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import { ApiError, recordEquipmentHire, toggleEquipmentHireBillable } from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
+import { WorkEntryEditDialog, type WorkEntryEdit } from './WorkEntryEditDialog';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -124,6 +125,7 @@ export function EquipmentHireSection({
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [editing, setEditing] = useState<WorkEntryEdit | null>(null);
   const hires = project.equipmentHires ?? [];
   const open = canRecord && project.status !== 'closed';
   const totalPaise = hires.reduce((sum, h) => sum + h.amountPaise, 0);
@@ -272,6 +274,63 @@ export function EquipmentHireSection({
     } finally {
       setSavingBatch(false);
     }
+  }
+
+  function editHire(row: EquipmentHire) {
+    setEditing({
+      title: 'Edit equipment hire',
+      path: 'equipment-hires',
+      id: row.id,
+      fields: [
+        { key: 'startDate', label: 'Date', value: row.startDate, type: 'date' },
+        {
+          key: 'siteId',
+          label: 'Site',
+          value: row.siteId,
+          options: project.sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
+        },
+        { key: 'equipment', label: 'Equipment', value: row.equipment },
+        {
+          key: 'supplierId',
+          label: 'Supplier',
+          value: row.supplierId ?? '',
+          options: [
+            { value: '', label: 'None' },
+            ...(row.supplierId && !suppliers.some((p) => p.id === row.supplierId)
+              ? [{ value: row.supplierId, label: row.supplierName ?? 'Current supplier' }]
+              : []),
+            ...suppliers.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
+          ],
+        },
+        {
+          key: 'rateBasis',
+          label: 'Basis',
+          value: row.rateBasis,
+          options: Object.entries(EQUIPMENT_RATE_BASIS_LABELS).map(([value, label]) => ({
+            value,
+            label,
+          })),
+        },
+        { key: 'rate', label: 'Rate', value: (row.ratePaise / 100).toFixed(2) },
+        {
+          key: 'duration',
+          label: 'Qty (hrs / days / trips)',
+          value: String(row.durationMilli / 1000),
+        },
+      ],
+      toInput: (v) => ({
+        siteId: v.siteId,
+        equipment: v.equipment?.trim(),
+        supplierId: v.supplierId || null,
+        billId: null,
+        rateBasis: v.rateBasis,
+        ratePaise: rupeesToPaise(v.rate ?? ''),
+        durationMilli: parseQuantity(v.duration ?? ''),
+        startDate: v.startDate,
+        endDate: v.startDate === row.startDate ? row.endDate : null,
+        isBillable: Boolean(row.isBillable),
+      }),
+    });
   }
 
   async function handleToggleBillable(row: EquipmentHire) {
@@ -548,23 +607,34 @@ export function EquipmentHireSection({
           {
             field: 'actions',
             headerName: 'Actions',
-            width: 155,
+            width: 215,
             sortable: false,
             renderCell: ({ row }: { row: EquipmentHire }) => {
               if (row.billedInvoiceId) return null;
               const next = !row.isBillable;
               return (
-                <Button
-                  size="small"
-                  disabled={togglingId !== null || (next && !project.clientId)}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleToggleBillable(row);
-                  }}
-                  aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} equipment hire ${row.equipment}`}
-                >
-                  {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                </Button>
+                <>
+                  {project.status !== 'closed' && (
+                    <Button
+                      size="small"
+                      onClick={() => editHire(row)}
+                      aria-label={`Edit equipment hire ${row.equipment}`}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    disabled={togglingId !== null || (next && !project.clientId)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleToggleBillable(row);
+                    }}
+                    aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} equipment hire ${row.equipment}`}
+                  >
+                    {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                  </Button>
+                </>
               );
             },
           } satisfies GridColDef<EquipmentHire>,
@@ -718,6 +788,20 @@ export function EquipmentHireSection({
         localeText={{ noRowsLabel: 'No equipment hired for this project yet.' }}
         sx={{ border: 0 }}
       />
+
+      {editing && (
+        <WorkEntryEditDialog
+          companyId={companyId}
+          projectId={project.id}
+          entry={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null);
+            setToast(message);
+            onRecorded();
+          }}
+        />
+      )}
 
       <QuickAddContactDialog
         open={quickAddSupplierOpen}

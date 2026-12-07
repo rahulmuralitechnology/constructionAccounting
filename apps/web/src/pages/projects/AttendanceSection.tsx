@@ -31,7 +31,6 @@ import { useNavigate } from 'react-router';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   attendanceManDays,
-  attendanceStatus,
   billableAttendance,
   buildLabourBillLines,
   formatHoursCenti,
@@ -39,7 +38,6 @@ import {
   formatPaise,
   isLabourParty,
   labourWages,
-  LABOUR_ATTENDANCE_STATUS_LABELS,
   parseHoursCenti,
   rupeesToPaise,
   sortLabourAttendance,
@@ -54,12 +52,12 @@ import {
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import {
   ApiError,
-  approveProjectAttendance,
   createLabourBill,
   recordProjectAttendance,
   toggleProjectAttendanceBillable,
 } from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
+import { WorkEntryEditDialog, type WorkEntryEdit } from './WorkEntryEditDialog';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -188,7 +186,7 @@ function LabourBillForm({
   const contractorOptions = useMemo(() => {
     const map = new Map<string, { id: string; label: string; count: number }>();
     for (const r of records) {
-      if (attendanceStatus(r) !== 'approved' || r.billedBillId) continue;
+      if (r.billedBillId) continue;
       const existing = map.get(r.contractorId);
       const label = `${r.contractorCode} · ${r.contractorName}`;
       map.set(r.contractorId, {
@@ -274,9 +272,7 @@ function LabourBillForm({
         <Stack spacing={2}>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           {contractorOptions.length === 0 && (
-            <Alert severity="info">
-              Approve attendance entries first before raising a contractor bill.
-            </Alert>
+            <Alert severity="info">Record attendance first before raising a contractor bill.</Alert>
           )}
           <TextField
             select
@@ -409,7 +405,6 @@ export function AttendanceSection({
   project,
   contractors,
   canRecord,
-  canApprove = false,
   canBill = false,
   onRecorded,
 }: {
@@ -417,7 +412,6 @@ export function AttendanceSection({
   project: ProjectDetail;
   contractors: Party[];
   canRecord: boolean;
-  canApprove?: boolean;
   canBill?: boolean;
   onRecorded: () => void;
 }) {
@@ -447,7 +441,7 @@ export function AttendanceSection({
   const [savingBatch, setSavingBatch] = useState(false);
 
   const [billOpen, setBillOpen] = useState(false);
-  const [approving, setApproving] = useState<string | null>(null);
+  const [editing, setEditing] = useState<WorkEntryEdit | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -701,17 +695,57 @@ export function AttendanceSection({
     }
   }
 
-  async function approve(record: LabourAttendance) {
-    setApproving(record.id);
-    try {
-      await approveProjectAttendance(companyId, project.id, record.id);
-      setNotice('Attendance approved.');
-      onRecorded();
-    } catch (caught) {
-      setNotice(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
-    } finally {
-      setApproving(null);
-    }
+  function editAttendance(record: LabourAttendance) {
+    const people = contractorOptions.some((c) => c.id === record.contractorId)
+      ? contractorOptions
+      : [
+          ...contractorOptions,
+          { id: record.contractorId, code: record.contractorCode, name: record.contractorName },
+        ];
+    setEditing({
+      title: 'Edit attendance',
+      path: 'attendance',
+      id: record.id,
+      fields: [
+        { key: 'workDate', label: 'Work date', value: record.workDate, type: 'date' },
+        {
+          key: 'siteId',
+          label: 'Site',
+          value: record.siteId,
+          options: project.sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
+        },
+        {
+          key: 'contractorId',
+          label: 'Labour / contractor',
+          value: record.contractorId,
+          options: people.map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` })),
+        },
+        { key: 'activity', label: 'Work', value: record.activity },
+        { key: 'workers', label: 'Workers', value: String(record.workers) },
+        { key: 'hours', label: 'Hours', value: formatHoursCenti(record.hoursCenti) },
+        { key: 'rate', label: 'Rate per day', value: paiseToInputString(record.ratePaise ?? 0) },
+        { key: 'otWorkers', label: 'OT people', value: String(record.otWorkers ?? 0) },
+        { key: 'otHours', label: 'OT hours', value: formatHoursCenti(record.otHoursCenti ?? 0) },
+        {
+          key: 'otRate',
+          label: 'OT rate per hour',
+          value: paiseToInputString(record.otRatePaise ?? 0),
+        },
+      ],
+      toInput: (v) => ({
+        siteId: v.siteId,
+        contractorId: v.contractorId,
+        workDate: v.workDate,
+        activity: v.activity?.trim(),
+        workers: Number(v.workers),
+        hoursCenti: parseHoursCenti(v.hours ?? ''),
+        ratePaise: moneyInput(v.rate ?? ''),
+        otWorkers: Number(v.otWorkers || 0),
+        otHoursCenti: Number(v.otHours || 0) === 0 ? 0 : parseHoursCenti(v.otHours ?? ''),
+        otRatePaise: moneyInput(v.otRate ?? ''),
+        isBillable: Boolean(record.isBillable),
+      }),
+    });
   }
 
   async function toggleBillable(record: LabourAttendance) {
@@ -1211,36 +1245,24 @@ export function AttendanceSection({
                         <TableCell>
                           <Chip
                             size="small"
-                            color={
-                              record.billedBillId
-                                ? 'default'
-                                : attendanceStatus(record) === 'approved'
-                                  ? 'success'
-                                  : 'warning'
-                            }
-                            label={
-                              record.billedBillId
-                                ? 'Billed'
-                                : LABOUR_ATTENDANCE_STATUS_LABELS[attendanceStatus(record)]
-                            }
+                            label={record.billedBillId ? 'Billed' : 'Not billed'}
                           />
                         </TableCell>
                         <TableCell align="right">
                           <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
-                            {canApprove && attendanceStatus(record) === 'pending' && (
+                            {canRecord && project.status !== 'closed' && (
                               <Button
                                 size="small"
-                                disabled={approving !== null || toggling !== null}
-                                onClick={() => void approve(record)}
-                                aria-label={`Approve attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                                onClick={() => editAttendance(record)}
+                                aria-label={`Edit attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
                               >
-                                Approve
+                                Edit
                               </Button>
                             )}
                             {canRecord && (
                               <Button
                                 size="small"
-                                disabled={approving !== null || toggling !== null}
+                                disabled={toggling !== null}
                                 onClick={() => void toggleBillable(record)}
                                 aria-label={`${record.isBillable ? 'Mark non-billable' : 'Mark billable'} attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
                               >
@@ -1288,6 +1310,20 @@ export function AttendanceSection({
           setNotice(`Contractor ${party.name} added.`);
         }}
       />
+
+      {editing && (
+        <WorkEntryEditDialog
+          companyId={companyId}
+          projectId={project.id}
+          entry={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(message) => {
+            setEditing(null);
+            setNotice(message);
+            onRecorded();
+          }}
+        />
+      )}
 
       <Dialog open={billOpen} onClose={() => setBillOpen(false)} fullWidth maxWidth="md">
         {billOpen && (

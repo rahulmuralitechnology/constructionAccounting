@@ -55,8 +55,7 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
-import { latestRequest, submitForApproval, type ApprovalEffect } from '../approvals/engine';
-import { completeApprovedEditRequestInTx } from '../approvals/edit-request-store';
+import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface NettingRouteOptions {
@@ -1098,16 +1097,16 @@ export const nettingApprovalEffect: ApprovalEffect = async (tx, context) => {
     await tx
       .update(partyNettings)
       .set({ status, updatedAt: new Date() })
-      .where(eq(partyNettings.id, context.request.documentId));
+      .where(eq(partyNettings.id, context.documentId));
   }
   const comment = context.comment ? `: ${context.comment}` : '';
   await recordAudit(tx, {
     companyId: context.companyId,
     entityType: 'netting',
-    entityId: context.request.documentId,
+    entityId: context.documentId,
     action,
     actor: context.actor,
-    summary: `${context.stepName} step${comment}`,
+    summary: `${context.stepName}${comment}`,
   });
 };
 
@@ -1226,8 +1225,8 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
       const input = parseNetting(request.body);
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'draft' && current.status !== 'rejected') {
-          throw conflict('Only draft or rejected netting documents can be edited.');
+        if (current.status === 'posted') {
+          throw conflict('Posted netting documents cannot be changed. Reverse the posting instead.');
         }
         const { payable, receivable } = await validateAndResolve(tx, input);
         const before = auditView((await loadNetting(tx, current.id))!);
@@ -1280,10 +1279,10 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
     try {
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'draft' && current.status !== 'rejected') {
-          throw conflict('Only draft or rejected netting documents can be submitted for approval.');
+        if (current.status === 'posted') {
+          throw conflict('Posted netting documents cannot be changed. Reverse the posting instead.');
         }
-        const { party, payable, receivable } = await validateAndResolve(tx, {
+        await validateAndResolve(tx, {
           partyId: current.partyId,
           nettingDate: current.nettingDate,
           amountPaise: current.amountPaise,
@@ -1295,28 +1294,17 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
           receivableVoucherId: current.receivableVoucherId,
           receivableLedgerId: current.receivableLedgerId,
         });
-        const projectIds = [...new Set([...payable.projectIds, ...receivable.projectIds])];
-        await submitForApproval(tx, {
-          companyId,
-          documentType: 'netting',
-          documentId: current.id,
-          title: `${current.nettingNumber} — ${partyLabel(party)}`,
-          amountPaise: current.amountPaise,
-          projectIds,
-          actor,
-        });
         await tx
           .update(partyNettings)
-          .set({ status: 'submitted', updatedAt: new Date() })
+          .set({ status: 'approved', updatedAt: new Date() })
           .where(eq(partyNettings.id, current.id));
-        await completeApprovedEditRequestInTx(tx, 'netting', current.id);
         await recordAudit(tx, {
           companyId,
           entityType: 'netting',
           entityId: current.id,
           action: 'submit',
           actor,
-          summary: 'Submitted for approval',
+          summary: 'Marked ready to post',
         });
         return (await loadNetting(tx, current.id))!;
       });
@@ -1334,11 +1322,11 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
     try {
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'approved') {
+        if (current.status === 'posted' || current.status === 'rejected') {
           throw conflict(
             current.status === 'posted'
               ? 'This netting document is already posted.'
-              : 'Only approved netting documents can be posted.',
+              : 'This entry was cancelled. Edit it before posting.',
           );
         }
 

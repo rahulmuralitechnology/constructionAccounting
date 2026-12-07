@@ -190,7 +190,7 @@ export function NettingFormPage() {
         state: {
           notice: draft
             ? 'Netting draft updated.'
-            : `Netting draft ${saved.nettingNumber} created. Submit it for approval before posting.`,
+            : `Netting draft ${saved.nettingNumber} created. Post it when ready.`,
         },
       });
     } catch (error) {
@@ -219,7 +219,7 @@ export function NettingFormPage() {
             </Typography>
             <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Links an open payable and an open receivable for the same party. Requires approval
+              Links an open payable and an open receivable for the same party. Post it
               before posting.
             </Typography>
           </Box>

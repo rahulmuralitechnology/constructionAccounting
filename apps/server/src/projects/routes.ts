@@ -84,6 +84,7 @@ import { listAudit, recordAudit } from '../audit/audit';
 import {
   AttendanceError,
   approveAttendanceInTx,
+  changeAttendanceInTx,
   createAttendanceInTx,
   createLabourBillInTx,
   loadAttendanceByProjectInTx,
@@ -94,7 +95,7 @@ import {
   listMaterialsInTx,
   loadMaterialMovementsByProjectInTx,
   MaterialError,
-  recordMaterialIssueInTx,
+  changeMaterialMovementInTx,
   recordMaterialReceiptInTx,
   toggleMaterialIssueBillableInTx,
   updateMaterialInTx,
@@ -102,6 +103,7 @@ import {
 import {
   EquipmentHireError,
   loadEquipmentHiresByProjectInTx,
+  changeEquipmentHireInTx,
   recordEquipmentHireInTx,
   toggleEquipmentHireBillableInTx,
 } from './equipment-hires';
@@ -1743,29 +1745,25 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
     }
   });
 
-  for (const kind of ['receipts', 'issues'] as const) {
-    app.post(
-      `/c/:companyId/projects/:projectId/materials/${kind}`,
-      allowed('edit'),
-      async (request, reply) => {
-        const project = await loadProject(request, reply);
-        if (!project) return reply;
-        const company = request.company!;
-        try {
-          const detail = await withCompany(db, company.id, async (tx) => {
-            const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-            return kind === 'receipts'
-              ? recordMaterialReceiptInTx(tx, company, request.auth!.user, fresh!, request.body)
-              : recordMaterialIssueInTx(tx, company, request.auth!.user, fresh!, request.body);
-          });
-          return reply.code(201).send(detail);
-        } catch (error) {
-          if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
-          throw error;
-        }
-      },
-    );
-  }
+  app.post(
+    '/c/:companyId/projects/:projectId/materials/receipts',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return recordMaterialReceiptInTx(tx, company, request.auth!.user, fresh!, request.body);
+        });
+        return reply.code(201).send(detail);
+      } catch (error) {
+        if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
 
   app.post(
     '/c/:companyId/projects/:projectId/equipment-hires',
@@ -1786,6 +1784,41 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
       }
     },
   );
+
+  /** Corrects (PUT) or removes (DELETE) a day's labour, material or equipment entry. */
+  for (const [path, change] of [
+    ['attendance', changeAttendanceInTx],
+    ['materials/movements', changeMaterialMovementInTx],
+    ['equipment-hires', changeEquipmentHireInTx],
+  ] as const) {
+    app.route({
+      method: ['PUT', 'DELETE'],
+      url: `/c/:companyId/projects/:projectId/${path}/:entryId`,
+      ...allowed('edit'),
+      handler: async (request, reply) => {
+        const project = await loadProject(request, reply);
+        if (!project) return reply;
+        const company = request.company!;
+        const { entryId } = request.params as { entryId: string };
+        const body = request.method === 'PUT' ? (request.body ?? {}) : undefined;
+        try {
+          return await withCompany(db, company.id, async (tx) => {
+            const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+            return change(tx, company, request.auth!.user, fresh!, entryId, body);
+          });
+        } catch (error) {
+          if (
+            error instanceof AttendanceError ||
+            error instanceof MaterialError ||
+            error instanceof EquipmentHireError
+          ) {
+            return reply.code(error.status).send(error.body);
+          }
+          throw error;
+        }
+      },
+    });
+  }
 
   app.patch(
     '/c/:companyId/projects/:projectId/attendance/:attendanceId/billable',
@@ -1893,7 +1926,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
 
   app.post(
     '/c/:companyId/projects/:projectId/attendance/:attendanceId/approve',
-    allowed('approve'),
+    allowed('edit'),
     async (request, reply) => {
       const project = await loadProject(request, reply);
       if (!project) return reply;
@@ -2056,7 +2089,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
 
   app.post(
     '/c/:companyId/projects/:projectId/work-entries/:entryId/approve',
-    allowed('approve'),
+    allowed('edit'),
     async (request, reply) => {
       const project = await loadProject(request, reply);
       if (!project) return reply;
@@ -2173,7 +2206,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
 
   app.post(
     '/c/:companyId/projects/:projectId/milestones/:milestoneId/approve',
-    allowed('approve'),
+    allowed('edit'),
     async (request, reply) => {
       const project = await loadProject(request, reply);
       if (!project) return reply;
@@ -2234,7 +2267,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
 
   app.post(
     '/c/:companyId/projects/:projectId/variations/:variationId/approve',
-    allowed('approve'),
+    allowed('edit'),
     async (request, reply) => {
       const project = await loadProject(request, reply);
       if (!project) return reply;
@@ -2255,7 +2288,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
 
   app.post(
     '/c/:companyId/projects/:projectId/variations/:variationId/reject',
-    allowed('approve'),
+    allowed('edit'),
     async (request, reply) => {
       const project = await loadProject(request, reply);
       if (!project) return reply;
