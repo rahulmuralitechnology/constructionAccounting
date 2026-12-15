@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -38,6 +39,8 @@ export interface AutoUpdaterOptions {
   fetcher?: (url: string) => Promise<Buffer>;
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
+  platform?: NodeJS.Platform;
+  launchInstaller?: (installerPath: string, args: string[]) => void;
   beforeRelaunch?: () => void;
   relaunch: () => void;
   exit: (code: number) => void;
@@ -112,10 +115,28 @@ export function createDesktopAutoUpdater(options: AutoUpdaterOptions) {
   const fetchResource = options.fetcher ?? ((url: string) => fetchBytes(url, options.ca));
   const baseVersion = env.LEDGERWORKS_APP_VERSION?.trim() || options.packageVersion;
 
+  const launchInstaller =
+    options.launchInstaller ??
+    ((installerPath: string, args: string[]) => {
+      const child = spawn(installerPath, args, {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: false,
+      });
+      child.unref();
+    });
+
   const initialRecord = readInstalledRecord(options.userDataDir);
-  const currentVersion = initialRecord?.version ?? baseVersion;
-  const updatedFromVersion = initialRecord?.previousVersion ?? null;
-  const updatedAt = initialRecord?.updatedAt ?? null;
+  // Packaged builds must always report the real running binary version so a failed/cancelled
+  // installer can never trick the app into claiming it is already up to date.
+  const currentVersion = options.packaged
+    ? baseVersion
+    : (initialRecord?.version ?? baseVersion);
+  const recordMatchesCurrent = !options.packaged || initialRecord?.version === currentVersion;
+  const updatedFromVersion = recordMatchesCurrent
+    ? (initialRecord?.previousVersion ?? null)
+    : null;
+  const updatedAt = recordMatchesCurrent ? (initialRecord?.updatedAt ?? null) : null;
 
   let status: DesktopUpdateStatus = {
     state: 'idle',
@@ -300,10 +321,16 @@ export function createDesktopAutoUpdater(options: AutoUpdaterOptions) {
     },
 
     async installUpdateAndRelaunch(): Promise<void> {
-      if (status.state !== 'downloaded' || !status.availableVersion || !status.verifiedSha512) {
+      if (
+        status.state !== 'downloaded' ||
+        !status.availableVersion ||
+        !status.verifiedSha512 ||
+        !status.downloadedPath
+      ) {
         throw new Error('Download and verify the update before installing.');
       }
       const nextVersion = status.availableVersion;
+      const installerPath = status.downloadedPath;
       status = { ...status, state: 'installing', error: null };
 
       writeInstalledRecord(options.userDataDir, {
@@ -311,21 +338,21 @@ export function createDesktopAutoUpdater(options: AutoUpdaterOptions) {
         previousVersion: currentVersion,
         updatedAt: now().toISOString(),
         sha512: status.sha512,
-        artifactPath: status.downloadedPath,
+        artifactPath: installerPath,
       });
 
       options.beforeRelaunch?.();
 
-      if (options.packaged && process.platform === 'win32') {
-        const nativeUpdater = await loadNativeAutoUpdater();
-        if (nativeUpdater) {
-          try {
-            nativeUpdater.quitAndInstall(false, true);
-            return;
-          } catch {
-            // Fall back to explicit relaunch if native squirrel handler isn't active.
-          }
+      const platform = options.platform ?? process.platform;
+      if (options.packaged && platform === 'win32') {
+        if (!existsSync(installerPath)) {
+          throw new Error(`Downloaded installer not found at ${installerPath}`);
         }
+        // Spawn the SHA-512-verified NSIS setup binary in silent upgrade mode and let it relaunch
+        // the newly installed LedgerWorks.exe instead of relaunching the old binary.
+        launchInstaller(installerPath, ['--updated', '/S', '--force-run']);
+        options.exit(0);
+        return;
       }
 
       if (env.LEDGERWORKS_NO_DETACHED_RELAUNCH !== '1') {

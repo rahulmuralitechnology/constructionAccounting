@@ -139,4 +139,88 @@ describe('Desktop auto-updater generic provider (F8.05)', () => {
     expect(dl.verifiedSha512).toBe(false);
     expect(dl.error).toContain('SHA-512');
   });
+
+  it('spawns verified NSIS installer on packaged Windows and never fakes binary version', async () => {
+    const profileDir = mkdtempSync(path.join(os.tmpdir(), 'lw-updater-win-'));
+    dirs.push(profileDir);
+
+    const binary = Buffer.from('MZ-ledgerworks-setup-1.0.10', 'utf8');
+    const sha512 = createHash('sha512').update(binary).digest('base64');
+    const manifest = formatGenericUpdateManifest({
+      version: '1.0.10',
+      path: 'LedgerWorks-Setup-1.0.10.exe',
+      sha512,
+      size: binary.byteLength,
+      releaseDate: '2026-12-15T09:00:00.000Z',
+      files: [{ url: 'LedgerWorks-Setup-1.0.10.exe', sha512, size: binary.byteLength }],
+    });
+
+    const serverUrl = 'https://ledgerworks.office:8443';
+    const fetcher = async (url: string): Promise<Buffer> =>
+      url.endsWith('latest.yml') ? Buffer.from(manifest, 'utf8') : binary;
+
+    const launchInstaller = vi.fn();
+    const relaunch = vi.fn();
+    const exit = vi.fn();
+
+    const updater = createDesktopAutoUpdater({
+      userDataDir: profileDir,
+      packageVersion: '1.0.9',
+      packaged: true,
+      platform: 'win32',
+      server: mockConnectionManager(serverUrl),
+      fetcher,
+      env: {},
+      launchInstaller,
+      relaunch,
+      exit,
+    });
+
+    await updater.checkForUpdates();
+    const dl = await updater.downloadUpdate();
+    expect(dl.state).toBe('downloaded');
+    expect(dl.downloadedPath).toBeTruthy();
+
+    await updater.installUpdateAndRelaunch();
+    expect(launchInstaller).toHaveBeenCalledTimes(1);
+    expect(launchInstaller).toHaveBeenCalledWith(dl.downloadedPath, [
+      '--updated',
+      '/S',
+      '--force-run',
+    ]);
+    expect(relaunch).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(0);
+
+    // If old packaged binary (1.0.9) is launched again, it must still report 1.0.9 (not 1.0.10).
+    const staleBinary = createDesktopAutoUpdater({
+      userDataDir: profileDir,
+      packageVersion: '1.0.9',
+      packaged: true,
+      platform: 'win32',
+      server: mockConnectionManager(serverUrl),
+      fetcher,
+      env: {},
+      relaunch: vi.fn(),
+      exit: vi.fn(),
+    });
+    expect((await staleBinary.about()).version).toBe('1.0.9');
+    expect((await staleBinary.checkForUpdates()).state).toBe('available');
+
+    // Once the upgraded packaged binary (1.0.10) launches, it reports 1.0.10 updated from 1.0.9.
+    const upgradedBinary = createDesktopAutoUpdater({
+      userDataDir: profileDir,
+      packageVersion: '1.0.10',
+      packaged: true,
+      platform: 'win32',
+      server: mockConnectionManager(serverUrl),
+      fetcher,
+      env: {},
+      relaunch: vi.fn(),
+      exit: vi.fn(),
+    });
+    const upgradedAbout = await upgradedBinary.about();
+    expect(upgradedAbout.version).toBe('1.0.10');
+    expect(upgradedAbout.updatedFromVersion).toBe('1.0.9');
+    expect((await upgradedBinary.checkForUpdates()).state).toBe('up-to-date');
+  });
 });
