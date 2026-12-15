@@ -2772,15 +2772,21 @@ export class LocalOfflineApi {
       supplierInvoiceNumber:
         typeof raw.supplierInvoiceNumber === 'string' ? raw.supplierInvoiceNumber.trim() : '',
       invoiceDate: typeof raw.invoiceDate === 'string' ? raw.invoiceDate : '',
-      dueDate: typeof raw.dueDate === 'string' ? raw.dueDate : '',
+      dueDate: typeof raw.dueDate === 'string' ? raw.dueDate.trim() : '',
       narration: typeof raw.narration === 'string' ? raw.narration.trim() : '',
       lines: rawLines.map((entry) => {
         const line = (entry ?? {}) as Record<string, unknown>;
+        const taxCodeId =
+          typeof line.taxCodeId === 'string' && line.taxCodeId.trim()
+            ? line.taxCodeId.trim()
+            : null;
         return {
           description: typeof line.description === 'string' ? line.description.trim() : '',
-          ledgerId: typeof line.ledgerId === 'string' ? line.ledgerId : '',
+          ledgerId: typeof line.ledgerId === 'string' ? line.ledgerId.trim() : '',
           quantityMilli: typeof line.quantityMilli === 'number' ? line.quantityMilli : Number.NaN,
           ratePaise: typeof line.ratePaise === 'number' ? line.ratePaise : Number.NaN,
+          taxCodeId,
+          taxRateBp: taxCodeId && typeof line.taxRateBp === 'number' ? line.taxRateBp : null,
           taxRate: typeof line.taxRate === 'number' ? line.taxRate : Number.NaN,
           projectId: typeof line.projectId === 'string' && line.projectId ? line.projectId : null,
           siteId: typeof line.siteId === 'string' && line.siteId ? line.siteId : null,
@@ -2851,15 +2857,50 @@ export class LocalOfflineApi {
 
     const partyById = new Map(data.parties.map((p) => [p.id, p]));
     const ledgerById = new Map(data.ledgers.map((ledger) => [ledger.id, ledger]));
-    const projectIds = new Set(data.projects.map((project) => project.id));
+    const projectById = new Map(data.projects.map((project) => [project.id, project]));
     const siteIds = new Set(
       data.dimensionValues.filter((val) => val.kind === 'site').map((val) => val.id),
     );
-    for (let index = 0; index < input.lines.length; index++) {
-      const line = input.lines[index]!;
+    const resolveDefaultLedgerId = (
+      costCategory?: BillInput['lines'][number]['costCategory'],
+    ): string => {
+      const expenses = data.ledgers.filter((l) => l.nature === 'expense');
+      if (costCategory) {
+        const byCat = expenses.find((l) => l.costCategory === costCategory);
+        if (byCat) return byCat.id;
+      }
+      return (
+        expenses[0]?.id ??
+        data.ledgers.find((l) => l.nature === 'asset')?.id ??
+        data.ledgers[0]?.id ??
+        ''
+      );
+    };
+    const resolvedDueDate = input.dueDate || input.invoiceDate;
+    const resolvedLines = input.lines.map((line) => {
+      const billableStatus = normalizeBillableStatus(line.billableStatus);
+      const clientId =
+        billableStatus !== 'non_billable' && line.projectId && !line.clientId
+          ? (projectById.get(line.projectId)?.clientId ?? null)
+          : (line.clientId ?? null);
+      return {
+        ...line,
+        ledgerId: line.ledgerId || resolveDefaultLedgerId(line.costCategory),
+        clientId,
+      };
+    });
+    const resolvedInput: BillInput = {
+      ...input,
+      dueDate: resolvedDueDate,
+      lines: resolvedLines,
+    };
+
+    for (let index = 0; index < resolvedLines.length; index++) {
+      const line = resolvedLines[index]!;
       if (
+        !line.ledgerId ||
         !ledgerById.has(line.ledgerId) ||
-        (line.projectId && !projectIds.has(line.projectId)) ||
+        (line.projectId && !projectById.has(line.projectId)) ||
         (line.siteId && !siteIds.has(line.siteId))
       ) {
         const message = 'Choose the supplier, ledgers, projects and sites from this company.';
@@ -2898,7 +2939,7 @@ export class LocalOfflineApi {
     }
     const closedBillCost = checkOfflineCostDimensions(
       data,
-      input.lines.map((line, index) => ({
+      resolvedLines.map((line, index) => ({
         projectId: line.projectId ?? null,
         siteId: line.siteId ?? null,
         projectField: `lines.${index}.projectId`,
@@ -2921,13 +2962,13 @@ export class LocalOfflineApi {
     const inputTaxIneligibleReason = inputTaxEligible
       ? ''
       : (input.inputTaxIneligibleReason ?? '').trim();
-    const totals = billTotals(input.lines, input.tdsRateBp, undefined, {
+    const totals = billTotals(resolvedLines, input.tdsRateBp, undefined, {
       interState,
       inputTaxEligible,
     });
     const sameSupplier = data.bills.filter((bill) => bill.partyId === input.partyId);
     const duplicates = findBillDuplicates(
-      { ...input, totalPaise: totals.totalPaise },
+      { ...resolvedInput, totalPaise: totals.totalPaise },
       sameSupplier,
       existing?.id,
     );
@@ -2949,9 +2990,9 @@ export class LocalOfflineApi {
       companyGstin: data.profile.gstin,
       partyId: party.id,
       partyName: partyLabel(party),
-      supplierInvoiceNumber: input.supplierInvoiceNumber,
-      invoiceDate: input.invoiceDate,
-      dueDate: input.dueDate,
+      supplierInvoiceNumber: resolvedInput.supplierInvoiceNumber,
+      invoiceDate: resolvedInput.invoiceDate,
+      dueDate: resolvedDueDate,
       status: 'draft',
       supplierGstin: resolvedSupplierGstin,
       placeOfSupply: resolvedPlaceOfSupply,
@@ -2962,9 +3003,9 @@ export class LocalOfflineApi {
       paidPaise: existing?.paidPaise ?? 0,
       debitNotePaise: existing?.debitNotePaise ?? 0,
       nettedPaise: existing?.nettedPaise ?? 0,
-      narration: input.narration,
-      tdsSection: input.tdsSection,
-      tdsRateBp: input.tdsRateBp,
+      narration: resolvedInput.narration,
+      tdsSection: resolvedInput.tdsSection,
+      tdsRateBp: resolvedInput.tdsRateBp,
       recurringBillId: existing?.recurringBillId ?? null,
       createdAt: existing?.createdAt ?? nowIso,
       ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
@@ -2972,11 +3013,12 @@ export class LocalOfflineApi {
       payments: existing?.payments ?? [],
       debitNotes: existing?.debitNotes ?? [],
       nettings: existing?.nettings ?? [],
-      lines: input.lines.map((line, index) => {
+      lines: resolvedLines.map((line, index) => {
         const amountPaise = lineAmount(line);
         const billableStatus = normalizeBillableStatus(line.billableStatus);
         const clientId = billableStatus === 'non_billable' ? null : (line.clientId ?? null);
         const client = clientId ? partyById.get(clientId) : undefined;
+        const proj = line.projectId ? projectById.get(line.projectId) : undefined;
         return {
           id: existing?.lines[index]?.id ?? this.nextId(),
           lineNo: index + 1,
@@ -2989,6 +3031,7 @@ export class LocalOfflineApi {
           amountPaise,
           taxPaise: lineTax(amountPaise, line.taxRate),
           projectId: line.projectId ?? null,
+          projectName: proj ? `${proj.code} · ${proj.name}` : null,
           siteId: line.siteId ?? null,
           costCategory: line.costCategory ?? null,
           billableStatus,
@@ -3011,7 +3054,9 @@ export class LocalOfflineApi {
         user,
         existing ? 'bill.update' : 'bill.create',
         id,
-        existing ? { ...input, allowDuplicate, baseUpdatedAt } : { ...input, allowDuplicate },
+        existing
+          ? { ...resolvedInput, allowDuplicate, baseUpdatedAt }
+          : { ...resolvedInput, allowDuplicate },
         {
           entityType: 'bill',
           action: existing ? 'edit' : 'create',

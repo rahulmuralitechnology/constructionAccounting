@@ -51,6 +51,7 @@ import {
   formatIsoDate,
   formatPaise,
   formatQuantity,
+  projectCostCategoryLabel,
   type AuditEntry,
   type Bill,
   type CompanySummary,
@@ -233,6 +234,8 @@ export function BillPage() {
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
   const billsPath = `/c/${company.id}/bills`;
+  const hasProjectLines = bill.lines.some((line) => Boolean(line.projectName));
+  const hasCostCategoryLines = bill.lines.some((line) => Boolean(line.costCategory));
   const hasBillableLines = bill.lines.some(
     (line) =>
       (line.billableStatus && line.billableStatus !== 'non_billable') ||
@@ -546,6 +549,8 @@ export function BillPage() {
                   <TableCell>#</TableCell>
                   <TableCell>Item</TableCell>
                   <TableCell>Ledger</TableCell>
+                  {hasProjectLines && <TableCell>Project</TableCell>}
+                  {hasCostCategoryLines && <TableCell>Cost category</TableCell>}
                   {hasBillableLines && <TableCell>Billability</TableCell>}
                   <TableCell align="right">Quantity</TableCell>
                   <TableCell align="right">Rate</TableCell>
@@ -559,6 +564,12 @@ export function BillPage() {
                     <TableCell>{line.lineNo}</TableCell>
                     <TableCell>{line.description}</TableCell>
                     <TableCell>{line.ledgerName}</TableCell>
+                    {hasProjectLines && <TableCell>{line.projectName ?? '—'}</TableCell>}
+                    {hasCostCategoryLines && (
+                      <TableCell>
+                        {line.costCategory ? projectCostCategoryLabel(line.costCategory) : '—'}
+                      </TableCell>
+                    )}
                     {hasBillableLines && (
                       <TableCell>
                         <Stack

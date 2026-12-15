@@ -87,6 +87,7 @@ import {
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { listAllowedTdsSectionsInTx } from '../tax/tds';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import { ensureDefaultExpenseLedgerInTx } from '../chart/chart';
 
 export interface BillRouteOptions {
   db: Database;
@@ -224,6 +225,7 @@ function parseBill(body: unknown): { input: BillInput; allowDuplicate: boolean }
   const input: BillInput = {
     ...data,
     supplierInvoiceNumber: data.supplierInvoiceNumber.trim(),
+    dueDate: data.dueDate.trim(),
     narration: data.narration.trim(),
     tdsSection: data.tdsSection?.trim()
       ? (normalizeTdsSectionCode(data.tdsSection) as BillInput['tdsSection'])
@@ -247,8 +249,9 @@ function parseBill(body: unknown): { input: BillInput; allowDuplicate: boolean }
       return {
         ...line,
         description: line.description.trim(),
+        ledgerId: line.ledgerId.trim(),
         taxCodeId,
-        taxRateBp: line.taxRateBp ?? null,
+        taxRateBp: taxCodeId ? (line.taxRateBp ?? null) : null,
         taxRate: taxCodeId && !Number.isFinite(line.taxRate) ? 0 : line.taxRate,
         projectId: line.projectId || null,
         siteId: line.siteId || null,
@@ -405,7 +408,7 @@ async function writeLines(tx: Transaction, companyId: string, billId: string, in
         billId,
         lineNo: index + 1,
         description: line.description,
-        ledgerId: line.ledgerId,
+        ledgerId: line.ledgerId!,
         quantityMilli: line.quantityMilli,
         ratePaise: line.ratePaise,
         taxCodeId: line.taxCodeId ?? null,
@@ -520,7 +523,7 @@ export async function insertDraftBill(
     partyId: input.partyId,
     supplierInvoiceNumber: input.supplierInvoiceNumber,
     invoiceDate: input.invoiceDate,
-    dueDate: input.dueDate,
+    dueDate: input.dueDate || input.invoiceDate,
     narration: input.narration,
     ...gstAndTotals,
     ...deductionColumns(input.deductions),
@@ -735,6 +738,8 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
     .select({
       line: billLines,
       ledgerName: ledgers.name,
+      projectCode: projects.code,
+      projectName: projects.name,
       clientCode: billLineClientAlias.code,
       clientName: billLineClientAlias.name,
       billedInvoiceNumber: billLineBilledInvoiceAlias.invoiceNumber,
@@ -743,6 +748,7 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
     })
     .from(billLines)
     .innerJoin(ledgers, eq(ledgers.id, billLines.ledgerId))
+    .leftJoin(projects, eq(projects.id, billLines.projectId))
     .leftJoin(billLineClientAlias, eq(billLineClientAlias.id, billLines.clientId))
     .leftJoin(
       billLineBilledInvoiceAlias,
@@ -881,7 +887,17 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
       });
     })(),
     lines: lines.map(
-      ({ line, ledgerName, clientCode, clientName, billedInvoiceNumber, taxCodeCode, taxCodeName }) => ({
+      ({
+        line,
+        ledgerName,
+        projectCode,
+        projectName,
+        clientCode,
+        clientName,
+        billedInvoiceNumber,
+        taxCodeCode,
+        taxCodeName,
+      }) => ({
         id: line.id,
         lineNo: line.lineNo,
         description: line.description,
@@ -897,6 +913,7 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
         amountPaise: line.amountPaise,
         taxPaise: line.taxPaise,
         projectId: line.projectId,
+        projectName: projectCode && projectName ? `${projectCode} · ${projectName}` : null,
         siteId: line.siteId,
         costCategory: line.costCategory ?? null,
         billableStatus: line.billableStatus,
@@ -1071,6 +1088,77 @@ function validatedBill(body: unknown, allowedTdsSections?: readonly string[]) {
   return parsed;
 }
 
+/**
+ * Fills omitted optional bill fields before reference checks and persistence:
+ * - defaults blank `dueDate` to `invoiceDate`,
+ * - derives `clientId` from the line's project when billable/pending_review and `clientId` is blank,
+ * - resolves missing line `ledgerId` from the line's `costCategory` via starter/company expense ledgers.
+ */
+async function resolveBillDefaultsInTx(
+  tx: Transaction,
+  companyId: string,
+  input: BillInput,
+): Promise<BillInput> {
+  const uuid = z.uuid();
+  const projectIdsNeedingClient = [
+    ...new Set(
+      input.lines
+        .filter(
+          (line) =>
+            normalizeBillableStatus(line.billableStatus) !== 'non_billable' &&
+            line.projectId &&
+            !line.clientId &&
+            uuid.safeParse(line.projectId).success,
+        )
+        .map((line) => line.projectId!),
+    ),
+  ];
+  const projectClientMap = new Map<string, string | null>();
+  if (projectIdsNeedingClient.length > 0) {
+    const projectRows = await tx
+      .select({ id: projects.id, clientId: projects.clientId })
+      .from(projects)
+      .where(inArray(projects.id, projectIdsNeedingClient));
+    for (const row of projectRows) {
+      projectClientMap.set(row.id, row.clientId ?? null);
+    }
+  }
+
+  const resolvedLedgers = new Map<ProjectCostCategory, string>();
+  const lines = [];
+  for (const line of input.lines) {
+    let ledgerId = line.ledgerId?.trim() || '';
+    if (!ledgerId) {
+      const category = line.costCategory ?? 'other';
+      let cached = resolvedLedgers.get(category);
+      if (!cached) {
+        const resolved = await ensureDefaultExpenseLedgerInTx(tx, companyId, category);
+        cached = resolved.id;
+        resolvedLedgers.set(category, cached);
+      }
+      ledgerId = cached;
+    }
+
+    const billableStatus = normalizeBillableStatus(line.billableStatus);
+    const clientId =
+      billableStatus !== 'non_billable' && !line.clientId && line.projectId
+        ? (projectClientMap.get(line.projectId) ?? null)
+        : (line.clientId ?? null);
+
+    lines.push({
+      ...line,
+      ledgerId,
+      clientId,
+    });
+  }
+
+  return {
+    ...input,
+    dueDate: input.dueDate || input.invoiceDate,
+    lines,
+  };
+}
+
 export async function createDraftBillInTx(
   tx: Transaction,
   companyId: string,
@@ -1079,7 +1167,8 @@ export async function createDraftBillInTx(
   billId?: string,
 ): Promise<Bill> {
   const allowedTdsSections = await listAllowedTdsSectionsInTx(tx);
-  const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
+  const { input: rawInput, allowDuplicate } = validatedBill(body, allowedTdsSections);
+  const input = await resolveBillDefaultsInTx(tx, companyId, rawInput);
   await checkReferences(tx, input);
   const resolved = await resolveDocumentLinesTaxInTx(tx, input.invoiceDate as IsoDate, input.lines);
   if (Object.keys(resolved.errors).length > 0) throw invalid(resolved.errors);
@@ -1109,7 +1198,7 @@ export async function updateDraftBillInTx(
   const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
   if (!current) throw new BillError(404, NOT_FOUND);
   const allowedTdsSections = await listAllowedTdsSectionsInTx(tx, current.tdsSection);
-  const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
+  const { input: rawInput, allowDuplicate } = validatedBill(body, allowedTdsSections);
   if (current.status !== 'draft') {
     throw new BillError(409, {
       code: 'CONFLICT',
@@ -1126,6 +1215,7 @@ export async function updateDraftBillInTx(
       message: 'This bill has lines already billed on a client invoice and cannot be edited.',
     });
   }
+  const input = await resolveBillDefaultsInTx(tx, companyId, rawInput);
   await checkReferences(tx, input);
   const existingTaxCodeRows = await tx
     .select({ taxCodeId: billLines.taxCodeId })
@@ -1151,7 +1241,7 @@ export async function updateDraftBillInTx(
       partyId: resolvedInput.partyId,
       supplierInvoiceNumber: resolvedInput.supplierInvoiceNumber,
       invoiceDate: resolvedInput.invoiceDate,
-      dueDate: resolvedInput.dueDate,
+      dueDate: resolvedInput.dueDate || resolvedInput.invoiceDate,
       narration: resolvedInput.narration,
       ...gstAndTotals,
       ...deductionColumns(resolvedInput.deductions),

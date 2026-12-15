@@ -509,11 +509,11 @@ try {
   if ($doDesktop) {
     $desktopPkgPath = Join-Path $RepoRoot 'apps\desktop\package.json'
     if (-not $NoBump) {
-      $pkgRaw = Get-Content $desktopPkgPath -Raw
+      $pkgRaw = (Get-Content $desktopPkgPath -Raw).TrimStart([char]0xFEFF)
       if ($pkgRaw -match '"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)"') {
         $newVer = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
         $pkgRaw = $pkgRaw -replace '"version"\s*:\s*"\d+\.\d+\.\d+"', "`"version`": `"$newVer`""
-        Set-Content -Path $desktopPkgPath -Value $pkgRaw -NoNewline -Encoding UTF8
+        [System.IO.File]::WriteAllText($desktopPkgPath, $pkgRaw, [System.Text.UTF8Encoding]::new($false))
         Write-Host "`n==> Bumped Desktop version to $newVer" -ForegroundColor Cyan
       }
     }

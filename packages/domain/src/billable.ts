@@ -56,11 +56,14 @@ export function normalizeBillableStatus(value: unknown): BillableStatus {
  * Validates billability fields on expenses, TA/DA claims, petty cash vouchers, and classification updates.
  * When `billableStatus === 'billable'`, both `projectId` and `clientId` are mandatory.
  */
-export function validateBillableFields(input: {
-  billableStatus?: unknown;
-  projectId?: string | null;
-  clientId?: string | null;
-}): Record<string, string> {
+export function validateBillableFields(
+  input: {
+    billableStatus?: unknown;
+    projectId?: string | null;
+    clientId?: string | null;
+  },
+  options?: { requireClient?: boolean },
+): Record<string, string> {
   const errors: Record<string, string> = {};
 
   if (input.billableStatus !== undefined && !isBillableStatus(input.billableStatus)) {
@@ -70,11 +73,12 @@ export function validateBillableFields(input: {
   }
 
   const status: BillableStatus = input.billableStatus ?? 'non_billable';
+  const requireClient = options?.requireClient ?? true;
   if (status === 'billable') {
     if (!input.projectId?.trim()) {
       errors.projectId = 'Select a project for a billable expense.';
     }
-    if (!input.clientId?.trim()) {
+    if (requireClient && !input.clientId?.trim()) {
       errors.clientId = 'Select a client for a billable expense.';
     }
   }

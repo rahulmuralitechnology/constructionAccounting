@@ -3340,4 +3340,100 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     syncManager.dispose();
     store.close();
   });
+
+  it('creates a simplified purchase bill offline without dueDate, ledgerId, or clientId and preserves costCategory, project, and billable status', async () => {
+    const userDataDir = createTempDir();
+    const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
+    const company = bootstrap.companies[0]!;
+    company.projects.push({
+      id: 'proj-niz',
+      companyId: company.summary.id,
+      code: 'PR-NIZ',
+      name: 'NIZAMPOOKPARAMBI',
+      status: 'active',
+      clientId: null,
+      clientName: null,
+      location: '',
+      managerUserId: null,
+      managerName: null,
+      contractValuePaise: 0,
+      billingMarkupType: 'none',
+      billingMarkupRateBp: 0,
+      billingMarkupFixedPaise: 0,
+      startDate: null,
+      endDate: null,
+      notes: '',
+      budgets: {
+        labour: 0,
+        subcontractor: 0,
+        material: 0,
+        equipment: 0,
+        travel: 0,
+        other: 0,
+      },
+      totalBudgetPaise: 0,
+      siteCount: 0,
+      members: [],
+      sites: [],
+      attendance: [],
+      createdAt: '2026-04-01T00:00:00.000Z',
+    });
+    const store = new OfflineStore(userDataDir);
+    store.saveBootstrap(bootstrap);
+    const syncManager = new SyncManager({
+      store,
+      isServerOffline: async () => true,
+      fetchFromServer: async () => ({ status: 503, body: null }),
+    });
+    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-12-15T10:00:00Z'));
+
+    await localApi.handle({
+      method: 'POST',
+      path: '/auth/login',
+      body: { email: bootstrap.user.email, password: 'CorrectHorseBattery99!' },
+    });
+
+    const createRes = await localApi.handle({
+      method: 'POST',
+      path: `/c/${company.summary.id}/bills`,
+      body: {
+        partyId: 'pty-1',
+        supplierInvoiceNumber: '22',
+        invoiceDate: '2026-12-15',
+        narration: 'MSAN UNIT',
+        tdsSection: null,
+        tdsRateBp: 0,
+        lines: [
+          {
+            description: 'M SAND',
+            quantityMilli: 1_000,
+            ratePaise: 550_000,
+            taxCodeId: null,
+            taxRateBp: null,
+            taxRate: 0,
+            projectId: 'proj-niz',
+            siteId: null,
+            costCategory: 'material',
+            billableStatus: 'billable',
+            clientId: null,
+          },
+        ],
+      },
+    });
+    expect(createRes.status).toBe(201);
+    const created = createRes.body as Bill;
+    expect(created.dueDate).toBe('2026-12-15');
+    expect(created.lines[0]).toMatchObject({
+      description: 'M SAND',
+      ledgerId: 'led-steel',
+      projectId: 'proj-niz',
+      projectName: 'PR-NIZ · NIZAMPOOKPARAMBI',
+      costCategory: 'material',
+      billableStatus: 'billable',
+      clientId: null,
+    });
+
+    syncManager.dispose();
+    store.close();
+  });
 });

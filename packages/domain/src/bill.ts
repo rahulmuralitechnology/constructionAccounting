@@ -224,8 +224,8 @@ export const QUANTITY_SCALE = 1000;
 
 export interface BillLineInput {
   description: string;
-  /** Expense or asset ledger the line is charged to. */
-  ledgerId: string;
+  /** Expense or asset ledger the line is charged to; resolved automatically when omitted. */
+  ledgerId?: string;
   quantityMilli: number;
   ratePaise: number;
   taxRate: number;
@@ -242,7 +242,8 @@ export interface BillInput {
   partyId: string;
   supplierInvoiceNumber: string;
   invoiceDate: IsoDate;
-  dueDate: IsoDate;
+  /** Defaults to invoiceDate when omitted or blank. */
+  dueDate?: IsoDate;
   narration: string;
   lines: BillLineInput[];
   /** TDS withheld under this section, or null when none applies. */
@@ -264,7 +265,9 @@ export interface BillInput {
 export interface BillLine extends BillLineInput {
   id?: string;
   lineNo: number;
+  ledgerId: string;
   ledgerName: string;
+  projectName?: string | null;
   taxCodeCode?: string | null;
   taxCodeName?: string | null;
   amountPaise: number;
@@ -548,9 +551,11 @@ export function validateBill(
     errors.supplierInvoiceNumber = 'Use at most 50 characters.';
   }
   if (!isDate(input.invoiceDate)) errors.invoiceDate = 'Enter the invoice date.';
-  if (!isDate(input.dueDate)) errors.dueDate = 'Enter the due date.';
-  else if (isDate(input.invoiceDate) && input.dueDate < input.invoiceDate) {
-    errors.dueDate = 'The due date cannot be before the invoice date.';
+  if (input.dueDate) {
+    if (!isDate(input.dueDate)) errors.dueDate = 'Enter a valid due date.';
+    else if (isDate(input.invoiceDate) && input.dueDate < input.invoiceDate) {
+      errors.dueDate = 'The due date cannot be before the invoice date.';
+    }
   }
   if (input.narration.length > 500) errors.narration = 'Use at most 500 characters.';
   const gstinProblem = gstinError(input.supplierGstin);
@@ -588,7 +593,6 @@ export function validateBill(
     if (!line.description.trim()) errors[key('description')] = 'Describe the item.';
     else if (line.description.length > 300)
       errors[key('description')] = 'Use at most 300 characters.';
-    if (!line.ledgerId) errors[key('ledgerId')] = 'Choose a ledger.';
     if (!Number.isSafeInteger(line.quantityMilli) || line.quantityMilli <= 0) {
       errors[key('quantity')] = 'Enter a quantity above zero.';
     }
@@ -608,7 +612,7 @@ export function validateBill(
         errors[key('taxRate')] = 'Choose a valid tax rate from 0% to 100%.';
       }
     } else {
-      if (line.taxRateBp !== undefined && line.taxRateBp !== null) {
+      if (line.taxRateBp !== undefined && line.taxRateBp !== null && line.taxRateBp !== 0) {
         errors[key('taxCodeId')] = 'Choose a tax code for this rate.';
       }
       if (!(GST_RATES as readonly number[]).includes(line.taxRate)) {
@@ -623,11 +627,14 @@ export function validateBill(
       errors[key('costCategory')] = 'Choose a valid cost category.';
     }
     if (line.billableStatus !== undefined || line.clientId !== undefined) {
-      const billableErrors = validateBillableFields({
-        billableStatus: line.billableStatus ?? 'non_billable',
-        projectId: line.projectId ?? null,
-        clientId: line.clientId ?? null,
-      });
+      const billableErrors = validateBillableFields(
+        {
+          billableStatus: line.billableStatus ?? 'non_billable',
+          projectId: line.projectId ?? null,
+          clientId: line.clientId ?? null,
+        },
+        { requireClient: false },
+      );
       for (const [field, message] of Object.entries(billableErrors)) {
         errors[key(field)] = message;
       }

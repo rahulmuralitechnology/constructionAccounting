@@ -865,7 +865,7 @@ export const billLines = pgTable(
     ),
     check(
       'bill_lines_billable_requires_links',
-      sql`${table.billableStatus} <> 'billable' or (${table.projectId} is not null and ${table.clientId} is not null)`,
+      sql`${table.billableStatus} <> 'billable' or ${table.projectId} is not null`,
     ),
     companyIsolation('bill_lines'),
   ],

@@ -383,7 +383,7 @@ const baseBill = (overrides: Partial<Bill> = {}): Bill => ({
 });
 
 describe('exact-cost billing (F5.10, Req 7.2, Ex 8)', () => {
-  it('validates billable supplier bill lines requiring both project and client', () => {
+  it('validates billable supplier bill lines requiring project even without a client', () => {
     expect(
       validateBill({
         partyId: 'sup-1',
@@ -408,7 +408,6 @@ describe('exact-cost billing (F5.10, Req 7.2, Ex 8)', () => {
       }),
     ).toEqual({
       'lines.0.projectId': 'Select a project for a billable expense.',
-      'lines.0.clientId': 'Select a client for a billable expense.',
     });
   });
 

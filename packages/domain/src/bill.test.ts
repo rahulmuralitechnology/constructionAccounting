@@ -77,6 +77,57 @@ describe('validateBill', () => {
       'lines.0.taxRate': 'Choose the GST rate.',
     });
   });
+
+  it('allows omitted dueDate, omitted ledgerId, taxRateBp=0 with null taxCodeId, and billable line with project only', () => {
+    expect(
+      validateBill({
+        partyId: 'p',
+        supplierInvoiceNumber: 'INV-779',
+        invoiceDate: '2026-10-15',
+        dueDate: '',
+        narration: '',
+        lines: [
+          {
+            description: 'M-Sand',
+            ledgerId: '',
+            quantityMilli: 1_000,
+            ratePaise: 550_000,
+            taxCodeId: null,
+            taxRateBp: 0,
+            taxRate: 0,
+            projectId: 'proj-1',
+            costCategory: 'material',
+            billableStatus: 'billable',
+            clientId: null,
+          },
+        ],
+        tdsSection: null,
+        tdsRateBp: 0,
+      }),
+    ).toEqual({});
+  });
+
+  it('requires projectId when billableStatus is billable', () => {
+    expect(
+      validateBill({
+        ...valid,
+        dueDate: undefined,
+        lines: [
+          {
+            description: 'M-Sand',
+            quantityMilli: 1_000,
+            ratePaise: 550_000,
+            taxRate: 0,
+            billableStatus: 'billable',
+            projectId: null,
+            clientId: null,
+          },
+        ],
+      }),
+    ).toEqual({
+      'lines.0.projectId': 'Select a project for a billable expense.',
+    });
+  });
 });
 
 describe('billPostingLines', () => {

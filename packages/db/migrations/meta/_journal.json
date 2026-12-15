@@ -659,6 +659,13 @@
       "when": 1798000000000,
       "tag": "0093_supplier_payment_advances",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798200000000,
+      "tag": "0094_bill_line_client_optional",
+      "breakpoints": true
     }
   ]
 }
