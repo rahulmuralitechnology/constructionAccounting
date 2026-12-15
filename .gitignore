@@ -14,3 +14,7 @@ blob-report/
 .DS_Store
 release/
 recordings/
+apps/desktop/dist-installer/
+demo/roles/
+demo/handover/
+docs/user-manual/

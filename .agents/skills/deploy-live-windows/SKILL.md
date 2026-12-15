@@ -40,3 +40,16 @@ Live production runs **natively on Windows** out of `C:\Users\User\AppData\Local
 4. Restarts **only** the API `node.exe` process after syncing `apps/server/dist` and `packages/db/migrations` (`run-server.mjs` respawns API in ~3s while PostgreSQL, SeaweedFS, and Caddy stay online).
 5. When `desktop` is targeted: bumps patch version in `apps/desktop/package.json`, runs `pnpm --filter @ledgerworks/desktop package:win` (with `LEDGERWORKS_ALLOW_UNSIGNED=1` if no signing cert is set), and publishes `latest.yml`, `.exe`, and `.blockmap` to `server\updates\`.
 6. Verifies live health on `http://127.0.0.1:8080/api/health`, `http://127.0.0.1:8080/`, `https://ledgerworks.tail1a01a7.ts.net/`, and `http://127.0.0.1:8080/updates/latest.yml`, and prints total elapsed time.
+
+## Mandatory Post-Deploy Git Push (`origin`)
+
+After every successful deployment (and after any `apps/desktop/package.json` version bump), **always commit and push the deployed source code to GitHub** (`git@github.com:rahulmuralitechnology/constructionAccounting.git`):
+
+1. Inspect `git status --short` and confirm **no secrets or build/media artifacts** (`.env`, `.env.*`, keys/certs, `dist-installer/`, `*.exe`, `*.mp4`, `pgdata/`) are included.
+2. Stage, commit, and push the current branch (default `windows-live-sync`; never force-push or push directly to `production` unless explicitly asked):
+   ```bash
+   git add -A
+   git diff --cached --quiet || git commit -m "deploy(<targets>): <concise summary of deployed changes>"
+   git push -u origin HEAD
+   ```
+3. Report the pushed branch name and commit SHA alongside the live health-check results. If `git push` fails due to missing SSH/GitHub auth on the host, report the exact error clearly so the user can reconnect auth.
