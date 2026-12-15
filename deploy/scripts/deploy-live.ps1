@@ -534,6 +534,45 @@ try {
       Copy-Item -Force (Join-Path $distInst 'LedgerWorks-Setup-*.exe.blockmap') $updatesDir
       $global:LASTEXITCODE = 0
     } | Out-Null
+
+    Invoke-Checked "Auto-upgrade locally installed LedgerWorks Desktop app" {
+      $builtPkg = Get-Content $desktopPkgPath -Raw | ConvertFrom-Json
+      $builtVer = [string]$builtPkg.version
+      $setupExe = Join-Path (Join-Path $LiveRoot 'updates') "LedgerWorks-Setup-$builtVer.exe"
+      $installedExe = Join-Path (Join-Path $env:LOCALAPPDATA 'Programs\LedgerWorks') 'LedgerWorks.exe'
+
+      if (-not (Test-Path $setupExe)) {
+        throw "Published Desktop installer not found at $setupExe"
+      }
+
+      $wasRunning = @(Get-Process -Name 'LedgerWorks' -ErrorAction SilentlyContinue).Count -gt 0
+      if ($wasRunning) {
+        Get-Process -Name 'LedgerWorks' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+      }
+
+      $installerArgs = @('--updated', '/S')
+      if ($wasRunning) {
+        $installerArgs += '--force-run'
+      }
+
+      $proc = Start-Process -FilePath $setupExe -ArgumentList $installerArgs -Wait -PassThru
+      if ($proc.ExitCode -ne 0) {
+        throw "Desktop silent upgrade exited with code $($proc.ExitCode)"
+      }
+
+      if (-not (Test-Path $installedExe)) {
+        throw "Expected installed LedgerWorks.exe at $installedExe after upgrade"
+      }
+
+      $actualVer = [string](Get-Item $installedExe).VersionInfo.ProductVersion
+      if (-not $actualVer.StartsWith($builtVer)) {
+        throw "Installed Desktop version mismatch: expected $builtVer*, got $actualVer"
+      }
+
+      Write-Host "    Installed Desktop: v$actualVer ($installedExe)"
+      $global:LASTEXITCODE = 0
+    } | Out-Null
   }
 
   # 8. Live Verification
