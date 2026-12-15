@@ -121,7 +121,6 @@ export function ProjectPeriodBillingSection({
   function handleDownloadSummaryExcel() {
     const file = projectPeriodSummaryToXlsx({
       company: { code: companyCode, legalName: companyLegalName },
-      projectCode: project.code,
       projectName: project.name,
       projectLocation: preview?.projectLocation ?? project.location ?? null,
       clientName: preview?.clientName ?? project.clientName ?? null,

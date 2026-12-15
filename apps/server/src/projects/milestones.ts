@@ -141,7 +141,7 @@ export async function createMilestoneInTx(
   if (project.status === 'closed') {
     throw new MilestoneError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot add milestones.`,
+      message: `Project ${project.name} is closed and cannot add milestones.`,
     });
   }
 
@@ -225,7 +225,7 @@ export async function updateMilestoneInTx(
   if (project.status === 'closed') {
     throw new MilestoneError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot modify milestones.`,
+      message: `Project ${project.name} is closed and cannot modify milestones.`,
     });
   }
 

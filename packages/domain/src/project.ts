@@ -239,15 +239,12 @@ export interface ProjectDetail extends Project {
   variations?: ProjectVariation[];
 }
 
-export const projectLabel = (project: Pick<Project, 'code' | 'name'>): string =>
-  project.code ? `${project.code} · ${project.name}` : project.name;
+export const projectLabel = (project: Pick<Project, 'name'> & { code?: string }): string =>
+  project.name;
 
 export const projectOptionLabel = (
-  project: Pick<Project, 'code' | 'name' | 'status'>,
-): string => {
-  const base = projectLabel(project);
-  return project.status === 'closed' ? `${base} (Closed)` : base;
-};
+  project: Pick<Project, 'name' | 'status'> & { code?: string },
+): string => (project.status === 'closed' ? `${project.name} (Closed)` : project.name);
 
 export const closedProjectMessage = (project: Pick<Project, 'code' | 'name'>): string =>
   `Project ${projectLabel(project)} is closed and cannot accept new costs.`;
@@ -509,7 +506,6 @@ export function validateProject(input: ProjectInput): Record<string, string> {
 }
 
 export const PROJECT_AUDIT_FIELDS = {
-  code: 'Project code',
   name: 'Project name',
   status: 'Status',
   clientName: 'Client',
@@ -532,7 +528,6 @@ export const PROJECT_AUDIT_FIELDS = {
 export function toProjectAuditView(
   project: Pick<
     Project,
-    | 'code'
     | 'name'
     | 'status'
     | 'clientName'
@@ -556,7 +551,6 @@ export function toProjectAuditView(
         ? `Fixed (${formatPaise(project.billingMarkupFixedPaise ?? 0)})`
         : null;
   return {
-    code: project.code,
     name: project.name,
     status: projectStatusLabel(project.status),
     clientName: project.clientName,

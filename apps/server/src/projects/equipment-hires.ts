@@ -165,7 +165,7 @@ export async function listBillableEquipmentHireItemsInTx(
       createdAt: r.row.createdAt.toISOString(),
     };
     const item = equipmentHireToBillableCostItem(hire, {
-      name: `${r.projectCode} · ${r.projectName}`,
+      name: r.projectName,
       clientId: r.clientId,
       clientName:
         r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
@@ -186,7 +186,7 @@ export async function recordEquipmentHireInTx(
   if (project.status === 'closed') {
     throw new EquipmentHireError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot record equipment hire.`,
+      message: `Project ${project.name} is closed and cannot record equipment hire.`,
     });
   }
   const body = (rawBody ?? {}) as Partial<EquipmentHireInput>;

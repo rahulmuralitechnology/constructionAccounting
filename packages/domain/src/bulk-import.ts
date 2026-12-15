@@ -85,13 +85,12 @@ export const LEDGER_TEMPLATE_HEADERS = [
 
 export const OPENING_BALANCE_TEMPLATE_HEADERS = [
   'ledger_name',
-  'project_code',
+  'project',
   'debit',
   'credit',
 ] as const;
 
 export const PROJECT_TEMPLATE_HEADERS = [
-  'code',
   'name',
   'client_code',
   'location',
@@ -120,7 +119,7 @@ const REQUIRED_HEADERS_BY_KIND: Record<BulkImportKind, readonly string[]> = {
   parties: ['name', 'type'],
   ledgers: ['name'],
   opening_balances: ['ledger_name', 'debit', 'credit'],
-  projects: ['code', 'name'],
+  projects: ['name'],
 };
 
 const HEADER_ALIASES_BY_KIND: Record<BulkImportKind, Readonly<Record<string, string>>> = {
@@ -130,7 +129,8 @@ const HEADER_ALIASES_BY_KIND: Record<BulkImportKind, Readonly<Record<string, str
   },
   opening_balances: {
     ledger: 'ledger_name',
-    project: 'project_code',
+    project_code: 'project',
+    project_name: 'project',
   },
   projects: {
     client: 'client_code',
@@ -185,7 +185,6 @@ const TEMPLATE_SAMPLE_ROWS: Record<BulkImportKind, readonly (readonly Spreadshee
   ],
   projects: [
     [
-      'PRJ-001',
       'Hinjewadi Phase 2 Tower',
       '',
       'Pune, Maharashtra',
@@ -236,13 +235,12 @@ const TEMPLATE_INSTRUCTIONS: Record<BulkImportKind, readonly (readonly string[])
   opening_balances: [
     ['Field', 'Required', 'Format / Allowed values', 'Notes'],
     ['ledger_name', 'Yes', 'Existing ledger name in this company', 'Case-insensitive match.'],
-    ['project_code', 'Conditional', 'Existing project code in this company', 'Required when the ledger mandates the project dimension.'],
+    ['project', 'Conditional', 'Existing project name in this company', 'Required when the ledger mandates the project dimension.'],
     ['debit', 'Yes (or 0.00)', 'INR rupees >= 0 (e.g. 100000.00)', 'Each row must have either debit > 0 or credit > 0 (not both).'],
     ['credit', 'Yes (or 0.00)', 'INR rupees >= 0 (e.g. 0.00)', 'Total debits across all rows must equal total credits.'],
   ],
   projects: [
     ['Field', 'Required', 'Format / Allowed values', 'Notes'],
-    ['code', 'Yes', 'Up to 20 uppercase letters, digits, or hyphens', 'Must be unique within the company and file.'],
     ['name', 'Yes', 'Text (max 200 chars)', 'Project title.'],
     ['client_code', 'No', 'Active customer party code', 'Must be an active customer or other invoiceable party.'],
     ['location', 'No', 'Text (max 200 chars)', 'Site city or address.'],
@@ -1020,6 +1018,7 @@ function validateOpeningBalanceRows(
   }
 
   const ledgersByName = new Map(context.ledgers.map((l) => [l.name.trim().toLowerCase(), l]));
+  const projectsByName = new Map(context.projects.map((p) => [p.name.trim().toLowerCase(), p]));
   const projectsByCode = new Map(context.projects.map((p) => [p.code.trim().toUpperCase(), p]));
   const seenPairs = new Map<string, number>();
 
@@ -1032,7 +1031,7 @@ function validateOpeningBalanceRows(
       const errors: BulkImportCellError[] = [];
 
       const ledgerName = (raw.ledger_name ?? '').trim();
-      const projectCode = (raw.project_code ?? '').trim().toUpperCase();
+      const rawProject = (raw.project ?? '').trim();
 
       const ledger = ledgerName ? ledgersByName.get(ledgerName.toLowerCase()) : undefined;
       if (!ledgerName) {
@@ -1041,14 +1040,17 @@ function validateOpeningBalanceRows(
         addError(errors, 'ledger_name', `There is no ledger named "${ledgerName}".`);
       }
 
-      const project = projectCode ? projectsByCode.get(projectCode) : undefined;
-      if (projectCode && !project) {
-        addError(errors, 'project_code', `There is no project with code "${projectCode}".`);
+      const project = rawProject
+        ? (projectsByName.get(rawProject.toLowerCase()) ??
+          projectsByCode.get(rawProject.toUpperCase()))
+        : undefined;
+      if (rawProject && !project) {
+        addError(errors, 'project', `There is no project named "${rawProject}".`);
       } else if (ledger && ledger.requiredDimensions.includes('project') && !project) {
         addError(
           errors,
-          'project_code',
-          `Ledger "${ledger.name}" requires a project code.`,
+          'project',
+          `Ledger "${ledger.name}" requires a project.`,
         );
       }
 
@@ -1077,7 +1079,7 @@ function validateOpeningBalanceRows(
       const pairKey = ledger
         ? `${ledger.id}|${project?.id ?? ''}`
         : ledgerName
-          ? `name:${ledgerName.toLowerCase()}|${projectCode}`
+          ? `name:${ledgerName.toLowerCase()}|${rawProject.toLowerCase()}`
           : '';
       if (pairKey) {
         const firstRow = seenPairs.get(pairKey);
@@ -1098,7 +1100,7 @@ function validateOpeningBalanceRows(
       return {
         rowNumber,
         identifier: ledger?.name ?? (ledgerName || `Row ${rowNumber}`),
-        details: project ? `Project: ${project.code} · ${project.name}` : 'No project',
+        details: project ? `Project: ${project.name}` : 'No project',
         amountPaise:
           validDebit !== null && validCredit !== null ? Math.max(validDebit, validCredit) : null,
         debitPaise: validDebit,
@@ -1251,24 +1253,24 @@ function validateProjectRows(
         addError(errors, col, message);
       }
 
-      if (!normalizedInput.code) {
-        addError(errors, 'code', 'Enter a short project code.');
-      } else if (existingCodes.has(normalizedInput.code)) {
-        addError(
-          errors,
-          'code',
-          `Project code ${normalizedInput.code} already exists in this company.`,
-        );
-      } else {
-        const firstRow = seenInFile.get(normalizedInput.code);
-        if (firstRow !== undefined) {
+      if (normalizedInput.code) {
+        if (existingCodes.has(normalizedInput.code)) {
           addError(
             errors,
             'code',
-            `Duplicate project code ${normalizedInput.code} (already on row ${firstRow}).`,
+            `Project code ${normalizedInput.code} already exists in this company.`,
           );
         } else {
-          seenInFile.set(normalizedInput.code, rowNumber);
+          const firstRow = seenInFile.get(normalizedInput.code);
+          if (firstRow !== undefined) {
+            addError(
+              errors,
+              'code',
+              `Duplicate project code ${normalizedInput.code} (already on row ${firstRow}).`,
+            );
+          } else {
+            seenInFile.set(normalizedInput.code, rowNumber);
+          }
         }
       }
 
@@ -1281,7 +1283,7 @@ function validateProjectRows(
       const isValid = errors.length === 0;
       return {
         rowNumber,
-        identifier: normalizedInput.code || normalizedInput.name || `Row ${rowNumber}`,
+        identifier: normalizedInput.name || `Row ${rowNumber}`,
         details: detailParts.join(' · '),
         amountPaise: contractValuePaise,
         debitPaise: null,

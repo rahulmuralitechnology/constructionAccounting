@@ -295,21 +295,8 @@ describe('buildPartyTdsSummary', () => {
     expect(summary.bills).toHaveLength(3);
     expect(summary.partyRows).toEqual([
       {
-        partyId: 'p-2',
-        partyLabel: 'CON-02 · Beta Earthmovers',
-        partyPan: 'AAACB5678B',
-        sections: ['194C'],
-        billCount: 1,
-        totalGrossSubtotalPaise: 4_000_000,
-        totalTaxPaise: 720_000,
-        totalBillAmountPaise: 4_720_000,
-        totalTdsPaise: 80_000,
-        totalNetPayablePaise: 4_440_000, // 4,720,000 - 80,000 - 200,000
-        effectiveRateBp: 200,
-      },
-      {
         partyId: 'p-1',
-        partyLabel: 'SUB-01 · Alpha Civil',
+        partyLabel: 'Alpha Civil',
         partyPan: 'AAACA1234A',
         sections: ['194C', '194J'],
         billCount: 2,
@@ -319,6 +306,19 @@ describe('buildPartyTdsSummary', () => {
         totalTdsPaise: 556_000,
         totalNetPayablePaise: 8_648_000,
         effectiveRateBp: 713,
+      },
+      {
+        partyId: 'p-2',
+        partyLabel: 'Beta Earthmovers',
+        partyPan: 'AAACB5678B',
+        sections: ['194C'],
+        billCount: 1,
+        totalGrossSubtotalPaise: 4_000_000,
+        totalTaxPaise: 720_000,
+        totalBillAmountPaise: 4_720_000,
+        totalTdsPaise: 80_000,
+        totalNetPayablePaise: 4_440_000, // 4,720,000 - 80,000 - 200,000
+        effectiveRateBp: 200,
       },
     ]);
     expect(summary.partySectionRows).toHaveLength(3);

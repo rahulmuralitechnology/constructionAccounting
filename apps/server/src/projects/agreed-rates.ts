@@ -236,7 +236,7 @@ export async function createRateScheduleInTx(
   if (project.status === 'closed') {
     throw new AgreedRateError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot modify rate schedules.`,
+      message: `Project ${project.name} is closed and cannot modify rate schedules.`,
     });
   }
   const parsed = rateScheduleBody.safeParse(rawBody);
@@ -298,7 +298,7 @@ export async function updateRateScheduleInTx(
   if (project.status === 'closed') {
     throw new AgreedRateError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot modify rate schedules.`,
+      message: `Project ${project.name} is closed and cannot modify rate schedules.`,
     });
   }
   const [existing] = await tx
@@ -374,7 +374,7 @@ export async function createWorkEntryInTx(
   if (project.status === 'closed') {
     throw new AgreedRateError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot record new work entries.`,
+      message: `Project ${project.name} is closed and cannot record new work entries.`,
     });
   }
 
@@ -445,7 +445,7 @@ export async function updateWorkEntryInTx(
   if (project.status === 'closed') {
     throw new AgreedRateError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot modify work entries.`,
+      message: `Project ${project.name} is closed and cannot modify work entries.`,
     });
   }
 

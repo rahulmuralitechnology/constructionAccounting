@@ -194,7 +194,7 @@ export async function listBillableCostsInTx(
       listBillableEquipmentHireItemsInTx(tx, { assignedProjects: assigned }),
     ]);
 
-  const projectLabelById = new Map(projectRows.map((p) => [p.id, `${p.code} · ${p.name}`]));
+  const projectLabelById = new Map(projectRows.map((p) => [p.id, p.name]));
 
   const visibleExpenses = assigned
     ? expenses.filter((exp) => isExpenseInProjectScope(exp, assigned))
@@ -766,7 +766,7 @@ export async function classifyBillableCostInTx(
         .where(eq(projects.id, updatedEntry.projectId))
     : [];
   const formattedEntry = projRow
-    ? { ...updatedEntry, projectName: `${projRow.code} · ${projRow.name}` }
+    ? { ...updatedEntry, projectName: projRow.name }
     : updatedEntry;
 
   const changes = diffRecords(
@@ -925,7 +925,7 @@ async function createBillableCostInvoiceInTx(
     if (item) itemsByKey.set(billableCostKey(item), item);
   }
   const pettySet = new Set(pettyCashIds);
-  const projectLabelById = new Map(projectRows.map((p) => [p.id, `${p.code} · ${p.name}`]));
+  const projectLabelById = new Map(projectRows.map((p) => [p.id, p.name]));
   for (const fund of funds) {
     for (const entry of fund.entries) {
       if (!pettySet.has(entry.id) || entry.entryType !== 'expense') continue;

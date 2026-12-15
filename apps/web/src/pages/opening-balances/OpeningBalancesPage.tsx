@@ -138,14 +138,18 @@ export function OpeningBalancesPage() {
       return;
     }
     const byName = new Map(ledgers.map((ledger) => [ledger.name.toLowerCase(), ledger]));
+    const projectByName = new Map(projects.map((project) => [project.name.toLowerCase(), project]));
     const byCode = new Map(projects.map((project) => [project.code.toUpperCase(), project]));
     const problems: string[] = [];
     const next = imported.map((row): RowDraft => {
       const ledger = byName.get(row.ledger.toLowerCase()) ?? null;
-      const project = row.projectCode ? byCode.get(row.projectCode.toUpperCase()) : undefined;
+      const project = row.projectCode
+        ? (projectByName.get(row.projectCode.toLowerCase()) ??
+          byCode.get(row.projectCode.toUpperCase()))
+        : undefined;
       if (!ledger) problems.push(`Row ${row.rowNo}: there is no ledger named "${row.ledger}".`);
       if (row.projectCode && !project) {
-        problems.push(`Row ${row.rowNo}: there is no project with code "${row.projectCode}".`);
+        problems.push(`Row ${row.rowNo}: there is no project named "${row.projectCode}".`);
       }
       const debit = rupeesToPaise(row.debit);
       const credit = rupeesToPaise(row.credit);
@@ -323,7 +327,7 @@ export function OpeningBalancesPage() {
                           </MenuItem>
                           {projects.map((project) => (
                             <MenuItem key={project.id} value={project.id}>
-                              {project.code} · {project.name}
+                              {project.name}
                             </MenuItem>
                           ))}
                         </TextField>

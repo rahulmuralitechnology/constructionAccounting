@@ -3696,7 +3696,7 @@ export class LocalOfflineApi {
       invoiceDate: input.invoiceDate,
       dueDate: input.dueDate,
       projectId: input.projectId,
-      projectName: project ? `${project.code} · ${project.name}` : null,
+      projectName: project ? project.name : null,
       siteId: input.siteId,
       siteName: site ? `${site.code} · ${site.name}` : null,
       placeOfSupply: input.placeOfSupply,
@@ -4836,7 +4836,7 @@ export class LocalOfflineApi {
     if (project.status === 'closed') {
       return err(400, {
         code: 'VALIDATION_FAILED',
-        message: `Project ${project.code} · ${project.name} is closed and cannot record attendance.`,
+        message: `Project ${project.name} is closed and cannot record attendance.`,
       });
     }
     const raw = (rawBody ?? {}) as Record<string, unknown>;

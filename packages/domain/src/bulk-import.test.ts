@@ -121,7 +121,6 @@ describe('bulk import validation', () => {
       partyContext,
     );
     expect(missingHeaders.valid).toBe(false);
-    expect(missingHeaders.summaryErrors[0]).toContain('code');
     expect(missingHeaders.summaryErrors[0]).toContain('type');
   });
 
@@ -129,14 +128,13 @@ describe('bulk import validation', () => {
     const rows = [
       [...BULK_IMPORT_TEMPLATE_HEADERS.parties],
       [
-        'sup-new',
         'Apex Builders',
         'supplier',
         'Amit Shah',
         '+91 9820011223',
         'APX@EXAMPLE.COM',
         'Pune',
-        '7', // Single-digit Delhi code padded to 07? Wait: GSTIN below is 27, so test 27 on clean row
+        '27',
         '411001',
         'aapfu0939f',
         '27aapfu0939f1zv',
@@ -147,7 +145,6 @@ describe('bulk import validation', () => {
         'TRUE',
       ],
       [
-        'EXISTING-1',
         '',
         'vendor_unknown',
         '',
@@ -165,8 +162,7 @@ describe('bulk import validation', () => {
         'maybe',
       ],
       [
-        'SUP-NEW',
-        'Duplicate Code',
+        'Incomplete Tax Row',
         'customer',
         '',
         '',
@@ -183,8 +179,6 @@ describe('bulk import validation', () => {
         'FALSE',
       ],
     ];
-    // Fix row 1 state_code to 27 so row 1 is cleanly valid
-    rows[1]![7] = '27';
 
     const result = parseAndValidateBulkImport('parties', rows, partyContext);
     expect(result.valid).toBe(false);
@@ -195,7 +189,7 @@ describe('bulk import validation', () => {
     const r1 = result.rows[0]!;
     expect(r1.rowNumber).toBe(2);
     expect(r1.status).toBe('valid');
-    expect(r1.normalized?.input.code).toBe('SUP-NEW');
+    expect(r1.normalized?.input.code).toBe('');
     expect(r1.normalized?.input.creditLimitPaise).toBe(25_000_050);
     expect(r1.normalized?.input.defaultTaxCodeId).toBe('tc-gst18');
     expect(r1.normalized?.input.defaultTdsSection).toBe('194C');
@@ -206,7 +200,6 @@ describe('bulk import validation', () => {
     const r2Cols = r2.errors.map((e) => e.column);
     expect(r2Cols).toEqual(
       expect.arrayContaining([
-        'code',
         'name',
         'type',
         'email',
@@ -224,9 +217,6 @@ describe('bulk import validation', () => {
 
     const r3 = result.rows[2]!;
     expect(r3.rowNumber).toBe(4);
-    expect(r3.errors.some((e) => e.column === 'code' && /Duplicate party code/i.test(e.message))).toBe(
-      true,
-    );
     expect(r3.errors.some((e) => e.column === 'default_tax_code')).toBe(true);
     expect(r3.errors.some((e) => e.column === 'default_tds_section')).toBe(true);
 
@@ -238,7 +228,7 @@ describe('bulk import validation', () => {
   it('pads single-digit numeric Indian state codes from Excel cells (e.g. 7 -> 07 Delhi)', () => {
     const bytes = buildXlsx([
       [...BULK_IMPORT_TEMPLATE_HEADERS.parties],
-      ['DEL-01', 'Delhi Traders', 'customer', '', '', '', '', 7, '110001', '', '', '', '', '', '', 'TRUE'],
+      ['Delhi Traders', 'customer', '', '', '', '', 7, '110001', '', '', '', '', '', '', 'TRUE'],
     ]);
     const parsed = parseXlsx(bytes);
     const result = parseAndValidateBulkImport('parties', parsed.sheets[0]!.rows, partyContext);
@@ -313,9 +303,9 @@ describe('bulk import validation', () => {
     );
     expect(rowErrors.valid).toBe(false);
     expect(rowErrors.errorCount).toBe(5);
-    expect(rowErrors.rows[0]!.errors[0]!.column).toBe('project_code');
+    expect(rowErrors.rows[0]!.errors[0]!.column).toBe('project');
     expect(rowErrors.rows[1]!.errors.map((e) => e.column)).toEqual(
-      expect.arrayContaining(['project_code', 'debit']),
+      expect.arrayContaining(['project', 'debit']),
     );
     expect(rowErrors.rows[2]!.errors[0]!.column).toBe('debit');
     expect(rowErrors.rows[3]!.errors[0]!.column).toBe('ledger_name');
@@ -359,7 +349,6 @@ describe('bulk import validation', () => {
     const rows = [
       [...BULK_IMPORT_TEMPLATE_HEADERS.projects],
       [
-        'prj-new-1',
         'Expressway Flyover',
         'cus-01',
         'Mumbai',
@@ -377,7 +366,6 @@ describe('bulk import validation', () => {
         'Flyover Phase 1',
       ],
       [
-        'PRJ-OLD',
         '',
         'SUP-01', // supplier cannot be client
         '',
@@ -395,8 +383,7 @@ describe('bulk import validation', () => {
         '',
       ],
       [
-        'PRJ-NEW-1',
-        'Duplicate Code Project',
+        'Inactive Client Project',
         'CUS-INACT',
         '',
         '',
@@ -420,7 +407,7 @@ describe('bulk import validation', () => {
     expect(result.errorCount).toBe(2);
 
     expect(result.rows[0]!.normalized).toMatchObject({
-      code: 'PRJ-NEW-1',
+      name: 'Expressway Flyover',
       clientId: 'p-cust',
       managerUserId: 'u-pm',
       status: 'on_hold',
@@ -430,7 +417,6 @@ describe('bulk import validation', () => {
 
     expect(result.rows[1]!.errors.map((e) => e.column)).toEqual(
       expect.arrayContaining([
-        'code',
         'name',
         'client_code',
         'manager_email',
@@ -442,7 +428,7 @@ describe('bulk import validation', () => {
     );
 
     expect(result.rows[2]!.errors.map((e) => e.column)).toEqual(
-      expect.arrayContaining(['code', 'client_code']),
+      expect.arrayContaining(['client_code']),
     );
   });
 });

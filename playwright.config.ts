@@ -9,11 +9,20 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: [['list'], ['html', { open: 'never' }]],
+  reporter: [
+    ['list'],
+    ['html', { open: 'never' }],
+    ['json', { outputFile: 'test-results/results.json' }],
+  ],
   use: {
     baseURL: DEPLOY_URL,
     // Caddy's local certificate authority is not trusted by the test browser.
     ignoreHTTPSErrors: true,
+    headless: true,
+    viewport: { width: 1366, height: 840 },
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    trace: 'retain-on-failure',
   },
   projects: [
     { name: 'web', use: { browserName: 'chromium' } },

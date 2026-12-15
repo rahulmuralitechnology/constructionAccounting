@@ -53,9 +53,9 @@ describe('opening balances', () => {
 describe('opening balance template', () => {
   it('round-trips through CSV, including quoted names', () => {
     const csv = openingTemplateCsv(['Cash', 'Sharma, Sons & "Co"']);
-    expect(csv.split('\r\n')[0]).toBe('Ledger,Project code,Debit,Credit');
+    expect(csv.split('\r\n')[0]).toBe('Ledger,Project,Debit,Credit');
     expect(parseCsv(csv)).toEqual([
-      ['Ledger', 'Project code', 'Debit', 'Credit'],
+      ['Ledger', 'Project', 'Debit', 'Credit'],
       ['Cash', '', '', ''],
       ['Sharma, Sons & "Co"', '', '', ''],
     ]);
@@ -63,7 +63,7 @@ describe('opening balance template', () => {
 
   it('reads filled rows and skips empty ones', () => {
     const { rows, error } = readOpeningCsv(
-      'Ledger,Project code,Debit,Credit\nCash,,"1,000.50",\nUnused,,,\nCapital,, ,1000.50\n',
+      'Ledger,Project,Debit,Credit\nCash,,"1,000.50",\nUnused,,,\nCapital,, ,1000.50\n',
     );
     expect(error).toBeNull();
     expect(rows).toEqual([
@@ -71,7 +71,7 @@ describe('opening balance template', () => {
       { rowNo: 4, ledger: 'Capital', projectCode: '', debit: '', credit: '1000.50' },
     ]);
     expect(readOpeningCsv('Name,Amount\nCash,5').error).toBe(
-      'The first row must be the template header: Ledger,Project code,Debit,Credit.',
+      'The first row must be the template header: Ledger,Project,Debit,Credit.',
     );
   });
 });

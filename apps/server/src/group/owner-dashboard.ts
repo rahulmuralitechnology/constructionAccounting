@@ -344,7 +344,7 @@ export function registerOwnerDashboardRoutes(
                   contractValuePaise: projects.contractValuePaise,
                 })
                 .from(projects)
-                .orderBy(asc(projects.code)),
+                .orderBy(asc(projects.name)),
             ]);
 
           const cashPosition = buildCompanyCashPosition({ company, accounts, asAtDate });

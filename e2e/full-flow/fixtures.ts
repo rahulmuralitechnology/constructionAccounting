@@ -1,9 +1,9 @@
 import { test as base, expect, type Page } from '@playwright/test';
 
-export type FullFlowTarget = 'web';
+export type FullFlowTarget = 'web' | 'desktop';
 
 interface FullFlowFixtures {
-  /** Visible headed Chromium page inheriting screenshot, video, and trace capture from config. */
+  /** Headless-by-default Chromium page inheriting screenshot, video, and trace capture from config. */
   appPage: Page;
   target: FullFlowTarget;
   /** Navigates cleanly to an app route and waits for DOM ready. */
@@ -11,8 +11,12 @@ interface FullFlowFixtures {
 }
 
 export const test = base.extend<FullFlowFixtures>({
-  target: async ({}, use) => {
-    await use('web');
+  baseURL: async ({ baseURL }, use) => {
+    await use(process.env.LEDGERWORKS_DEPLOY_URL ?? baseURL);
+  },
+
+  target: async ({}, use, testInfo) => {
+    await use(testInfo.project.name === 'desktop' ? 'desktop' : 'web');
   },
 
   appPage: async ({ page }, use, testInfo) => {

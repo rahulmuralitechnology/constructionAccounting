@@ -452,7 +452,7 @@ export function evaluateBudgetOverrunAlerts(input: {
         companyId: company.id,
         companyCode: company.code,
         companyName: company.legalName,
-        title: `Budget overrun: ${project.code} · ${project.name} (${row.label})`,
+        title: `Budget overrun: ${project.name} (${row.label})`,
         message: `${row.label} actual ${formatPaise(row.actualPaise)} exceeds budget ${formatPaise(row.budgetPaise)} by ${formatPaise(row.variancePaise)} (${pctLabel} overspend)`,
         metricLabel: `${pctLabel} overspend`,
         amountPaise: row.variancePaise,

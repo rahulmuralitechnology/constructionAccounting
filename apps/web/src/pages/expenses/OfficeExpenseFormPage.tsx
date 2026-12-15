@@ -661,7 +661,7 @@ export function OfficeExpenseFormPage() {
                   </MenuItem>
                   {projects.map((p) => (
                     <MenuItem key={p.id} value={p.id}>
-                      {p.code} · {p.name}
+                      {p.name}
                     </MenuItem>
                   ))}
                 </TextField>

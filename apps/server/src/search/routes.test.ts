@@ -172,7 +172,7 @@ describe('search routes', () => {
       companyId: COMPANY_A_ID,
       companyCode: 'ALP',
       title: 'INV-00001',
-      subtitle: 'CUS-01 · Apex Builders · Tower billing',
+      subtitle: 'Apex Builders · Tower billing',
       badgeLabel: 'Posted',
       route: `/c/${COMPANY_A_ID}/invoices/inv-1`,
       amountPaise: 500_000,

@@ -190,7 +190,7 @@ describe('reimbursement domain', () => {
         reference: 'UTR-77',
       }),
     ).toBe(
-      'Employee reimbursement RMB-00001 to EMP-01 · Priya Nair (CLM-00001) — Bank transfer UTR-77',
+      'Employee reimbursement RMB-00001 to Priya Nair (CLM-00001) — Bank transfer UTR-77',
     );
 
     expect(

@@ -56,7 +56,7 @@ import { recordAudit } from '../audit/audit';
 import { withCompany, type Transaction } from '../companies/context';
 import { loadOpeningBalances, openingYear } from '../opening-balances/routes';
 import { generatePartyCodeInTx } from '../parties/routes';
-import { companyPeople } from '../projects/routes';
+import { companyPeople, generateUniqueProjectCodeInTx } from '../projects/routes';
 
 export interface BulkImportRouteOptions {
   db: Database;
@@ -496,16 +496,17 @@ export async function commitProjectsInTx(
     tx.select({ id: parties.id, code: parties.code, name: parties.name }).from(parties),
     companyPeople(tx, companyId),
   ]);
-  const clientLabels = new Map(partyRows.map((p) => [p.id, `${p.code} · ${p.name}`]));
+  const clientLabels = new Map(partyRows.map((p) => [p.id, p.name]));
   const managerLabels = new Map(people.map((p) => [p.userId, p.displayName]));
 
   const createdIds: string[] = [];
   for (const item of rows) {
     const projectId = uuidv7();
+    const code = item.code || (await generateUniqueProjectCodeInTx(tx));
     await tx.insert(projects).values({
       id: projectId,
       companyId,
-      code: item.code,
+      code,
       name: item.name,
       status: item.status,
       clientId: item.clientId,
@@ -541,7 +542,6 @@ export async function commitProjectsInTx(
     }
 
     const auditView = toProjectAuditView({
-      code: item.code,
       name: item.name,
       status: item.status,
       clientName: item.clientId ? (clientLabels.get(item.clientId) ?? null) : null,
@@ -564,7 +564,7 @@ export async function commitProjectsInTx(
       action: 'create',
       actor,
       changes: diffRecords(null, auditView, PROJECT_AUDIT_FIELDS),
-      summary: `Bulk imported project ${item.code} · ${item.name}`,
+      summary: `Bulk imported project ${item.name}`,
     });
     createdIds.push(projectId);
   }

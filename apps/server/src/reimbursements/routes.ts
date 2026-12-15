@@ -442,8 +442,7 @@ export async function listPayableClaimsInTx(
       paidFromLedgerName: row.paidFromLedgerName ?? null,
       anyLineMissingLedger: missingLedgerByClaimId.get(row.claim.id) ?? false,
       projectId: row.claim.projectId,
-      projectName:
-        row.projectCode && row.projectName ? `${row.projectCode} · ${row.projectName}` : null,
+      projectName: row.projectName ?? null,
     };
   });
 }

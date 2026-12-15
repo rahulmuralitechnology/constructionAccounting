@@ -68,7 +68,7 @@ export function openingMismatch(
   return `Opening debits (${format(totals.debit)}) and credits (${format(totals.credit)}) must be equal. The difference is ${format(totals.difference)}.`;
 }
 
-export const OPENING_TEMPLATE_HEADER = ['Ledger', 'Project code', 'Debit', 'Credit'] as const;
+export const OPENING_TEMPLATE_HEADER = ['Ledger', 'Project', 'Debit', 'Credit'] as const;
 
 const csvCell = (value: string) =>
   /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
@@ -92,12 +92,12 @@ export interface OpeningImportRow {
 export function readOpeningCsv(text: string): { rows: OpeningImportRow[]; error: string | null } {
   const [header, ...body] = parseCsv(text);
   const expected = OPENING_TEMPLATE_HEADER.join(',');
+  const legacyExpected = 'Ledger,Project code,Debit,Credit';
+  const normalizedHeader = header?.map((cell) => cell.trim()).join(',').toLowerCase() ?? '';
   if (
     !header ||
-    header
-      .map((cell) => cell.trim())
-      .join(',')
-      .toLowerCase() !== expected.toLowerCase()
+    (normalizedHeader !== expected.toLowerCase() &&
+      normalizedHeader !== legacyExpected.toLowerCase())
   ) {
     return { rows: [], error: `The first row must be the template header: ${expected}.` };
   }

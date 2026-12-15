@@ -369,9 +369,7 @@ export function formatSiteSearchResult(
   },
 ): GlobalSearchResult {
   const projectText = site.projectId
-    ? site.projectCode && site.projectName
-      ? projectLabel({ code: site.projectCode, name: site.projectName })
-      : (site.projectName ?? 'Project site')
+    ? (site.projectName ?? 'Project site')
     : 'Company-wide site';
   return {
     id: site.id,
@@ -541,7 +539,6 @@ export function searchCompanyRecords(
     for (const project of input.projects ?? []) {
       if (scoped && !assigned!.has(project.id)) continue;
       const score = matchSearchQuery(trimmedQuery, [
-        project.code,
         project.name,
         project.location,
       ]);

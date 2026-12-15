@@ -32,7 +32,6 @@ export interface ProjectsData {
 }
 
 const columns: GridColDef<Project>[] = [
-  { field: 'code', headerName: 'Code', width: 120 },
   { field: 'name', headerName: 'Project', flex: 1, minWidth: 200 },
   {
     field: 'clientName',
@@ -115,7 +114,6 @@ export function ProjectsPage() {
       if (statusFilter !== 'all' && project.status !== statusFilter) return false;
       if (!query) return true;
       return (
-        project.code.toLowerCase().includes(query) ||
         project.name.toLowerCase().includes(query) ||
         (project.clientName ?? '').toLowerCase().includes(query) ||
         project.location.toLowerCase().includes(query) ||

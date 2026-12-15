@@ -76,7 +76,7 @@ export async function allocateProjectOverheadInTx(
   if (project.status === 'closed') {
     throw new OverheadError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot allocate overheads.`,
+      message: `Project ${project.name} is closed and cannot allocate overheads.`,
     });
   }
 

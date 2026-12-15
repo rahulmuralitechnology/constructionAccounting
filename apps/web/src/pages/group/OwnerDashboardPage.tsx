@@ -371,7 +371,7 @@ export function OwnerDashboardPage() {
             onClick={(event) => event.stopPropagation()}
             underline="hover"
           >
-            {`${row.projectCode} — ${row.projectName}`}
+            {row.projectName}
           </Link>
         ),
       },

@@ -1,13 +1,14 @@
 import { defineConfig } from '@playwright/test';
 import { DEPLOY_URL } from './e2e/support/deployment';
 
-const headless = process.env.LEDGERWORKS_E2E_HEADLESS === '1';
+const crossBrowser = process.env.PLAYWRIGHT_CROSS_BROWSER === '1';
 
 export default defineConfig({
   testDir: './e2e/full-flow',
+  globalSetup: './e2e/full-flow/global-setup.mjs',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
+  retries: process.env.CI ? 1 : 0,
   timeout: 180_000,
   forbidOnly: !!process.env.CI,
   reporter: [
@@ -18,7 +19,7 @@ export default defineConfig({
   use: {
     baseURL: DEPLOY_URL,
     ignoreHTTPSErrors: true,
-    headless,
+    headless: true,
     viewport: { width: 1366, height: 840 },
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -27,8 +28,20 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'web-headed',
+      name: 'chromium',
       use: { browserName: 'chromium' },
     },
+    ...(crossBrowser
+      ? [
+          {
+            name: 'firefox',
+            use: { browserName: 'firefox' },
+          },
+          {
+            name: 'webkit',
+            use: { browserName: 'webkit' },
+          },
+        ]
+      : []),
   ],
 });

@@ -221,8 +221,7 @@ function toSummary(row: SelectedAdvanceRow): EmployeeAdvanceSummary {
         ? `${row.departmentCode} · ${row.departmentName}`
         : null,
     projectId: advance.projectId,
-    projectName:
-      row.projectCode && row.projectName ? `${row.projectCode} · ${row.projectName}` : null,
+    projectName: row.projectName ?? null,
     siteId: advance.siteId,
     siteName: row.siteCode && row.siteName ? `${row.siteCode} · ${row.siteName}` : null,
     voucher: { id: advance.voucherId, number: row.voucherNumber },

@@ -163,7 +163,7 @@ export function AddExpenseCategoryDialog({
               <MenuItem value="">None</MenuItem>
               {projects.map((proj) => (
                 <MenuItem key={proj.id} value={proj.id}>
-                  {proj.code} · {proj.name}
+                  {proj.name}
                 </MenuItem>
               ))}
             </TextField>
@@ -351,7 +351,7 @@ export function EditExpenseCategoryDialog({
               <MenuItem value="">None</MenuItem>
               {projects.map((proj) => (
                 <MenuItem key={proj.id} value={proj.id}>
-                  {proj.code} · {proj.name}
+                  {proj.name}
                 </MenuItem>
               ))}
             </TextField>

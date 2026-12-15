@@ -196,7 +196,6 @@ export function QuickAddProjectDialog({
   onCreated: (project: Project) => void;
 }) {
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
   const [clientId, setClientId] = useState(defaultClientId);
   const [contractValue, setContractValue] = useState('');
   const [saving, setSaving] = useState(false);
@@ -217,7 +216,6 @@ export function QuickAddProjectDialog({
     setError(null);
     try {
       const created = await createProject(companyId, {
-        code: (code.trim() || makeCode('PRJ-', name)).toUpperCase(),
         name: name.trim(),
         clientId: clientId || null,
         contractValuePaise: parsedValue,
@@ -226,7 +224,6 @@ export function QuickAddProjectDialog({
         budgets: EMPTY_PROJECT_BUDGETS,
       });
       setName('');
-      setCode('');
       setContractValue('');
       setSaving(false);
       onCreated(created);
@@ -253,13 +250,6 @@ export function QuickAddProjectDialog({
               label="Project name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              fullWidth
-            />
-            <TextField
-              label="Project code"
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              helperText="Leave blank to generate automatically."
               fullWidth
             />
             <TextField

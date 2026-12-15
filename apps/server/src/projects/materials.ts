@@ -326,7 +326,7 @@ export async function listBillableMaterialIssueItemsInTx(
       createdAt: r.row.createdAt.toISOString(),
     };
     const item = materialIssueToBillableCostItem(movement, {
-      name: `${r.projectCode} · ${r.projectName}`,
+      name: r.projectName,
       clientId: r.clientId,
       clientName:
         r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
@@ -340,7 +340,7 @@ function assertOpen(project: ProjectDetail) {
   if (project.status === 'closed') {
     throw new MaterialError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot record material movements.`,
+      message: `Project ${project.name} is closed and cannot record material movements.`,
     });
   }
 }

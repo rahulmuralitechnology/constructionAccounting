@@ -323,7 +323,7 @@ export async function loadAgeingReportInTx(
     .select({ id: projects.id, code: projects.code, name: projects.name })
     .from(projects);
   const projectLabels = new Map(
-    companyProjects.map((project) => [project.id, `${project.code} — ${project.name}`]),
+    companyProjects.map((project) => [project.id, project.name]),
   );
 
   if (projectId) {

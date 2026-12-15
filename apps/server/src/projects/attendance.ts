@@ -130,7 +130,7 @@ export async function createAttendanceInTx(
   if (project.status === 'closed') {
     throw new AttendanceError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot record attendance.`,
+      message: `Project ${project.name} is closed and cannot record attendance.`,
     });
   }
 
@@ -467,7 +467,7 @@ export async function createLabourBillInTx(
       supplierInvoiceNumber: request.supplierInvoiceNumber,
       invoiceDate: request.invoiceDate,
       dueDate: request.dueDate,
-      narration: `Labour bill from attendance: ${project.code} · ${days} man-days.`,
+      narration: `Labour bill from attendance: ${project.name} · ${days} man-days.`,
       tdsSection: '',
       tdsRateBp: 0,
       lines: lines.map((line) => ({
@@ -584,7 +584,7 @@ export async function createAttendanceWithBillsInTx(
   if (project.status === 'closed') {
     throw new AttendanceError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot record attendance.`,
+      message: `Project ${project.name} is closed and cannot record attendance.`,
     });
   }
 
@@ -810,7 +810,7 @@ export async function createAttendanceWithBillsInTx(
         supplierInvoiceNumber,
         invoiceDate: request.invoiceDate,
         dueDate: request.dueDate,
-        narration: `Attendance bill (${project.code} · ${group.length} ${group.length === 1 ? 'entry' : 'entries'}, ${totalWorkers} workers).`,
+        narration: `Attendance bill (${project.name} · ${group.length} ${group.length === 1 ? 'entry' : 'entries'}, ${totalWorkers} workers).`,
         tdsSection: '',
         tdsRateBp: 0,
         lines: billLinesPayload,

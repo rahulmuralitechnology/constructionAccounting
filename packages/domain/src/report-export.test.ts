@@ -456,7 +456,7 @@ describe('report-export serializers', () => {
     };
 
     const pdf = serializeReportExport(payload, 'pdf');
-    expect(pdf.filename).toBe('party-ledger-ACME-SUB-01.pdf');
+    expect(pdf.filename).toBe('party-ledger-ACME-Sai_RCC_Contractors.pdf');
     const pdfText = bytesToLatin1(pdf.bytes);
     expect(pdfText.startsWith('%PDF-1.4\n')).toBe(true);
     expect(pdfText.trimEnd().endsWith('%%EOF')).toBe(true);
@@ -492,7 +492,9 @@ describe('report-export serializers', () => {
       },
       'pdf',
     );
-    expect(filteredPdf.filename).toBe('party-ledger-ACME-SUB-01-Skyline_Residency.pdf');
+    expect(filteredPdf.filename).toBe(
+      'party-ledger-ACME-Sai_RCC_Contractors-Skyline_Residency.pdf',
+    );
     expect(bytesToLatin1(filteredPdf.bytes)).toContain('Project filter: Skyline Residency');
 
     const filteredCsv = serializeReportExport(
@@ -1048,7 +1050,7 @@ describe('report-export serializers', () => {
         },
       ],
     });
-    expect(summaryXlsx.filename).toBe('cp-summary-PR-JANEESH.xlsx');
+    expect(summaryXlsx.filename).toBe('cp-summary-Construction_of_Residential_Building.xlsx');
     const summaryWb = parseXlsx(summaryXlsx.bytes);
     expect(summaryWb.sheets[0]!.name).toBe('C-P & Bills Summary');
     const summaryFlat = summaryWb.sheets[0]!.rows.flat().join(' ');

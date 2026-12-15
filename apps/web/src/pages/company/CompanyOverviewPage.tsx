@@ -948,11 +948,7 @@ export function CompanyOverviewPage() {
                     >
                       <ListItemText
                         primary={project.name}
-                        secondary={
-                          project.clientName
-                            ? `${project.clientName} · ${project.code}`
-                            : project.code
-                        }
+                        secondary={project.clientName || project.location || undefined}
                       />
                       <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
                         {formatPaise(project.contractValuePaise)}

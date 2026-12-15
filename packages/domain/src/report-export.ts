@@ -543,7 +543,9 @@ function buildGeneralLedgerTable(
   ];
 
   const rows = statement.entries.map((entry) => {
-    const dims = entry.tags.map((tag) => `${tag.dimension}:${tag.code}`).join(', ');
+    const dims = entry.tags
+      .map((tag) => `${tag.dimension}:${tag.dimension === 'project' ? tag.name : tag.code}`)
+      .join(', ');
     return {
       csv: [
         entry.voucherDate,
@@ -1277,7 +1279,7 @@ function buildProjectReportTable(
   report: ProjectReportPack,
 ): ReportExportTableModel {
   const projectLabel = report.project
-    ? `${report.project.code} - ${report.project.name}`
+    ? report.project.name
     : 'No project';
   const metaRows: SpreadsheetCell[][] = [
     ['Project', projectLabel],
@@ -1445,7 +1447,7 @@ function buildProjectReportTable(
 
   return {
     kind: 'project-reports',
-    filenameBase: `project-report-${safeSegment(company.code)}-${safeSegment(report.project?.code ?? 'all')}`,
+    filenameBase: `project-report-${safeSegment(company.code)}-${safeSegment(report.project?.name ?? 'all')}`,
     title: `Project Report - ${projectLabel}`,
     subtitle: report.periodLabel ?? 'All dates',
     companyName: company.legalName,
@@ -2820,7 +2822,7 @@ export function clientAccountStatementToPdf(
  */
 export function projectPeriodSummaryToXlsx(params: {
   company: Pick<CompanySummary, 'code' | 'legalName'>;
-  projectCode: string;
+  projectCode?: string;
   projectName: string;
   projectLocation?: string | null;
   clientName: string | null;
@@ -2877,7 +2879,7 @@ export function projectPeriodSummaryToXlsx(params: {
   const rows: SpreadsheetCell[][] = [
     ['Company', companyLabel],
     ['Report', 'Project C/P & Period Bills Summary'],
-    ['Project', `${params.projectCode} - ${params.projectName}`],
+    ['Project', params.projectName],
     ['Place', params.projectLocation || '—'],
     ['Consultant', params.company.legalName || 'LedgerWorks'],
     ['Client', params.clientName ?? '—'],
@@ -2923,7 +2925,7 @@ export function projectPeriodSummaryToXlsx(params: {
 
   const bytes = buildXlsx([{ name: 'C-P & Bills Summary', rows }]);
   return {
-    filename: `cp-summary-${safeSegment(params.projectCode, 'project')}.xlsx`,
+    filename: `cp-summary-${safeSegment(params.projectName, 'project')}.xlsx`,
     contentType: MIME_BY_FORMAT.xlsx,
     bytes,
   };
@@ -3098,7 +3100,9 @@ export function voucherToDocumentPdf(
       String(line.lineNo),
       line.ledgerName,
       line.partyName ?? '-',
-      line.tags.map((tag) => `${tag.dimension}: ${tag.code}`).join(', ') || '-',
+      line.tags
+        .map((tag) => `${tag.dimension}: ${tag.dimension === 'project' ? tag.name : tag.code}`)
+        .join(', ') || '-',
       line.debitPaise ? inrPdf(line.debitPaise) : '-',
       line.creditPaise ? inrPdf(line.creditPaise) : '-',
     ]),

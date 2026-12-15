@@ -126,10 +126,10 @@ describe('employee advances domain', () => {
         employeeName: 'Suresh Menon',
         purpose: 'Site visit',
       }),
-    ).toBe('Employee advance ADV-00001 to EMP-01 · Suresh Menon — Site visit');
+    ).toBe('Employee advance ADV-00001 to Suresh Menon — Site visit');
 
     expect(advanceEmployeeLabel({ employeeCode: 'EMP-01', employeeName: 'Suresh Menon' })).toBe(
-      'EMP-01 · Suresh Menon',
+      'Suresh Menon',
     );
 
     expect(isAdvanceInProjectScope({ projectId: 'proj-1' }, new Set(['proj-1']))).toBe(true);
@@ -254,6 +254,6 @@ describe('employee advances domain', () => {
         employeeName: 'Suresh Menon',
         mode: 'cash',
       }),
-    ).toBe('Return of employee advance ADV-00001 from EMP-01 · Suresh Menon — Cash');
+    ).toBe('Return of employee advance ADV-00001 from Suresh Menon — Cash');
   });
 });

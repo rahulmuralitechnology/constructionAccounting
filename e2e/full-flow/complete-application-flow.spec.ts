@@ -44,6 +44,7 @@ import { ensureLedgerViaApi, openHome, signInUi, signOutUi } from '../support/ui
 import {
   MINIMAL_PDF_BUFFER,
   caseStep,
+  fillDate,
   loginApi,
   seedFullWorkspace,
   selectMuiOption,
@@ -58,8 +59,8 @@ import { CompanyAndContactsPage } from './pages/CompanyAndContactsPage';
 import { ProjectsAndExpensesPage } from './pages/ProjectsAndExpensesPage';
 import { TradeTransactionsPage } from './pages/TradeTransactionsPage';
 
-test.describe('Complete Application Full-Flow (Headed E2E: Positive, Negative & Edge Cases)', () => {
-  test.skip(({ target }) => target !== 'web', 'Verified in headed Chromium against the web app.');
+test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive, Negative & Edge Cases)', () => {
+  test.skip(({ target }) => target !== 'web', 'Verified in browser projects against the web app.');
   test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
   let owner: TestUser;
@@ -455,6 +456,13 @@ test.describe('Complete Application Full-Flow (Headed E2E: Positive, Negative & 
       expect(blockedVoucher.status()).toBe(400);
 
       await coPage.reactivateCurrentContact();
+
+      const specialName = `O'Connor & Sons (India) — Phase #1 ${randomDigits(3)}`;
+      await coPage.createContactViaForm(wsA.company.id, {
+        name: specialName,
+        typeLabel: 'Supplier',
+      });
+      await expect(appPage.getByRole('heading', { level: 1, name: specialName })).toBeVisible();
     });
   });
 
@@ -1183,13 +1191,33 @@ test.describe('Complete Application Full-Flow (Headed E2E: Positive, Negative & 
       await expect(appPage.locator('main')).toContainText(/Posted/i);
     });
 
-    await caseStep('EDGE', 'Receivable & Payable workspace separates AP/AR cleanly, searches, and filters by tab', async () => {
+    await caseStep('EDGE', 'Receivable & Payable workspace separates AP/AR cleanly, searches special characters, filters by tab & triggers Print', async () => {
       await openRoute(`/c/${wsA.company.id}/receivable-payable`);
       await expect(appPage.getByRole('heading', { level: 1, name: 'Receivable & Payable' })).toBeVisible();
       await expect(appPage.locator('main')).toContainText(wsA.client.name);
       await appPage.getByRole('tab', { name: /Payable/i }).click();
       await expect(appPage).toHaveURL(/\?tab=payable/);
       await expect(appPage.locator('main')).toContainText(dualParty.name);
+
+      const searchBox = appPage.getByLabel('Search party');
+      await searchBox.fill('!@#$%-NoMatch');
+      await expect(appPage.locator('main')).not.toContainText(dualParty.name);
+      await searchBox.fill(dualParty.name);
+      await expect(appPage.locator('main')).toContainText(dualParty.name);
+      await searchBox.fill('');
+
+      await appPage.evaluate(() => {
+        (window as unknown as { __lwPrintCount: number }).__lwPrintCount = 0;
+        window.print = () => {
+          (window as unknown as { __lwPrintCount: number }).__lwPrintCount += 1;
+        };
+      });
+      await appPage.getByRole('button', { name: 'Print' }).click();
+      expect(
+        await appPage.evaluate(
+          () => (window as unknown as { __lwPrintCount: number }).__lwPrintCount,
+        ),
+      ).toBe(1);
     });
   });
 
@@ -1891,7 +1919,14 @@ test.describe('Complete Application Full-Flow (Headed E2E: Positive, Negative & 
       await admin.exportTrialBalance(wsA.company.id);
     });
 
-    await caseStep('EDGE', 'Empty fresh company renders ₹0.00 reports cleanly without NaN', async () => {
+    await caseStep('EDGE', 'Inverted report date range warns cleanly and empty fresh company renders ₹0.00 reports without NaN', async () => {
+      await openRoute(`/c/${wsA.company.id}/expense-reports`);
+      await fillDate(appPage, appPage, 'From date', '2026-12-31');
+      await fillDate(appPage, appPage, 'To date', '2026-01-01');
+      await expect(appPage.getByText('To date cannot be earlier than from date.')).toBeVisible();
+      await fillDate(appPage, appPage, 'From date', '2026-01-01');
+      await expect(appPage.locator('body')).not.toContainText('NaN');
+
       const emptyCo = await createCompanyViaApi(ownerApi, 'EmptyReports');
       await openRoute(`/c/${emptyCo.id}/trial-balance`);
       await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();

@@ -754,8 +754,7 @@ function toSummaryRow(
         ? `${row.departmentCode} · ${row.departmentName}`
         : null,
     projectId: expense.projectId,
-    projectName:
-      row.projectCode && row.projectName ? `${row.projectCode} · ${row.projectName}` : null,
+    projectName: row.projectName ?? null,
     siteId: expense.siteId,
     siteName: row.siteCode && row.siteName ? `${row.siteCode} · ${row.siteName}` : null,
     costCategory: expense.costCategory ?? null,

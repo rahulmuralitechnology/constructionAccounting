@@ -308,7 +308,7 @@ export async function assignedProjectSet(tx: Transaction, userId: string): Promi
 }
 
 /** Generates a unique project code (`PRJ-001`, `PRJ-002`, ...) within the active `withCompany` transaction. */
-async function generateUniqueProjectCodeInTx(
+export async function generateUniqueProjectCodeInTx(
   tx: Transaction,
   useRandomFallback = false,
 ): Promise<string> {
@@ -343,7 +343,7 @@ export async function loadProjectDetailsInTx(
     .leftJoin(parties, eq(parties.id, projects.clientId))
     .leftJoin(projectManagerAlias, eq(projectManagerAlias.id, projects.managerUserId))
     .where(filterProjectIds ? inArray(projects.id, [...filterProjectIds]) : undefined)
-    .orderBy(asc(projects.code));
+    .orderBy(asc(projects.name));
 
   if (projectRows.length === 0) return [];
   const projectIds = projectRows.map(({ project }) => project.id);
@@ -484,7 +484,7 @@ export async function loadProjectsInTx(
     .leftJoin(parties, eq(parties.id, projects.clientId))
     .leftJoin(projectManagerAlias, eq(projectManagerAlias.id, projects.managerUserId))
     .where(filterProjectIds ? inArray(projects.id, [...filterProjectIds]) : undefined)
-    .orderBy(asc(projects.code));
+    .orderBy(asc(projects.name));
 
   if (projectRows.length === 0) return [];
   const projectIds = projectRows.map(({ project }) => project.id);
@@ -1245,7 +1245,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
             changes: diffRecords(null, auditView, PROJECT_AUDIT_FIELDS),
             ...(effectiveInput.sites.length > 0
               ? {
-                  summary: `Created project ${effectiveInput.code} · ${effectiveInput.name} with ${effectiveInput.sites.length} site${effectiveInput.sites.length === 1 ? '' : 's'}.`,
+                  summary: `Created project ${effectiveInput.name} with ${effectiveInput.sites.length} site${effectiveInput.sites.length === 1 ? '' : 's'}.`,
                 }
               : {}),
           });
@@ -1490,7 +1490,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
           toProjectAuditView({ ...before, status: 'closed' }),
           PROJECT_AUDIT_FIELDS,
         ),
-        summary: `Closed project ${before.code} · ${before.name}.`,
+        summary: `Closed project ${before.name}.`,
       });
       const [detail] = await loadProjectDetailsInTx(tx, [before.id]);
       return detail!;
@@ -1519,7 +1519,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
           toProjectAuditView({ ...before, status: 'active' }),
           PROJECT_AUDIT_FIELDS,
         ),
-        summary: `Reopened project ${before.code} · ${before.name}.`,
+        summary: `Reopened project ${before.name}.`,
       });
       const [detail] = await loadProjectDetailsInTx(tx, [before.id]);
       return detail!;

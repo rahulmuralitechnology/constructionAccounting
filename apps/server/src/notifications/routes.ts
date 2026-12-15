@@ -379,7 +379,7 @@ async function evaluateCompanyAlertsInTx(
             sql`exists (select 1 from project_budgets pb where pb.project_id = ${projects.id} and pb.budget_paise > 0)`,
           ),
         )
-        .orderBy(asc(projects.code))
+        .orderBy(asc(projects.name))
       : Promise.resolve([]),
   ]);
 

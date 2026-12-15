@@ -267,7 +267,7 @@ test.describe('F2.01 Party master records', () => {
     // The accountant deactivates the old supplier.
     await signInUi(appPage, accountant);
     await openCompanySection(appPage, company, 'Contacts');
-    await partyRow(appPage, 'OLD-1').click();
+    await partyRow(appPage, 'Closed Hardware Co').click();
     await expect(appPage.getByRole('heading', { level: 1, name: retired.name })).toBeVisible();
     await appPage.getByRole('button', { name: 'Deactivate party' }).click();
     await appPage
@@ -280,11 +280,11 @@ test.describe('F2.01 Party master records', () => {
 
     // The register hides inactive parties unless asked.
     await appPage.getByRole('button', { name: 'All contacts' }).click();
-    await expect(partyRow(appPage, 'ACT-1')).toBeVisible();
-    await expect(partyRow(appPage, 'OLD-1')).toHaveCount(0);
+    await expect(partyRow(appPage, 'Ganesh Steel')).toBeVisible();
+    await expect(partyRow(appPage, 'Closed Hardware Co')).toHaveCount(0);
     await choose(appPage, /^Status/, 'Inactive');
-    await expect(partyRow(appPage, 'OLD-1')).toBeVisible();
-    await expect(partyRow(appPage, 'ACT-1')).toHaveCount(0);
+    await expect(partyRow(appPage, 'Closed Hardware Co')).toBeVisible();
+    await expect(partyRow(appPage, 'Ganesh Steel')).toHaveCount(0);
 
     // A new voucher offers only active parties.
     await openCompanySection(appPage, company, 'Vouchers');
@@ -300,13 +300,13 @@ test.describe('F2.01 Party master records', () => {
     await lines.getByLabel('Credit for line 2').fill('25000');
     await appPage.getByRole('combobox', { name: /^Party for line 2/ }).click();
     const listbox = appPage.getByRole('listbox');
-    await expect(listbox.getByRole('option', { name: 'ACT-1 · Ganesh Steel' })).toBeVisible();
-    await expect(listbox.getByRole('option', { name: /OLD-1/ })).toHaveCount(0);
-    await listbox.getByRole('option', { name: 'ACT-1 · Ganesh Steel' }).click();
+    await expect(listbox.getByRole('option', { name: 'Ganesh Steel' })).toBeVisible();
+    await expect(listbox.getByRole('option', { name: /Closed Hardware Co/ })).toHaveCount(0);
+    await listbox.getByRole('option', { name: 'Ganesh Steel' }).click();
     await appPage.getByRole('button', { name: 'Save draft' }).click();
     await expect(appPage.getByLabel('Status')).toHaveText('Draft');
     await expect(lines.getByRole('row', { name: new RegExp(creditors.name) })).toContainText(
-      'ACT-1 · Ganesh Steel',
+      'Ganesh Steel',
     );
 
     // The server refuses the inactive party even if it is sent directly.

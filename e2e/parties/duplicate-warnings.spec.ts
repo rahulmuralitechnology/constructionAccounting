@@ -102,7 +102,7 @@ test.describe('F2.03 Duplicate warnings', () => {
     // Same business written differently.
     await appPage.getByLabel('Contact name').fill('M/s. Shree Cement Traders');
     await appPage.getByRole('button', { name: 'Create party' }).click();
-    await expect(warning).toContainText(`SUP-001 · ${existing.name} (similar name)`);
+    await expect(warning).toContainText(`${existing.name} (similar name)`);
     await appPage.getByRole('button', { name: 'Keep editing' }).click();
     await expect(warning).toHaveCount(0);
 
@@ -110,8 +110,8 @@ test.describe('F2.03 Duplicate warnings', () => {
     await appPage.getByLabel('Contact name').fill('Shree Hardware Mart');
     await appPage.getByLabel('Phone').fill('098200 12345');
     await appPage.getByRole('button', { name: 'Create party' }).click();
-    await expect(warning).toContainText(`SUP-001 · ${existing.name} (same phone)`);
-    await expect(warning.getByRole('link', { name: /^SUP-001/ })).toHaveAttribute(
+    await expect(warning).toContainText(`${existing.name} (same phone)`);
+    await expect(warning.getByRole('link', { name: new RegExp(existing.name) })).toHaveAttribute(
       'href',
       `/c/${company.id}/parties/${existing.id}`,
     );
@@ -126,7 +126,7 @@ test.describe('F2.03 Duplicate warnings', () => {
         .getByRole('list', { name: 'History' })
         .getByRole('listitem')
         .filter({ hasText: /^Created by/ }),
-    ).toContainText('Saved after reviewing possible duplicates: SUP-001');
+    ).toContainText(`Saved after reviewing possible duplicates: ${existing.name}`);
 
     // An unrelated party is created without a warning.
     await newParty(appPage, company);
@@ -146,7 +146,7 @@ test.describe('F2.03 Duplicate warnings', () => {
     expect(refused.status()).toBe(409);
     expect(await refused.json()).toMatchObject({
       code: 'POSSIBLE_DUPLICATE',
-      message: `This may be a duplicate of SUP-001 · ${existing.name} (same PAN).`,
+      message: `This may be a duplicate of ${existing.name} (same PAN).`,
     });
     const confirmed = await accountantApi.post(`/api/c/${company.id}/parties`, {
       data: { ...party, allowDuplicate: true },
@@ -160,8 +160,8 @@ test.describe('F2.03 Duplicate warnings', () => {
     await appPage.getByRole('button', { name: 'New purchase bill' }).click();
 
     // The same invoice, typed with different punctuation, for the same amount.
-    await appPage.getByRole('combobox', { name: /^Supplier/ }).fill('SUP-001');
-    await appPage.getByRole('option', { name: /SUP-001/ }).click();
+    await appPage.getByRole('combobox', { name: /^Supplier/ }).fill(existing.name);
+    await appPage.getByRole('option', { name: existing.name }).click();
     await appPage.getByLabel('Supplier invoice number').fill('sct 1024');
     const [year, month, day] = '2026-10-05'.split('-');
     await appPage

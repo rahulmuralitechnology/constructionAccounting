@@ -1950,7 +1950,7 @@ export function buildOfflineAgeingReport(
   userId: string,
 ): { kind: 'ok'; report: AgeingReport } | { kind: 'not-found' } | { kind: 'forbidden' } {
   const projectLabels = new Map(
-    data.projects.map((project) => [project.id, `${project.code} — ${project.name}`]),
+    data.projects.map((project) => [project.id, project.name]),
   );
   if (query.projectId) {
     const project = data.projects.find((item) => item.id === query.projectId);
@@ -2364,7 +2364,7 @@ export function buildOfflineBillableCosts(
     fund.entries.map((entry) => pettyCashEntryToBillableCostItem(entry, fund)),
   );
   const projectLabelById = new Map(
-    data.projects.map((project) => [project.id, `${project.code} · ${project.name}`]),
+    data.projects.map((project) => [project.id, project.name]),
   );
   const siteLabelById = new Map(
     data.dimensionValues
@@ -2382,7 +2382,7 @@ export function buildOfflineBillableCosts(
   const materialItems = data.projects.flatMap((project) =>
     (project.materialMovements ?? []).map((movement) =>
       materialIssueToBillableCostItem(movement, {
-        name: `${project.code} · ${project.name}`,
+        name: project.name,
         clientId: project.clientId ?? null,
         clientName: project.clientName ?? null,
       }),
@@ -2391,7 +2391,7 @@ export function buildOfflineBillableCosts(
   const equipmentItems = data.projects.flatMap((project) =>
     (project.equipmentHires ?? []).map((hire) =>
       equipmentHireToBillableCostItem(hire, {
-        name: `${project.code} · ${project.name}`,
+        name: project.name,
         clientId: project.clientId ?? null,
         clientName: project.clientName ?? null,
       }),
@@ -2435,7 +2435,7 @@ export function buildOfflineExpenseReport(
   }
 
   const projectLabels = new Map(
-    data.projects.map((project) => [project.id, `${project.code} · ${project.name}`]),
+    data.projects.map((project) => [project.id, project.name]),
   );
   const siteLabels = new Map(
     data.dimensionValues

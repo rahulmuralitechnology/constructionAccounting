@@ -92,7 +92,7 @@ export async function loadExpenseReportInTx(
   ]);
 
   const projectLabels = new Map(
-    companyProjects.map((project) => [project.id, `${project.code} · ${project.name}`]),
+    companyProjects.map((project) => [project.id, project.name]),
   );
 
   if (projectId) {

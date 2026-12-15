@@ -510,7 +510,7 @@ export function ProjectPage() {
                   aria-label="Current company"
                   sx={{ m: 0 }}
                 >
-                  {company.legalName} · {project.code}
+                  {company.legalName}
                 </Typography>
               </Stack>
               <Stack
@@ -1527,9 +1527,7 @@ export function ProjectPage() {
         <DialogContent>
           <DialogContentText>
             Closing{' '}
-            <strong>
-              {project.code} · {project.name}
-            </strong>{' '}
+            <strong>{project.name}</strong>{' '}
             blocks new supplier bills, vouchers, office expenses, claims, petty cash vouchers, and
             advances from being tagged to this project or its sites. You can reopen the project
             later if needed.

@@ -441,7 +441,7 @@ export function ProjectPeriodBillDialog({
         <DialogTitle id="period-bill-dialog-title">
           <Stack spacing={0.25}>
             <span>
-              Generate project period bill — {project.code} · {project.name}
+              Generate project period bill — {project.name}
             </span>
             <Typography variant="caption" color="text.secondary">
               {preview?.nextBillNo ? `Bill No. ${preview.nextBillNo}` : 'Next Bill'} · Place:{' '}

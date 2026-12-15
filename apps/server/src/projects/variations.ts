@@ -135,7 +135,7 @@ export async function createVariationInTx(
   if (project.status === 'closed') {
     throw new VariationError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot add variations.`,
+      message: `Project ${project.name} is closed and cannot add variations.`,
     });
   }
 

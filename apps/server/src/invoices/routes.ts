@@ -508,7 +508,7 @@ const toSummary = ({
   invoiceDate: invoice.invoiceDate,
   dueDate: invoice.dueDate,
   projectId: invoice.projectId,
-  projectName: projectCode ? `${projectCode} · ${projectName}` : null,
+  projectName: projectName ?? null,
   projectLocation: projectLocation || null,
   status: invoice.status,
   billingMode: invoice.billingMode as InvoiceBillingMode,
@@ -659,7 +659,7 @@ async function loadBilledCostsForInvoiceInTx(
       costDate: e.expenseDate,
       description: e.description,
       amountPaise: e.amountPaise,
-      projectName: e.projectCode ? `${e.projectCode} · ${e.projectName}` : null,
+      projectName: e.projectName ?? null,
     })),
     ...claimRows.map((c) => ({
       id: `claim:${c.id}`,
@@ -672,7 +672,7 @@ async function loadBilledCostsForInvoiceInTx(
       costDate: c.toDate,
       description: `${c.purpose} (${c.origin} → ${c.destination})`,
       amountPaise: c.totalPaise,
-      projectName: c.projectCode ? `${c.projectCode} · ${c.projectName}` : null,
+      projectName: c.projectName ?? null,
     })),
     ...pettyRows.map((p) => ({
       id: `petty_cash:${p.id}`,
@@ -685,7 +685,7 @@ async function loadBilledCostsForInvoiceInTx(
       costDate: p.entryDate,
       description: p.description,
       amountPaise: p.amountPaise,
-      projectName: p.projectCode ? `${p.projectCode} · ${p.projectName}` : null,
+      projectName: p.projectName ?? null,
     })),
     ...billLineRows.map((b) => ({
       id: `bill_line:${b.id}`,
@@ -698,7 +698,7 @@ async function loadBilledCostsForInvoiceInTx(
       costDate: b.invoiceDate,
       description: b.description,
       amountPaise: b.amountPaise,
-      projectName: b.projectCode ? `${b.projectCode} · ${b.projectName}` : null,
+      projectName: b.projectName ?? null,
     })),
     ...materialRows.map((m) => ({
       id: `material_issue:${m.id}`,
@@ -711,7 +711,7 @@ async function loadBilledCostsForInvoiceInTx(
       costDate: m.movementDate,
       description: m.activity ? `${m.materialName} — ${m.activity}` : m.materialName,
       amountPaise: m.valuePaise,
-      projectName: `${m.projectCode} · ${m.projectName}`,
+      projectName: m.projectName,
     })),
     ...equipmentRows.map((eh) => ({
       id: `equipment_hire:${eh.id}`,
@@ -724,7 +724,7 @@ async function loadBilledCostsForInvoiceInTx(
       costDate: eh.startDate,
       description: `${eh.equipment} (per ${eh.rateBasis})`,
       amountPaise: eh.amountPaise,
-      projectName: `${eh.projectCode} · ${eh.projectName}`,
+      projectName: eh.projectName,
     })),
   ];
 
@@ -1556,7 +1556,7 @@ export async function loadRetentionRelease(
     invoiceNumber: row.invoice.invoiceNumber,
     partyId: row.invoice.partyId,
     partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
-    projectName: row.projectCode ? `${row.projectCode} · ${row.projectName}` : null,
+    projectName: row.projectName ?? null,
     releaseNumber: row.release.releaseNumber,
     releaseDate: row.release.releaseDate,
     amountPaise: row.release.amountPaise,

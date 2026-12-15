@@ -717,7 +717,7 @@ export async function listBillableBillLineItemsInTx(
         billedInvoiceNumber: row.billedInvoiceNumber ?? null,
       },
       {
-        projectName: row.projectCode ? `${row.projectCode} · ${row.projectName}` : null,
+        projectName: row.projectName ?? null,
         siteName: row.siteCode ? `${row.siteCode} · ${row.siteName}` : null,
         quantityLabel: totalWorkers > 0 ? `${totalWorkers} NOS` : undefined,
       },
@@ -913,7 +913,7 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
         amountPaise: line.amountPaise,
         taxPaise: line.taxPaise,
         projectId: line.projectId,
-        projectName: projectCode && projectName ? `${projectCode} · ${projectName}` : null,
+        projectName: projectName ?? null,
         siteId: line.siteId,
         costCategory: line.costCategory ?? null,
         billableStatus: line.billableStatus,

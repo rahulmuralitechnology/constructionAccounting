@@ -729,8 +729,7 @@ function buildSummary(
         ? `${row.departmentCode} · ${row.departmentName}`
         : null,
     projectId: claim.projectId,
-    projectName:
-      row.projectCode && row.projectName ? `${row.projectCode} · ${row.projectName}` : null,
+    projectName: row.projectName ?? null,
     siteId: claim.siteId,
     siteName: row.siteCode && row.siteName ? `${row.siteCode} · ${row.siteName}` : null,
     billableStatus: claim.billableStatus,

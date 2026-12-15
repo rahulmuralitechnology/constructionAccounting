@@ -332,7 +332,7 @@ describe('global search domain', () => {
     expect(prjResults[0]).toMatchObject({
       id: 'proj-1',
       entityType: 'project',
-      title: 'PRJ-SKY · Skybridge Tower',
+      title: 'Skybridge Tower',
       route: '/c/comp-a/projects/proj-1',
     });
 

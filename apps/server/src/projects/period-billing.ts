@@ -546,7 +546,7 @@ export async function loadProjectPeriodPreviewInTx(
 
   return {
     projectId: project.id,
-    projectName: `${project.code} · ${project.name}`,
+    projectName: project.name,
     projectLocation: project.location || null,
     clientId: project.clientId,
     clientName: project.clientName,
