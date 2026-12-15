@@ -21,7 +21,7 @@ import { useTheme } from '@mui/material/styles';
 const TOUR_STEPS = [
   '1. Core basics',
   '2. Which screen?',
-  '3. Billing & fixes',
+  '3. Posting & fixes',
   '4. Speed tips',
 ] as const;
 
@@ -77,9 +77,8 @@ export function GettingStartedDialog({
                 Only 3 everyday concepts to know
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                SAAMS Accountings automatically sets up your Chart of Accounts, GST slabs (0%–28%),
-                TDS sections, and Financial Year when a company is created. Day-to-day work uses
-                just three ideas:
+                SAAMS Accountings automatically sets up your Chart of Accounts and Financial Year
+                when a company is created. Day-to-day work uses just three ideas:
               </Typography>
               <Stack spacing={1.25}>
                 <Paper variant="outlined" sx={{ p: 1.75 }}>
@@ -87,7 +86,7 @@ export function GettingStartedDialog({
                     1. Company
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Each business entity keeps its own separate bills, bank accounts, and GST/TDS
+                    Each business entity keeps its own separate bills, bank accounts, and accounting
                     books. Switch companies anytime from the top bar.
                   </Typography>
                 </Paper>
@@ -121,7 +120,7 @@ export function GettingStartedDialog({
               <List dense disablePadding>
                 <ListItem divider>
                   <ListItemText
-                    primary="Supplier or contractor gave a GST/TDS bill → Purchase Bills"
+                    primary="Supplier or contractor gave a bill → Purchase Bills"
                     secondary="Use when you have a vendor invoice (materials, cement, steel, subcontractor work)."
                   />
                 </ListItem>
@@ -162,7 +161,7 @@ export function GettingStartedDialog({
           {activeStep === 2 && (
             <Stack spacing={2}>
               <Typography variant="h6" component="h2">
-                How billed data and mistake fixes stay safe
+                How posting and mistake fixes stay safe
               </Typography>
               <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                 <Chip label="Draft" variant="outlined" />
@@ -171,13 +170,12 @@ export function GettingStartedDialog({
               </Stack>
               <Alert severity="info">
                 {isOwner
- ? 'Accountants can record, edit and post everything. Once a client bill is generated, its data is locked: they must ask you before changing it.'
- : 'You can record, edit and post everything. Once a client bill is generated, its data is locked: use Request edit on the bill to ask the Owner.'}
+                  ? 'Save entries as Draft or Confirm them straight into accounts — and toggle "Already paid?" right on a new Purchase Bill or Client Invoice to confirm and mark it paid in a single step.'
+                  : 'Prepare drafts, check policy warnings, and Confirm straight into accounts. Once confirmed, entries stay locked so books cannot be changed silently.'}
               </Alert>
               <Typography variant="body2" color="text.secondary">
                 Made a mistake on a Confirmed entry? Click <strong>Cancel &amp; Fix Entry</strong>{' '}
-                (once unlocked) to record a clean accounting reversal and open a pre-filled draft copy
-                ready to fix.
+                to record a clean accounting reversal and open a pre-filled draft copy ready to fix.
               </Typography>
             </Stack>
           )}

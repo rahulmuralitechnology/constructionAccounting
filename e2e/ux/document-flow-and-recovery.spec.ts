@@ -115,7 +115,7 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     expect(bankRes.status(), await bankRes.text()).toBe(201);
     bankAccount = (await bankRes.json()) as BankAccount;
 
-    // 1. Draft Purchase Bill (will walk through Draft -> Submitted -> Approved -> Confirmed -> Paid)
+    // 1. Draft Purchase Bill (will walk through Draft -> Confirmed -> Paid)
     draftBillNumber = `PB-${randomDigits(5)}`;
     const billRes = await acctApi.post(`/api/c/${company.id}/bills`, {
       data: {
@@ -169,15 +169,8 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     const createdInv = (await invRes.json()) as { id: string; invoiceNumber: string };
     postedInvoiceId = createdInv.id;
     postedInvoiceNumber = createdInv.invoiceNumber;
-    const subInv = await acctApi.post(`/api/c/${company.id}/invoices/${postedInvoiceId}/submit`);
-    const subInvBody = (await subInv.json()) as { approval?: { id: string } };
-    if (subInvBody.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${subInvBody.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
     const postInv = await acctApi.post(`/api/c/${company.id}/invoices/${postedInvoiceId}/post`, {
-      data: { receivableLedgerId: arLedger.id, taxLedgerId: null },
+      data: { receivableLedgerId: arLedger.id, taxLedgerId: null, retentionLedgerId: null },
     });
     expect(postInv.status(), await postInv.text()).toBe(200);
 
@@ -214,13 +207,6 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     const createdExp = (await expRes.json()) as { id: string; expenseNumber: string };
     postedExpenseId = createdExp.id;
     postedExpenseNumber = createdExp.expenseNumber;
-    const subExp = await acctApi.post(`/api/c/${company.id}/expenses/${postedExpenseId}/submit`);
-    const subExpBody = (await subExp.json()) as { approval?: { id: string } };
-    if (subExpBody.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${subExpBody.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
     const postExp = await acctApi.post(`/api/c/${company.id}/expenses/${postedExpenseId}/post`, {
       data: { paidFromLedgerId: bankAccount.ledgerId, taxLedgerId: null },
     });
@@ -256,28 +242,6 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     expect(postVou.status(), await postVou.text()).toBe(200);
     postedVoucherNumber = ((await postVou.json()) as { number: string }).number;
 
-    // Owner approves edit requests for postedInvoice, postedExpense, and postedVoucher so
-    // the Accountant can use Cancel & Fix Entry safely per the edit-approval workflow.
-    for (const target of [
-      { documentType: 'invoice', documentId: postedInvoiceId },
-      { documentType: 'expense', documentId: postedExpenseId },
-      { documentType: 'journal', documentId: postedVoucherId },
-    ] as const) {
-      const erRes = await acctApi.post(`/api/c/${company.id}/edit-requests`, {
-        data: {
-          ...target,
-          reason: 'Fixture correction required',
-          requestedChanges: 'Reverse and re-enter corrected document',
-        },
-      });
-      expect(erRes.status(), await erRes.text()).toBe(201);
-      const er = (await erRes.json()) as { id: string };
-      const decRes = await ownerApi.post(`/api/c/${company.id}/edit-requests/${er.id}/decisions`, {
-        data: { decision: 'approve', comment: 'Approved for fixture fix' },
-      });
-      expect(decRes.status(), await decRes.text()).toBe(200);
-    }
-
     await acctApi.dispose();
     await ownerApi.dispose();
   });
@@ -285,7 +249,6 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
   test('Purchase Bill breadcrumbs, visual lifecycle stepper Draft through Paid, tooltip, and linked records', async ({
     appPage,
     openRoute,
-    playwright,
   }) => {
     await signInExpecting(appPage, accountant, new RegExp(`/c/${company.id}/overview$`));
     await openRoute(`/c/${company.id}/bills/${draftBillId}`);
@@ -298,41 +261,16 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
 
     const stepper = appPage.getByRole('region', { name: 'Document lifecycle' });
     await expect(stepper).toContainText('Draft');
-    await expect(stepper).toContainText('Waiting for Approval');
     await expect(stepper).toContainText('Confirmed');
     await expect(stepper).toContainText('Paid / Settled');
     await expect(stepper).toContainText(
-      'Draft saved. Submit this purchase bill for approval when ready.',
+      'Draft saved. Confirm (Post to accounts) when ready to record it in the ledgers.',
     );
 
-    // Primary CTA: Submit for approval
-    await stepper.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(stepper).toContainText(
-      'Waiting for approval before it can be confirmed into accounts.',
-    );
-
-    // Approve via owner API and reload
-    const ownerApi = await loginApi(playwright, owner);
-    const billRes = await ownerApi.get(`/api/c/${company.id}/bills/${draftBillId}`);
-    const billData = (await billRes.json()) as { approval?: { id: string } };
-    if (billData.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${billData.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
-    await ownerApi.dispose();
-
-    await appPage.reload();
-    await expect(stepper).toContainText(
-      'Approved. Confirm (Post to accounts) to record it in the ledgers.',
-    );
-
-    // Confirm (Post to accounts) via stepper button
+    // Confirm (Post to accounts) directly in one click via stepper button (no PostBillDialog)
     await stepper.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
-    const postDialog = appPage.getByRole('dialog', { name: `Post bill ${draftBillNumber}` });
-    await postDialog.getByRole('combobox', { name: /^Supplier payable ledger/ }).click();
-    await appPage.getByRole('option', { name: 'Trade Payables' }).click();
-    await postDialog.getByRole('button', { name: 'Post' }).click();
+    await expect(appPage.getByRole('dialog', { name: `Post bill ${draftBillNumber}` })).toHaveCount(0);
+    await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
 
     await expect(stepper).toContainText('Confirmed (Posted to accounts)');
     await expect(stepper.getByRole('link', { name: /^Voucher / })).toBeVisible();
@@ -345,8 +283,6 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     await stepper.getByRole('button', { name: 'Pay bill' }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${company.id}/payments/new`));
     await appPage.getByLabel('UTR / reference number').fill('NEFT-F904-1');
-    await appPage.getByRole('combobox', { name: /^Pay from/ }).click();
-    await appPage.getByRole('option', { name: bankAccount.name }).click();
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: /^Payment PV\// })).toBeVisible();
 

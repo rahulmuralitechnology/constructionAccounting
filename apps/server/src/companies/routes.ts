@@ -208,7 +208,7 @@ export function registerCompanyRoutes(app: FastifyInstance, options: CompanyRout
         await seedDefaultTdsSectionsInTx(tx, id, request.auth!.user);
         await seedExpenseCategories(tx, id, {
           defaultLedgerId: starterLedgerIds.get('Office & Admin Expenses') ?? null,
-          defaultTaxCodeId: taxCodeIds.get('GST18') ?? null,
+          defaultTaxCodeId: null,
         });
         await createCurrentFinancialYear(tx, id, input.fyStartMonth);
         await recordAudit(tx, {

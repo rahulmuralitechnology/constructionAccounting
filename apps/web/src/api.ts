@@ -68,8 +68,10 @@ import type {
   PettyCashFundInput,
   PettyCashFundSummary,
   PettyCashFundUpdateInput,
+  PettyCashHandoverInput,
   PettyCashReconciliationInput,
   PettyCashReplenishmentInput,
+  PettyCashReturnInput,
   PettyCashVoucherInput,
   BillSummary,
   BulkImportCommitResult,
@@ -80,10 +82,6 @@ import type {
   MigrationReconciliationReport,
   MigrationSourceFormat,
   CreditNoteInput,
-  CreateEditRequestInput,
-  EditRequest,
-  EditRequestDecision,
-  EditRequestStatus,
   ImportBankStatementRequest,
   Invoice,
   InvoiceInput,
@@ -131,9 +129,12 @@ import type {
   ExportableReportKind,
   EmployeeGrade,
   EmployeeGradeInput,
+  AttendanceWithBillsRequest,
+  AttendanceWithBillsResponse,
   LabourAttendanceInput,
   Material,
   MaterialInput,
+  MaterialIssueInput,
   MaterialReceiptInput,
   EquipmentHireInput,
   LabourBillRequest,
@@ -165,7 +166,6 @@ import type {
   LedgerStatement,
   ManagedUser,
   MilestoneBillingInput,
-  MilestoneClaimInput,
   Netting,
   NettingInput,
   NettingOpenItems,
@@ -179,6 +179,8 @@ import type {
   ProjectCostReport,
   ProjectDetail,
   ProjectOverheadInput,
+  ProjectPeriodBillingInput,
+  ProjectPeriodPreviewResponse,
   ProjectProfitabilityReport,
   ProjectReportFilters,
   ProjectReportPack,
@@ -196,7 +198,6 @@ import type {
   ProjectVariationInput,
   ProjectWorkEntryInput,
   VariationBillingInput,
-  VariationRejectInput,
   DimensionValue,
   DimensionValueInput,
   OpeningBalanceLineInput,
@@ -207,11 +208,6 @@ import type {
   PartyDuplicate,
   PartyInput,
   PartyLedger,
-  ClientBill,
-  ClientBillRequest,
-  ClientStatement,
-  WorkCreditRequest,
-  WorkStatement,
   StoredDocument,
   PeriodClose,
   PrintableDocumentType,
@@ -355,6 +351,12 @@ export const listLedgers = (companyId: string, options?: { includeBalances?: boo
     path: `${companyPath(companyId)}/ledgers${options?.includeBalances === false ? '?balances=false' : ''}`,
   });
 
+export const ensureDefaultLedgers = (companyId: string) =>
+  call<Ledger[]>({
+    method: 'POST',
+    path: `${companyPath(companyId)}/ledgers/ensure-defaults`,
+  });
+
 export const createLedger = (companyId: string, input: LedgerInput) =>
   call<Ledger>({ method: 'POST', path: `${companyPath(companyId)}/ledgers`, body: input });
 
@@ -469,13 +471,6 @@ export const reverseVoucher = (companyId: string, voucherId: string, input: Reve
 
 export const getVoucherHistory = (companyId: string, voucherId: string) =>
   call<AuditEntry[]>({ method: 'GET', path: `${voucherPath(companyId, voucherId)}/history` });
-
-export const requestLateEntry = (companyId: string, voucherId: string, reason: string) =>
-  call<Voucher>({
-    method: 'POST',
-    path: `${voucherPath(companyId, voucherId)}/late-entry`,
-    body: { reason },
-  });
 
 const periodPath = (companyId: string, periodId: string) =>
   `${companyPath(companyId)}/periods/${encodeURIComponent(periodId)}`;
@@ -715,6 +710,17 @@ export const recordMaterialReceipt = (
     body: input,
   });
 
+export const recordMaterialIssue = (
+  companyId: string,
+  projectId: string,
+  input: MaterialIssueInput,
+) =>
+  call<ProjectDetail>({
+    method: 'POST',
+    path: `${projectPath(companyId, projectId)}/materials/issues`,
+    body: input,
+  });
+
 export const recordEquipmentHire = (
   companyId: string,
   projectId: string,
@@ -725,28 +731,6 @@ export const recordEquipmentHire = (
     path: `${projectPath(companyId, projectId)}/equipment-hires`,
     body: input,
   });
-
-export type WorkEntryPath = 'attendance' | 'materials/movements' | 'equipment-hires';
-
-/** Corrects a day's work entry, or removes it when no input is given. */
-export const changeWorkEntry = (
-  companyId: string,
-  projectId: string,
-  path: WorkEntryPath,
-  entryId: string,
-  input?: object,
-) =>
-  call<ProjectDetail>({
-    method: input ? 'PUT' : 'DELETE',
-    path: `${projectPath(companyId, projectId)}/${path}/${entryId}`,
-    ...(input ? { body: input } : {}),
-  });
-
-export const cancelDocument = (
-  companyId: string,
-  kind: 'bills' | 'invoices' | 'netting' | 'expenses' | 'claims',
-  id: string,
-) => call<void>({ method: 'POST', path: `${companyPath(companyId)}/${kind}/${id}/cancel` });
 
 export const toggleProjectAttendanceBillable = (
   companyId: string,
@@ -788,6 +772,17 @@ export const createLabourBill = (companyId: string, projectId: string, body: Lab
   call<Bill>({
     method: 'POST',
     path: `${projectPath(companyId, projectId)}/labour-bills`,
+    body,
+  });
+
+export const recordProjectAttendanceWithBills = (
+  companyId: string,
+  projectId: string,
+  body: AttendanceWithBillsRequest,
+) =>
+  call<AttendanceWithBillsResponse>({
+    method: 'POST',
+    path: `${projectPath(companyId, projectId)}/attendance/with-bills`,
     body,
   });
 
@@ -849,12 +844,6 @@ export const toggleProjectWorkEntryBillable = (
     body: { isBillable },
   });
 
-export const approveProjectWorkEntry = (companyId: string, projectId: string, entryId: string) =>
-  call<ProjectDetail>({
-    method: 'POST',
-    path: `${projectPath(companyId, projectId)}/work-entries/${encodeURIComponent(entryId)}/approve`,
-  });
-
 export const createAgreedRateInvoice = (
   companyId: string,
   projectId: string,
@@ -889,28 +878,6 @@ export const updateProjectMilestone = (
     body: input,
   });
 
-export const submitProjectMilestoneClaim = (
-  companyId: string,
-  projectId: string,
-  milestoneId: string,
-  input: MilestoneClaimInput,
-) =>
-  call<ProjectDetail>({
-    method: 'POST',
-    path: `${projectPath(companyId, projectId)}/milestones/${encodeURIComponent(milestoneId)}/submit-claim`,
-    body: input,
-  });
-
-export const approveProjectMilestone = (
-  companyId: string,
-  projectId: string,
-  milestoneId: string,
-) =>
-  call<ProjectDetail>({
-    method: 'POST',
-    path: `${projectPath(companyId, projectId)}/milestones/${encodeURIComponent(milestoneId)}/approve`,
-  });
-
 export const createMilestoneInvoice = (
   companyId: string,
   projectId: string,
@@ -922,7 +889,7 @@ export const createMilestoneInvoice = (
     body: input,
   });
 
-export const requestProjectVariation = (
+export const createProjectVariation = (
   companyId: string,
   projectId: string,
   input: ProjectVariationInput,
@@ -930,28 +897,6 @@ export const requestProjectVariation = (
   call<ProjectDetail>({
     method: 'POST',
     path: `${projectPath(companyId, projectId)}/variations`,
-    body: input,
-  });
-
-export const approveProjectVariation = (
-  companyId: string,
-  projectId: string,
-  variationId: string,
-) =>
-  call<ProjectDetail>({
-    method: 'POST',
-    path: `${projectPath(companyId, projectId)}/variations/${encodeURIComponent(variationId)}/approve`,
-  });
-
-export const rejectProjectVariation = (
-  companyId: string,
-  projectId: string,
-  variationId: string,
-  input: VariationRejectInput = {},
-) =>
-  call<ProjectDetail>({
-    method: 'POST',
-    path: `${projectPath(companyId, projectId)}/variations/${encodeURIComponent(variationId)}/reject`,
     body: input,
   });
 
@@ -963,6 +908,35 @@ export const createVariationInvoice = (
   call<Invoice>({
     method: 'POST',
     path: `${projectPath(companyId, projectId)}/variation-invoices`,
+    body: input,
+  });
+
+export const getProjectPeriodBillingPreview = (
+  companyId: string,
+  projectId: string,
+  query: { periodFrom?: string; periodTo?: string; includePrior?: boolean } = {},
+) => {
+  const params = new URLSearchParams();
+  if (query.periodFrom) params.set('periodFrom', query.periodFrom);
+  if (query.periodTo) params.set('periodTo', query.periodTo);
+  if (query.includePrior !== undefined) {
+    params.set('includePrior', query.includePrior ? 'true' : 'false');
+  }
+  const qs = params.toString();
+  return call<ProjectPeriodPreviewResponse>({
+    method: 'GET',
+    path: `${projectPath(companyId, projectId)}/period-billing/preview${qs ? `?${qs}` : ''}`,
+  });
+};
+
+export const createProjectPeriodInvoice = (
+  companyId: string,
+  projectId: string,
+  input: ProjectPeriodBillingInput,
+) =>
+  call<Invoice>({
+    method: 'POST',
+    path: `${projectPath(companyId, projectId)}/period-billing/invoices`,
     body: input,
   });
 
@@ -1037,20 +1011,6 @@ export const checkPartyDuplicates = (
 
 export const getPartyLedger = (companyId: string, partyId: string) =>
   call<PartyLedger>({ method: 'GET', path: `${partyPath(companyId, partyId)}/ledger` });
-
-export const getPartyWorkStatement = (companyId: string, partyId: string) =>
-  call<WorkStatement>({ method: 'GET', path: `${partyPath(companyId, partyId)}/work-statement` });
-
-export interface WorkCreditResult {
-  bills: { id: string; supplierInvoiceNumber: string; amountPaise: number; siteCode: string | null }[];
-}
-
-export const creditPartyWork = (companyId: string, partyId: string, request: WorkCreditRequest) =>
-  call<WorkCreditResult>({
-    method: 'POST',
-    path: `${partyPath(companyId, partyId)}/work-credits`,
-    body: request,
-  });
 
 export const listPartyDocuments = (companyId: string, partyId: string) =>
   call<StoredDocument[]>({ method: 'GET', path: `${partyPath(companyId, partyId)}/documents` });
@@ -1219,49 +1179,6 @@ export const deletePaymentAttachment = (
 export const raiseDebitNote = (companyId: string, billId: string, input: DebitNoteInput) =>
   call<Bill>({ method: 'POST', path: `${billPath(companyId, billId)}/debit-notes`, body: input });
 
-export interface OwnerApprovalsResponse {
-  editRequests: EditRequest[];
-}
-
-export const listOwnerApprovals = () =>
-  call<OwnerApprovalsResponse>({ method: 'GET', path: '/owner/approvals' });
-
-export const listEditRequests = (
-  companyId: string,
-  filters?: {
-    status?: EditRequestStatus | 'all';
-    documentId?: string;
-  },
-) => {
-  const qs = new URLSearchParams();
-  if (filters?.status) qs.set('status', filters.status);
-  if (filters?.documentId) qs.set('documentId', filters.documentId);
-  const query = qs.toString();
-  return call<EditRequest[]>({
-    method: 'GET',
-    path: `${companyPath(companyId)}/edit-requests${query ? `?${query}` : ''}`,
-  });
-};
-
-export const createEditRequest = (companyId: string, input: CreateEditRequestInput) =>
-  call<EditRequest>({
-    method: 'POST',
-    path: `${companyPath(companyId)}/edit-requests`,
-    body: input,
-  });
-
-export const decideEditRequest = (
-  companyId: string,
-  editRequestId: string,
-  decision: EditRequestDecision,
-  comment: string,
-) =>
-  call<EditRequest>({
-    method: 'POST',
-    path: `${companyPath(companyId)}/edit-requests/${encodeURIComponent(editRequestId)}/decisions`,
-    body: { decision, comment },
-  });
-
 export const setPartyActive = (companyId: string, partyId: string, active: boolean) =>
   call<Party>({
     method: 'POST',
@@ -1332,11 +1249,11 @@ export const getOfflineSettings = () =>
 export const updateOfflineSettings = (limits: OfflineTimeLimits) =>
   call<OfflineTimeLimits>({ method: 'PUT', path: '/devices/settings', body: limits });
 
-export const approveDevice = (id: string, numberPrefix: string) =>
+export const enableDevice = (id: string, numberPrefix?: string) =>
   call<DeviceInfo>({
     method: 'POST',
-    path: `/devices/${encodeURIComponent(id)}/approve`,
-    body: { numberPrefix },
+    path: `/devices/${encodeURIComponent(id)}/enable`,
+    body: numberPrefix !== undefined ? { numberPrefix } : {},
   });
 
 export const revokeDevice = (id: string) =>
@@ -1361,7 +1278,6 @@ export const setMembership = (
   id: string,
   companyId: string,
   role: CompanyRole,
-  approvalLimitPaise?: number | null,
 ) =>
   call<ManagedUser>({
     method: 'PUT',
@@ -1369,7 +1285,6 @@ export const setMembership = (
     body: {
       companyId,
       role,
-      ...(approvalLimitPaise !== undefined ? { approvalLimitPaise } : {}),
     },
   });
 
@@ -1465,6 +1380,9 @@ export const createInvoice = (companyId: string, input: InvoiceInput) =>
 export const updateInvoice = (companyId: string, invoiceId: string, input: InvoiceInput) =>
   call<Invoice>({ method: 'PUT', path: invoicePath(companyId, invoiceId), body: input });
 
+export const deleteInvoice = (companyId: string, invoiceId: string) =>
+  call<null>({ method: 'DELETE', path: invoicePath(companyId, invoiceId) });
+
 export const getInvoiceHistory = (companyId: string, invoiceId: string) =>
   call<AuditEntry[]>({ method: 'GET', path: `${invoicePath(companyId, invoiceId)}/history` });
 
@@ -1477,6 +1395,28 @@ export const postInvoice = (
     method: 'POST',
     path: `${invoicePath(companyId, invoiceId)}/post`,
     body: accounts,
+  });
+
+export interface ShareInvoiceEmailInput {
+  to: string;
+  subject?: string;
+  message?: string;
+  layout?: 'standard' | 'client_bill';
+  includeDeferred?: boolean;
+  includePayments?: boolean;
+  includeUnbilledAttendance?: boolean;
+  includeLabourBreakdown?: boolean;
+}
+
+export const shareInvoiceByEmail = (
+  companyId: string,
+  invoiceId: string,
+  input: ShareInvoiceEmailInput,
+) =>
+  call<{ ok: boolean; to: string; subject: string }>({
+    method: 'POST',
+    path: `${invoicePath(companyId, invoiceId)}/share-email`,
+    body: input,
   });
 
 export const raiseCreditNote = (companyId: string, invoiceId: string, input: CreditNoteInput) =>
@@ -1552,11 +1492,10 @@ const receiptPath = (companyId: string, receiptId: string) =>
 
 export const listReceipts = (
   companyId: string,
-  options?: { partyId?: string; projectId?: string; unallocatedOnly?: boolean },
+  options?: { partyId?: string; unallocatedOnly?: boolean },
 ) => {
   const params = new URLSearchParams();
   if (options?.partyId) params.set('partyId', options.partyId);
-  if (options?.projectId) params.set('projectId', options.projectId);
   if (options?.unallocatedOnly) params.set('unallocatedOnly', 'true');
   const suffix = params.size > 0 ? `?${params.toString()}` : '';
   return call<ReceiptSummary[]>({ method: 'GET', path: `${receiptsPath(companyId)}${suffix}` });
@@ -2075,6 +2014,28 @@ export const recordPettyCashReconciliation = (
     body: input,
   });
 
+export const recordPettyCashReturn = (
+  companyId: string,
+  fundId: string,
+  input: PettyCashReturnInput,
+) =>
+  call<PettyCashFund>({
+    method: 'POST',
+    path: `${pettyCashFundPath(companyId, fundId)}/returns`,
+    body: input,
+  });
+
+export const recordPettyCashHandover = (
+  companyId: string,
+  fundId: string,
+  input: PettyCashHandoverInput,
+) =>
+  call<{ sourceFund: PettyCashFund; targetFund: PettyCashFund }>({
+    method: 'POST',
+    path: `${pettyCashFundPath(companyId, fundId)}/handovers`,
+    body: input,
+  });
+
 export const listPettyCashFundAttachments = (companyId: string, fundId: string) =>
   call<Record<string, StoredDocument[]>>({
     method: 'GET',
@@ -2589,23 +2550,10 @@ export const updateIntercompanyTransaction = (id: string, input: IntercompanyInp
     body: input,
   });
 
-export const submitIntercompanyTransaction = (id: string) =>
+export const postIntercompanyTransaction = (id: string) =>
   call<IntercompanyTransaction>({
     method: 'POST',
-    path: `/inter-company/${encodeURIComponent(id)}/submit`,
-  });
-
-export const approveIntercompanyTransaction = (id: string) =>
-  call<IntercompanyTransaction>({
-    method: 'POST',
-    path: `/inter-company/${encodeURIComponent(id)}/approve`,
-  });
-
-export const rejectIntercompanyTransaction = (id: string, reason: string) =>
-  call<IntercompanyTransaction>({
-    method: 'POST',
-    path: `/inter-company/${encodeURIComponent(id)}/reject`,
-    body: { reason },
+    path: `/inter-company/${encodeURIComponent(id)}/post`,
   });
 
 export const getGroupAccountMappings = (query?: { companyIds?: readonly string[] | null }) => {
@@ -2807,6 +2755,8 @@ export interface ExportReportParams {
   projectId?: string | null;
   siteId?: string | null;
   partyId?: string | null;
+  projectName?: string | null;
+  sort?: string | null;
   employeeId?: string | null;
   categoryId?: string | null;
   status?: string | null;
@@ -2823,47 +2773,15 @@ export function exportReportFile(
   );
 }
 
-export const previewClientBill = (companyId: string, request: ClientBillRequest) =>
-  call<ClientStatement>({
-    method: 'POST',
-    path: `${companyPath(companyId)}/client-bills/preview`,
-    body: request,
-  });
-
-export const createClientBill = (companyId: string, request: ClientBillRequest) =>
-  call<ClientBill>({ method: 'POST', path: `${companyPath(companyId)}/client-bills`, body: request });
-
-export const updateClientBill = (companyId: string, billId: string) =>
-  call<ClientBill>({
-    method: 'POST',
-    path: `${companyPath(companyId)}/client-bills/${billId}/update`,
-    body: {},
-  });
-
-export const listClientBills = (
-  companyId: string,
-  filters: { partyId?: string; projectId?: string },
-) =>
-  call<ClientBill[]>({
-    method: 'GET',
-    path: `${companyPath(companyId)}/client-bills${queryString(filters)}`,
-  });
-
-export const downloadClientBillPdf = (companyId: string, bill: Pick<ClientBill, 'id' | 'number'>) =>
-  fetchExportFile(
-    `${companyPath(companyId)}/client-bills/${bill.id}/pdf`,
-    {},
-    `client-bill-${bill.number}.pdf`,
-  );
-
 export function exportDocumentPdf(
   companyId: string,
   type: PrintableDocumentType,
   id: string,
+  options?: { layout?: 'standard' | 'client_bill' },
 ): Promise<ExportDownloadPayload> {
   return fetchExportFile(
     `${companyPath(companyId)}/exports/document`,
-    { type, id },
+    { type, id, ...(options?.layout ? { layout: options.layout } : {}) },
     `${type}-${id}.pdf`,
   );
 }

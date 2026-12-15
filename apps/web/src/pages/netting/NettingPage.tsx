@@ -31,14 +31,13 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, postNetting } from '../../api';
 import { DocumentStatusChip } from '../../components/StatusChip';
-import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface NettingData {
   company: CompanySummary;
   netting: Netting;
   history: AuditEntry[];
-  userId: string;
+  userId?: string;
 }
 
 const UNREACHABLE =
@@ -69,10 +68,6 @@ export function NettingPage() {
   const [posting, setPosting] = useState(false);
 
   const nettingsPath = `/c/${company.id}/netting`;
-  const canPostNow =
-    netting.status !== 'posted' &&
-    netting.status !== 'rejected' &&
-    can(company.role, 'accounting', 'post');
 
   const payableHref =
     netting.payable.source === 'bill' && netting.payable.billId
@@ -118,12 +113,7 @@ export function NettingPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack
-                direction="row"
-                spacing={1.5}
-                useFlexGap
-                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-              >
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   Balance adjustment {netting.nettingNumber}
                 </Typography>
@@ -135,17 +125,7 @@ export function NettingPage() {
               </Stack>
               <PageHelpLine />
             </Box>
-            {canPostNow && (
-              <Button
-                variant="contained"
-                startIcon={<PostAddIcon />}
-                disabled={posting}
-                onClick={() => void post()}
-              >
-                Post netting
-              </Button>
-            )}
-            {netting.status !== 'posted' && (
+            {netting.status === 'draft' && (
               <Stack direction="row" spacing={1.5}>
                 {can(company.role, 'accounting', 'edit') && (
                   <Button
@@ -156,13 +136,15 @@ export function NettingPage() {
                     Edit netting
                   </Button>
                 )}
-                {canPostNow && (
-                  <CancelDraftButton
-                    companyId={company.id}
-                    kind="netting"
-                    id={netting.id}
-                    onError={setError}
-                  />
+                {can(company.role, 'accounting', 'post') && (
+                  <Button
+                    variant="contained"
+                    startIcon={<PostAddIcon />}
+                    disabled={posting}
+                    onClick={() => void post()}
+                  >
+                    Post netting
+                  </Button>
                 )}
               </Stack>
             )}
@@ -170,6 +152,7 @@ export function NettingPage() {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
             <Grid size={{ xs: 12, sm: 6, md: 4 }}>

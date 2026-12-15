@@ -111,6 +111,7 @@ test.describe('F5.01 — Project and site records', () => {
 
     materialLedger = await createLedger('Structural steel purchases', 'expense');
     officeExpenseLedger = await createLedger('Site office utilities', 'expense');
+    await createLedger('Trade Payables', 'liability');
   });
 
   test.afterAll(async () => {
@@ -414,12 +415,12 @@ test.describe('F5.01 — Project and site records', () => {
       }),
     ).toBeVisible();
 
-    // 6. Submitting the pre-existing draft bill is also blocked while the project is closed.
+    // 6. Posting the pre-existing draft bill is also blocked while the project is closed.
     await appPage.goto(preCloseDraftUrl);
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Bill BS/2026/0101' }),
     ).toBeVisible();
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
     await expect(
       appPage.getByRole('alert').filter({
         hasText:
@@ -428,12 +429,12 @@ test.describe('F5.01 — Project and site records', () => {
     ).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');
 
-    // 7. Reopening the project allows cost submission again.
+    // 7. Reopening the project allows cost posting again.
     await ownerPage.getByRole('button', { name: 'Reopen project' }).click();
     await expect(ownerPage.getByLabel('Project status')).toHaveText('Active');
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Bill status')).toHaveText(/^(Submitted|Approved)$/);
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
 
     await ownerContext.close();
   });

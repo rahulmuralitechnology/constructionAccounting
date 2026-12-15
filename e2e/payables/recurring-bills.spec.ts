@@ -57,7 +57,7 @@ test.describe('F2.13 Recurring expense bills', () => {
   const internetReference = `SUBS-${internetStart.slice(0, 7)}`;
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let auditorApi: APIRequestContext;
+  let outsiderApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let rentLedger: Ledger;
@@ -81,10 +81,9 @@ test.describe('F2.13 Recurring expense bills', () => {
     company = await createCompanyViaApi(ownerApi, 'Recurring bills');
     accountant = createUser('rb-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    // Two-role model: no read-only role, so the outsider has no access to this company.
-    const auditor = createUser('rb-outsider');
+    const outsider = createUser('rb-outsider');
     accountantApi = await login(accountant);
-    auditorApi = await login(auditor);
+    outsiderApi = await login(outsider);
 
     const ledger = async (name: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -110,7 +109,7 @@ test.describe('F2.13 Recurring expense bills', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await auditorApi.dispose();
+    await outsiderApi.dispose();
   });
 
   test('a monthly template generates a draft bill on its schedule', async ({ appPage }) => {
@@ -183,7 +182,7 @@ test.describe('F2.13 Recurring expense bills', () => {
     await expect(appPage.getByRole('table', { name: 'Bill lines' })).toContainText(
       'Rent for Baner site office',
     );
-    await expect(appPage.getByRole('button', { name: 'Submit for approval' })).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Confirm (Post to accounts)' })).toBeVisible();
 
     // Opening bills again on the same day does not generate the bill twice.
     await appPage.reload();
@@ -269,7 +268,7 @@ test.describe('F2.13 Recurring expense bills', () => {
       totalPaise: 5_310_000,
     });
 
-    // Accountants see reminders; a user without access to the company sees and does nothing.
+    // Accountants see reminders; users outside the company cannot add templates or generate bills.
     const nextRent = occurrenceDate(rentStart, 'monthly', 1);
     const reminders = await accountantApi.get(`${base}/reminders?asOf=${addDays(nextRent, -3)}`);
     expect(reminders.status()).toBe(200);
@@ -278,13 +277,10 @@ test.describe('F2.13 Recurring expense bills', () => {
         (reminder) => reminder.recurringBillId === rent.id,
       ),
     ).toMatchObject({ kind: 'upcoming', date: nextRent, action: 'draft' });
-    expect(
-      (await auditorApi.get(`${base}/reminders?asOf=${addDays(nextRent, -3)}`)).status(),
-    ).toBe(403);
-    expect((await auditorApi.post(`${base}/run`, { data: { asOf: today } })).status()).toBe(403);
+    expect((await outsiderApi.post(`${base}/run`, { data: { asOf: today } })).status()).toBe(403);
     const { id: _id, ...input } = rent;
     void _id;
-    expect((await auditorApi.post(base, { data: input })).status()).toBe(403);
+    expect((await outsiderApi.post(base, { data: input })).status()).toBe(403);
 
     // Generation cannot run far ahead, and repeating a run creates nothing new.
     const ahead = await accountantApi.post(`${base}/run`, {

@@ -1,11 +1,11 @@
 import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
+// import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-import Typography from '@mui/material/Typography';
+// import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import {
@@ -55,14 +55,15 @@ const columns: GridColDef<BillSummary>[] = [
     width: 130,
     valueFormatter: (value: string) => formatIsoDate(value),
   },
-  {
-    field: 'subtotalPaise',
-    headerName: 'Amount',
-    width: 140,
-    type: 'number',
-    valueFormatter: money,
-  },
-  { field: 'taxPaise', headerName: 'GST', width: 130, type: 'number', valueFormatter: money },
+  // Tax columns hidden — tax features disabled
+  // {
+  //   field: 'subtotalPaise',
+  //   headerName: 'Amount',
+  //   width: 140,
+  //   type: 'number',
+  //   valueFormatter: money,
+  // },
+  // { field: 'taxPaise', headerName: 'GST', width: 130, type: 'number', valueFormatter: money },
   { field: 'totalPaise', headerName: 'Total', width: 150, type: 'number', valueFormatter: money },
   {
     field: 'outstandingPaise',
@@ -83,24 +84,24 @@ const columns: GridColDef<BillSummary>[] = [
       />
     ),
   },
-  {
-    field: 'inputTaxEligible',
-    headerName: 'Claimable GST (ITC)',
-    width: 155,
-    renderCell: ({ row }) =>
-      row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
-        <Typography variant="body2" color="text.secondary">
-          —
-        </Typography>
-      ) : (
-        <Chip
-          size="small"
-          color={row.inputTaxEligible === false ? 'warning' : 'success'}
-          variant={row.inputTaxEligible === false ? 'filled' : 'outlined'}
-          label={row.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
-        />
-      ),
-  },
+  // {
+  //   field: 'inputTaxEligible',
+  //   headerName: 'Claimable GST (ITC)',
+  //   width: 155,
+  //   renderCell: ({ row }) =>
+  //     row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
+  //       <Typography variant="body2" color="text.secondary">
+  //         —
+  //       </Typography>
+  //     ) : (
+  //       <Chip
+  //         size="small"
+  //         color={row.inputTaxEligible === false ? 'warning' : 'success'}
+  //         variant={row.inputTaxEligible === false ? 'filled' : 'outlined'}
+  //         label={row.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
+  //       />
+  //     ),
+  // },
 ];
 
 export function BillsPage() {
@@ -116,7 +117,7 @@ export function BillsPage() {
         <CompanyHeader
           company={company}
           title="Purchase Bills"
-          subtitle="Supplier and subcontractor bills to review, approve, and pay"
+          subtitle="Supplier and subcontractor bills to confirm, post, and pay"
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button
@@ -158,8 +159,8 @@ export function BillsPage() {
               noRowsOverlay: () => (
                 <EmptyStateCard
                   title="No bills yet."
-                  description="Record bills you receive from material suppliers or subcontractors so you can track GST, TDS, and what is unpaid."
-                  example="e.g. a cement, steel, or subcontractor bill with GST"
+                  description="Record bills you receive from material suppliers or subcontractors so you can track amounts and what is unpaid."
+                  example="e.g. a cement, steel, or subcontractor bill"
                   actionLabel={can(company.role, 'accounting', 'create') ? 'Add your first purchase bill' : undefined}
                   actionDisabled={isOfflineReadOnly}
                   onAction={() => navigate(`/c/${company.id}/bills/new`)}

@@ -15,7 +15,7 @@ import {
   type OfficeExpenseSummary,
 } from './expense';
 import type { AccountingPeriod, FinancialYear, IsoDate } from './financial-year';
-import type { PettyCashFund } from './petty-cash';
+import type { PettyCashFund, PettyCashSpendKind } from './petty-cash';
 import {
   isReimbursementInProjectScope,
   type EmployeeReimbursement,
@@ -24,24 +24,18 @@ import {
 
 export const EXPENSE_REPORT_STATUSES = [
   'draft',
-  'submitted',
-  'approved',
   'posted',
   'settled',
   'outstanding',
-  'rejected',
 ] as const;
 
 export type ExpenseReportStatus = (typeof EXPENSE_REPORT_STATUSES)[number];
 
 export const EXPENSE_REPORT_STATUS_LABELS: Record<ExpenseReportStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
   posted: 'Posted',
   settled: 'Settled',
   outstanding: 'Outstanding',
-  rejected: 'Rejected',
 };
 
 export function isExpenseReportStatus(value: unknown): value is ExpenseReportStatus {
@@ -168,6 +162,7 @@ export interface PettyCashReportRow {
   custodianName: string;
   entryNumber: string;
   entryDate: IsoDate;
+  spendKind?: PettyCashSpendKind | null;
   categoryId: string | null;
   categoryName: string;
   payeeName: string;
@@ -310,18 +305,12 @@ function matchesOfficeExpenseStatus(
   expenseStatus: OfficeExpenseStatus,
   filterStatus: ExpenseReportStatus | null,
 ): boolean {
-  if (filterStatus === null) return expenseStatus !== 'rejected';
+  if (filterStatus === null) return true;
   switch (filterStatus) {
     case 'draft':
       return expenseStatus === 'draft';
-    case 'submitted':
-      return expenseStatus === 'submitted';
-    case 'approved':
-      return expenseStatus === 'approved';
     case 'posted':
       return expenseStatus === 'posted';
-    case 'rejected':
-      return expenseStatus === 'rejected';
     case 'settled':
     case 'outstanding':
       return false;
@@ -332,20 +321,14 @@ function matchesTadaClaimStatus(
   claimStatus: ClaimStatus,
   filterStatus: ExpenseReportStatus | null,
 ): boolean {
-  if (filterStatus === null) return claimStatus !== 'rejected';
+  if (filterStatus === null) return true;
   switch (filterStatus) {
     case 'draft':
       return claimStatus === 'draft';
-    case 'submitted':
-      return claimStatus === 'submitted' || claimStatus === 'returned';
-    case 'approved':
-      return claimStatus === 'approved';
     case 'posted':
       return claimStatus === 'posted';
     case 'settled':
       return claimStatus === 'settled';
-    case 'rejected':
-      return claimStatus === 'rejected';
     case 'outstanding':
       return false;
   }
@@ -362,10 +345,7 @@ function matchesAdvanceStatus(
     case 'outstanding':
       return advanceStatus === 'open' || advanceStatus === 'part_settled';
     case 'draft':
-    case 'submitted':
-    case 'approved':
     case 'posted':
-    case 'rejected':
       return false;
   }
 }
@@ -381,10 +361,7 @@ function matchesReimbursementStatus(
     case 'outstanding':
       return rowStatus === 'payable';
     case 'draft':
-    case 'submitted':
-    case 'approved':
     case 'posted':
-    case 'rejected':
       return false;
   }
 }
@@ -473,8 +450,8 @@ export function scopeExpenseReportInputsToProjects(
  *   Matched directly on office expenses, TA/DA claims, and advances; via `entry ?? fund` on
  *   petty cash; and via linked claims on employee reimbursements.
  * - Status (`status`):
- *   `null` includes all non-rejected records; `{ draft, submitted, approved, posted, settled, outstanding }`
- *   form a mutually-exclusive partition of all non-rejected records across all 5 streams.
+ *   `null` includes all records; `{ draft, posted, settled, outstanding }`
+ *   form a mutually-exclusive partition of records across all 5 streams.
  */
 export function buildExpenseReport(
   inputs: ExpenseReportInputs,
@@ -822,8 +799,10 @@ export function buildExpenseReport(
             custodianName: fund.custodianName,
             entryNumber: entry.entryNumber,
             entryDate: entry.entryDate,
+            spendKind: entry.spendKind ?? null,
             categoryId: entry.categoryId,
-            categoryName: entry.categoryName ?? 'Uncategorized',
+            categoryName:
+              entry.categoryName ?? (entry.spendKind === 'self_ta' ? 'Self TA' : 'Uncategorized'),
             payeeName: entry.payeeName.trim() || entry.partyName?.trim() || '',
             description: entry.description,
             projectId: effectiveProjectId,
@@ -837,7 +816,10 @@ export function buildExpenseReport(
             status: 'posted',
             amountPaise: entry.amountPaise,
           });
-        } else if (!filters.categoryId) {
+        } else if (
+          !filters.categoryId &&
+          (entry.entryType === 'float' || entry.entryType === 'replenishment')
+        ) {
           pettyCashReplenishmentPaise += entry.amountPaise;
         }
       }

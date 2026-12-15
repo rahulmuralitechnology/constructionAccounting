@@ -438,7 +438,7 @@ export function ProjectReportsPage() {
       },
       { field: 'partyName', headerName: 'Client', flex: 1, minWidth: 155 },
       paiseColumn<ProjectReportInvoiceRow>('subtotalPaise', 'Subtotal'),
-      paiseColumn<ProjectReportInvoiceRow>('taxPaise', 'GST', 115),
+      // paiseColumn<ProjectReportInvoiceRow>('taxPaise', 'GST', 115),
       paiseColumn<ProjectReportInvoiceRow>('totalPaise', 'Total'),
       paiseColumn<ProjectReportInvoiceRow>('retentionHeldPaise', 'Retention held', 135),
       paiseColumn<ProjectReportInvoiceRow>('creditNotePaise', 'Credit notes', 130),
@@ -472,8 +472,8 @@ export function ProjectReportsPage() {
         ),
       },
       { field: 'reason', headerName: 'Reason', flex: 1, minWidth: 200 },
-      paiseColumn<ProjectReportCreditNoteRow>('amountPaise', 'Pre-tax'),
-      paiseColumn<ProjectReportCreditNoteRow>('taxPaise', 'GST', 115),
+      paiseColumn<ProjectReportCreditNoteRow>('amountPaise', 'Amount'),
+      // paiseColumn<ProjectReportCreditNoteRow>('taxPaise', 'GST', 115),
       paiseColumn<ProjectReportCreditNoteRow>('totalPaise', 'Total'),
     ],
     [company.id],
@@ -515,7 +515,7 @@ export function ProjectReportsPage() {
       paiseColumn<ProjectReportContractorBillRow>('retentionHeldPaise', 'Retention', 120),
       paiseColumn<ProjectReportContractorBillRow>('recoveryPaise', 'Recoveries', 120),
       paiseColumn<ProjectReportContractorBillRow>('otherDeductionPaise', 'Other ded.', 120),
-      paiseColumn<ProjectReportContractorBillRow>('tdsPaise', 'TDS', 110),
+      // paiseColumn<ProjectReportContractorBillRow>('tdsPaise', 'TDS', 110),
       paiseColumn<ProjectReportContractorBillRow>('netPayablePaise', 'Net payable', 130),
       paiseColumn<ProjectReportContractorBillRow>('paidPaise', 'Paid', 120),
       paiseColumn<ProjectReportContractorBillRow>('outstandingPaise', 'Outstanding', 130),
@@ -1100,7 +1100,7 @@ export function ProjectReportsPage() {
                         <SummaryStat
                           label="Gross billed subtotal"
                           value={formatPaise(billing.grossBilledSubtotalPaise)}
-                          hint={`${billing.postedCount} posted invoice(s) · GST ${formatPaise(billing.postedTaxPaise)}`}
+                          hint={`${billing.postedCount} posted invoice(s)`}
                         />
                       </Grid>
                       <Grid size={{ xs: 6, md: 3 }}>
@@ -1137,7 +1137,7 @@ export function ProjectReportsPage() {
                               <TableRow>
                                 <TableCell>Backlog stream</TableCell>
                                 <TableCell align="right">Items</TableCell>
-                                <TableCell align="right">Pre-tax amount</TableCell>
+                                <TableCell align="right">Amount</TableCell>
                               </TableRow>
                             </TableHead>
                             <TableBody>
@@ -1151,7 +1151,7 @@ export function ProjectReportsPage() {
                                 </TableCell>
                               </TableRow>
                               <TableRow>
-                                <TableCell>Approved agreed-rate work entries</TableCell>
+                                <TableCell>Agreed-rate work entries</TableCell>
                                 <TableCell align="right" sx={numSx}>
                                   {billing.unbilledBacklog.agreedRateCount}
                                 </TableCell>
@@ -1160,7 +1160,7 @@ export function ProjectReportsPage() {
                                 </TableCell>
                               </TableRow>
                               <TableRow>
-                                <TableCell>Approved contract milestones</TableCell>
+                                <TableCell>Contract milestones</TableCell>
                                 <TableCell align="right" sx={numSx}>
                                   {billing.unbilledBacklog.milestonesCount}
                                 </TableCell>
@@ -1169,7 +1169,7 @@ export function ProjectReportsPage() {
                                 </TableCell>
                               </TableRow>
                               <TableRow>
-                                <TableCell>Approved variations</TableCell>
+                                <TableCell>Variations</TableCell>
                                 <TableCell align="right" sx={numSx}>
                                   {billing.unbilledBacklog.variationsCount}
                                 </TableCell>
@@ -1207,7 +1207,7 @@ export function ProjectReportsPage() {
                                 <TableCell align="right">Invoices</TableCell>
                                 <TableCell align="right">Subtotal</TableCell>
                                 <TableCell align="right">Markup</TableCell>
-                                <TableCell align="right">GST</TableCell>
+                                {/* GST column hidden while tax is disabled */}
                                 <TableCell align="right">Total</TableCell>
                                 <TableCell align="right">Retention held</TableCell>
                               </TableRow>
@@ -1215,7 +1215,7 @@ export function ProjectReportsPage() {
                             <TableBody>
                               {billing.byBillingMode.length === 0 ? (
                                 <TableRow>
-                                  <TableCell colSpan={7}>
+                                  <TableCell colSpan={6}>
                                     <Typography variant="body2" color="text.secondary">
                                       No posted invoices match the current filter.
                                     </Typography>
@@ -1233,9 +1233,6 @@ export function ProjectReportsPage() {
                                     </TableCell>
                                     <TableCell align="right" sx={numSx}>
                                       {formatPaise(row.markupPaise)}
-                                    </TableCell>
-                                    <TableCell align="right" sx={numSx}>
-                                      {formatPaise(row.taxPaise)}
                                     </TableCell>
                                     <TableCell align="right" sx={boldNumSx}>
                                       {formatPaise(row.totalPaise)}
@@ -1302,17 +1299,14 @@ export function ProjectReportsPage() {
                         <SummaryStat
                           label="Contractor gross billed"
                           value={formatPaise(contractorCosts.totals.grossTotalPaise)}
-                          hint={`${contractorCosts.totals.billCount} posted bill(s) · Pre-tax ${formatPaise(contractorCosts.totals.subtotalPaise)}`}
+                          hint={`${contractorCosts.totals.billCount} posted bill(s)`}
                         />
                       </Grid>
                       <Grid size={{ xs: 6, md: 3 }}>
                         <SummaryStat
-                          label="Total deductions & TDS"
-                          value={formatPaise(
-                            contractorCosts.totals.totalDeductionsPaise +
-                            contractorCosts.totals.tdsPaise,
-                          )}
-                          hint={`Adv. ${formatPaise(contractorCosts.totals.advanceRecoveryPaise)} · Ret. ${formatPaise(contractorCosts.totals.retentionHeldPaise)} · TDS ${formatPaise(contractorCosts.totals.tdsPaise)}`}
+                          label="Total deductions"
+                          value={formatPaise(contractorCosts.totals.totalDeductionsPaise)}
+                          hint={`Adv. ${formatPaise(contractorCosts.totals.advanceRecoveryPaise)} · Ret. ${formatPaise(contractorCosts.totals.retentionHeldPaise)}`}
                         />
                       </Grid>
                       <Grid size={{ xs: 6, md: 3 }}>
@@ -1347,7 +1341,7 @@ export function ProjectReportsPage() {
                               <TableCell align="right">Retention held</TableCell>
                               <TableCell align="right">Recoveries</TableCell>
                               <TableCell align="right">Other ded.</TableCell>
-                              <TableCell align="right">TDS</TableCell>
+                              {/* TDS column hidden while tax is disabled */}
                               <TableCell align="right">Net payable</TableCell>
                               <TableCell align="right">Paid</TableCell>
                               <TableCell align="right">Outstanding</TableCell>
@@ -1358,7 +1352,7 @@ export function ProjectReportsPage() {
                           <TableBody>
                             {contractorCosts.byContractor.length === 0 ? (
                               <TableRow>
-                                <TableCell colSpan={14}>
+                                <TableCell colSpan={13}>
                                   <Typography variant="body2" color="text.secondary">
                                     No posted labour contractor or subcontractor bills match the
                                     current filter.
@@ -1387,9 +1381,6 @@ export function ProjectReportsPage() {
                                   </TableCell>
                                   <TableCell align="right" sx={numSx}>
                                     {formatPaise(row.otherDeductionPaise)}
-                                  </TableCell>
-                                  <TableCell align="right" sx={numSx}>
-                                    {formatPaise(row.tdsPaise)}
                                   </TableCell>
                                   <TableCell align="right" sx={boldNumSx}>
                                     {formatPaise(row.netPayablePaise)}
@@ -1432,9 +1423,6 @@ export function ProjectReportsPage() {
                               </TableCell>
                               <TableCell align="right" sx={boldNumSx}>
                                 {formatPaise(contractorCosts.totals.otherDeductionPaise)}
-                              </TableCell>
-                              <TableCell align="right" sx={boldNumSx}>
-                                {formatPaise(contractorCosts.totals.tdsPaise)}
                               </TableCell>
                               <TableCell align="right" sx={boldNumSx}>
                                 {formatPaise(contractorCosts.totals.netPayablePaise)}
@@ -1502,7 +1490,7 @@ export function ProjectReportsPage() {
                                 </TableCell>
                               </TableRow>
                               <TableRow>
-                                <TableCell>Approved variations</TableCell>
+                                <TableCell>Variations</TableCell>
                                 <TableCell align="right" sx={numSx}>
                                   {formatPaise(profitability.approvedVariationsPaise)}
                                 </TableCell>
@@ -1614,16 +1602,16 @@ export function ProjectReportsPage() {
                             </TableHead>
                             <TableBody>
                               <TableRow>
-                                <TableCell>Approved &amp; unbilled</TableCell>
+                                <TableCell>Unbilled</TableCell>
                                 <TableCell align="right" sx={numSx}>
-                                  {profitability.variations.approvedUnbilledCount}
+                                  {profitability.variations.unbilledCount}
                                 </TableCell>
                                 <TableCell align="right" sx={numSx}>
-                                  {formatPaise(profitability.variations.approvedUnbilledPaise)}
+                                  {formatPaise(profitability.variations.unbilledPaise)}
                                 </TableCell>
                               </TableRow>
                               <TableRow>
-                                <TableCell>Approved &amp; billed</TableCell>
+                                <TableCell>Billed</TableCell>
                                 <TableCell align="right" sx={numSx}>
                                   {profitability.variations.billedCount}
                                 </TableCell>
@@ -1631,32 +1619,14 @@ export function ProjectReportsPage() {
                                   {formatPaise(profitability.variations.billedPaise)}
                                 </TableCell>
                               </TableRow>
-                              <TableRow>
-                                <TableCell>Pending approval (excluded)</TableCell>
-                                <TableCell align="right" sx={numSx}>
-                                  {profitability.variations.pendingCount}
-                                </TableCell>
-                                <TableCell align="right" sx={numSx}>
-                                  {formatPaise(profitability.variations.pendingPaise)}
-                                </TableCell>
-                              </TableRow>
-                              <TableRow>
-                                <TableCell>Rejected (excluded)</TableCell>
-                                <TableCell align="right" sx={numSx}>
-                                  {profitability.variations.rejectedCount}
-                                </TableCell>
-                                <TableCell align="right" sx={numSx}>
-                                  {formatPaise(profitability.variations.rejectedPaise)}
-                                </TableCell>
-                              </TableRow>
                             </TableBody>
                             <TableFooter>
                               <TableRow>
                                 <TableCell sx={{ fontWeight: 700, color: 'text.primary' }}>
-                                  Effective approved variations
+                                  Total variations
                                 </TableCell>
                                 <TableCell align="right" sx={boldNumSx}>
-                                  {profitability.variations.approvedUnbilledCount +
+                                  {profitability.variations.unbilledCount +
                                     profitability.variations.billedCount}
                                 </TableCell>
                                 <TableCell align="right" sx={boldNumSx}>

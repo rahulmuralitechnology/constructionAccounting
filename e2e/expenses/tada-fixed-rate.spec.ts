@@ -11,12 +11,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
   await openCompanySection(page, company, 'All Accounts');
@@ -50,7 +45,6 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
   let accountantApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let project: Project;
   let site: DimensionValue;
   let travelLedger: Ledger;
@@ -75,7 +69,6 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
 
     accountant = createUser('tada-rate-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('tada-rate-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -110,21 +103,6 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
       },
     );
     expect(siblingSiteRes.status()).toBe(201);
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/claim`, {
-      data: {
-        steps: [
-          {
-            name: 'Admin claim approval',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok()).toBe(true);
   });
 
   test.afterEach(async () => {
@@ -367,37 +345,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await listRow.click();
     await expect(heading).toBeVisible();
 
-    // 7. Submit, approve, and post the fixed-rate claim end-to-end.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
-    await signOutUi(appPage);
-
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(inboxRow).toContainText('Employee claims');
-    await expect(inboxRow).toContainText(formatPaise(224_000));
-    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
-
-    await expect(heading).toBeVisible();
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await approvalRegion.getByRole('button', { name: 'Approve' }).click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog.getByLabel('Comment').fill('Distance and grade allowance verified.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await appPage
-      .getByRole('grid', { name: 'TA/DA claims' })
-      .getByRole('row', { name: new RegExp(claimNumber) })
-      .click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
+    // 7. Post the fixed-rate claim directly end-to-end.
     await appPage.getByRole('button', { name: 'Post claim' }).click();
 
     const postDialog = appPage.getByRole('dialog', {

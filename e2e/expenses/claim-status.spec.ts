@@ -13,12 +13,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -114,7 +109,6 @@ test.describe('F4.06 — Claim status tracking', () => {
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
   let travelLedger: Ledger;
   let lodgingLedger: Ledger;
@@ -141,7 +135,6 @@ test.describe('F4.06 — Claim status tracking', () => {
 
     accountant = createUser('claim-status-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('claim-status-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -168,21 +161,6 @@ test.describe('F4.06 — Claim status tracking', () => {
     });
     expect(empRes.status()).toBe(201);
     employee = (await empRes.json()) as Party;
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/claim`, {
-      data: {
-        steps: [
-          {
-            name: 'Finance claim review',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok()).toBe(true);
   });
 
   test.afterEach(async () => {
@@ -190,7 +168,7 @@ test.describe('F4.06 — Claim status tracking', () => {
     await accountantApi.dispose();
   });
 
-  test('claim moves through draft, submitted, returned for correction (edited and resubmitted), approved, posted, and settled', async ({
+  test('claim moves through draft, edit, posted (confirmed), and settled', async ({
     appPage,
   }) => {
     test.setTimeout(60_000);
@@ -259,8 +237,7 @@ test.describe('F4.06 — Claim status tracking', () => {
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
     await expect(appPage.getByRole('region', { name: 'Claim lifecycle' })).toContainText('Draft');
     await expect(appPage.getByRole('button', { name: 'Edit claim' })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Submit for approval' })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Post claim' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Post claim' })).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Settle claim' })).toHaveCount(0);
 
     // Verify Draft filter on ClaimsPage.
@@ -270,76 +247,17 @@ test.describe('F4.06 — Claim status tracking', () => {
     await expect(claimsGrid.getByRole('row', { name: new RegExp(claimNumber) })).toContainText(
       'Draft',
     );
-    await chooseSelectOption(appPage, 'Filter by status', 'Submitted');
+    await chooseSelectOption(appPage, 'Filter by status', 'Posted');
     await expect(claimsGrid.getByRole('row', { name: new RegExp(claimNumber) })).toHaveCount(0);
     await chooseSelectOption(appPage, 'Filter by status', 'All statuses');
     await claimsGrid.getByRole('row', { name: new RegExp(claimNumber) }).click();
     await expect(heading).toBeVisible();
 
-    // 2. Submitted: submit for approval; verify awaiting-approval claim is not editable or postable.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await expect(appPage.getByRole('button', { name: 'Edit claim' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Submit for approval' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Post claim' })).toHaveCount(0);
-
-    await appPage.getByRole('button', { name: 'All travel & site claims' }).click();
-    await chooseSelectOption(appPage, 'Filter by status', 'Submitted');
-    await expect(claimsGrid.getByRole('row', { name: new RegExp(claimNumber) })).toContainText(
-      'Submitted',
-    );
-    await signOutUi(appPage);
-
-    // 3. Returned for correction: approver returns claim with comment from Approvals inbox.
-    const returnComment = 'Attach hotel tax breakdown and correct taxi fare';
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const firstInboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(firstInboxRow).toContainText(formatPaise(435_000));
-    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
-
-    await expect(heading).toBeVisible();
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await approvalRegion.getByRole('button', { name: 'Return for correction' }).click();
-    const returnDialog = appPage.getByRole('dialog', { name: 'Return claim for correction' });
-    await returnDialog.getByLabel('Comment').fill(returnComment);
-    await returnDialog.getByRole('button', { name: 'Return' }).click();
-    await expect(returnDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText(
-      'Returned for correction',
-    );
-    await signOutUi(appPage);
-
-    // 4. Edit & resubmit returned claim -> transitions back to Submitted.
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await chooseSelectOption(appPage, 'Filter by status', 'Returned for correction');
-    const returnedGridRow = claimsGrid.getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(returnedGridRow).toContainText('Returned for correction');
-    await returnedGridRow.click();
-
-    await expect(heading).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText(
-      'Returned for correction',
-    );
-    await expect(appPage.getByRole('region', { name: 'Claim lifecycle' })).toContainText(
-      'Returned for correction',
-    );
-    await expect(appPage.getByLabel('Returned for correction')).toContainText(returnComment);
-    await expect(appPage.getByRole('button', { name: 'Edit claim' })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Resubmit for approval' })).toBeVisible();
-
+    // 2. Edit draft claim and save changes.
     await appPage.getByRole('button', { name: 'Edit claim' }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: `Edit Travel & Site Claim ${claimNumber}` }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText(
-      'Returned for correction',
-    );
-    await expect(appPage.getByLabel('Returned for correction')).toContainText(returnComment);
 
     const editLine1 = appPage.getByRole('region', { name: 'Expense line 1' });
     await editLine1.getByLabel(/^Description/).fill('Airport to site shared taxi (corrected)');
@@ -352,51 +270,10 @@ test.describe('F4.06 — Claim status tracking', () => {
     await appPage.getByRole('button', { name: 'Save changes' }).click();
 
     await expect(heading).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText(
-      'Returned for correction',
-    );
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
     await expect(appPage.getByLabel('Claim total')).toHaveText(formatPaise(420_000));
 
-    await appPage.getByRole('button', { name: 'Resubmit for approval' }).click();
-    await expect(appPage.getByText('Resubmitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await expect(appPage.getByLabel('Returned for correction')).toHaveCount(0);
-    await signOutUi(appPage);
-
-    // 5. Approved: approver approves the resubmitted claim.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const resubmittedInboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(resubmittedInboxRow).toContainText(formatPaise(420_000));
-    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
-
-    await expect(heading).toBeVisible();
-    await appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('button', { name: 'Approve' })
-      .click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog.getByLabel('Comment').fill('Corrected taxi fare and hotel bill verified.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(approveDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    // 6. Posted: accountant posts approved claim to Employee Reimbursements Payable (liability).
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await chooseSelectOption(appPage, 'Filter by status', 'Approved');
-    const approvedGridRow = claimsGrid.getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(approvedGridRow).toContainText('Approved');
-    await approvedGridRow.click();
-
-    await expect(heading).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await expect(appPage.getByRole('button', { name: 'Post claim' })).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Settle claim' })).toHaveCount(0);
-
+    // 3. Posted: post draft claim to Employee Reimbursements Payable (liability).
     await appPage.getByRole('button', { name: 'Post claim' }).click();
     const postDialog = appPage.getByRole('dialog', {
       name: `Post TA/DA claim ${claimNumber}`,
@@ -488,10 +365,11 @@ test.describe('F4.06 — Claim status tracking', () => {
     await expect(appPage.getByLabel('Payable to party')).toHaveText(formatPaise(0));
   });
 
-  test('rejected claim cannot be posted or settled, but can be corrected and resubmitted', async ({ appPage }) => {
+  test('draft claim cannot be settled before posting, and posted claim cannot be edited or re-posted', async ({
+    appPage,
+  }) => {
     const pngBuffer = makeReceiptPng();
     const travelDay = `${todayInIndia().slice(0, 7)}-09`;
-    const rejectionReason = 'Personal weekend trip is not eligible for company reimbursement.';
 
     await signInUi(appPage, accountant);
     await openCompanySection(appPage, company, 'Travel & Site Claims');
@@ -504,18 +382,18 @@ test.describe('F4.06 — Claim status tracking', () => {
     await fillDate(appPage, appPage, /^To date/, travelDay);
     await appPage.getByLabel(/^Origin/).fill('Pune');
     await appPage.getByLabel(/^Destination/).fill('Lonavala');
-    await appPage.getByLabel(/^Purpose/).fill('Unauthorised weekend cab fare');
+    await appPage.getByLabel(/^Purpose/).fill('Bridge site cab fare');
 
     const line1 = appPage.getByRole('region', { name: 'Expense line 1' });
     await fillDate(line1, appPage, /^Expense date/, travelDay);
     await line1.getByRole('combobox', { name: /^Expense type/ }).click();
     await appPage.getByRole('option', { name: 'Taxi', exact: true }).click();
-    await line1.getByLabel(/^Description/).fill('Weekend cab hire');
+    await line1.getByLabel(/^Description/).fill('Site cab hire');
     await line1.getByLabel(/^Amount \(₹\)/).fill('1500');
     await line1.getByRole('combobox', { name: /^Expense ledger/ }).click();
     await appPage.getByRole('option', { name: travelLedger.name }).click();
     await appPage.getByLabel('Receipt file for line 1').setInputFiles({
-      name: 'weekend-cab.png',
+      name: 'site-cab.png',
       mimeType: 'image/png',
       buffer: pngBuffer,
     });
@@ -527,57 +405,46 @@ test.describe('F4.06 — Claim status tracking', () => {
     });
     await expect(heading).toBeVisible();
     const claimNumber = (await heading.textContent())!.replace('Travel & site claim ', '').trim();
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await signOutUi(appPage);
+    const draftListRes = await accountantApi.get(`/api/c/${company.id}/claims?status=draft`);
+    expect(draftListRes.ok()).toBe(true);
+    const draftList = (await draftListRes.json()) as ExpenseClaimSummary[];
+    const draftSummary = draftList.find((item) => item.claimNumber === claimNumber);
+    expect(draftSummary).toBeDefined();
+    const claimId = draftSummary!.id;
 
-    // Approver rejects the claim from Approvals inbox.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
-    await expect(heading).toBeVisible();
+    // Draft claim cannot be settled before posting (409).
+    const settleDraftRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/settle`, {
+      data: {
+        settlementDate: travelDay,
+        settledFromLedgerId: bankLedger.id,
+        mode: 'bank_transfer',
+      },
+    });
+    expect(settleDraftRes.status()).toBe(409);
 
-    await appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('button', { name: 'Reject' })
-      .click();
-    const rejectDialog = appPage.getByRole('dialog', { name: 'Reject claim' });
-    await rejectDialog.getByLabel('Comment').fill(rejectionReason);
-    await rejectDialog.getByRole('button', { name: 'Reject' }).click();
-    await expect(rejectDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Rejected');
-    await signOutUi(appPage);
+    // Post claim directly from cash/bank ledger (immediately settled).
+    await appPage.getByRole('button', { name: 'Post claim' }).click();
+    const postDialog = appPage.getByRole('dialog', {
+      name: `Post TA/DA claim ${claimNumber}`,
+    });
+    await postDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
+    await postDialog.getByRole('button', { name: 'Post' }).click();
+    await expect(postDialog).toHaveCount(0);
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Confirmed');
 
-    // Accountant opens the rejected claim: UI displays rejection reason and blocks all actions.
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await chooseSelectOption(appPage, 'Filter by status', 'Rejected');
-    const claimsGrid = appPage.getByRole('grid', { name: 'TA/DA claims' });
-    const rejectedRow = claimsGrid.getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(rejectedRow).toContainText('Rejected');
-    await rejectedRow.click();
-
-    await expect(heading).toBeVisible();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Rejected');
-    await expect(appPage.getByRole('region', { name: 'Claim lifecycle' })).toContainText(
-      'Rejected',
-    );
-    await expect(appPage.getByLabel('Claim rejected')).toContainText(rejectionReason);
-
+    // Posted claim paid from bank cannot be edited or re-posted.
     await expect(appPage.getByRole('button', { name: 'Post claim' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Settle claim' })).toHaveCount(0);
-    // Two-role model: a rejected claim goes back to the accountant to correct and resubmit.
-    await expect(appPage.getByRole('button', { name: 'Edit claim' })).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Edit claim' })).toHaveCount(0);
 
-    // The server refuses post and settle for a rejected claim, but allows edit and resubmit.
-    const listRes = await accountantApi.get(`/api/c/${company.id}/claims?status=rejected`);
-    expect(listRes.ok()).toBe(true);
-    const rejectedList = (await listRes.json()) as ExpenseClaimSummary[];
-    const rejectedSummary = rejectedList.find((item) => item.claimNumber === claimNumber);
-    expect(rejectedSummary).toBeDefined();
-    const claimId = rejectedSummary!.id;
-
+    // Direct navigation to /edit redirects back to the read-only claim page.
+    await appPage.goto(`/c/${company.id}/claims/${claimId}/edit`);
+    await expect(heading).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Edit Travel & Site Claim ${claimNumber}` }),
+    ).toHaveCount(0);
 
     const postRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/post`, {
       data: { paidFromLedgerId: bankLedger.id },
@@ -590,7 +457,7 @@ test.describe('F4.06 — Claim status tracking', () => {
         method: 'actual',
         fromDate: travelDay,
         toDate: travelDay,
-        purpose: 'Attempted edit after rejection',
+        purpose: 'Attempted edit after posting',
         origin: 'Pune',
         destination: 'Lonavala',
         lines: [
@@ -604,18 +471,6 @@ test.describe('F4.06 — Claim status tracking', () => {
         ],
       },
     });
-    expect(editRes.status(), await editRes.text()).toBe(200);
-
-    const submitRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/submit`);
-    expect(submitRes.status(), await submitRes.text()).toBe(200);
-
-    const settleRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/settle`, {
-      data: {
-        settlementDate: travelDay,
-        settledFromLedgerId: bankLedger.id,
-        mode: 'bank_transfer',
-      },
-    });
-    expect(settleRes.status()).toBe(409);
+    expect(editRes.status()).toBe(409);
   });
 });

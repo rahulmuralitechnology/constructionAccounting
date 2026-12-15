@@ -121,16 +121,15 @@ test.describe('F6.03 Payment references and cheque register', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
 
   let hdfc: BankAccount;
   let icici: BankAccount;
   let cement: Ledger;
-  let creditors: Ledger;
   let revenue: Ledger;
   let debtors: Ledger;
+  let creditors: Ledger;
   let supplier: Party;
   let customer: Party;
   let bill1: Bill;
@@ -160,19 +159,13 @@ test.describe('F6.03 Payment references and cheque register', () => {
     });
     expect(created.status()).toBe(201);
     const bill = (await created.json()) as Bill;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
-    ).json()) as Bill;
-    const approved = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approved.status()).toBe(200);
     const posted = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-      data: { payableLedgerId: creditors.id, taxLedgerId: null },
+      data: { payableLedgerId: creditors.id, taxLedgerId: null, tdsLedgerId: null },
     });
-    expect(posted.status()).toBe(200);
-    return (await posted.json()) as Bill;
+    expect(posted.status(), await posted.text()).toBe(200);
+    const loaded = (await posted.json()) as Bill;
+    expect(loaded.status).toBe('posted');
+    return loaded;
   };
 
   const postedInvoice = async (amount: number) => {
@@ -198,18 +191,10 @@ test.describe('F6.03 Payment references and cheque register', () => {
     });
     expect(created.status()).toBe(201);
     const invoice = (await created.json()) as Invoice;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/submit`)
-    ).json()) as Invoice;
-    const approved = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approved.status()).toBe(200);
     const posted = await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/post`, {
-      data: { receivableLedgerId: debtors.id, taxLedgerId: null },
+      data: { receivableLedgerId: debtors.id, taxLedgerId: null, retentionLedgerId: null },
     });
-    expect(posted.status()).toBe(200);
+    expect(posted.status(), await posted.text()).toBe(200);
     return (await posted.json()) as Invoice;
   };
 
@@ -231,9 +216,7 @@ test.describe('F6.03 Payment references and cheque register', () => {
     company = await createCompanyViaApi(ownerApi, 'Payment References');
     accountant = createUser('chq-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('chq-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const createLedger = async (name: string, nature: string) => {
       const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -243,9 +226,9 @@ test.describe('F6.03 Payment references and cheque register', () => {
       return (await res.json()) as Ledger;
     };
     cement = await createLedger('Cement purchases', 'expense');
-    creditors = await createLedger('Sundry creditors', 'liability');
     revenue = await createLedger('Contract revenue', 'income');
     debtors = await createLedger('Sundry debtors', 'asset');
+    creditors = await createLedger('Sundry creditors', 'liability');
 
     const createAccount = async (payload: Record<string, unknown>) => {
       const res = await accountantApi.post(`/api/c/${company.id}/bank-accounts`, {
@@ -291,7 +274,6 @@ test.describe('F6.03 Payment references and cheque register', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('enforces cheque number, stores bank ref/date/evidence, warns on duplicates, and renders cheque register', async ({

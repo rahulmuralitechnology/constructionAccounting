@@ -60,6 +60,7 @@ export async function launchDesktop(
       : typeof options.now === 'string'
         ? options.now
         : options.now.toISOString();
+  const caCert = exportCaddyRootCertificate();
   const electronApp = await playwright._electron.launch({
     executablePath: electronExecutable,
     args: [desktopDir],
@@ -68,8 +69,8 @@ export async function launchDesktop(
       ...env,
       LEDGERWORKS_SERVER_LAN: options.servers ? (options.servers.lan ?? '') : DEPLOY_URL,
       LEDGERWORKS_SERVER_TAILSCALE: options.servers?.tailscale ?? '',
-      LEDGERWORKS_CA_CERT: exportCaddyRootCertificate(),
-      ...(options.profileDir && { LEDGERWORKS_USER_DATA: options.profileDir }),
+      ...(caCert ? { LEDGERWORKS_CA_CERT: caCert } : {}),
+      LEDGERWORKS_USER_DATA: options.profileDir ?? newProfileDir(),
       ...(nowIso !== undefined && { LEDGERWORKS_NOW: nowIso }),
       ...(options.clockOffsetMs !== undefined && {
         LEDGERWORKS_CLOCK_OFFSET_MS: String(options.clockOffsetMs),

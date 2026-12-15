@@ -20,7 +20,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import { openCompanySection, signInUi } from '../support/ui';
+import { openCompanySection, signInUi, signOutUi } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 const rupees = (amount: number) => amount * 100;
@@ -53,7 +53,6 @@ test.describe('F5.16 — Project reports', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let pmApi: APIRequestContext;
 
   let accountant: TestUser;
@@ -97,31 +96,12 @@ test.describe('F5.16 — Project reports', () => {
 
     accountant = createUser('f516-acct');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f516-appr', { owner: true });
     pm = createUser('f516-pm');
-    grantCompany(pm.email, company.code, 'accountant');
+    grantCompany(pm.email, company.code, 'project_manager');
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
     pmApi = await login(pm);
     const pmUserId = await userIdOf(pmApi);
-
-    for (const moduleName of ['bill', 'invoice', 'expense', 'claim'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${moduleName}`, {
-        data: {
-          steps: [
-            {
-              name: `${moduleName} approval`,
-              approverRole: 'owner',
-              minAmountPaise: null,
-              maxAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.ok(), await wfRes.text()).toBe(true);
-    }
 
     const years = (await (
       await ownerApi.get(`/api/c/${company.id}/financial-years`)
@@ -282,7 +262,7 @@ test.describe('F5.16 — Project reports', () => {
     expect(betaRes.status(), await betaRes.text()).toBe(201);
     projectBeta = (await betaRes.json()) as ProjectDetail;
 
-    const approveAndPostBill = async (
+    const postBill = async (
       bill: Bill,
       taxRate: number,
       hasTds: boolean,
@@ -293,14 +273,6 @@ test.describe('F5.16 — Project reports', () => {
         otherDeductionLedgerId?: string | null;
       },
     ) => {
-      const subRes = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as Bill;
-      const decRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved' } },
-      );
-      expect(decRes.ok(), await decRes.text()).toBe(true);
       const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
         data: {
           payableLedgerId: payableLedger.id,
@@ -313,17 +285,7 @@ test.describe('F5.16 — Project reports', () => {
       return (await postRes.json()) as Bill;
     };
 
-    const approveAndPostInvoice = async (invoice: Invoice, taxRate: number) => {
-      const subRes = await accountantApi.post(
-        `/api/c/${company.id}/invoices/${invoice.id}/submit`,
-      );
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as Invoice;
-      const decRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved' } },
-      );
-      expect(decRes.ok(), await decRes.text()).toBe(true);
+    const postInvoice = async (invoice: Invoice, taxRate: number) => {
       const postRes = await accountantApi.post(
         `/api/c/${company.id}/invoices/${invoice.id}/post`,
         {
@@ -338,7 +300,7 @@ test.describe('F5.16 — Project reports', () => {
       return (await postRes.json()) as Invoice;
     };
 
-    // 1. Billable material received at Site North (₹16,000, Period 1)
+    // 1. Material receipt (GRN ₹40,000, not a direct cost) & billable material issue at Site North (₹16,000, Period 1)
     const matRes = await ownerApi.post(`/api/c/${company.id}/materials`, {
       data: { code: 'CEM50', name: 'OPC Cement 50kg', unit: 'bag' },
     });
@@ -351,18 +313,31 @@ test.describe('F5.16 — Project reports', () => {
         data: {
           siteId: siteNorth.id,
           materialId: cement.id,
-          movementDate: `${ym1}-05`,
-          quantityMilli: 40_000, // 40 bags * ₹400 = ₹16,000
+          movementDate: `${ym1}-03`,
+          quantityMilli: 100_000,
           ratePaise: rupees(400),
           supplierId: supplier.id,
           reference: 'GRN-516',
-          isBillable: true,
         },
       },
     );
     expect(grnRes.status(), await grnRes.text()).toBe(201);
 
-    const issueProj = (await grnRes.json()) as ProjectDetail;
+    const issueRes = await ownerApi.post(
+      `/api/c/${company.id}/projects/${projectAlpha.id}/materials/issues`,
+      {
+        data: {
+          siteId: siteNorth.id,
+          materialId: cement.id,
+          movementDate: `${ym1}-05`,
+          quantityMilli: 40_000, // 40 bags * ₹400 = ₹16,000
+          activity: 'Pier cap concreting',
+          isBillable: true,
+        },
+      },
+    );
+    expect(issueRes.status(), await issueRes.text()).toBe(201);
+    const issueProj = (await issueRes.json()) as ProjectDetail;
     const materialIssue = issueProj.materialMovements!.find((m) => m.kind === 'issue')!;
 
     // 2. Posted Material Supplier Bill (₹80,000 at Site South, Period 1) - ₹10,000 Debit Note = ₹70,000 net Material
@@ -387,7 +362,7 @@ test.describe('F5.16 — Project reports', () => {
       },
     });
     expect(supBillDraftRes.status(), await supBillDraftRes.text()).toBe(201);
-    const supBill = await approveAndPostBill((await supBillDraftRes.json()) as Bill, 18, false);
+    const supBill = await postBill((await supBillDraftRes.json()) as Bill, 18, false);
 
     const dnRes = await accountantApi.post(`/api/c/${company.id}/bills/${supBill.id}/debit-notes`, {
       data: {
@@ -455,7 +430,7 @@ test.describe('F5.16 — Project reports', () => {
       },
     });
     expect(lcBillDraftRes.status(), await lcBillDraftRes.text()).toBe(201);
-    const lcBill = await approveAndPostBill(
+    const lcBill = await postBill(
       (await lcBillDraftRes.json()) as Bill,
       0,
       true,
@@ -525,7 +500,7 @@ test.describe('F5.16 — Project reports', () => {
       },
     });
     expect(subBillDraftRes.status(), await subBillDraftRes.text()).toBe(201);
-    await approveAndPostBill((await subBillDraftRes.json()) as Bill, 18, true, {
+    await postBill((await subBillDraftRes.json()) as Bill, 18, true, {
       retentionLedgerId: retentionPayableLedger.id,
     });
 
@@ -572,16 +547,6 @@ test.describe('F5.16 — Project reports', () => {
     });
     expect(claimRes.status(), await claimRes.text()).toBe(201);
     const claimDraft = (await claimRes.json()) as ExpenseClaim;
-    const claimSubRes = await accountantApi.post(
-      `/api/c/${company.id}/claims/${claimDraft.id}/submit`,
-    );
-    expect(claimSubRes.ok(), await claimSubRes.text()).toBe(true);
-    const claimSubmitted = (await claimSubRes.json()) as ExpenseClaim;
-    const claimAppRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${claimSubmitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved' } },
-    );
-    expect(claimAppRes.ok(), await claimAppRes.text()).toBe(true);
     const claimPostRes = await accountantApi.post(
       `/api/c/${company.id}/claims/${claimDraft.id}/post`,
       { data: { paidFromLedgerId: claimsPayableLedger.id } },
@@ -607,23 +572,13 @@ test.describe('F5.16 — Project reports', () => {
     });
     expect(expRes.status(), await expRes.text()).toBe(201);
     const expDraft = (await expRes.json()) as OfficeExpense;
-    const expSubRes = await accountantApi.post(
-      `/api/c/${company.id}/expenses/${expDraft.id}/submit`,
-    );
-    expect(expSubRes.ok(), await expSubRes.text()).toBe(true);
-    const expSub = (await expSubRes.json()) as OfficeExpense;
-    const expAppRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${expSub.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved' } },
-    );
-    expect(expAppRes.ok(), await expAppRes.text()).toBe(true);
     const expPostRes = await accountantApi.post(
       `/api/c/${company.id}/expenses/${expDraft.id}/post`,
       { data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null } },
     );
     expect(expPostRes.ok(), await expPostRes.text()).toBe(true);
 
-    // 9. Variations: VO-01 approved (₹1,50,000) & VO-02 pending (₹90,000)
+    // 9. Variation: VO-01 unbilled (₹1,50,000)
     const v1Res = await ownerApi.post(
       `/api/c/${company.id}/projects/${projectAlpha.id}/variations`,
       {
@@ -636,30 +591,8 @@ test.describe('F5.16 — Project reports', () => {
       },
     );
     expect(v1Res.status(), await v1Res.text()).toBe(201);
-    const v1Proj = (await v1Res.json()) as ProjectDetail;
-    const v1 = v1Proj.variations!.find((v) => v.title === 'Extra viaduct crash barrier')!;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/projects/${projectAlpha.id}/variations/${v1.id}/approve`,
-        )
-      ).ok(),
-    ).toBe(true);
 
-    const v2Res = await ownerApi.post(
-      `/api/c/${company.id}/projects/${projectAlpha.id}/variations`,
-      {
-        data: {
-          variationDate: `${ym2}-02`,
-          title: 'Pending acoustic barrier change',
-          description: 'Awaiting client sign-off',
-          amountPaise: rupees(90_000),
-        },
-      },
-    );
-    expect(v2Res.status(), await v2Res.text()).toBe(201);
-
-    // 10. Agreed-rate work entry approved & unbilled (₹25,000, Site North, Period 2)
+    // 10. Agreed-rate work entry unbilled (₹25,000, Site North, Period 2)
     const schedRes = await ownerApi.post(
       `/api/c/${company.id}/projects/${projectAlpha.id}/rate-schedules`,
       {
@@ -691,17 +624,8 @@ test.describe('F5.16 — Project reports', () => {
       },
     );
     expect(weRes.status(), await weRes.text()).toBe(201);
-    const weProj = (await weRes.json()) as ProjectDetail;
-    const we = weProj.workEntries!.find((w) => w.description === 'North abutment anchors')!;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/projects/${projectAlpha.id}/work-entries/${we.id}/approve`,
-        )
-      ).ok(),
-    ).toBe(true);
 
-    // 11. Milestones: MS-1 (20% = ₹2,00,000 approved + billed) & MS-2 (15% = ₹1,50,000 approved + unbilled)
+    // 11. Milestones: MS-1 (20% = ₹2,00,000 billed) & MS-2 (15% = ₹1,50,000 unbilled)
     const createMilestone = async (sequenceNo: number, title: string, percentageBp: number) => {
       const mRes = await ownerApi.post(
         `/api/c/${company.id}/projects/${projectAlpha.id}/milestones`,
@@ -711,23 +635,7 @@ test.describe('F5.16 — Project reports', () => {
       );
       expect(mRes.status(), await mRes.text()).toBe(201);
       const msProj = (await mRes.json()) as ProjectDetail;
-      const ms = msProj.milestones!.find((m) => m.title === title)!;
-      expect(
-        (
-          await ownerApi.post(
-            `/api/c/${company.id}/projects/${projectAlpha.id}/milestones/${ms.id}/submit-claim`,
-            { data: { claimNotes: 'Completed' } },
-          )
-        ).ok(),
-      ).toBe(true);
-      expect(
-        (
-          await approverApi.post(
-            `/api/c/${company.id}/projects/${projectAlpha.id}/milestones/${ms.id}/approve`,
-          )
-        ).ok(),
-      ).toBe(true);
-      return ms;
+      return msProj.milestones!.find((m) => m.title === title)!;
     };
 
     const ms1 = await createMilestone(1, 'Substructure completion', 2000); // ₹2,00,000
@@ -747,7 +655,7 @@ test.describe('F5.16 — Project reports', () => {
       },
     );
     expect(msInvRes.status(), await msInvRes.text()).toBe(201);
-    const msInv = await approveAndPostInvoice((await msInvRes.json()) as Invoice, 18);
+    const msInv = await postInvoice((await msInvRes.json()) as Invoice, 18);
 
     const cnRes = await accountantApi.post(
       `/api/c/${company.id}/invoices/${msInv.id}/credit-notes`,
@@ -780,7 +688,7 @@ test.describe('F5.16 — Project reports', () => {
     expect(cpInvRes.status(), await cpInvRes.text()).toBe(201);
     const cpInvDraft = (await cpInvRes.json()) as Invoice;
     costPlusSubtotalRupees = Math.round(cpInvDraft.subtotalPaise / 100);
-    await approveAndPostInvoice(cpInvDraft, 18);
+    await postInvoice(cpInvDraft, 18);
 
     // Draft Standard Invoice (₹50,000, must remain in unposted only)
     const draftInvRes = await accountantApi.post(`/api/c/${company.id}/invoices`, {
@@ -830,11 +738,10 @@ test.describe('F5.16 — Project reports', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
     await pmApi.dispose();
   });
 
-  test('verifies all 5 report pack sections, filters, ProjectPage link, and company-wide access', async ({
+  test('verifies all 5 report pack sections, filters, ProjectPage link, and PM scoping in UI', async ({
     appPage,
   }) => {
     await signInUi(appPage, accountant);
@@ -935,12 +842,12 @@ test.describe('F5.16 — Project reports', () => {
       money(12_000),
     );
     await expect(
-      backlogTable.getByRole('row', { name: /Approved agreed-rate work entries/ }),
+      backlogTable.getByRole('row', { name: /Agreed-rate work entries/ }),
     ).toContainText(money(25_000));
     await expect(
-      backlogTable.getByRole('row', { name: /Approved contract milestones/ }),
+      backlogTable.getByRole('row', { name: /Contract milestones/ }),
     ).toContainText(money(150_000));
-    await expect(backlogTable.getByRole('row', { name: /Approved variations/ })).toContainText(
+    await expect(backlogTable.getByRole('row', { name: /Variations/ })).toContainText(
       money(150_000),
     );
     await expect(backlogTable.getByRole('row', { name: /Total unbilled backlog/ })).toContainText(
@@ -985,7 +892,7 @@ test.describe('F5.16 — Project reports', () => {
     await expect(profTable.getByRole('row', { name: /^Base contract value/ })).toContainText(
       money(1_000_000),
     );
-    await expect(profTable.getByRole('row', { name: /^Approved variations/ })).toContainText(
+    await expect(profTable.getByRole('row', { name: /^Variations/ })).toContainText(
       money(150_000),
     );
     await expect(profTable.getByRole('row', { name: /^Effective contract value/ })).toContainText(
@@ -1045,11 +952,23 @@ test.describe('F5.16 — Project reports', () => {
     ).toContainText(money(500_000));
     await expect(catTable.getByRole('row', { name: /Total direct costs/ })).toContainText(money(0));
 
-    // Two-role model: access is per company, so the former project manager (an accountant) sees
-    // every project's report.
-    const alphaRes = await pmApi.get(
+    // Project Manager scoping: PM sees only PRJ-BETA and gets 403 for PRJ-ALPHA
+    const scopedAlphaRes = await pmApi.get(
       `/api/c/${company.id}/project-reports?projectId=${projectAlpha.id}`,
     );
-    expect(alphaRes.status()).toBe(200);
+    expect(scopedAlphaRes.status()).toBe(403);
+
+    await signOutUi(appPage);
+    await signInUi(appPage, pm);
+    await openCompanySection(appPage, company, 'Project Reports');
+    await expect(appPage.getByRole('combobox', { name: /^Project/ })).toContainText(
+      'PRJ-BETA · Kalyan Station Footbridge',
+    );
+    await appPage.getByRole('combobox', { name: /^Project/ }).click();
+    await expect(
+      appPage.getByRole('option', { name: /PRJ-BETA/ }),
+    ).toBeVisible();
+    await expect(appPage.getByRole('option', { name: /PRJ-ALPHA/ })).toHaveCount(0);
+    await appPage.keyboard.press('Escape');
   });
 });

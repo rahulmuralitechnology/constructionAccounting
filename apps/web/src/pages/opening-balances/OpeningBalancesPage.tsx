@@ -73,11 +73,11 @@ const rupees = (amount: number) => (amount ? (amount / 100).toFixed(2) : '');
 const HiddenFileInput = styled('input')({
   clip: 'rect(0 0 0 0)',
   clipPath: 'inset(50%)',
-  height: '1px',
+  height: 1,
   overflow: 'hidden',
   position: 'absolute',
   whiteSpace: 'nowrap',
-  width: '1px',
+  width: 1,
 });
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';

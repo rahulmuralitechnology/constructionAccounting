@@ -35,7 +35,7 @@ const SPENDING_SCREENS: ReadonlyArray<{
     key: 'bills',
     label: 'Purchase Bills',
     path: 'bills',
-    hint: 'supplier or contractor invoices with GST/TDS',
+    hint: 'supplier or contractor invoices',
   },
   {
     key: 'expenses',

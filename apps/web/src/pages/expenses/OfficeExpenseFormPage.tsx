@@ -8,10 +8,10 @@ import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
+// import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
-import FormControlLabel from '@mui/material/FormControlLabel';
+// import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
@@ -36,26 +36,23 @@ import {
   expenseTotals,
   formatFileSize,
   formatPaise,
-  formatTaxRateBp,
-  GST_RATES,
-  gstinStateMismatchHint,
-  INDIAN_STATES,
-  isInterState,
+  // formatTaxRateBp,
+  // GST_RATES,
+  // isInterState,
   isInvoiceableParty,
   isPreviewableDocument,
   normalizeBillableStatus,
-  normalizeGstin,
+  // normalizeGstin,
   partyLabel,
   PROJECT_COST_CATEGORIES,
   projectOptionLabel,
   RECEIPT_ACCEPT,
-  resolveDefaultTaxCodeId,
+  // resolveDefaultTaxCodeId,
   resolveDocumentMimeType,
-  resolveStoredGstSplit,
+  // resolveStoredGstSplit,
   rupeesToPaise,
   sortExpenseCategories,
-  stateName,
-  taxCodeLabel,
+  // taxCodeLabel,
   todayInIndia,
   validateDocumentUpload,
   validateOfficeExpense,
@@ -91,7 +88,7 @@ import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CameraCaptureDialog } from '../attachments/CameraCaptureDialog';
 import { DocumentPreviewDialog, type PreviewDocument } from '../attachments/DocumentPreviewDialog';
 import { readBase64 } from '../attachments/file-utils';
-import { formatDocumentTaxLabel, resolveFormTax } from '../tax/taxCodeUtils';
+// import { formatDocumentTaxLabel, resolveFormTax } from '../tax/taxCodeUtils';
 import { AddExpenseCategoryDialog } from './CategoryDialog';
 import { PolicyFlagsAlert } from './PolicyFlagsAlert';
 
@@ -172,20 +169,12 @@ export function OfficeExpenseFormPage() {
   );
   const [description, setDescription] = useState(source?.description ?? '');
   const [amount, setAmount] = useState(source ? (source.amountPaise / 100).toFixed(2) : '');
-  const [taxCodeId, setTaxCodeId] = useState(source?.taxCodeId ?? '');
-  const [taxCodeManual, setTaxCodeManual] = useState(Boolean(source));
-  const [taxRate, setTaxRate] = useState<number>(source?.taxRate ?? 0);
   const [party, setParty] = useState<Party | null>(
     () => parties.find((candidate) => candidate.id === source?.partyId) ?? null,
   );
   const [vendorName, setVendorName] = useState(source?.vendorName ?? '');
-  const [vendorGstin, setVendorGstin] = useState(source?.vendorGstin ?? '');
   const [placeOfSupply, setPlaceOfSupply] = useState(
     source?.placeOfSupply || companyStateCode || '',
-  );
-  const [inputTaxEligible, setInputTaxEligible] = useState(source?.inputTaxEligible ?? true);
-  const [inputTaxIneligibleReason, setInputTaxIneligibleReason] = useState(
-    source?.inputTaxIneligibleReason ?? '',
   );
   const [reference, setReference] = useState(draft?.reference ?? '');
   const [departmentId, setDepartmentId] = useState(source?.departmentId ?? '');
@@ -213,13 +202,6 @@ export function OfficeExpenseFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const [gstExpanded, setGstExpanded] = useState(
-    Boolean(
-      source?.vendorGstin ||
-        source?.inputTaxEligible === false ||
-        (source?.placeOfSupply && companyStateCode && source.placeOfSupply !== companyStateCode),
-    ),
-  );
   const [billableExpanded, setBillableExpanded] = useState(
     Boolean(source && source.billableStatus !== 'non_billable'),
   );
@@ -237,16 +219,10 @@ export function OfficeExpenseFormPage() {
   const parsedAmountPaise = toPaise(amount);
   const previewAmountPaise =
     Number.isFinite(parsedAmountPaise) && parsedAmountPaise > 0 ? parsedAmountPaise : 0;
-  const resolvedTax = resolveFormTax(taxCodes, taxCodeId, toIso(expenseDate), taxRate);
-  const interState =
-    companyStateCode && placeOfSupply ? isInterState(companyStateCode, placeOfSupply) : false;
-  const totals = expenseTotals(previewAmountPaise, resolvedTax.taxRate, resolvedTax.taxRateBp, {
-    interState,
-    inputTaxEligible,
+  const totals = expenseTotals(previewAmountPaise, 0, 0, {
+    interState: false,
+    inputTaxEligible: true,
   });
-  const gstSplit = resolveStoredGstSplit(totals.taxPaise, interState);
-  const gstinStateHint = gstinStateMismatchHint(vendorGstin, placeOfSupply);
-  const showTaxCode = taxCodes.length > 0 || Boolean(taxCodeId);
   const livePolicy = evaluateOfficeExpensePolicy(
     {
       categoryId: category?.id ?? '',
@@ -265,20 +241,6 @@ export function OfficeExpenseFormPage() {
   );
   const showSiteField = shouldShowSiteSelector(projectId, sites, siteId);
   const availableSites = projectId ? sitesForProject(projectId, sites) : [];
-
-  function defaultTaxCodeFor(
-    nextCategory: ExpenseCategory | null,
-    nextLedger: Ledger | null,
-    nextParty: Party | null,
-  ) {
-    return (
-      resolveDefaultTaxCodeId({
-        itemTaxCodeId: nextCategory?.defaultTaxCodeId,
-        ledgerTaxCodeId: nextLedger?.defaultTaxCodeId,
-        partyTaxCodeId: nextParty?.defaultTaxCodeId,
-      }) ?? ''
-    );
-  }
 
   function handleCategoryChange(nextCategory: ExpenseCategory | null, forceApply = false) {
     if (!forceApply && (nextCategory?.id ?? null) === (category?.id ?? null)) {
@@ -299,9 +261,6 @@ export function OfficeExpenseFormPage() {
       : null;
     setCategory(nextCategory);
     setExpenseLedger(nextLedger);
-    if (!taxCodeManual) {
-      setTaxCodeId(defaultTaxCodeFor(nextCategory, nextLedger, party));
-    }
     setDepartmentId(
       nextFields.departmentId && departments.some((dept) => dept.id === nextFields.departmentId)
         ? nextFields.departmentId
@@ -326,17 +285,17 @@ export function OfficeExpenseFormPage() {
       expenseLedgerId: expenseLedger?.id ?? '',
       partyId: party?.id ?? null,
       vendorName: vendorName.trim(),
-      vendorGstin: normalizeGstin(vendorGstin),
+      vendorGstin: '',
       placeOfSupply,
-      inputTaxEligible,
-      inputTaxIneligibleReason: inputTaxEligible ? '' : inputTaxIneligibleReason.trim(),
+      inputTaxEligible: true,
+      inputTaxIneligibleReason: '',
       reference: reference.trim(),
       description: description.trim(),
       narration: narration.trim(),
       amountPaise: parsedAmountPaise,
-      taxCodeId: resolvedTax.taxCodeId,
-      taxRateBp: resolvedTax.taxRateBp,
-      taxRate: resolvedTax.taxRate,
+      taxCodeId: null,
+      taxRateBp: 0,
+      taxRate: 0,
       departmentId: departmentId || null,
       projectId: projectId || null,
       siteId: siteId || null,
@@ -375,9 +334,6 @@ export function OfficeExpenseFormPage() {
   async function saveSingle() {
     const input = toInput();
     const fieldErrors = validateOfficeExpense(input);
-    if (resolvedTax.missingForDate && resolvedTax.helperText) {
-      fieldErrors.taxCodeId = resolvedTax.helperText;
-    }
     for (const file of pendingReceipts) {
       const fileProblems = validateDocumentUpload({
         category: 'receipt',
@@ -390,9 +346,6 @@ export function OfficeExpenseFormPage() {
       }
     }
     if (Object.keys(fieldErrors).length > 0) {
-      if (fieldErrors.vendorGstin || fieldErrors.placeOfSupply || fieldErrors.inputTaxIneligibleReason) {
-        setGstExpanded(true);
-      }
       if (fieldErrors.billableStatus || fieldErrors.clientId) {
         setBillableExpanded(true);
       }
@@ -415,13 +368,10 @@ export function OfficeExpenseFormPage() {
           dataBase64: await readBase64(file),
         });
       }
-
       navigate(`/c/${company.id}/expenses/${saved.id}`, {
         replace: true,
         state: {
-          notice: draft
-              ? 'Office expense saved.'
-              : 'Office expense created.',
+          notice: draft ? 'Office expense saved.' : 'Office expense created.',
         },
       });
     } catch (error) {
@@ -447,9 +397,6 @@ export function OfficeExpenseFormPage() {
         : undefined) ??
       expenseLedgers[0] ??
       null;
-    const matchedTaxCode = taxCodes.find(
-      (tc) => tc.active && tc.currentRateBp === row.taxRate * 100,
-    );
     return {
       expenseDate: row.expenseDate,
       categoryId: cat?.id ?? '',
@@ -464,9 +411,9 @@ export function OfficeExpenseFormPage() {
       description: row.description.trim(),
       narration: '',
       amountPaise: toPaise(row.amount),
-      taxCodeId: matchedTaxCode?.id ?? null,
-      taxRateBp: matchedTaxCode?.currentRateBp ?? row.taxRate * 100,
-      taxRate: row.taxRate,
+      taxCodeId: null,
+      taxRateBp: 0,
+      taxRate: 0,
       departmentId: null,
       projectId: row.projectId || null,
       siteId: null,
@@ -687,33 +634,7 @@ export function OfficeExpenseFormPage() {
           />
         ),
       },
-      {
-        key: 'taxRate',
-        label: 'GST %',
-        width: 100,
-        renderCell: (row, rowIndex, ctx) => (
-          <TextField
-            select
-            size="small"
-            fullWidth
-            value={row.taxRate}
-            onChange={(event) => {
-              const val = Number(event.target.value);
-              setBatchRows((cur) => cur.map((r, i) => (i === rowIndex ? { ...r, taxRate: val } : r)));
-            }}
-            onKeyDown={ctx.onKeyDown}
-            slotProps={{
-              select: { inputProps: { 'aria-label': `GST for row ${rowIndex + 1}` } },
-            }}
-          >
-            {GST_RATES.map((rate) => (
-              <MenuItem key={rate} value={rate}>
-                {rate}%
-              </MenuItem>
-            ))}
-          </TextField>
-        ),
-      },
+      // GST % column hidden — tax features disabled
       ...(projects.length > 0
         ? [
             {
@@ -790,7 +711,7 @@ export function OfficeExpenseFormPage() {
         {copyOfExpense && !draft && (
           <Alert severity="info">
             Corrected copy of office expense {copyOfExpense.expenseNumber}. Fix the incorrect
-            details below and save or submit the updated entry.
+            details below and save the updated entry.
           </Alert>
         )}
 
@@ -843,13 +764,12 @@ export function OfficeExpenseFormPage() {
                 }
               />
               {totals.totalPaise > 0 && (
-                <PlainMoneySummary hint="Saving keeps a draft you can still edit; post it to accounts from the next page.">
+                <PlainMoneySummary hint="Saving keeps a draft so you can confirm it into accounts on the next screen.">
                   Recording{' '}
                   <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
-                  {category ? `under ${category.name} ` : ''}({formatPaise(totals.amountPaise)} base
-                  {totals.taxPaise > 0 ? ` + ${formatPaise(totals.taxPaise)} GST` : ''})
+                  {category ? `under ${category.name} ` : ''}
                   {vendorName.trim() || party?.name
-                    ? ` paid to ${vendorName.trim() || party?.name}`
+                    ? `paid to ${vendorName.trim() || party?.name}`
                     : ''}
                   .
                 </PlainMoneySummary>
@@ -894,7 +814,7 @@ export function OfficeExpenseFormPage() {
                   <FormStepBadge
                     step={1}
                     title="Category, date & amount"
-                    subtitle="Pick a category to auto-fill the right account and GST."
+                    subtitle="Pick a category to auto-fill the right account."
                   />
                 </Box>
                 <Grid container spacing={2.5}>
@@ -955,12 +875,7 @@ export function OfficeExpenseFormPage() {
                     <Autocomplete
                       options={expenseLedgers}
                       value={expenseLedger}
-                      onChange={(_, next) => {
-                        setExpenseLedger(next);
-                        if (!taxCodeManual) {
-                          setTaxCodeId(defaultTaxCodeFor(category, next, party));
-                        }
-                      }}
+                      onChange={(_, next) => setExpenseLedger(next)}
                       getOptionLabel={(ledger) => ledger.name}
                       isOptionEqualToValue={(a, b) => a.id === b.id}
                       renderInput={(params) => (
@@ -988,7 +903,7 @@ export function OfficeExpenseFormPage() {
                     />
                   </Grid>
 
-                  <Grid size={{ xs: 12, sm: showTaxCode ? 3 : 4 }}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField
                       fullWidth
                       label="Amount (₹)"
@@ -1001,75 +916,9 @@ export function OfficeExpenseFormPage() {
                     />
                   </Grid>
 
-                  {showTaxCode && (
-                    <Grid size={{ xs: 12, sm: 3 }}>
-                      <TextField
-                        select
-                        fullWidth
-                        label="Tax code"
-                        value={taxCodeId}
-                        onChange={(event) => {
-                          setTaxCodeId(event.target.value);
-                          setTaxCodeManual(true);
-                        }}
-                        error={Boolean(errors.taxCodeId) || resolvedTax.missingForDate}
-                        helperText={
-                          errors.taxCodeId ??
-                          (resolvedTax.missingForDate ? resolvedTax.helperText : undefined)
-                        }
-                      >
-                        <MenuItem value="">Manual</MenuItem>
-                        {taxCodes
-                          .filter((tc) => tc.active || tc.id === taxCodeId)
-                          .map((tc) => (
-                            <MenuItem key={tc.id} value={tc.id}>
-                              {taxCodeLabel(tc)}
-                            </MenuItem>
-                          ))}
-                      </TextField>
-                    </Grid>
-                  )}
+                  {/* Tax code & GST rate fields hidden — tax features disabled */}
 
-                  <Grid size={{ xs: 12, sm: showTaxCode ? 3 : 4 }}>
-                    {taxCodeId ? (
-                      <TextField
-                        fullWidth
-                        label="GST rate"
-                        value={
-                          resolvedTax.taxRateBp !== null
-                            ? formatTaxRateBp(resolvedTax.taxRateBp)
-                            : '—'
-                        }
-                        slotProps={{
-                          input: { readOnly: true },
-                          htmlInput: { style: { textAlign: 'right' } },
-                        }}
-                        error={Boolean(errors.taxRate) || resolvedTax.missingForDate}
-                        helperText={
-                          errors.taxRate ??
-                          (!resolvedTax.missingForDate ? resolvedTax.helperText : undefined)
-                        }
-                      />
-                    ) : (
-                      <TextField
-                        select
-                        fullWidth
-                        label="GST rate"
-                        value={taxRate}
-                        onChange={(event) => setTaxRate(Number(event.target.value))}
-                        error={Boolean(errors.taxRate)}
-                        helperText={errors.taxRate}
-                      >
-                        {GST_RATES.map((rate) => (
-                          <MenuItem key={rate} value={rate}>
-                            {rate}%
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    )}
-                  </Grid>
-
-                  <Grid size={{ xs: 12, sm: showTaxCode ? 3 : 4 }}>
+                  <Grid size={{ xs: 12, sm: 6 }}>
                     <TextField
                       fullWidth
                       label="Reference"
@@ -1086,22 +935,8 @@ export function OfficeExpenseFormPage() {
                       value={party}
                       onChange={(_, next) => {
                         setParty(next);
-                        if (next) {
-                          setVendorGstin(next.gstin ?? '');
-                          if (next.stateCode) {
-                            setPlaceOfSupply(next.stateCode);
-                          }
-                          if (next.gstin || (next.stateCode && next.stateCode !== companyStateCode)) {
-                            setGstExpanded(true);
-                          }
-                          setErrors((current) => ({
-                            ...current,
-                            vendorGstin: '',
-                            placeOfSupply: '',
-                          }));
-                        }
-                        if (!taxCodeManual) {
-                          setTaxCodeId(defaultTaxCodeFor(category, expenseLedger, next));
+                        if (next && next.stateCode) {
+                          setPlaceOfSupply(next.stateCode);
                         }
                       }}
                       getOptionLabel={partyLabel}
@@ -1340,130 +1175,12 @@ export function OfficeExpenseFormPage() {
                 </AccordionDetails>
               </Accordion>
 
-              {/* Progressive Disclosure: GST Details */}
-              <Accordion
-                variant="outlined"
-                expanded={gstExpanded}
-                onChange={(_, expanded) => setGstExpanded(expanded)}
-              >
-                <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                      GST details
-                    </Typography>
-                    <HelpTip
-                      label="Expense GST and ITC"
-                      title={PLAIN_HELP.expenseGstSection}
-                    />
-                  </Stack>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <Grid container spacing={2}>
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField
-                        fullWidth
-                        label="Vendor GSTIN"
-                        value={vendorGstin}
-                        onChange={(event) => {
-                          setVendorGstin(event.target.value.toUpperCase());
-                          setErrors((current) => ({ ...current, vendorGstin: '' }));
-                        }}
-                        slotProps={{ htmlInput: { maxLength: 15 } }}
-                        error={Boolean(errors.vendorGstin)}
-                        helperText={
-                          errors.vendorGstin ||
-                          gstinStateHint ||
-                          '15-character GSTIN if vendor is GST-registered'
-                        }
-                      />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 6 }}>
-                      <TextField
-                        select
-                        fullWidth
-                        label="Place of supply"
-                        value={placeOfSupply}
-                        onChange={(event) => {
-                          setPlaceOfSupply(event.target.value);
-                          setErrors((current) => ({ ...current, placeOfSupply: '' }));
-                        }}
-                        error={Boolean(errors.placeOfSupply)}
-                        helperText={
-                          errors.placeOfSupply ??
-                          (!companyStateCode
-                            ? 'Set company state in Company Profile for automatic IGST/CGST split'
-                            : interState
-                              ? `Inter-state from ${stateName(companyStateCode) ?? companyStateCode}: IGST applies`
-                              : `Intra-state (${stateName(companyStateCode) ?? companyStateCode}): CGST + SGST apply`)
-                        }
-                      >
-                        <MenuItem value="">Select state</MenuItem>
-                        {INDIAN_STATES.map((state) => (
-                          <MenuItem key={state.code} value={state.code}>
-                            {state.code} — {state.name}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    </Grid>
-
-                    <Grid size={{ xs: 12 }}>
-                      <FormControlLabel
-                        control={
-                          <Checkbox
-                            checked={inputTaxEligible}
-                            onChange={(event) => {
-                              const checked = event.target.checked;
-                              setInputTaxEligible(checked);
-                              if (checked) setInputTaxIneligibleReason('');
-                              setErrors((current) => ({
-                                ...current,
-                                inputTaxIneligibleReason: '',
-                              }));
-                            }}
-                          />
-                        }
-                        label="Claimable GST (ITC) eligible"
-                      />
-                    </Grid>
-
-                    {!inputTaxEligible && (
-                      <>
-                        <Grid size={{ xs: 12 }}>
-                          <Alert severity="warning">
-                            Input tax marked ineligible for ITC. Tax will be flagged as blocked /
-                            non-creditable credit.
-                          </Alert>
-                        </Grid>
-                        <Grid size={{ xs: 12 }}>
-                          <TextField
-                            fullWidth
-                            label="Ineligible ITC reason"
-                            value={inputTaxIneligibleReason}
-                            onChange={(event) => {
-                              setInputTaxIneligibleReason(event.target.value);
-                              setErrors((current) => ({
-                                ...current,
-                                inputTaxIneligibleReason: '',
-                              }));
-                            }}
-                            error={Boolean(errors.inputTaxIneligibleReason)}
-                            helperText={
-                              errors.inputTaxIneligibleReason ??
-                              'Optional (e.g. Section 17(5) blocked credit, personal or exempt use)'
-                            }
-                          />
-                        </Grid>
-                      </>
-                    )}
-                  </Grid>
-                </AccordionDetails>
-              </Accordion>
+              {/* Progressive Disclosure (GST Details) hidden — tax features disabled */}
 
               <FormStepBadge
                 step={2}
                 title="Receipts & review"
-                subtitle="Attach a photo or PDF receipt if available, then save or submit."
+                subtitle="Attach a photo or PDF receipt if available, then save."
               />
 
               <Paper
@@ -1570,43 +1287,7 @@ export function OfficeExpenseFormPage() {
 
               <Paper variant="outlined" sx={{ p: 2.5, alignSelf: { xs: 'stretch', sm: 'flex-end' }, width: { xs: '100%', sm: 'auto' }, minWidth: { xs: 0, sm: 300 } }}>
                 <Stack spacing={1}>
-                  {!inputTaxEligible && (
-                    <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                      <Chip
-                        size="small"
-                        color="warning"
-                        aria-label="Input tax status"
-                        label="Ineligible ITC"
-                      />
-                    </Box>
-                  )}
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
-                    <Typography color="text.secondary">Base amount</Typography>
-                    <Typography aria-label="Base amount">{formatPaise(totals.amountPaise)}</Typography>
-                  </Stack>
-                  {interState ? (
-                    <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
-                      <Typography color="text.secondary">IGST</Typography>
-                      <Typography aria-label="IGST">{formatPaise(gstSplit.igstPaise)}</Typography>
-                    </Stack>
-                  ) : (
-                    <>
-                      <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
-                        <Typography color="text.secondary">CGST</Typography>
-                        <Typography aria-label="CGST">{formatPaise(gstSplit.cgstPaise)}</Typography>
-                      </Stack>
-                      <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
-                        <Typography color="text.secondary">SGST</Typography>
-                        <Typography aria-label="SGST">{formatPaise(gstSplit.sgstPaise)}</Typography>
-                      </Stack>
-                    </>
-                  )}
-                  <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
-                    <Typography color="text.secondary">
-                      GST ({formatDocumentTaxLabel(resolvedTax.taxRate, resolvedTax.taxRateBp)})
-                    </Typography>
-                    <Typography aria-label="GST">{formatPaise(totals.taxPaise)}</Typography>
-                  </Stack>
+                  {/* GST & ITC breakdown hidden — tax features disabled */}
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
                     <Typography sx={{ fontWeight: 600 }}>Total</Typography>
                     <Typography sx={{ fontWeight: 600 }} aria-label="Expense total">
@@ -1617,13 +1298,12 @@ export function OfficeExpenseFormPage() {
               </Paper>
 
               {totals.totalPaise > 0 && (
-                <PlainMoneySummary hint="Saving keeps a draft you can still edit; post it to accounts from the next page.">
+                <PlainMoneySummary hint="Saving keeps a draft so you can confirm it into accounts on the next screen.">
                   Recording{' '}
                   <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
-                  {category ? `under ${category.name} ` : ''}({formatPaise(totals.amountPaise)} base
-                  {totals.taxPaise > 0 ? ` + ${formatPaise(totals.taxPaise)} GST` : ''})
+                  {category ? `under ${category.name} ` : ''}
                   {vendorName.trim() || party?.name
-                    ? ` paid to ${vendorName.trim() || party?.name}`
+                    ? `paid to ${vendorName.trim() || party?.name}`
                     : ''}
                   .
                 </PlainMoneySummary>
@@ -1650,7 +1330,7 @@ export function OfficeExpenseFormPage() {
                       Cancel
                     </Button>
                     <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
-                      Save expense
+                      {draft ? 'Save changes' : 'Save expense'}
                     </Button>
                   </>
                 }

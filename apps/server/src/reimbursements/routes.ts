@@ -21,6 +21,7 @@ import {
   diffRecords,
   EMPLOYEE_REIMBURSEMENT_AUDIT_FIELDS,
   employeeReimbursementAuditView,
+  evaluateClaimPolicy,
   expenseClaimPostingLines,
   expenseClaimVoucherNarration,
   formatPaise,
@@ -47,6 +48,8 @@ import {
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
+import { listExpensePoliciesInTx } from '../expenses/policy-routes';
+import { loadExpenseClaim } from '../claims/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import { assignedProjectSet } from '../projects/routes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
@@ -355,7 +358,7 @@ export async function listPayableClaimsInTx(
   tx: Transaction,
   filter?: { employeeId?: string; assignedProjectIds?: ReadonlySet<string> | null },
 ): Promise<PayableClaim[]> {
-  const conditions: SQL[] = [inArray(expenseClaims.status, ['approved', 'posted'])];
+  const conditions: SQL[] = [inArray(expenseClaims.status, ['draft', 'posted'])];
   if (filter?.employeeId) {
     conditions.push(eq(expenseClaims.employeeId, filter.employeeId));
   }
@@ -431,7 +434,7 @@ export async function listPayableClaimsInTx(
       purpose: row.claim.purpose,
       origin: row.claim.origin,
       destination: row.claim.destination,
-      status: row.claim.status as 'approved' | 'posted',
+      status: row.claim.status as 'draft' | 'posted',
       totalPaise: row.claim.totalPaise,
       advanceAppliedPaise,
       payablePaise,
@@ -627,7 +630,7 @@ export function registerReimbursementRoutes(
     },
   );
 
-  /** Pays one or more approved/posted out-of-pocket TA/DA claims to an employee and settles them. */
+  /** Pays one or more draft/posted out-of-pocket TA/DA claims to an employee and settles them. */
   app.post('/c/:companyId/reimbursements', allowed('post'), async (request, reply) => {
     const companyId = request.company!.id;
     const actor = request.auth!.user;
@@ -762,11 +765,23 @@ export function registerReimbursementRoutes(
           { voucherId: string; paidFromLedgerId: string }
         >();
 
+        const policyRules = await listExpensePoliciesInTx(tx);
         for (const payable of selectedPayableClaims) {
           const claimRow = claimRowById.get(payable.claimId)!;
           const claimLines = linesByClaimId.get(payable.claimId) ?? [];
 
-          if (payable.status === 'approved') {
+          if (payable.status === 'draft') {
+            const fullClaim = (await loadExpenseClaim(tx, payable.claimId))!;
+            const policyEval = evaluateClaimPolicy(fullClaim, fullClaim.employeeGradeId, policyRules);
+            if (!policyEval.canPost) {
+              throw new ReimbursementError(400, {
+                code: 'POLICY_VIOLATION',
+                message: policyEval.blockingReasons[0]!,
+                fieldErrors: {
+                  policy: policyEval.blockingReasons.join(' '),
+                },
+              });
+            }
             if (input.payableLedgerId) {
               const accrualVoucherId = uuidv7();
               const accrualDate =
@@ -827,7 +842,7 @@ export function registerReimbursementRoutes(
                   {
                     field: 'status',
                     label: 'Status',
-                    before: CLAIM_STATUS_LABELS.approved,
+                    before: CLAIM_STATUS_LABELS.draft,
                     after: CLAIM_STATUS_LABELS.posted,
                   },
                 ],

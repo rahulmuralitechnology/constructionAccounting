@@ -33,25 +33,6 @@ async function signedInApi(
   return api;
 }
 
-async function findLedger(
-  api: APIRequestContext,
-  companyId: string,
-  opts: { nature?: string; nameIncludes?: string },
-): Promise<Ledger> {
-  const res = await api.get(`/api/c/${companyId}/ledgers`);
-  expect(res.status(), await res.text()).toBe(200);
-  const ledgers = (await res.json()) as Ledger[];
-  const match = ledgers.find((l) => {
-    if (opts.nature && l.nature !== opts.nature) return false;
-    if (opts.nameIncludes && !l.name.toLowerCase().includes(opts.nameIncludes.toLowerCase())) {
-      return false;
-    }
-    return true;
-  });
-  if (match) return match;
-  throw new Error(`Missing ledger for ${JSON.stringify(opts)}`);
-}
-
 async function createLedger(
   api: APIRequestContext,
   companyId: string,
@@ -59,22 +40,6 @@ async function createLedger(
   name: string,
 ): Promise<Ledger> {
   return ensureLedgerViaApi(api, companyId, name, { groupName });
-}
-
-async function approvePendingDoc(
-  approverApi: APIRequestContext,
-  companyId: string,
-  documentId: string,
-) {
-  const listRes = await approverApi.get(`/api/c/${companyId}/approvals`);
-  expect(listRes.status()).toBe(200);
-  const approvals = (await listRes.json()) as { id: string; documentId: string }[];
-  const req = approvals.find((item) => item.documentId === documentId);
-  expect(req, `Approval request not found for document ${documentId}`).toBeTruthy();
-  const decRes = await approverApi.post(`/api/c/${companyId}/approvals/${req!.id}/decisions`, {
-    data: { decision: 'approve', comment: 'Approved in E2E' },
-  });
-  expect(decRes.status(), await decRes.text()).toBe(200);
 }
 
 test.describe('F5.14 — Non-billable work', () => {
@@ -88,24 +53,21 @@ test.describe('F5.14 — Non-billable work', () => {
     const today = todayInIndia();
     const owner = createUser('nb-owner', { owner: true });
     const accountant = createUser('nb-acct');
-    const approver = createUser('nb-appr', { owner: true });
 
     const ownerApi = await signedInApi(playwright, owner);
     const company = await createCompanyViaApi(ownerApi, 'NonBillable');
     grantCompany(accountant.email, company.code, 'accountant');
 
     const accountantApi = await signedInApi(playwright, accountant);
-    const approverApi = await signedInApi(playwright, approver);
 
     try {
       // 1. Setup Ledgers
       const bankLedger = await createLedger(ownerApi, company.id, 'Bank Accounts', 'HDFC Project Current');
+      const payableLedger = await ensureLedgerViaApi(ownerApi, company.id, 'Trade Payables', {
+        nature: 'liability',
+      });
       const pettyLedger = await createLedger(ownerApi, company.id, 'Cash-in-Hand', 'Site Imprest Cash');
       const siteExpenseLedger = await createLedger(ownerApi, company.id, 'Site Expenses', 'Site Consumables');
-      const creditorsLedger = await findLedger(ownerApi, company.id, {
-        nature: 'liability',
-        nameIncludes: 'Creditor',
-      }).catch(() => createLedger(ownerApi, company.id, 'Sundry Creditors', 'Trade Payables'));
       const contractIncomeLedger = await createLedger(
         ownerApi,
         company.id,
@@ -244,6 +206,22 @@ test.describe('F5.14 — Non-billable work', () => {
       expect(matRes.status(), await matRes.text()).toBe(201);
       const material = (await matRes.json()) as { id: string; code: string; name: string };
 
+      const rcptRes = await ownerApi.post(
+        `/api/c/${company.id}/projects/${project.id}/materials/receipts`,
+        {
+          data: {
+            siteId: site.id,
+            materialId: material.id,
+            movementDate: today,
+            quantityMilli: 100_000,
+            ratePaise: rupeesToPaise('400'),
+            supplierId: supplier.id,
+            reference: 'GRN-NB-01',
+          },
+        },
+      );
+      expect(rcptRes.status(), await rcptRes.text()).toBe(201);
+
       const fundRes = await ownerApi.post(`/api/c/${company.id}/petty-cash`, {
         data: {
           name: 'Pier P1 Imprest',
@@ -297,8 +275,6 @@ test.describe('F5.14 — Non-billable work', () => {
       });
       expect(billableExpRes.status(), await billableExpRes.text()).toBe(201);
       const billableExp = (await billableExpRes.json()) as OfficeExpense;
-      expect((await accountantApi.post(`/api/c/${company.id}/expenses/${billableExp.id}/submit`)).status()).toBe(200);
-      await approvePendingDoc(approverApi, company.id, billableExp.id);
       expect(
         (
           await accountantApi.post(`/api/c/${company.id}/expenses/${billableExp.id}/post`, {
@@ -328,8 +304,6 @@ test.describe('F5.14 — Non-billable work', () => {
       });
       expect(reclassifyExpRes.status(), await reclassifyExpRes.text()).toBe(201);
       const reclassifyExp = (await reclassifyExpRes.json()) as OfficeExpense;
-      expect((await accountantApi.post(`/api/c/${company.id}/expenses/${reclassifyExp.id}/submit`)).status()).toBe(200);
-      await approvePendingDoc(approverApi, company.id, reclassifyExp.id);
       expect(
         (
           await accountantApi.post(`/api/c/${company.id}/expenses/${reclassifyExp.id}/post`, {
@@ -360,8 +334,6 @@ test.describe('F5.14 — Non-billable work', () => {
       });
       expect(nbExpRes.status(), await nbExpRes.text()).toBe(201);
       const nbExp = (await nbExpRes.json()) as OfficeExpense;
-      expect((await accountantApi.post(`/api/c/${company.id}/expenses/${nbExp.id}/submit`)).status()).toBe(200);
-      await approvePendingDoc(approverApi, company.id, nbExp.id);
       expect(
         (
           await accountantApi.post(`/api/c/${company.id}/expenses/${nbExp.id}/post`, {
@@ -370,7 +342,7 @@ test.describe('F5.14 — Non-billable work', () => {
         ).status(),
       ).toBe(200);
 
-      // 5c. Non-billable TA/DA Claim (₹2,000, approved & posted)
+      // 5c. Non-billable TA/DA Claim (₹2,000, posted)
       const nbClaimRes = await accountantApi.post(`/api/c/${company.id}/claims`, {
         data: {
           employeeId: employee.id,
@@ -398,8 +370,6 @@ test.describe('F5.14 — Non-billable work', () => {
       });
       expect(nbClaimRes.status(), await nbClaimRes.text()).toBe(201);
       const nbClaim = (await nbClaimRes.json()) as ExpenseClaim;
-      expect((await accountantApi.post(`/api/c/${company.id}/claims/${nbClaim.id}/submit`)).status()).toBe(200);
-      await approvePendingDoc(approverApi, company.id, nbClaim.id);
       expect(
         (
           await accountantApi.post(`/api/c/${company.id}/claims/${nbClaim.id}/post`, {
@@ -434,7 +404,7 @@ test.describe('F5.14 — Non-billable work', () => {
       const nbPettyEntry = nbPettyBody.entry;
       expect(nbPettyEntry).toBeTruthy();
 
-      // 5e. Non-billable Supplier Bill Line (₹4,000, approved & posted)
+      // 5e. Non-billable Supplier Bill Line (₹4,000, posted)
       const nbBillRes = await accountantApi.post(`/api/c/${company.id}/bills`, {
         data: {
           partyId: supplier.id,
@@ -462,17 +432,19 @@ test.describe('F5.14 — Non-billable work', () => {
       expect(nbBillRes.status(), await nbBillRes.text()).toBe(201);
       const nbBill = (await nbBillRes.json()) as Bill;
       const nbBillLine = nbBill.lines[0]!;
-      expect((await accountantApi.post(`/api/c/${company.id}/bills/${nbBill.id}/submit`)).status()).toBe(200);
-      await approvePendingDoc(approverApi, company.id, nbBill.id);
       expect(
         (
           await accountantApi.post(`/api/c/${company.id}/bills/${nbBill.id}/post`, {
-            data: { payableLedgerId: creditorsLedger.id },
+            data: { payableLedgerId: payableLedger.id, taxLedgerId: null, tdsLedgerId: null },
           })
         ).status(),
       ).toBe(200);
+      const nbBillReloaded = (await (
+        await accountantApi.get(`/api/c/${company.id}/bills/${nbBill.id}`)
+      ).json()) as Bill;
+      expect(nbBillReloaded.status).toBe('posted');
 
-      // 5f. Agreed-Rate Schedule + Approved Billable & Non-billable Work Entries
+      // 5f. Agreed-Rate Schedule + Billable & Non-billable Work Entries
       const schedRes = await ownerApi.post(
         `/api/c/${company.id}/projects/${project.id}/rate-schedules`,
         {
@@ -520,23 +492,7 @@ test.describe('F5.14 — Non-billable work', () => {
       );
       expect(nbWorkRes.status(), await nbWorkRes.text()).toBe(201);
       const afterEntries = (await nbWorkRes.json()) as ProjectDetail;
-      const bWorkEntry = afterEntries.workEntries!.find((e) => e.description === 'Billable Pier Cap Pour')!;
       const nbWorkEntry = afterEntries.workEntries!.find((e) => e.description === 'NB Site Rework Masonry')!;
-
-      expect(
-        (
-          await approverApi.post(
-            `/api/c/${company.id}/projects/${project.id}/work-entries/${bWorkEntry.id}/approve`,
-          )
-        ).status(),
-      ).toBe(200);
-      expect(
-        (
-          await approverApi.post(
-            `/api/c/${company.id}/projects/${project.id}/work-entries/${nbWorkEntry.id}/approve`,
-          )
-        ).status(),
-      ).toBe(200);
 
       // 6. Sign into UI as Owner so we can record project activities via UI + inspect Billing & Project screens cleanly
       await signInUi(appPage, owner);
@@ -553,36 +509,33 @@ test.describe('F5.14 — Non-billable work', () => {
       await appPage.getByRole('option', { name: new RegExp(contractor.name) }).click();
       await attSection.getByLabel('Activity row 1').fill('NB Site Housekeeping Gang');
       await attSection.getByLabel('Workers row 1').fill('5');
-      await attSection.getByLabel('Hours row 1', { exact: true }).fill('40');
+      await attSection.getByLabel('Hours row 1').fill('40');
       await expect(attSection.getByRole('checkbox', { name: 'Billable row 1' })).not.toBeChecked();
       await attSection.getByRole('button', { name: 'Save attendance' }).click();
       await expect(attSection.getByText('NB Site Housekeeping Gang')).toBeVisible();
 
-      // 6b. Record BOTH a Non-billable and a Billable material via QuickEntryGrid
-      const workBookTabs = appPage.getByRole('tablist', { name: 'Daily work book sections' });
-      await workBookTabs.getByRole('tab', { name: 'Materials', exact: true }).click();
+      // 6b. Record BOTH a Billable and Non-billable Material Issue via QuickEntryGrid ("Issue to site" tab)
       const matSection = appPage.getByRole('region', { name: 'Materials' });
-      const recordMaterial = async (qty: string, reference: string, billable: boolean) => {
-        await matSection.getByRole('combobox', { name: 'Material row 1' }).click();
-        await appPage.getByRole('option', { name: /OPC 53 Cement/ }).click();
-        await matSection.getByLabel('Receipt qty row 1').fill(qty);
-        await matSection.getByLabel('Receipt rate row 1').fill('400');
-        await matSection.getByLabel('GRN reference row 1').fill(reference);
-        const box = matSection.getByRole('checkbox', { name: 'Material billable row 1' });
-        await expect(box).not.toBeChecked();
-        if (billable) await box.check();
-        await matSection.getByRole('button', { name: 'Save receipts' }).click();
-        await expect(
-          matSection
-            .getByRole('grid', { name: 'Material entries' })
-            .getByText(`GRN ${reference}`),
-        ).toBeVisible();
-      };
-      await recordMaterial('5', 'NB-PLINTH', false);
-      await recordMaterial('10', 'BILL-RAMP', true);
+      await matSection.getByRole('tab', { name: 'Issue to site' }).click();
+      await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
+      await appPage.getByRole('option', { name: /OPC 53 Cement/ }).click();
+      await matSection.getByLabel('Issue qty row 1').fill('5');
+      await matSection.getByLabel('Issue activity row 1').fill('NB Plinth Rectification');
+      await expect(
+        matSection.getByRole('checkbox', { name: 'Issue billable row 1' }),
+      ).not.toBeChecked();
+      await matSection.getByRole('button', { name: 'Save issues' }).click();
+      await expect(matSection.getByText('NB Plinth Rectification')).toBeVisible();
+
+      await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
+      await appPage.getByRole('option', { name: /OPC 53 Cement/ }).click();
+      await matSection.getByLabel('Issue qty row 1').fill('10');
+      await matSection.getByLabel('Issue activity row 1').fill('Billable Ramp Concrete');
+      await matSection.getByRole('checkbox', { name: 'Issue billable row 1' }).check();
+      await matSection.getByRole('button', { name: 'Save issues' }).click();
+      await expect(matSection.getByText('Billable Ramp Concrete')).toBeVisible();
 
       // 6c. Record Non-billable + Billable + Reclassify Equipment Hires via QuickEntryGrid
-      await workBookTabs.getByRole('tab', { name: 'Equipment', exact: true }).click();
       const equipSection = appPage.getByRole('region', { name: 'Equipment hire' });
       await equipSection.getByLabel('Equipment row 1').fill('NB Sump Dewatering Pump');
       await equipSection.getByLabel('Hire rate row 1').fill('1000');
@@ -605,7 +558,7 @@ test.describe('F5.14 — Non-billable work', () => {
       expect(freshProjRes.status()).toBe(200);
       const freshProject = (await freshProjRes.json()) as ProjectDetail;
       const nbMaterialIssue = freshProject.materialMovements!.find(
-        (m) => m.kind === 'issue' && m.reference === 'NB-PLINTH',
+        (m) => m.kind === 'issue' && m.activity === 'NB Plinth Rectification',
       )!;
       const nbEquipmentHire = freshProject.equipmentHires!.find(
         (h) => h.equipment === 'NB Sump Dewatering Pump',
@@ -644,7 +597,7 @@ test.describe('F5.14 — Non-billable work', () => {
       });
       await expect(nbAuditSection.getByText('NB Site Rework Masonry')).toBeVisible();
       await expect(nbAuditSection.getByText('NB Site Housekeeping Gang')).toBeVisible();
-      await expect(nbAuditSection.getByText('OPC 53 Cement')).toBeVisible();
+      await expect(nbAuditSection.getByText('NB Plinth Rectification')).toBeVisible();
       await expect(nbAuditSection.getByText('NB Sump Dewatering Pump')).toBeVisible();
       await expect(nbAuditSection.getByRole('checkbox')).toHaveCount(0);
       await expect(nbAuditSection.getByRole('button')).toHaveCount(0);
@@ -677,14 +630,14 @@ test.describe('F5.14 — Non-billable work', () => {
         'NB Internal Audit Travel',
         'NB Crew Drinking Water',
         'NB Formwork Rework Bill',
-        'NB-PLINTH',
+        'NB Plinth Rectification',
         'NB Sump Dewatering Pump',
       ];
 
       // Billable cost list tab: Billable controls ARE visible; NONE of the non-billable costs appear
       await expect(appPage.getByText('Billable Core Soil Testing')).toBeVisible();
       await expect(appPage.getByText('Reclassify Internal Survey Fee')).toBeVisible();
-      await expect(appPage.getByText('BILL-RAMP')).toBeVisible();
+      await expect(appPage.getByText('Billable Ramp Concrete')).toBeVisible();
       await expect(appPage.getByText('Billable Tower Crane')).toBeVisible();
       for (const desc of nonBillableDescriptions) {
         await expect(appPage.getByText(desc)).toHaveCount(0);
@@ -792,7 +745,6 @@ test.describe('F5.14 — Non-billable work', () => {
     } finally {
       await ownerApi.dispose();
       await accountantApi.dispose();
-      await approverApi.dispose();
     }
   });
 });

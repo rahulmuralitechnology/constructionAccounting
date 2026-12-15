@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, between, count, eq, inArray } from 'drizzle-orm';
+import { and, between, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { accountingPeriods, financialYears, vouchers } from '@ledgerworks/db';
 import type { ApiErrorBody, ApiErrorCode } from '@ledgerworks/core';
@@ -63,7 +63,7 @@ export async function loadPeriodClose(tx: Transaction, period: PeriodRow): Promi
     .from(vouchers)
     .where(
       and(
-        inArray(vouchers.status, ['draft', 'submitted', 'approved']),
+        eq(vouchers.status, 'draft'),
         between(vouchers.voucherDate, period.startDate, period.endDate),
       ),
     );

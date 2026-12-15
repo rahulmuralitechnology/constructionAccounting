@@ -11,19 +11,15 @@ import { MAX_PROJECT_PAISE, type ProjectStatus } from './project';
 /**
  * F5.15 Variations and change orders (Req 7.9).
  *
- * Variation requests start as `pending` and do not affect contract value or billing until
- * approved by an approver (`projects:approve`). Approved variations adjust the project's
- * effective contract value and become eligible to invoice (`billingMode = 'variation'`).
- * Rejected variations are permanently excluded from contract value and billing.
+ * Variations are recorded directly as `active`, immediately adjusting the project's
+ * effective contract value and becoming eligible to invoice (`billingMode = 'variation'`).
  */
 
-export const VARIATION_STATUSES = ['pending', 'approved', 'rejected', 'billed'] as const;
+export const VARIATION_STATUSES = ['active', 'billed'] as const;
 export type VariationStatus = (typeof VARIATION_STATUSES)[number];
 
 export const VARIATION_STATUS_LABELS: Record<VariationStatus, string> = {
-  pending: 'Pending',
-  approved: 'Approved',
-  rejected: 'Rejected',
+  active: 'Unbilled',
   billed: 'Billed',
 };
 
@@ -37,13 +33,6 @@ export interface ProjectVariation {
   description: string;
   amountPaise: number;
   status: VariationStatus;
-  approvedBy: string | null;
-  approvedByName?: string | null;
-  approvedAt: string | null;
-  rejectedBy: string | null;
-  rejectedByName?: string | null;
-  rejectedAt: string | null;
-  rejectionReason: string;
   billedInvoiceId: string | null;
   billedInvoiceNumber: string | null;
   createdAt: string;
@@ -62,10 +51,6 @@ export interface NormalizedProjectVariationInput {
   title: string;
   description: string;
   amountPaise: number;
-}
-
-export interface VariationRejectInput {
-  rejectionReason?: string;
 }
 
 export interface VariationBillingInput {
@@ -111,12 +96,8 @@ export interface ProjectVariationSummary {
   approvedVariationsPaise: number;
   effectiveContractValuePaise: number;
   variationCount: number;
-  pendingCount: number;
-  pendingPaise: number;
-  rejectedCount: number;
-  rejectedPaise: number;
-  approvedUnbilledCount: number;
-  approvedUnbilledPaise: number;
+  unbilledCount: number;
+  unbilledPaise: number;
   billedCount: number;
   billedPaise: number;
 }
@@ -144,12 +125,12 @@ export function nextVariationNumber(existing: readonly string[]): string {
   return formatVariationNumber(highest + 1);
 }
 
-/** True only when a variation is approved, unbilled, and carries a positive amount. */
+/** True only when a variation is active, unbilled, and carries a positive amount. */
 export function isVariationEligibleForBilling(
   variation: Pick<ProjectVariation, 'status' | 'billedInvoiceId' | 'amountPaise'>,
 ): boolean {
   return (
-    variation.status === 'approved' &&
+    variation.status === 'active' &&
     !variation.billedInvoiceId &&
     Number.isSafeInteger(variation.amountPaise) &&
     variation.amountPaise > 0
@@ -157,15 +138,14 @@ export function isVariationEligibleForBilling(
 }
 
 /**
- * Sums the value of variations that adjust the contract value: `'approved'` and `'billed'`.
- * `'pending'` and `'rejected'` variations are excluded.
+ * Sums the value of variations that adjust the contract value (`'active'` and `'billed'`).
  */
 export function computeApprovedVariationsPaise(
   variations: readonly Pick<ProjectVariation, 'status' | 'amountPaise'>[],
 ): number {
   let total = 0;
   for (const variation of variations) {
-    if (variation.status !== 'approved' && variation.status !== 'billed') continue;
+    if (variation.status !== 'active' && variation.status !== 'billed') continue;
     if (Number.isSafeInteger(variation.amountPaise) && variation.amountPaise > 0) {
       total += variation.amountPaise;
     }
@@ -173,7 +153,7 @@ export function computeApprovedVariationsPaise(
   return total;
 }
 
-/** Base contract value plus approved (including already billed) variations. */
+/** Base contract value plus active and billed variations. */
 export function effectiveContractValuePaise(
   baseContractValuePaise: number,
   variations: readonly Pick<ProjectVariation, 'status' | 'amountPaise'>[],
@@ -202,7 +182,7 @@ export function validateProjectVariation(
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   if (options?.projectStatus === 'closed') {
-    errors.form = 'Closed projects cannot request or modify variations.';
+    errors.form = 'Closed projects cannot add or modify variations.';
     return errors;
   }
 
@@ -227,45 +207,6 @@ export function validateProjectVariation(
   return errors;
 }
 
-export function variationApprovalError(
-  variation: Pick<ProjectVariation, 'status' | 'billedInvoiceId'>,
-): string | null {
-  if (variation.billedInvoiceId || variation.status === 'billed') {
-    return 'This variation is already billed.';
-  }
-  if (variation.status === 'approved') {
-    return 'This variation is already approved.';
-  }
-  if (variation.status === 'rejected') {
-    return 'Rejected variations cannot be approved.';
-  }
-  return null;
-}
-
-export function variationRejectionError(
-  variation: Pick<ProjectVariation, 'status' | 'billedInvoiceId'>,
-): string | null {
-  if (variation.billedInvoiceId || variation.status === 'billed') {
-    return 'Billed variations cannot be rejected.';
-  }
-  if (variation.status === 'approved') {
-    return 'Approved variations cannot be rejected.';
-  }
-  if (variation.status === 'rejected') {
-    return 'This variation is already rejected.';
-  }
-  return null;
-}
-
-export function validateVariationRejection(input: VariationRejectInput): Record<string, string> {
-  const errors: Record<string, string> = {};
-  const reason = (input.rejectionReason ?? '').trim();
-  if (reason.length > 500) {
-    errors.rejectionReason = 'Use at most 500 characters.';
-  }
-  return errors;
-}
-
 export function sortVariations(variations: readonly ProjectVariation[]): ProjectVariation[] {
   return [...variations].sort(
     (a, b) =>
@@ -284,12 +225,8 @@ export function summarizeProjectVariations(
       ? baseContractValuePaise
       : 0;
 
-  let pendingCount = 0;
-  let pendingPaise = 0;
-  let rejectedCount = 0;
-  let rejectedPaise = 0;
-  let approvedUnbilledCount = 0;
-  let approvedUnbilledPaise = 0;
+  let unbilledCount = 0;
+  let unbilledPaise = 0;
   let billedCount = 0;
   let billedPaise = 0;
 
@@ -298,31 +235,21 @@ export function summarizeProjectVariations(
     if (v.billedInvoiceId || v.status === 'billed') {
       billedCount += 1;
       billedPaise += amount;
-    } else if (v.status === 'approved') {
-      approvedUnbilledCount += 1;
-      approvedUnbilledPaise += amount;
-    } else if (v.status === 'rejected') {
-      rejectedCount += 1;
-      rejectedPaise += amount;
     } else {
-      pendingCount += 1;
-      pendingPaise += amount;
+      unbilledCount += 1;
+      unbilledPaise += amount;
     }
   }
 
-  const approvedVariationsPaise = approvedUnbilledPaise + billedPaise;
+  const approvedVariationsPaise = unbilledPaise + billedPaise;
 
   return {
     baseContractValuePaise: safeBase,
     approvedVariationsPaise,
     effectiveContractValuePaise: safeBase + approvedVariationsPaise,
     variationCount: variations.length,
-    pendingCount,
-    pendingPaise,
-    rejectedCount,
-    rejectedPaise,
-    approvedUnbilledCount,
-    approvedUnbilledPaise,
+    unbilledCount,
+    unbilledPaise,
     billedCount,
     billedPaise,
   };
@@ -353,7 +280,7 @@ export function validateVariationSelection(
   let conflictMessage: string | null = null;
 
   if (variationIds.length === 0) {
-    fieldErrors.variationIds = 'Select at least one approved variation to invoice.';
+    fieldErrors.variationIds = 'Select at least one variation to invoice.';
     return { fieldErrors, conflictMessage, selectedVariations: [] };
   }
 
@@ -381,16 +308,6 @@ export function validateVariationSelection(
   for (const variation of selectedVariations) {
     if (variation.billedInvoiceId || variation.status === 'billed') {
       conflictMessage = `Variation ${variation.variationNumber} (${variation.title}) has already been billed on ${variation.billedInvoiceNumber ?? 'a client invoice'} and cannot be billed again.`;
-      fieldErrors.variationIds = conflictMessage;
-      break;
-    }
-    if (variation.status === 'rejected') {
-      conflictMessage = `Variation ${variation.variationNumber} (${variation.title}) was rejected and cannot be billed.`;
-      fieldErrors.variationIds = conflictMessage;
-      break;
-    }
-    if (variation.status !== 'approved') {
-      conflictMessage = `Variation ${variation.variationNumber} (${variation.title}) is pending approval and must be approved before billing.`;
       fieldErrors.variationIds = conflictMessage;
       break;
     }

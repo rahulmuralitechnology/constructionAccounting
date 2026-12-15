@@ -1,7 +1,6 @@
-import { todayInIndia, type Bill } from '@ledgerworks/domain';
+import { todayInIndia } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { randomDigits } from '../support/companies';
-import { signOutUi } from '../support/ui';
 import { startGuideRecording } from './guide-recorder';
 import { openGuideRoute, quickSignIn, seedGuideFixtures, seedPostedBill } from './guide-seed';
 
@@ -10,7 +9,7 @@ function toDmy(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-test.describe('User Guides 16-19: Banking, Reconciliation, Approvals & General Ledger', () => {
+test.describe('User Guides 16-19: Banking, Reconciliation & General Ledger', () => {
   test.skip(({ target }) => target !== 'web', 'Recorded in headed web project.');
   test.describe.configure({ timeout: 360_000 });
 
@@ -243,174 +242,6 @@ test.describe('User Guides 16-19: Banking, Reconciliation, Approvals & General L
     }
   });
 
-  test('Guide 18: Approvals, Workflows & Locked-Entry Edit Requests', async ({ playwright }) => {
-    const fx = await seedGuideFixtures(playwright, 'g18approvals');
-    const billRes = await fx.acctApi.post(`/api/c/${fx.company.id}/bills`, {
-      data: {
-        partyId: fx.supplier.id,
-        supplierInvoiceNumber: `INV/APR/${randomDigits(4)}`,
-        invoiceDate: todayInIndia(),
-        dueDate: todayInIndia(),
-        placeOfSupply: '27',
-        supplierGstin: '',
-        inputTaxEligible: true,
-        narration: 'River Sand 25 Brass — Tower B',
-        lines: [
-          {
-            description: 'Washed River Sand (Tower B)',
-            ledgerId: fx.materialPurchases.id,
-            quantityMilli: 25_000,
-            ratePaise: 320_000,
-            taxRate: 0,
-          },
-        ],
-      },
-    });
-    expect(billRes.status()).toBe(201);
-    const bill = (await billRes.json()) as Bill;
-    await fx.acctApi.post(`/api/c/${fx.company.id}/bills/${bill.id}/submit`);
-
-    const guide = await startGuideRecording(playwright, {
-      id: 'g18-approvals-edit-requests',
-      number: 18,
-      title: 'Approvals, Workflows & Requesting Edits on Posted Entries',
-      category: 'Controls & GL',
-      role: 'Owner & Accountant',
-      companyName: fx.company.legalName,
-      routes: ['/c/:id/approval-workflows', '/c/:id/approvals', '/c/:id/bills/:billId'],
-    });
-    const { page } = guide;
-
-    try {
-      await quickSignIn(page, fx.owner);
-
-      await guide.section(
-        'Step 1 · Review Approval Workflows & Queue',
-        'Owners control who must approve bills before they hit the ledger, and review all pending items in Approvals.',
-      );
-
-      await openGuideRoute(page, `/c/${fx.company.id}/approval-workflows`);
-      await guide.highlightRegion(page.getByRole('main'), {
-        label: 'Approval Workflow Rules',
-        why: 'Configure multi-step approval tiers by amount or project.',
-        narration: 'On Approval Workflows you define approval steps by amount threshold or project.',
-      });
-
-      await openGuideRoute(page, `/c/${fx.company.id}/bills/${bill.id}`);
-      await guide.explainAndClick(page.getByRole('button', { name: 'Approve' }), {
-        label: 'Approve supplier bill',
-        why: 'Authorizes the bill to post into Payables.',
-        narration: 'Open a pending bill from Approvals and click Approve.',
-      });
-      const appDlg = page.getByRole('dialog');
-      await guide.explainAndFill(appDlg.getByLabel('Comment'), 'Approved river sand challan', {
-        label: 'Approval note',
-        why: 'Audit trail records who approved and why.',
-        narration: 'Add an approval comment and confirm.',
-      });
-      await guide.explainAndClick(appDlg.getByRole('button', { name: 'Approve' }), {
-        label: 'Confirm approve',
-        why: 'Marks bill Approved.',
-        narration: 'Click Approve.',
-      });
-
-      await guide.explainAndClick(page.getByRole('button', { name: 'Post bill' }), {
-        label: 'Post bill',
-        why: 'Locks the bill with an official Purchase Voucher.',
-        narration: 'Click Post bill and apply recommended accounts.',
-      });
-      const postDlg = page.getByRole('dialog');
-      await guide.explainAndClick(postDlg.getByRole('button', { name: 'Use recommended accounts' }), {
-        label: 'Use recommended accounts',
-        why: 'Auto-populates Sundry Creditors ledger.',
-        narration: 'Use recommended accounts and click Post.',
-      });
-      await guide.explainAndClick(postDlg.getByRole('button', { name: 'Post' }), {
-        label: 'Post bill',
-        why: 'Locks bill in General Ledger.',
-        narration: 'Click Post.',
-      });
-
-      await guide.section(
-        'Step 2 · Accountant Raises an Edit Request on Locked Entry',
-        'Once posted, accountants cannot quietly change past figures. Instead they submit a transparent Edit Request to the Owner.',
-      );
-
-      await signOutUi(page);
-      await quickSignIn(page, fx.accountant);
-      await openGuideRoute(page, `/c/${fx.company.id}/bills/${bill.id}`);
-
-      await guide.explainAndClick(page.getByRole('button', { name: 'Request edit' }), {
-        label: 'Request edit',
-        why: 'Sends a formal amendment request without altering posted accounting until approved.',
-        narration:
-          'Signed in as Accountant Priya Deshmukh, click Request edit on the locked bill.',
-      });
-
-      const reqDlg = page.getByRole('dialog', {
-        name: new RegExp(`Request edit for ${bill.supplierInvoiceNumber}`),
-      });
-      await guide.explainAndFill(
-        reqDlg.getByLabel(/^Reason for edit/),
-        'Site challan revised from 25 to 23 brass',
-        {
-          label: 'Reason for edit',
-          why: 'Explains clearly why an already-posted figure needs revision.',
-          narration: 'State the reason clearly: site challan quantity correction.',
-        },
-      );
-      await guide.explainAndFill(
-        reqDlg.getByLabel(/^Requested changes/),
-        'Reduce line 1 quantity from 25 to 23 units as per weighbridge slip #884.',
-        {
-          label: 'Exact requested changes',
-          why: 'Gives Owner exact before-and-after clarity before unlocking.',
-          narration: 'Detail the exact change requested and click Submit edit request.',
-        },
-      );
-      await guide.explainAndClick(reqDlg.getByRole('button', { name: 'Submit edit request' }), {
-        label: 'Submit edit request',
-        why: 'Notifies Owner in their Approvals queue.',
-        narration: 'Click Submit edit request.',
-      });
-      await expect(reqDlg).toHaveCount(0);
-
-      await guide.section(
-        'Step 3 · Owner Approves Edit Request',
-        'Owner reviews the request and unlocks a single audited Cancel & Fix amendment cycle.',
-      );
-
-      await signOutUi(page);
-      await quickSignIn(page, fx.owner);
-      await openGuideRoute(page, `/c/${fx.company.id}/bills/${bill.id}`);
-      await guide.explainAndClick(page.getByRole('button', { name: 'Approve edit request' }), {
-        label: 'Approve edit request',
-        why: 'Unlocks safe Cancel & Fix reversal while keeping full original history.',
-        narration: 'As Owner, review Priya’s reason and click Approve edit request.',
-      });
-      const decDlg = page.getByRole('dialog', { name: 'Approve edit request?' });
-      await guide.explainAndFill(
-        decDlg.getByLabel('Comment (optional)'),
-        'Approved — attach slip #884 after correction',
-        {
-          label: 'Approval note',
-          why: 'Recorded alongside Owner signature.',
-          narration: 'Add a quick note and confirm.',
-        },
-      );
-      await guide.explainAndClick(decDlg.getByRole('button', { name: 'Approve edit request' }), {
-        label: 'Confirm approve edit request',
-        why: 'Completes the controlled edit authorization cleanly.',
-        narration: 'Click Approve edit request.',
-      });
-      await expect(decDlg).toHaveCount(0);
-    } finally {
-      await fx.acctApi.dispose();
-      await fx.ownerApi.dispose();
-      await guide.finish();
-    }
-  });
-
   test('Guide 19: Chart of Accounts, Custom Ledgers & Manual Journal Vouchers', async ({
     playwright,
   }) => {
@@ -531,7 +362,7 @@ test.describe('User Guides 16-19: Banking, Reconciliation, Approvals & General L
         why: 'Confirms the double-entry journal immediately into Trial Balance and P&L.',
         narration: 'Click Post voucher. The voucher confirms immediately in the General Ledger.',
       });
-      await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+      await expect(page.getByLabel('Status')).toHaveText('Confirmed');
     } finally {
       await fx.acctApi.dispose();
       await fx.ownerApi.dispose();

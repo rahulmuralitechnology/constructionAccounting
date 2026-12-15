@@ -7,6 +7,7 @@ import {
   ledgers,
   openingBalances,
   parties,
+  partyCompanySettings,
   projectBudgets,
   projectMembers,
   projects,
@@ -334,6 +335,14 @@ export async function commitPartiesInTx(
       defaultTdsSection: item.input.defaultTdsSection ?? null,
       active: item.active,
     });
+    if (item.input.defaultTaxCodeId) {
+      await tx.insert(partyCompanySettings).values({
+        companyId,
+        partyId: id,
+        gradeId: null,
+        defaultTaxCodeId: item.input.defaultTaxCodeId,
+      });
+    }
     const changes = diffRecords(
       null,
       item.input,

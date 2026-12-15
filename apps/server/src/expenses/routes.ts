@@ -36,7 +36,6 @@ import {
   nextExpenseNumber,
   normalizeBillableStatus,
   normalizeGstin,
-  OFFICE_EXPENSE_STATUS_LABELS,
   officeExpensePostingLines,
   officeExpenseVoucherNarration,
   officeExpenseVoucherType,
@@ -66,7 +65,6 @@ import {
 import type { Database, FileStore } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listExpensePoliciesInTx } from './policy-routes';
-import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import {
   decodeUpload,
   listAttachments,
@@ -136,7 +134,7 @@ const postBody = z.object({
 
 const listQuery = z.object({
   categoryId: z.string().max(100).optional(),
-  status: z.enum(['draft', 'submitted', 'approved', 'rejected', 'posted']).optional(),
+  status: z.enum(['draft', 'posted']).optional(),
   limit: z.coerce.number().int().min(1).max(2000).optional(),
 });
 
@@ -816,10 +814,9 @@ export async function loadOfficeExpense(
     .where(eq(officeExpenses.id, expenseId));
   if (!row) return null;
 
-  const [attachmentCounts, policyRules, rawApproval] = await Promise.all([
+  const [attachmentCounts, policyRules] = await Promise.all([
     loadExpenseAttachmentCounts(tx, [row.expense.id]),
     listExpensePoliciesInTx(tx),
-    latestRequest(tx, 'expense', row.expense.id),
   ]);
   const attachmentCount = attachmentCounts.get(row.expense.id) ?? 0;
   const policyFlags = evaluateOfficeExpensePolicy(
@@ -833,7 +830,6 @@ export async function loadOfficeExpense(
   ).flags;
   const comp = await companyProfile(tx, row.expense.companyId);
   const summary = toSummaryRow(row, attachmentCount, policyFlags);
-  const approval = rawApproval ? { ...rawApproval, policyFlags } : null;
   return {
     ...summary,
     companyGstin: comp.gstin,
@@ -844,7 +840,6 @@ export async function loadOfficeExpense(
     taxLedgerName: row.taxLedgerName ?? null,
     createdAt: row.expense.createdAt.toISOString(),
     updatedAt: row.expense.updatedAt.toISOString(),
-    approval,
   };
 }
 
@@ -1182,10 +1177,10 @@ export async function updateDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status === 'posted') {
+  if (current.status !== 'draft') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Posted office expenses cannot be changed. Reverse the posting instead.',
+      message: 'Only draft office expenses can be edited.',
     });
   }
   if (current.billedInvoiceId) {
@@ -1303,97 +1298,6 @@ export async function listOfficeExpensesInTx(
     return toSummaryRow(row, attachmentCount, policyFlags);
   });
 }
-
-export async function submitDraftExpenseInTx(
-  tx: Transaction,
-  companyId: string,
-  expenseId: string,
-  actor: AuthUser,
-): Promise<OfficeExpense> {
-  const [current] = await tx
-    .select()
-    .from(officeExpenses)
-    .where(eq(officeExpenses.id, expenseId))
-    .for('update');
-  if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status === 'posted') {
-    throw new ExpenseError(409, {
-      code: 'CONFLICT',
-      message: 'Posted office expenses cannot be changed. Reverse the posting instead.',
-    });
-  }
-
-  const expense = (await loadOfficeExpense(tx, current.id))!;
-  const closedBlock = await findClosedCostBlockInTx(tx, {
-    pairs: [{ projectId: expense.projectId, siteId: expense.siteId }],
-  });
-  if (closedBlock) {
-    throw new ExpenseError(409, { code: closedBlock.code, message: closedBlock.message });
-  }
-  const policyRules = await listExpensePoliciesInTx(tx);
-  const policyEval = evaluateOfficeExpensePolicy(
-    expense,
-    policyRules,
-    expense.attachmentCount ?? 0,
-  );
-  if (!policyEval.canSubmit) {
-    throw new ExpenseError(400, {
-      code: 'POLICY_VIOLATION',
-      message: policyEval.blockingReasons[0]!,
-      fieldErrors: {
-        policy: policyEval.blockingReasons.join(' '),
-      },
-    });
-  }
-  await tx
-    .update(officeExpenses)
-    .set({ status: 'approved', updatedAt: new Date() })
-    .where(eq(officeExpenses.id, expense.id));
-  await recordAudit(tx, {
-    companyId,
-    entityType: 'expense',
-    entityId: expense.id,
-    action: 'submit',
-    actor,
-    summary: 'Marked ready to post',
-    changes: [
-      {
-        field: 'status',
-        label: 'Status',
-        before: OFFICE_EXPENSE_STATUS_LABELS.draft,
-        after: OFFICE_EXPENSE_STATUS_LABELS.approved,
-      },
-    ],
-  });
-  return (await loadOfficeExpense(tx, expense.id))!;
-}
-
-const EXPENSE_OUTCOMES = {
-  advanced: { status: null, action: 'approve' },
-  approved: { status: 'approved', action: 'approve' },
-  returned: { status: 'draft', action: 'return' },
-  rejected: { status: 'rejected', action: 'reject' },
-} as const;
-
-/** Moves an office expense along with its approval: approved, returned to draft, or rejected. */
-export const expenseApprovalEffect: ApprovalEffect = async (tx, context) => {
-  const { status, action } = EXPENSE_OUTCOMES[context.outcome];
-  if (status) {
-    await tx
-      .update(officeExpenses)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(officeExpenses.id, context.documentId));
-  }
-  const comment = context.comment ? `: ${context.comment}` : '';
-  await recordAudit(tx, {
-    companyId: context.companyId,
-    entityType: 'expense',
-    entityId: context.documentId,
-    action,
-    actor: context.actor,
-    summary: `${context.stepName}${comment}`,
-  });
-};
 
 export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRouteOptions) {
   const { db, companyAccess, files } = options;
@@ -1557,25 +1461,8 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
     });
   });
 
-  app.post(
-    '/c/:companyId/expenses/:expenseId/submit',
-    allowed('create'),
-    async (request, reply) => {
-      const params = expenseParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
-      const companyId = request.company!.id;
-      try {
-        return await withCompany(db, companyId, (tx) =>
-          submitDraftExpenseInTx(tx, companyId, params.data.expenseId, request.auth!.user),
-        );
-      } catch (error) {
-        return fail(reply, error);
-      }
-    },
-  );
-
   /**
-   * Posts an approved office expense to its expense ledger:
+   * Posts a draft office expense to its expense ledger:
    * creates and posts a balanced `payment` voucher (when paid from a Cash/Bank asset ledger) or
    * `journal` voucher (when credited to a Payable liability ledger).
    */
@@ -1603,36 +1490,37 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
           .where(eq(officeExpenses.id, params.data.expenseId))
           .for('update');
         if (!current) throw new ExpenseError(404, NOT_FOUND);
-        if (current.status === 'posted' || current.status === 'rejected') {
+        if (current.status !== 'draft') {
           throw new ExpenseError(409, {
             code: 'CONFLICT',
             message:
               current.status === 'posted'
                 ? 'This office expense is already posted.'
-                : 'This entry was cancelled. Edit it before posting.',
+                : 'Only draft office expenses can be posted.',
           });
         }
 
         const expense = (await loadOfficeExpense(tx, current.id))!;
-        if (current.status !== 'approved') {
-          const policyEval = evaluateOfficeExpensePolicy(
-            expense,
-            await listExpensePoliciesInTx(tx),
-            expense.attachmentCount ?? 0,
-          );
-          if (!policyEval.canSubmit) {
-            throw new ExpenseError(400, {
-              code: 'POLICY_VIOLATION',
-              message: policyEval.blockingReasons[0]!,
-              fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
-            });
-          }
-        }
         const closedBlock = await findClosedCostBlockInTx(tx, {
           pairs: [{ projectId: expense.projectId, siteId: expense.siteId }],
         });
         if (closedBlock) {
           throw new ExpenseError(409, { code: closedBlock.code, message: closedBlock.message });
+        }
+        const policyRules = await listExpensePoliciesInTx(tx);
+        const policyEval = evaluateOfficeExpensePolicy(
+          expense,
+          policyRules,
+          expense.attachmentCount ?? 0,
+        );
+        if (!policyEval.canPost) {
+          throw new ExpenseError(400, {
+            code: 'POLICY_VIOLATION',
+            message: policyEval.blockingReasons[0]!,
+            fieldErrors: {
+              policy: policyEval.blockingReasons.join(' '),
+            },
+          });
         }
         const uuid = z.uuid();
         const candidateIds = [accounts.paidFromLedgerId, accounts.taxLedgerId].filter(

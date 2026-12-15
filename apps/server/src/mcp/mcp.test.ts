@@ -26,7 +26,6 @@ const sampleCompanies: CompanySummary[] = [
     legalName: 'Apex Infra Pvt Ltd',
     status: 'active',
     role: 'accountant',
-    approvalLimitPaise: 5000000,
   },
 ];
 

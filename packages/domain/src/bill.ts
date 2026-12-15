@@ -1,4 +1,3 @@
-import type { ApprovalRequest } from './approval';
 import { validateBillableFields, type BillableStatus } from './billable';
 import type { IsoDate } from './financial-year';
 import { gstinError, splitGst } from './gst';
@@ -14,13 +13,10 @@ import type { VoucherLineInput } from './voucher';
 export const GST_RATES = [0, 5, 12, 18, 28] as const;
 export type GstRate = (typeof GST_RATES)[number];
 
-export type BillStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'posted';
+export type BillStatus = 'draft' | 'posted';
 
 export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
   draft: 'Draft',
-  submitted: 'Draft',
-  approved: 'Ready to post',
-  rejected: 'Cancelled',
   posted: 'Posted',
 };
 
@@ -327,8 +323,6 @@ export interface Bill extends BillSummary {
   lines: BillLine[];
   createdAt: string;
   updatedAt?: string;
-  /** The latest submission for approval, if the bill was ever submitted. */
-  approval: ApprovalRequest | null;
   /** The journal voucher created when the bill was posted. */
   voucher: { id: string; number: string | null } | null;
   payments: BillPayment[];
@@ -512,6 +506,19 @@ export function formatQuantity(quantityMilli: number): string {
     .padStart(3, '0')
     .replace(/0+$/, '');
   return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
+/** Formats a thousandths quantity compactly without trailing zeros (`7000 -> "7"`, `4900 -> "4.9"`, `1880 -> "1.88"`). */
+export function formatQuantityCompact(milli: number): string {
+  if (!Number.isFinite(milli)) return '0';
+  const rounded = Math.round(milli);
+  const sign = rounded < 0 ? '-' : '';
+  const abs = Math.abs(rounded);
+  const whole = Math.trunc(abs / QUANTITY_SCALE);
+  const fraction = String(abs % QUANTITY_SCALE)
+    .padStart(3, '0')
+    .replace(/0+$/, '');
+  return fraction ? `${sign}${whole}.${fraction}` : `${sign}${whole}`;
 }
 
 /** The invoice date plus the supplier's payment terms; the invoice date itself without terms. */

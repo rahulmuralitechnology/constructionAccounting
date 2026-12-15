@@ -14,7 +14,6 @@ import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
-  defaultEmployeeAdvanceLedger,
   formatPaise,
   partyLabel,
   PAYMENT_MODES,
@@ -30,8 +29,11 @@ import {
   type PaymentMode,
   type Project,
 } from '@ledgerworks/domain';
-import { ApiError, createEmployeeAdvance } from '../../api';
-import { findBankOrCashLedger } from '../../components/defaultLedgers';
+import { ApiError, createEmployeeAdvance, ensureDefaultLedgers } from '../../api';
+import {
+  resolveAdvanceAssetLedger,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
@@ -48,7 +50,8 @@ export interface EmployeeAdvanceFormData {
   presetEmployee: Party | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const toPaise = (text: string) => {
@@ -70,10 +73,7 @@ export function EmployeeAdvanceFormPage() {
   const [amountText, setAmountText] = useState('');
   const [mode, setMode] = useState<PaymentMode>('cash');
   const [reference, setReference] = useState('');
-  const [paidFromLedger, setPaidFromLedger] = useState<Ledger | null>(null);
-  const [advanceLedger, setAdvanceLedger] = useState<Ledger | null>(() =>
-    defaultEmployeeAdvanceLedger(assetLedgers),
-  );
+  const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(assetLedgers);
   const [department, setDepartment] = useState<DimensionValue | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [site, setSite] = useState<DimensionValue | null>(null);
@@ -81,19 +81,10 @@ export function EmployeeAdvanceFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
-  const recommendedBank = findBankOrCashLedger(assetLedgers, mode);
   const parsedAmountPaise = toPaise(amountText);
   const hasValidAmount = Number.isSafeInteger(parsedAmountPaise) && parsedAmountPaise > 0;
 
-  function applyRecommendedAccount() {
-    if (recommendedBank) setPaidFromLedger(recommendedBank);
-    if (!advanceLedger) {
-      setAdvanceLedger(defaultEmployeeAdvanceLedger(assetLedgers));
-    }
-    setErrors((prev) => ({ ...prev, paidFromLedgerId: '', advanceLedgerId: '' }));
-  }
-
-  function toInput(): EmployeeAdvanceInput {
+  function toInput(paidFromLedgerId = '', advanceLedgerId = ''): EmployeeAdvanceInput {
     return {
       employeeId: employee?.id ?? '',
       advanceDate: toIso(advanceDate),
@@ -101,8 +92,8 @@ export function EmployeeAdvanceFormPage() {
       amountPaise: toPaise(amountText),
       mode,
       reference: reference.trim(),
-      paidFromLedgerId: paidFromLedger?.id ?? '',
-      advanceLedgerId: advanceLedger?.id ?? '',
+      paidFromLedgerId,
+      advanceLedgerId,
       departmentId: department?.id ?? null,
       projectId: project?.id ?? null,
       siteId: site?.id ?? null,
@@ -112,19 +103,41 @@ export function EmployeeAdvanceFormPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = toInput();
-    const fieldErrors = validateEmployeeAdvance(input);
+    setErrors({});
+    setSaving(true);
+    let submitInput: EmployeeAdvanceInput;
+    try {
+      const paidRes = await resolveCashOrBankLedger(availableLedgers, mode, () =>
+        ensureDefaultLedgers(company.id),
+      );
+      const advRes = await resolveAdvanceAssetLedger(
+        paidRes.ledgers,
+        () => ensureDefaultLedgers(company.id),
+        paidRes.ledger?.id,
+      );
+      if (advRes.ledgers !== availableLedgers) {
+        setAvailableLedgers([...advRes.ledgers]);
+      }
+      submitInput = toInput(paidRes.ledger?.id ?? '', advRes.ledger?.id ?? '');
+    } catch {
+      setErrors({ form: UNREACHABLE });
+      setSaving(false);
+      return;
+    }
+    const fieldErrors = validateEmployeeAdvance(submitInput);
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
-        form: 'Check the highlighted fields.',
+        form:
+          fieldErrors.paidFromLedgerId ??
+          fieldErrors.advanceLedgerId ??
+          'Check the highlighted fields.',
       });
+      setSaving(false);
       return;
     }
-    setSaving(true);
-    setErrors({});
     try {
-      const created = await createEmployeeAdvance(company.id, input);
+      const created = await createEmployeeAdvance(company.id, submitInput);
       navigate(`/c/${company.id}/employee-advances/${created.id}`, {
         replace: true,
         state: {
@@ -271,63 +284,6 @@ export function EmployeeAdvanceFormPage() {
                   sx={{ flexGrow: 1 }}
                 />
               </Stack>
-
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <Box sx={{ flex: 1 }}>
-                  <Autocomplete
-                    options={assetLedgers}
-                    value={paidFromLedger}
-                    onChange={(_, next) => {
-                      setPaidFromLedger(next);
-                      setErrors((prev) => ({
-                        ...prev,
-                        paidFromLedgerId: '',
-                        advanceLedgerId: '',
-                      }));
-                    }}
-                    getOptionLabel={(option) => option.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        label="Paid from ledger"
-                        required
-                        error={Boolean(errors.paidFromLedgerId)}
-                        helperText={errors.paidFromLedgerId || 'Cash or bank account'}
-                      />
-                    )}
-                  />
-                  {recommendedBank && !paidFromLedger && (
-                    <Box sx={{ mt: 0.75 }}>
-                      <Button size="small" variant="outlined" onClick={applyRecommendedAccount}>
-                        Use recommended account
-                      </Button>
-                    </Box>
-                  )}
-                </Box>
-                <Autocomplete
-                  options={assetLedgers}
-                  value={advanceLedger}
-                  onChange={(_, next) => {
-                    setAdvanceLedger(next);
-                    setErrors((prev) => ({ ...prev, advanceLedgerId: '' }));
-                  }}
-                  getOptionLabel={(option) => option.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flex: 1 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Employee advance ledger"
-                      required
-                      error={Boolean(errors.advanceLedgerId)}
-                      helperText={
-                        errors.advanceLedgerId || 'Asset ledger tracking employee advances'
-                      }
-                    />
-                  )}
-                />
-              </Stack>
             </Stack>
           </Paper>
 
@@ -405,8 +361,8 @@ export function EmployeeAdvanceFormPage() {
 
           <PlainMoneySummary>
             {hasValidAmount
-              ? `You are issuing a ${formatPaise(parsedAmountPaise)} advance to ${employee ? partyLabel(employee) : 'the selected employee'} from ${paidFromLedger ? paidFromLedger.name : 'your chosen account'}${purpose.trim() ? ` for "${purpose.trim()}"` : ''}.`
-              : 'Pick an employee, enter the advance amount, and choose which bank or cash account pays it to see a plain-English summary.'}
+              ? `You are issuing a ${formatPaise(parsedAmountPaise)} advance to ${employee ? partyLabel(employee) : 'the selected employee'}${purpose.trim() ? ` for "${purpose.trim()}"` : ''}.`
+              : 'Pick an employee and enter the advance amount to see a plain-English summary.'}
           </PlainMoneySummary>
 
           <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end' }}>

@@ -2,7 +2,7 @@ import { validateBillableFields, type BillableStatus } from './billable';
 import type { IsoDate } from './financial-year';
 import type { Ledger, LedgerNature } from './ledger';
 import { formatPaise } from './money';
-import type { Party } from './party';
+import type { Party, PartyType } from './party';
 import { isPaymentMode, type PaymentMode } from './payment';
 import { can } from './permissions';
 import type { CompanyRole } from './users';
@@ -11,14 +11,41 @@ import type { ExpenseCategoryDefaultsSource, ExpenseCategoryTargetFields } from 
 import { isProjectCostCategory, type ProjectCostCategory } from './project';
 import type { VoucherLineInput } from './voucher';
 
-export const PETTY_CASH_ENTRY_TYPES = ['float', 'replenishment', 'expense'] as const;
+export const PETTY_CASH_ENTRY_TYPES = [
+  'float',
+  'replenishment',
+  'expense',
+  'return',
+  'transfer_out',
+  'transfer_in',
+] as const;
 export type PettyCashEntryType = (typeof PETTY_CASH_ENTRY_TYPES)[number];
 
 export const PETTY_CASH_ENTRY_TYPE_LABELS: Record<PettyCashEntryType, string> = {
   float: 'Initial float',
   replenishment: 'Replenishment',
   expense: 'Petty cash voucher',
+  return: 'Cash return',
+  transfer_out: 'Handover out',
+  transfer_in: 'Handover in',
 };
+
+export const PETTY_CASH_SPEND_KINDS = ['site_expense', 'self_ta'] as const;
+export type PettyCashSpendKind = (typeof PETTY_CASH_SPEND_KINDS)[number];
+
+export const PETTY_CASH_SPEND_KIND_LABELS: Record<PettyCashSpendKind, string> = {
+  site_expense: 'Site expense',
+  self_ta: 'Self TA',
+};
+
+export function isPettyCashSpendKind(value: unknown): value is PettyCashSpendKind {
+  return value === 'site_expense' || value === 'self_ta';
+}
+
+/** Employees and `other` parties (e.g. site supervisors) can hold petty cash imprest wallets. */
+export function isPettyCashCustodianPartyType(type: PartyType): boolean {
+  return type === 'employee' || type === 'other';
+}
 
 export const PETTY_CASH_RECONCILIATION_STATUSES = ['balanced', 'shortage', 'excess'] as const;
 export type PettyCashReconciliationStatus = (typeof PETTY_CASH_RECONCILIATION_STATUSES)[number];
@@ -55,6 +82,7 @@ export interface PettyCashFundSummary {
   ledgerId: string;
   ledgerName: string;
   authorizedFloatPaise: number;
+  allowOverspend?: boolean;
   departmentId: string | null;
   departmentName: string | null;
   projectId: string | null;
@@ -65,8 +93,14 @@ export interface PettyCashFundSummary {
   openingBalancePaise: number;
   totalFloatsAndReplenishmentsPaise: number;
   totalVouchersPaise: number;
+  totalSiteExpensesPaise?: number;
+  totalSelfTaPaise?: number;
+  totalReturnsPaise?: number;
+  totalTransfersInPaise?: number;
+  totalTransfersOutPaise?: number;
   totalAdjustmentsPaise: number;
   expectedBalancePaise: number;
+  dueToHolderPaise?: number;
   imprestTopUpNeededPaise: number;
   lastReconciledDate: IsoDate | null;
   lastCountedPaise: number | null;
@@ -79,6 +113,10 @@ export interface PettyCashEntry {
   companyId: string;
   fundId: string;
   entryType: PettyCashEntryType;
+  spendKind?: PettyCashSpendKind | null;
+  counterpartyFundId?: string | null;
+  counterpartyFundName?: string | null;
+  counterpartyCustodianName?: string | null;
   entryNumber: string;
   entryDate: IsoDate;
   amountPaise: number;
@@ -144,6 +182,7 @@ export function toPettyCashFundSummary(fund: PettyCashFund): PettyCashFundSummar
     ledgerId: fund.ledgerId,
     ledgerName: fund.ledgerName,
     authorizedFloatPaise: fund.authorizedFloatPaise,
+    allowOverspend: fund.allowOverspend ?? false,
     departmentId: fund.departmentId,
     departmentName: fund.departmentName,
     projectId: fund.projectId,
@@ -154,8 +193,15 @@ export function toPettyCashFundSummary(fund: PettyCashFund): PettyCashFundSummar
     openingBalancePaise: fund.openingBalancePaise,
     totalFloatsAndReplenishmentsPaise: fund.totalFloatsAndReplenishmentsPaise,
     totalVouchersPaise: fund.totalVouchersPaise,
+    totalSiteExpensesPaise: fund.totalSiteExpensesPaise ?? fund.totalVouchersPaise,
+    totalSelfTaPaise: fund.totalSelfTaPaise ?? 0,
+    totalReturnsPaise: fund.totalReturnsPaise ?? 0,
+    totalTransfersInPaise: fund.totalTransfersInPaise ?? 0,
+    totalTransfersOutPaise: fund.totalTransfersOutPaise ?? 0,
     totalAdjustmentsPaise: fund.totalAdjustmentsPaise,
     expectedBalancePaise: fund.expectedBalancePaise,
+    dueToHolderPaise:
+      fund.dueToHolderPaise ?? (fund.expectedBalancePaise < 0 ? Math.abs(fund.expectedBalancePaise) : 0),
     imprestTopUpNeededPaise: fund.imprestTopUpNeededPaise,
     lastReconciledDate: fund.lastReconciledDate,
     lastCountedPaise: fund.lastCountedPaise,
@@ -169,6 +215,7 @@ export interface PettyCashFundInput {
   custodianId: string;
   ledgerId: string;
   authorizedFloatPaise: number;
+  allowOverspend?: boolean;
   departmentId?: string | null;
   projectId?: string | null;
   siteId?: string | null;
@@ -179,6 +226,7 @@ export interface PettyCashFundUpdateInput {
   name?: string;
   custodianId?: string;
   authorizedFloatPaise?: number;
+  allowOverspend?: boolean;
   departmentId?: string | null;
   projectId?: string | null;
   siteId?: string | null;
@@ -197,7 +245,8 @@ export interface PettyCashReplenishmentInput {
 
 export interface PettyCashVoucherInput {
   entryDate: IsoDate;
-  categoryId: string;
+  spendKind?: PettyCashSpendKind;
+  categoryId?: string | null;
   expenseLedgerId: string;
   amountPaise: number;
   payeeName?: string;
@@ -211,6 +260,24 @@ export interface PettyCashVoucherInput {
   costCategory?: ProjectCostCategory | null;
   billableStatus?: BillableStatus;
   clientId?: string | null;
+}
+
+export interface PettyCashReturnInput {
+  entryDate: IsoDate;
+  amountPaise: number;
+  mode: PaymentMode;
+  reference?: string;
+  destinationLedgerId: string;
+  narration?: string;
+}
+
+export interface PettyCashHandoverInput {
+  entryDate: IsoDate;
+  targetFundId: string;
+  amountPaise: number;
+  mode?: PaymentMode;
+  reference?: string;
+  narration?: string;
 }
 
 export interface PettyCashReconciliationInput {
@@ -256,6 +323,40 @@ export function nextPettyCashReconciliationNumber(existing: readonly string[]): 
   return formatPettyCashReconciliationNumber(highest + 1);
 }
 
+export const formatPettyCashReturnNumber = (sequence: number): string =>
+  `PC-RET-${String(sequence).padStart(5, '0')}`;
+
+export function nextPettyCashReturnNumber(existing: readonly string[]): string {
+  let highest = 0;
+  for (const number of existing) {
+    const match = /^PC-RET-(\d+)$/.exec(number);
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  return formatPettyCashReturnNumber(highest + 1);
+}
+
+export const formatPettyCashHandoverNumbers = (
+  sequence: number,
+): { outNumber: string; inNumber: string } => {
+  const padded = String(sequence).padStart(5, '0');
+  return {
+    outNumber: `PC-XFR-${padded}-OUT`,
+    inNumber: `PC-XFR-${padded}-IN`,
+  };
+};
+
+export function nextPettyCashHandoverNumbers(existing: readonly string[]): {
+  outNumber: string;
+  inNumber: string;
+} {
+  let highest = 0;
+  for (const number of existing) {
+    const match = /^PC-XFR-(\d+)(?:-(?:OUT|IN))?$/.exec(number);
+    if (match) highest = Math.max(highest, Number(match[1]));
+  }
+  return formatPettyCashHandoverNumbers(highest + 1);
+}
+
 export function pettyCashCustodianLabel(fund: {
   custodianCode?: string | null;
   custodianName: string;
@@ -265,7 +366,7 @@ export function pettyCashCustodianLabel(fund: {
 
 /**
  * Pure computation of the expected physical cash in a petty cash fund (Req 8.10, Ex 6):
- * `openingBalance + floatsAndReplenishments − vouchers + priorPostedAdjustments`.
+ * `openingBalance + floatsAndReplenishments + transfersIn − vouchers − returns − transfersOut + priorPostedAdjustments`.
  *
  * Example 6: `₹10,000 + ₹5,000 − ₹3,200 = ₹11,800` (`1_000_000 + 500_000 - 320_000 = 1_180_000`).
  */
@@ -273,18 +374,26 @@ export function computePettyCashExpectedBalance(input: {
   openingBalancePaise?: number;
   floatsAndReplenishmentsPaise: number;
   vouchersPaise: number;
+  returnsPaise?: number;
+  transfersInPaise?: number;
+  transfersOutPaise?: number;
   adjustmentsPaise?: number;
 }): number {
   return (
     (input.openingBalancePaise ?? 0) +
-    input.floatsAndReplenishmentsPaise -
-    input.vouchersPaise +
+    input.floatsAndReplenishmentsPaise +
+    (input.transfersInPaise ?? 0) -
+    input.vouchersPaise -
+    (input.returnsPaise ?? 0) -
+    (input.transfersOutPaise ?? 0) +
     (input.adjustmentsPaise ?? 0)
   );
 }
 
 export function summarizePettyCashMovements(
-  entries: readonly Pick<PettyCashEntry, 'entryType' | 'entryDate' | 'amountPaise'>[],
+  entries: readonly (Pick<PettyCashEntry, 'entryType' | 'entryDate' | 'amountPaise'> & {
+    spendKind?: PettyCashSpendKind | null;
+  })[],
   reconciliations: readonly Pick<
     PettyCashReconciliation,
     'countDate' | 'countedPaise' | 'differencePaise'
@@ -294,8 +403,14 @@ export function summarizePettyCashMovements(
   openingBalancePaise: number;
   totalFloatsAndReplenishmentsPaise: number;
   totalVouchersPaise: number;
+  totalSiteExpensesPaise: number;
+  totalSelfTaPaise: number;
+  totalReturnsPaise: number;
+  totalTransfersInPaise: number;
+  totalTransfersOutPaise: number;
   totalAdjustmentsPaise: number;
   expectedBalancePaise: number;
+  dueToHolderPaise: number;
   imprestTopUpNeededPaise: number;
   lastReconciledDate: IsoDate | null;
   lastCountedPaise: number | null;
@@ -303,13 +418,36 @@ export function summarizePettyCashMovements(
   const openingBalancePaise = options.openingBalancePaise ?? 0;
   let totalFloatsAndReplenishmentsPaise = 0;
   let totalVouchersPaise = 0;
+  let totalSiteExpensesPaise = 0;
+  let totalSelfTaPaise = 0;
+  let totalReturnsPaise = 0;
+  let totalTransfersInPaise = 0;
+  let totalTransfersOutPaise = 0;
 
   for (const entry of entries) {
     if (options.asOfDate && entry.entryDate > options.asOfDate) continue;
-    if (entry.entryType === 'expense') {
-      totalVouchersPaise += entry.amountPaise;
-    } else {
-      totalFloatsAndReplenishmentsPaise += entry.amountPaise;
+    switch (entry.entryType) {
+      case 'float':
+      case 'replenishment':
+        totalFloatsAndReplenishmentsPaise += entry.amountPaise;
+        break;
+      case 'expense':
+        totalVouchersPaise += entry.amountPaise;
+        if (entry.spendKind === 'self_ta') {
+          totalSelfTaPaise += entry.amountPaise;
+        } else {
+          totalSiteExpensesPaise += entry.amountPaise;
+        }
+        break;
+      case 'return':
+        totalReturnsPaise += entry.amountPaise;
+        break;
+      case 'transfer_in':
+        totalTransfersInPaise += entry.amountPaise;
+        break;
+      case 'transfer_out':
+        totalTransfersOutPaise += entry.amountPaise;
+        break;
     }
   }
 
@@ -330,9 +468,13 @@ export function summarizePettyCashMovements(
     openingBalancePaise,
     floatsAndReplenishmentsPaise: totalFloatsAndReplenishmentsPaise,
     vouchersPaise: totalVouchersPaise,
+    returnsPaise: totalReturnsPaise,
+    transfersInPaise: totalTransfersInPaise,
+    transfersOutPaise: totalTransfersOutPaise,
     adjustmentsPaise: totalAdjustmentsPaise,
   });
 
+  const dueToHolderPaise = expectedBalancePaise < 0 ? Math.abs(expectedBalancePaise) : 0;
   const authorizedFloatPaise = options.authorizedFloatPaise ?? 0;
   const imprestTopUpNeededPaise = Math.max(0, authorizedFloatPaise - expectedBalancePaise);
 
@@ -340,8 +482,14 @@ export function summarizePettyCashMovements(
     openingBalancePaise,
     totalFloatsAndReplenishmentsPaise,
     totalVouchersPaise,
+    totalSiteExpensesPaise,
+    totalSelfTaPaise,
+    totalReturnsPaise,
+    totalTransfersInPaise,
+    totalTransfersOutPaise,
     totalAdjustmentsPaise,
     expectedBalancePaise,
+    dueToHolderPaise,
     imprestTopUpNeededPaise,
     lastReconciledDate,
     lastCountedPaise,
@@ -443,6 +591,7 @@ export function validatePettyCashFund(
     ledger: (Pick<Ledger, 'id' | 'nature'> & { isSummary?: boolean }) | undefined;
     existingNames?: readonly string[];
     existingLedgerIds?: readonly string[];
+    allowSharedLedger?: boolean;
   },
 ): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -461,17 +610,18 @@ export function validatePettyCashFund(
 
   if (!input.custodianId) {
     errors.custodianId = 'Choose an employee custodian.';
-  } else if (!context.custodian || context.custodian.type !== 'employee') {
+  } else if (!context.custodian || !isPettyCashCustodianPartyType(context.custodian.type)) {
     errors.custodianId = 'Custodian must be an employee party.';
   } else if (!context.custodian.active) {
     errors.custodianId = 'Custodian employee is inactive.';
   }
 
+  const allowSharedLedger = context.allowSharedLedger ?? true;
   if (!input.ledgerId) {
     errors.ledgerId = 'Choose the petty cash asset ledger.';
   } else if (!context.ledger || context.ledger.isSummary || context.ledger.nature !== 'asset') {
     errors.ledgerId = 'Choose an active asset posting ledger for petty cash.';
-  } else if (context.existingLedgerIds?.includes(input.ledgerId)) {
+  } else if (!allowSharedLedger && context.existingLedgerIds?.includes(input.ledgerId)) {
     errors.ledgerId = 'This ledger is already assigned to another petty cash fund.';
   }
 
@@ -541,6 +691,7 @@ export function validatePettyCashVoucher(
     categoryActive: boolean | undefined;
     expenseLedger: (Pick<Ledger, 'id' | 'nature'> & { isSummary?: boolean }) | undefined;
     availableBalancePaise?: number;
+    allowOverspend?: boolean;
   },
 ): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -550,8 +701,15 @@ export function validatePettyCashVoucher(
   if (!isDate(input.entryDate)) {
     errors.entryDate = 'Enter a valid voucher date.';
   }
-  if (!input.categoryId) {
-    errors.categoryId = 'Choose an expense category.';
+  const spendKind: PettyCashSpendKind = input.spendKind ?? 'site_expense';
+  if (input.spendKind !== undefined && !isPettyCashSpendKind(input.spendKind)) {
+    errors.spendKind = 'Choose Site expense or Self TA.';
+  }
+  const categoryId = (input.categoryId ?? '').trim();
+  if (!categoryId) {
+    if (spendKind !== 'self_ta') {
+      errors.categoryId = 'Choose an expense category.';
+    }
   } else if (!context.categoryActive) {
     errors.categoryId = 'Choose an active expense category.';
   }
@@ -569,6 +727,7 @@ export function validatePettyCashVoucher(
   if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
     errors.amountPaise = 'Enter an amount greater than zero.';
   } else if (
+    !context.allowOverspend &&
     context.availableBalancePaise !== undefined &&
     input.amountPaise > context.availableBalancePaise
   ) {
@@ -596,6 +755,107 @@ export function validatePettyCashVoucher(
     !isProjectCostCategory(input.costCategory)
   ) {
     errors.costCategory = 'Choose a valid cost category.';
+  }
+  return errors;
+}
+
+export function validatePettyCashReturn(
+  input: PettyCashReturnInput,
+  context: {
+    fundLedgerId: string;
+    fundActive: boolean;
+    destinationLedger: (Pick<Ledger, 'id' | 'nature'> & { isSummary?: boolean }) | undefined;
+    availableBalancePaise?: number;
+  },
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!context.fundActive) {
+    errors.form = 'Cannot return cash from an inactive petty cash fund.';
+  }
+  if (!isDate(input.entryDate)) {
+    errors.entryDate = 'Enter a valid return date.';
+  }
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+    errors.amountPaise = 'Enter an amount greater than zero.';
+  } else if (context.availableBalancePaise !== undefined) {
+    if (context.availableBalancePaise <= 0) {
+      errors.amountPaise = 'There is no positive cash balance to return.';
+    } else if (input.amountPaise > context.availableBalancePaise) {
+      errors.amountPaise = `Amount exceeds available petty cash (${formatPaise(context.availableBalancePaise)}).`;
+    }
+  }
+  const trimmedRef = (input.reference ?? '').trim();
+  if (!isPaymentMode(input.mode)) {
+    errors.mode = 'Choose a payment mode.';
+  } else if (input.mode === 'cheque' && !trimmedRef) {
+    errors.reference = 'Enter the cheque number.';
+  } else if (trimmedRef.length > 100) {
+    errors.reference = 'Use at most 100 characters.';
+  }
+  if (!input.destinationLedgerId) {
+    errors.destinationLedgerId = 'Choose the cash or bank ledger.';
+  } else if (input.destinationLedgerId === context.fundLedgerId) {
+    errors.destinationLedgerId =
+      'Destination cash or bank ledger must be distinct from the petty cash ledger.';
+  } else if (
+    !context.destinationLedger ||
+    context.destinationLedger.isSummary ||
+    context.destinationLedger.nature !== 'asset'
+  ) {
+    errors.destinationLedgerId = 'Choose an active cash or bank asset ledger.';
+  }
+  if (input.narration && input.narration.trim().length > 500) {
+    errors.narration = 'Use at most 500 characters.';
+  }
+  return errors;
+}
+
+export function validatePettyCashHandover(
+  input: PettyCashHandoverInput,
+  context: {
+    sourceFundId: string;
+    sourceFundActive: boolean;
+    targetFundActive: boolean | undefined;
+    allowOverspend?: boolean;
+    availableBalancePaise?: number;
+  },
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!context.sourceFundActive) {
+    errors.form = 'Cannot hand over cash from an inactive petty cash fund.';
+  }
+  if (!isDate(input.entryDate)) {
+    errors.entryDate = 'Enter a valid handover date.';
+  }
+  if (!input.targetFundId) {
+    errors.targetFundId = 'Choose the receiving petty cash fund.';
+  } else if (input.targetFundId === context.sourceFundId) {
+    errors.targetFundId = 'Receiving petty cash fund must be different from the source fund.';
+  } else if (context.targetFundActive === undefined) {
+    errors.targetFundId = 'Choose an active petty cash fund.';
+  } else if (!context.targetFundActive) {
+    errors.targetFundId = 'Receiving petty cash fund is inactive.';
+  }
+  if (!Number.isInteger(input.amountPaise) || input.amountPaise <= 0) {
+    errors.amountPaise = 'Enter an amount greater than zero.';
+  } else if (
+    !context.allowOverspend &&
+    context.availableBalancePaise !== undefined &&
+    input.amountPaise > context.availableBalancePaise
+  ) {
+    errors.amountPaise = `Amount exceeds available petty cash (${formatPaise(context.availableBalancePaise)}).`;
+  }
+  const mode = input.mode ?? 'cash';
+  const trimmedRef = (input.reference ?? '').trim();
+  if (!isPaymentMode(mode)) {
+    errors.mode = 'Choose a valid handover mode.';
+  } else if (mode === 'cheque' && !trimmedRef) {
+    errors.reference = 'Enter the cheque number.';
+  } else if (trimmedRef.length > 100) {
+    errors.reference = 'Use at most 100 characters.';
+  }
+  if (input.narration && input.narration.trim().length > 500) {
+    errors.narration = 'Use at most 500 characters.';
   }
   return errors;
 }
@@ -663,12 +923,14 @@ export function pettyCashReplenishmentPostingLines(input: {
   fundLedgerId: string;
   sourceLedgerId: string;
   amountPaise: number;
+  custodianId?: string | null;
 }): VoucherLineInput[] {
   return [
     {
       ledgerId: input.fundLedgerId,
       debitPaise: input.amountPaise,
       creditPaise: 0,
+      ...(input.custodianId ? { partyId: input.custodianId } : {}),
     },
     {
       ledgerId: input.sourceLedgerId,
@@ -688,6 +950,7 @@ export function pettyCashVoucherPostingLines(input: {
   expenseLedgerId: string;
   amountPaise: number;
   partyId?: string | null;
+  custodianId?: string | null;
   departmentId?: string | null;
   projectId?: string | null;
   siteId?: string | null;
@@ -709,6 +972,61 @@ export function pettyCashVoucherPostingLines(input: {
       ledgerId: input.fundLedgerId,
       debitPaise: 0,
       creditPaise: input.amountPaise,
+      ...(input.custodianId ? { partyId: input.custodianId } : {}),
+    },
+  ];
+}
+
+/**
+ * Balanced posting lines for a petty cash return to company (`receipt` voucher):
+ * - Debit destination cash/bank asset ledger (`destinationLedgerId`)
+ * - Credit petty cash asset ledger (`fundLedgerId`), tagged to `custodianId` when provided
+ */
+export function pettyCashReturnPostingLines(input: {
+  fundLedgerId: string;
+  destinationLedgerId: string;
+  amountPaise: number;
+  custodianId?: string | null;
+}): VoucherLineInput[] {
+  return [
+    {
+      ledgerId: input.destinationLedgerId,
+      debitPaise: input.amountPaise,
+      creditPaise: 0,
+    },
+    {
+      ledgerId: input.fundLedgerId,
+      debitPaise: 0,
+      creditPaise: input.amountPaise,
+      ...(input.custodianId ? { partyId: input.custodianId } : {}),
+    },
+  ];
+}
+
+/**
+ * Balanced posting lines for a cash handover between two petty cash funds/holders (`journal` voucher):
+ * - Debit receiving petty cash ledger (`targetFundLedgerId`, tagged to `targetCustodianId`)
+ * - Credit giving petty cash ledger (`sourceFundLedgerId`, tagged to `sourceCustodianId`)
+ */
+export function pettyCashHandoverPostingLines(input: {
+  sourceFundLedgerId: string;
+  targetFundLedgerId: string;
+  amountPaise: number;
+  sourceCustodianId?: string | null;
+  targetCustodianId?: string | null;
+}): VoucherLineInput[] {
+  return [
+    {
+      ledgerId: input.targetFundLedgerId,
+      debitPaise: input.amountPaise,
+      creditPaise: 0,
+      ...(input.targetCustodianId ? { partyId: input.targetCustodianId } : {}),
+    },
+    {
+      ledgerId: input.sourceFundLedgerId,
+      debitPaise: 0,
+      creditPaise: input.amountPaise,
+      ...(input.sourceCustodianId ? { partyId: input.sourceCustodianId } : {}),
     },
   ];
 }
@@ -724,6 +1042,7 @@ export function pettyCashReconciliationPostingLines(input: {
   adjustmentLedgerId: string;
   differencePaise: number;
   adjustmentLedgerNature?: LedgerNature;
+  custodianId?: string | null;
   departmentId?: string | null;
   projectId?: string | null;
   siteId?: string | null;
@@ -749,6 +1068,7 @@ export function pettyCashReconciliationPostingLines(input: {
         ledgerId: input.fundLedgerId,
         debitPaise: 0,
         creditPaise: absPaise,
+        ...(input.custodianId ? { partyId: input.custodianId } : {}),
       },
     ];
   }
@@ -758,6 +1078,7 @@ export function pettyCashReconciliationPostingLines(input: {
       ledgerId: input.fundLedgerId,
       debitPaise: absPaise,
       creditPaise: 0,
+      ...(input.custodianId ? { partyId: input.custodianId } : {}),
     },
     {
       ledgerId: input.adjustmentLedgerId,
@@ -784,14 +1105,42 @@ export function pettyCashReplenishmentNarration(input: {
 export function pettyCashVoucherNarration(input: {
   entryNumber: string;
   fundName: string;
-  categoryName: string;
+  categoryName?: string | null;
+  spendKind?: PettyCashSpendKind | null;
   description: string;
   payeeName?: string;
   narration?: string;
 }): string {
   if (input.narration?.trim()) return input.narration.trim();
   const payee = input.payeeName?.trim() ? ` to ${input.payeeName.trim()}` : '';
-  return `Petty cash voucher ${input.entryNumber} (${input.fundName})${payee} — ${input.categoryName}: ${input.description}`;
+  const kindLabel =
+    input.categoryName?.trim() ||
+    (input.spendKind === 'self_ta' ? 'Self TA' : 'Petty cash');
+  return `Petty cash voucher ${input.entryNumber} (${input.fundName})${payee} — ${kindLabel}: ${input.description}`;
+}
+
+export function pettyCashReturnNarration(input: {
+  entryNumber: string;
+  fundName: string;
+  custodianName: string;
+  destinationLedgerName: string;
+  narration?: string;
+}): string {
+  if (input.narration?.trim()) return input.narration.trim();
+  return `Petty cash return ${input.entryNumber} — ${input.fundName} (${input.custodianName}) to ${input.destinationLedgerName}`;
+}
+
+export function pettyCashHandoverNarration(input: {
+  outNumber: string;
+  inNumber: string;
+  sourceFundName: string;
+  sourceCustodianName: string;
+  targetFundName: string;
+  targetCustodianName: string;
+  narration?: string;
+}): string {
+  if (input.narration?.trim()) return input.narration.trim();
+  return `Petty cash handover ${input.outNumber} / ${input.inNumber} — ${input.sourceFundName} (${input.sourceCustodianName}) to ${input.targetFundName} (${input.targetCustodianName})`;
 }
 
 export function pettyCashReconciliationNarration(input: {
@@ -810,11 +1159,22 @@ export function pettyCashReconciliationNarration(input: {
   return input.notes?.trim() ? `${base} (${input.notes.trim()})` : base;
 }
 
+/** Picks a default Travel / TA expense ledger when one clearly matches by name. */
+export function defaultTravelExpenseLedger<
+  T extends Pick<Ledger, 'id' | 'name' | 'nature'> & { isSummary?: boolean },
+>(ledgers: readonly T[]): T | null {
+  const expenseLedgers = ledgers.filter((l) => l.nature === 'expense' && !l.isSummary);
+  return (
+    expenseLedgers.find((l) => /travel|ta\s*\/\s*da|\bta\b|conveyance/i.test(l.name)) ?? null
+  );
+}
+
 export const PETTY_CASH_FUND_AUDIT_FIELDS = {
   name: 'Fund name',
   custodian: 'Custodian',
   ledgerName: 'Petty cash ledger',
   authorizedFloat: 'Authorized float',
+  allowOverspend: 'Allow overspend',
   departmentName: 'Default department',
   projectName: 'Default project',
   siteName: 'Default site',
@@ -829,6 +1189,7 @@ export function pettyCashFundAuditView(
     | 'custodianName'
     | 'ledgerName'
     | 'authorizedFloatPaise'
+    | 'allowOverspend'
     | 'departmentName'
     | 'projectName'
     | 'siteName'
@@ -840,6 +1201,7 @@ export function pettyCashFundAuditView(
     custodian: pettyCashCustodianLabel(fund),
     ledgerName: fund.ledgerName,
     authorizedFloat: formatPaise(fund.authorizedFloatPaise),
+    allowOverspend: fund.allowOverspend ? 'Allowed' : 'Blocked',
     departmentName: fund.departmentName ?? '',
     projectName: fund.projectName ?? '',
     siteName: fund.siteName ?? '',

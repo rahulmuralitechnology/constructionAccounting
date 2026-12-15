@@ -52,7 +52,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
       {
         heading: 'Executive Oversight & Group Cash',
         steps: [
-          'Open Owner dashboard from the Group menu to compare liquidity, overdue receivables/payables, pending approvals, and project direct costs across all entities.',
+          'Open Owner dashboard from the Group menu to compare liquidity, overdue receivables/payables, and project direct costs across all entities.',
           'Drill into any company row by clicking its name to switch into company-level registers.',
         ],
       },
@@ -87,7 +87,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
         heading: 'Users, Devices & Period Governance',
         steps: [
           'Enforce MFA on Security settings and review active desktop devices under Devices to revoke lost or stolen machines immediately.',
-          'Close completed accounting months via Period close and close finished financial years once tax sign-off is recorded.',
+          'Close completed accounting months via Period close and close finished financial years once year-end checks are complete.',
         ],
       },
     ],
@@ -132,36 +132,33 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
   },
   {
     id: 'accountant-payables-tax',
-    title: 'Supplier Bills, GST Input Credit & TDS Returns',
-    shortTitle: 'Bills & tax',
-    linkLabel: 'Bills & tax guide',
+    title: 'Supplier Bills, Payables & Bank Reconciliation',
+    shortTitle: 'Bills & payables',
+    linkLabel: 'Bills & payables guide',
     summary:
-      'Record contractor and material supplier bills with GST breakdowns, Section 194C/194J TDS deductions, bank reconciliation, and statutory tax returns.',
+      'Record contractor and material supplier bills with retention holdbacks and deductions, and reconcile bank statements.',
     roles: ['accountant'],
     contextPaths: [
       '/bills',
       '/payables',
       '/retention-payable',
       '/recurring-bills',
-      '/tax-codes',
-      '/tds',
-      '/tax-reports',
       '/banking',
     ],
     companyRouteSegment: 'bills',
     sections: [
       {
-        heading: 'Supplier Bills, TDS & Retentions',
+        heading: 'Supplier Bills & Retentions',
         steps: [
-          'Verify supplier GSTIN state code and PAN under Parties so CGST+SGST vs IGST and PAN-linked TDS rates calculate accurately.',
-          'Enter bill line items with cost dimension tags, review net payable after TDS and retention holdbacks, and post or submit for approval.',
+          'Verify supplier state code and payment terms under Parties before entering bills.',
+          'Enter bill line items with cost dimension tags, review net payable after advance recoveries, deductions, and retention holdbacks, and post directly when ready.',
         ],
       },
       {
-        heading: 'Tax Reports & Bank Reconciliation',
+        heading: 'Payables & Bank Reconciliation',
         steps: [
           'Upload CSV/XLSX bank statements under Cash & bank to auto-match supplier payments and client receipts.',
-          'Download GSTR/TDS return summaries on Tax reports and record Chartered Accountant tax sign-off prior to filing.',
+          'Review Payables ageing and retention schedules regularly to settle vendor balances on time.',
         ],
       },
     ],
@@ -199,7 +196,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     shortTitle: 'Petty cash',
     linkLabel: 'Petty cash guide',
     summary:
-      'Manage site petty cash funds, record voucher disbursements with custodian checks, perform denomination reconciliations, and request replenishments.',
+      'Manage site petty cash funds, record voucher disbursements with custodian checks, perform denomination reconciliations, and record replenishments.',
     roles: ['accountant'],
     contextPaths: ['/petty-cash', '/cash-position'],
     companyRouteSegment: 'petty-cash',
@@ -215,7 +212,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
         heading: 'Physical Count & Replenishment',
         steps: [
           'Perform periodic denomination counts under Fund Reconciliation so book balance matches cash on hand.',
-          'When fund balance falls below the configured low-cash threshold, request replenishment from Main Cash / Bank.',
+          'When fund balance falls below the configured low-cash threshold, record a replenishment from Main Cash / Bank.',
         ],
       },
     ],
@@ -226,7 +223,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     shortTitle: 'Payouts & receipts',
     linkLabel: 'Payouts & receipts guide',
     summary:
-      'Execute approved employee claim reimbursements, supplier cheque payments, and customer receipts cleanly in the office or offline desktop app.',
+      'Execute posted employee claim reimbursements, supplier cheque payments, and customer receipts cleanly in the office or offline desktop app.',
     roles: ['accountant'],
     contextPaths: [
       '/reimbursements',
@@ -239,9 +236,9 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     companyRouteSegment: 'reimbursements',
     sections: [
       {
-        heading: 'Paying Approved Claims & Bills',
+        heading: 'Paying Claims & Bills',
         steps: [
-          'Filter approved payables under Supplier payments or approved claims under Employee reimbursements to build batch payouts.',
+          'Filter open payables under Supplier payments or reimbursable claims under Employee reimbursements to build batch payouts.',
           'Record cheque numbers, UTR references, and payment dates so Cheque register and bank ledgers stay reconciled.',
         ],
       },
@@ -295,7 +292,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
       {
         heading: 'Progress & Cost-Plus Billing',
         steps: [
-          'Maintain Milestone schedules, Rate schedules, and approved Variation orders on the project.',
+          'Maintain Milestone schedules, Rate schedules, and Variation orders on the project.',
           'Generate Client invoices pulling verified billable costs or milestone completion percentages, automatically computing client retention deductions.',
         ],
       },
@@ -308,38 +305,12 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     ],
   },
   {
-    id: 'approver-workflow-limits',
-    title: 'Approval Inbox & Edit Request Review',
-    shortTitle: 'Approvals & edit requests',
-    linkLabel: 'Approvals guide',
-    summary:
-      'Review pending vouchers, supplier bills, client invoices, expenses, TA/DA claims, and edit requests submitted by Accountants, inspect policy exceptions, and record approvals or rejections.',
-    roles: ['owner'],
-    contextPaths: ['/approvals', '/approval-workflows', '/owner-approvals'],
-    companyRouteSegment: 'approvals',
-    sections: [
-      {
-        heading: 'Inspecting Pending Submissions',
-        steps: [
-          'Open Owner approvals or company Approvals to view every entry or edit request submitted for Owner review with attached supporting documents and policy flags.',
-          'Review complete entry details, amounts, totals, creator details, and modification history before deciding.',
-        ],
-      },
-      {
-        heading: 'Approve or Reject with Audit Notes',
-        steps: [
-          'Click Approve (or Reject with a clear reason) — every decision writes an immutable entry in the item audit history.',
-        ],
-      },
-    ],
-  },
-  {
     id: 'auditor-inspection',
     title: 'Audit Inspection & Statutory Exports',
     shortTitle: 'Audit inspection',
     linkLabel: 'Audit inspection guide',
     summary:
-      'Inspect company ledgers, financial reports, migration reconciliations, tax sign-offs, and chronological audit trails with full XLSX/CSV/PDF exports.',
+      'Inspect company ledgers, financial reports, migration reconciliations, and chronological audit trails with full XLSX/CSV/PDF exports.',
     roles: ['owner', 'accountant'],
     contextPaths: ['/ageing', '/expense-reports', '/project-reports'],
     companyRouteSegment: 'trial-balance',
@@ -359,7 +330,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     shortTitle: 'Claims',
     linkLabel: 'Claims guide',
     summary:
-      'Prepare, validate, approve, and settle employee travel & daily allowance (TA/DA) claims using actual receipt lines or employee-grade fixed allowances.',
+      'Prepare, validate, post, and settle employee travel & daily allowance (TA/DA) claims using actual receipt lines or employee-grade fixed allowances.',
     roles: ['accountant', 'owner'],
     contextPaths: ['/claims', '/tada-grades', '/expense-policies', '/employee-advances'],
     companyRouteSegment: 'claims',
@@ -374,14 +345,14 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
       {
         heading: '2. Policy Rules, Receipts & Advance Offset',
         steps: [
-          'Attach supporting bills on actual lines; any missing receipts or grade ceiling overruns raise visible Policy warning chips prior to approval.',
+          'Attach supporting bills on actual lines; any missing receipts or grade ceiling overruns raise visible Policy warning chips before posting.',
           'Link any open Employee Advance to offset against the claim total so only the remaining net payable is reimbursed.',
         ],
       },
       {
-        heading: '3. Submit, Approve, Post & Reimburse',
+        heading: '3. Post & Reimburse',
         steps: [
-          'Submit the claim for Owner approval. Once approved and posted, settle the net payable via Employee reimbursements.',
+          'Post the claim directly (or reimburse it directly from Employee reimbursements) to record accounting and settle the net payable.',
         ],
       },
     ],

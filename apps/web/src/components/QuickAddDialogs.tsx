@@ -16,11 +16,23 @@ import {
   PARTY_TYPES,
   rupeesToPaise,
   todayInIndia,
+  type Ledger,
+  type LedgerGroup,
   type Party,
   type PartyType,
   type Project,
 } from '@ledgerworks/domain';
 import { ApiError, createParty, createProject } from '../api';
+import { NewLedgerDialog } from '../pages/chart/ChartDialogs';
+
+const CODE_PREFIX_BY_TYPE: Record<PartyType, string> = {
+  customer: 'CL',
+  supplier: 'SP',
+  subcontractor: 'SC',
+  labour_contractor: 'LB',
+  employee: 'EM',
+  other: 'OT',
+};
 
 function makeCode(prefix: string, name: string): string {
   const letters = name
@@ -37,19 +49,45 @@ export function QuickAddContactDialog({
   open,
   companyId,
   defaultType = 'supplier',
+  initialName,
   onClose,
   onCreated,
 }: {
   open: boolean;
   companyId: string;
   defaultType?: PartyType;
+  initialName?: string;
   onClose: () => void;
   onCreated: (party: Party) => void;
 }) {
-  const [name, setName] = useState('');
+  if (!open) return null;
+  return (
+    <QuickAddContactForm
+      companyId={companyId}
+      defaultType={defaultType}
+      initialName={initialName}
+      onClose={onClose}
+      onCreated={onCreated}
+    />
+  );
+}
+
+function QuickAddContactForm({
+  companyId,
+  defaultType,
+  initialName,
+  onClose,
+  onCreated,
+}: {
+  companyId: string;
+  defaultType: PartyType;
+  initialName?: string;
+  onClose: () => void;
+  onCreated: (party: Party) => void;
+}) {
+  const [name, setName] = useState(() => initialName?.trim() ?? '');
   const [code, setCode] = useState('');
   const [type, setType] = useState<PartyType>(defaultType);
-  const [gstin, setGstin] = useState('');
   const [stateCode, setStateCode] = useState('');
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
@@ -68,16 +106,11 @@ export function QuickAddContactDialog({
         ...EMPTY_PARTY,
         type,
         name: name.trim(),
-        code: (code.trim() || makeCode(type === 'customer' ? 'CL' : 'SP', name)).toUpperCase(),
-        gstin: gstin.trim().toUpperCase(),
+        code: (code.trim() || makeCode(CODE_PREFIX_BY_TYPE[type], name)).toUpperCase(),
+        gstin: '',
         stateCode,
         phone: phone.trim(),
       });
-      setName('');
-      setCode('');
-      setGstin('');
-      setStateCode('');
-      setPhone('');
       setSaving(false);
       onCreated(created);
     } catch (caught) {
@@ -91,7 +124,7 @@ export function QuickAddContactDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="quick-add-contact-title">
+    <Dialog open onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="quick-add-contact-title">
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <DialogTitle id="quick-add-contact-title">Quick add contact</DialogTitle>
         <DialogContent>
@@ -131,13 +164,7 @@ export function QuickAddContactDialog({
               onChange={(event) => setPhone(event.target.value)}
               fullWidth
             />
-            <TextField
-              label="GSTIN"
-              value={gstin}
-              onChange={(event) => setGstin(event.target.value.toUpperCase())}
-              slotProps={{ htmlInput: { maxLength: 15 } }}
-              fullWidth
-            />
+            {/* GSTIN hidden while tax is disabled */}
             <TextField
               select
               label="State"
@@ -287,5 +314,38 @@ export function QuickAddProjectDialog({
         </DialogActions>
       </Box>
     </Dialog>
+  );
+}
+
+/** Inline modal to create a Ledger without leaving an active voucher or transaction form. */
+export function QuickAddLedgerDialog({
+  open,
+  companyId,
+  groups,
+  initialName,
+  initialGroupId,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  companyId: string;
+  groups: LedgerGroup[];
+  initialName?: string;
+  initialGroupId?: string;
+  onClose: () => void;
+  onCreated: (ledger: Ledger) => void;
+}) {
+  if (!open) return null;
+  return (
+    <NewLedgerDialog
+      title="Quick add ledger"
+      submitLabel="Add ledger"
+      companyId={companyId}
+      groups={groups}
+      initialName={initialName}
+      initialGroupId={initialGroupId}
+      onClose={onClose}
+      onCreated={onCreated}
+    />
   );
 }

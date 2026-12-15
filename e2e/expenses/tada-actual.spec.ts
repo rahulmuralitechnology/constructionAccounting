@@ -13,12 +13,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -99,7 +94,6 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
   let accountantApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let employee: Party;
   let supplier: Party;
   let project: Project;
@@ -127,7 +121,6 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
 
     accountant = createUser('tada-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('tada-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -185,21 +178,6 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     });
     expect(supRes.status()).toBe(201);
     supplier = (await supRes.json()) as Party;
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/claim`, {
-      data: {
-        steps: [
-          {
-            name: 'Admin claim approval',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok()).toBe(true);
   });
 
   test.afterAll(async () => {
@@ -404,37 +382,7 @@ test.describe('F4.03 TA/DA claims — actual-bill method', () => {
     await expect(appPage.getByLabel('Missing receipt warning')).toHaveCount(0);
     await expect(appPage.getByLabel('Receipt status')).toHaveText('All receipts attached');
 
-    // Submit, approve, and post the claim end-to-end.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
-    await signOutUi(appPage);
-
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(inboxRow).toContainText('Employee claims');
-    await expect(inboxRow).toContainText(formatPaise(510_000));
-    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
-
-    await expect(heading).toBeVisible();
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await approvalRegion.getByRole('button', { name: 'Approve' }).click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog.getByLabel('Comment').fill('Travel bills verified against site visit log.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await appPage
-      .getByRole('grid', { name: 'TA/DA claims' })
-      .getByRole('row', { name: new RegExp(claimNumber) })
-      .click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
+    // Post the claim directly end-to-end.
     await appPage.getByRole('button', { name: 'Post claim' }).click();
 
     const postDialog = appPage.getByRole('dialog', {

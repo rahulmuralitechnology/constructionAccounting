@@ -135,7 +135,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await expect(attSection.getByLabel(/^Site row /)).toHaveCount(0);
 
     // Quick add contractor inline
-    await attSection.getByRole('button', { name: '+ New labour / contractor' }).click();
+    await attSection.getByRole('button', { name: '+ Quick add contractor' }).click();
     const contactDialog = appPage.getByRole('dialog', { name: 'Quick add contact' });
     await contactDialog.getByLabel(/^Contact name/).fill('Shankar Labour Gang');
     await contactDialog.getByRole('button', { name: 'Add contact' }).click();
@@ -143,7 +143,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
 
     await attSection.getByLabel('Activity row 1').fill('Footing PCC');
     await attSection.getByLabel('Workers row 1').fill('10');
-    await attSection.getByLabel('Hours row 1', { exact: true }).fill('80');
+    await attSection.getByLabel('Hours row 1').fill('80');
     await attSection.getByRole('button', { name: 'Save attendance' }).click();
 
     await expect(attSection.getByRole('table', { name: 'Attendance register' })).toContainText(
@@ -153,9 +153,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
       'Shankar Labour Gang',
     );
 
-    // Materials: Quick add material + materials received (without creating any sub-site)
-    const workBookTabs = appPage.getByRole('tablist', { name: 'Daily work book sections' });
-    await workBookTabs.getByRole('tab', { name: 'Materials', exact: true }).click();
+    // Materials: Quick add material + Receive stock + Issue to site (without creating any sub-site)
     const matSection = appPage.getByRole('region', { name: 'Materials' });
     await matSection.getByRole('button', { name: '+ Quick add material' }).click();
     const matDialog = appPage.getByRole('dialog');
@@ -169,13 +167,17 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await matSection.getByLabel('Receipt rate row 1').fill('400');
     await matSection.getByLabel('GRN reference row 1').fill('GRN-F905');
     await matSection.getByRole('button', { name: 'Save receipts' }).click();
-    await expect(matSection.getByRole('grid', { name: 'Material entries' })).toContainText(
-      'OPC Cement 53',
-    );
-    await expect(matSection.getByLabel('Total material cost')).toHaveText('₹40,000.00');
+    await expect(matSection.getByRole('grid', { name: 'Site stock' })).toContainText('OPC Cement 53');
+
+    await matSection.getByRole('tab', { name: 'Issue to site' }).click();
+    await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();
+    await appPage.getByRole('option', { name: /OPC Cement 53/ }).click();
+    await matSection.getByLabel('Issue qty row 1').fill('20');
+    await matSection.getByLabel('Issue activity row 1').fill('Foundation pour');
+    await matSection.getByRole('button', { name: 'Save issues' }).click();
+    await expect(matSection.getByLabel('Material issued to project')).toHaveText('₹8,000.00');
 
     // Equipment Hire inline grid
-    await workBookTabs.getByRole('tab', { name: 'Equipment', exact: true }).click();
     const equipSection = appPage.getByRole('region', { name: 'Equipment hire' });
     await equipSection.getByLabel('Equipment row 1').fill('Concrete Mixer');
     await equipSection.getByLabel('Hire rate row 1').fill('1500');
@@ -186,7 +188,6 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     );
 
     // 3. Copy Yesterday + Needs review guard + atomic batch validation
-    await workBookTabs.getByRole('tab', { name: 'Labour', exact: true }).click();
     await attSection.getByRole('button', { name: 'Copy Yesterday' }).click();
     await expect(attSection.getByText('Needs review', { exact: true })).toBeVisible();
 
@@ -199,9 +200,7 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await attSection.getByRole('combobox', { name: 'Contractor row 2' }).click();
     await appPage.getByRole('option', { name: /Shankar Labour Gang/ }).click();
     await attSection.getByLabel('Workers row 2').fill('5');
-    await attSection.getByLabel('Hours row 2', { exact: true }).fill('40');
-    // Picking the contractor fills in their last work; clear it to leave row 2 incomplete.
-    await attSection.getByLabel('Activity row 2').fill('');
+    await attSection.getByLabel('Hours row 2').fill('40');
 
     // Atomic validation failure leaves valid row 1 intact
     await attSection.getByRole('button', { name: 'Save attendance' }).click();

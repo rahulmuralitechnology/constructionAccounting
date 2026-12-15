@@ -6,17 +6,19 @@ import {
   type InvoiceTotals as Totals,
 } from '@ledgerworks/domain';
 
-/** Amount before GST, the GST split (CGST and SGST, or IGST), the invoice total, and any retention holdback. */
+/** The invoice total and any retention holdback. */
 export function InvoiceTotals({ totals, interState }: { totals: Totals; interState: boolean }) {
+  void interState;
   const rows = [
-    { label: 'Amount before GST', value: totals.subtotalPaise },
-    ...(interState
-      ? [{ label: 'IGST', value: totals.igstPaise }]
-      : [
-          { label: 'CGST', value: totals.cgstPaise },
-          { label: 'SGST', value: totals.sgstPaise },
-        ]),
-    { label: 'Total GST', value: totals.taxPaise },
+    // GST rows hidden — tax features disabled
+    // { label: 'Amount before GST', value: totals.subtotalPaise },
+    // ...(interState
+    //   ? [{ label: 'IGST', value: totals.igstPaise }]
+    //   : [
+    //       { label: 'CGST', value: totals.cgstPaise },
+    //       { label: 'SGST', value: totals.sgstPaise },
+    //     ]),
+    // { label: 'Total GST', value: totals.taxPaise },
     { label: 'Invoice total', value: totals.totalPaise },
     ...(totals.retentionPaise > 0
       ? [

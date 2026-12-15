@@ -1,4 +1,3 @@
-import type { ApprovalRequest } from './approval';
 import { effectiveLineTax, GST_RATES, lineAmount } from './bill';
 import type { CreditNote, RetentionRelease } from './credit-note';
 import type { IsoDate } from './financial-year';
@@ -17,20 +16,18 @@ export const INVOICE_BILLING_MODES = [
   'agreed_rate',
   'milestone',
   'variation',
+  'project_period',
 ] as const;
 export type InvoiceBillingMode = (typeof INVOICE_BILLING_MODES)[number];
 
 /**
  * Client invoices raised by the company for work done. They mirror supplier bills: entered as a
- * draft, approved, then posted as a journal voucher that debits the customer's receivable.
+ * draft, then posted as a journal voucher that debits the customer's receivable.
  */
-export type InvoiceStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'posted';
+export type InvoiceStatus = 'draft' | 'posted';
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: 'Draft',
-  submitted: 'Draft',
-  approved: 'Ready to post',
-  rejected: 'Cancelled',
   posted: 'Posted',
 };
 
@@ -124,12 +121,21 @@ export interface InvoiceSummary extends InvoiceTotals {
   dueDate: IsoDate;
   projectId: string | null;
   projectName: string | null;
+  projectLocation?: string | null;
+  customerEmail?: string;
+  customerPhone?: string;
   status: InvoiceStatus;
-  /** Billing method that produced this invoice (standard, exact_cost, cost_plus, agreed_rate, milestone, variation). */
+  /** Billing method that produced this invoice (standard, exact_cost, cost_plus, agreed_rate, milestone, variation, project_period). */
   billingMode?: InvoiceBillingMode;
   billingMarkupType?: ProjectBillingMarkupType;
   billingMarkupRateBp?: number;
   markupPaise?: number;
+  billingPeriodFrom?: IsoDate | null;
+  billingPeriodTo?: IsoDate | null;
+  amountNotBilledPaise?: number;
+  advanceAdjustedPaise?: number;
+  openingBalancePaise?: number;
+  closingBalancePaise?: number;
   retentionRateBp: number;
   retentionReleaseDate: IsoDate | null;
   /** Retention released so far through retention release documents. */
@@ -180,9 +186,6 @@ export interface InvoiceBilledMilestoneLink {
   percentageBp: number;
   amountPaise: number;
   dueDate: IsoDate | null;
-  claimSubmittedAt: string | null;
-  claimNotes: string;
-  approvedAt: string | null;
 }
 
 export interface InvoiceBilledVariationLink {
@@ -193,7 +196,100 @@ export interface InvoiceBilledVariationLink {
   title: string;
   description: string;
   amountPaise: number;
-  approvedAt: string | null;
+}
+
+export type InvoicePeriodItemSourceType =
+  | 'work_entry'
+  | 'material_issue'
+  | 'equipment_hire'
+  | 'bill_line'
+  | 'expense'
+  | 'claim'
+  | 'petty_cash';
+
+export interface InvoicePeriodItem {
+  id: string;
+  sequenceNo: number;
+  status: 'billed' | 'deferred';
+  sourceType: InvoicePeriodItemSourceType;
+  sourceId: string;
+  entryDate: IsoDate;
+  carriedForward: boolean;
+  documentNumber: string;
+  categoryLabel: string;
+  description: string;
+  quantityLabel?: string;
+  baseAmountPaise: number;
+  profitRateBp: number;
+  profitPaise: number;
+  billedAmountPaise: number;
+  deferralNote: string;
+}
+
+export interface InvoicePeriodPayment {
+  id: string;
+  receiptId: string;
+  receiptDate: IsoDate;
+  voucherNumber: string;
+  mode: string;
+  reference: string;
+  appliedPaise: number;
+  allocatedAtPosting: boolean;
+}
+
+export interface InvoicePeriodAttendanceLog {
+  id: string;
+  workDate: IsoDate;
+  activity: string;
+  contractorName: string;
+  workers: number;
+  hoursCenti: number;
+  quantityLabel: string;
+  notes: string;
+}
+
+export interface InvoicePeriodLabourBreakdownRow {
+  id: string;
+  workDate: IsoDate;
+  contractorName: string;
+  activity: string;
+  workers: number;
+  hoursCenti: number;
+  quantityLabel: string;
+  amountPaise: number;
+  notes: string;
+}
+
+export interface InvoicePeriodBillingSummary {
+  periodFrom: IsoDate;
+  periodTo: IsoDate;
+  periodBillNo?: number;
+  profitMode: 'none' | 'per_entry' | 'total';
+  totalProfitType?: 'percent' | 'fixed';
+  totalProfitRateBp: number;
+  effectiveProfitRateBp: number;
+  baseBilledPaise: number;
+  profitPaise: number;
+  amountBilledPreTaxPaise: number;
+  amountBilledTotalPaise: number;
+  amountNotBilledPaise: number;
+  advanceAdjustedPaise: number;
+  openingBalancePaise: number;
+  totalAmountWithOpeningPaise: number;
+  thisPeriodNetPaise: number;
+  closingBalancePaise: number;
+  netBalancePaise: number;
+  totalDebitPaise?: number;
+  totalCreditPaise?: number;
+  creditNotesPaise?: number;
+  cumulativeBilledPaise?: number;
+  cumulativeReceivedPaise?: number;
+  cumulativeNetBalancePaise?: number;
+  billedItems: InvoicePeriodItem[];
+  deferredItems: InvoicePeriodItem[];
+  payments: InvoicePeriodPayment[];
+  unbilledAttendance?: InvoicePeriodAttendanceLog[];
+  labourBreakdown?: InvoicePeriodLabourBreakdownRow[];
 }
 
 export interface Invoice extends InvoiceSummary {
@@ -210,15 +306,16 @@ export interface Invoice extends InvoiceSummary {
   lines: InvoiceLine[];
   /** Billable cost items locked and recovered on this invoice (F5.10). */
   billedCosts?: InvoiceBilledCostLink[];
-  /** Approved agreed-rate work entries locked and billed on this invoice (F5.12). */
+  /** Agreed-rate work entries locked and billed on this invoice (F5.12). */
   billedWorkEntries?: InvoiceBilledWorkEntryLink[];
-  /** Approved contract milestones locked and billed on this invoice (F5.13). */
+  /** Contract milestones locked and billed on this invoice (F5.13). */
   billedMilestones?: InvoiceBilledMilestoneLink[];
-  /** Approved variations and change orders locked and billed on this invoice (F5.15). */
+  /** Variations and change orders locked and billed on this invoice (F5.15). */
   billedVariations?: InvoiceBilledVariationLink[];
+  /** Stored statement for project-period billing invoices (billed/deferred items & interim payments). */
+  periodBilling?: InvoicePeriodBillingSummary | null;
   createdAt: string;
   updatedAt?: string;
-  approval: ApprovalRequest | null;
   /** The journal voucher created when the invoice was posted. */
   voucher: { id: string; number: string | null } | null;
   /** Customer receipts allocated to this invoice. */

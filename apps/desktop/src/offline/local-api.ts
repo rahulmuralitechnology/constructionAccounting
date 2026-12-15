@@ -10,6 +10,7 @@ import type {
   SessionInfo,
 } from '@ledgerworks/core';
 import {
+  attachOfflineVoucherPartyBalances,
   billTotals,
   billToDocumentPdf,
   buildFixedRateClaimLines,
@@ -56,6 +57,7 @@ import {
   CLAIM_STATUS_LABELS,
   claimToDocumentPdf,
   claimTotals,
+  clientAccountStatementToPdf,
   closedPeriodMessage,
   DEFAULT_NUMBER_PADDING,
   DEFAULT_SEARCH_LIMIT,
@@ -77,6 +79,7 @@ import {
   expensePolicyTargetLabel,
   expenseTotals,
   EXPORTABLE_REPORT_KINDS,
+  filterAndSortPartyLedger,
   filterOfflineAudit,
   findBillDuplicates,
   findPartyDuplicates,
@@ -118,6 +121,8 @@ import {
   offlinePostingBlockedError,
   offlineReadOnlyError,
   partyLabel,
+  PARTY_LEDGER_SORTS,
+  partyLedgerProjectFilterLabel,
   PRINTABLE_DOCUMENT_TYPES,
   REPORT_EXPORT_FORMATS,
   resolveDocumentMimeType,
@@ -145,6 +150,7 @@ import {
   buildLabourAttendance,
   sortLabourAttendance,
   formatHoursCenti,
+  formatPaise,
   validateParty,
   validateVoucher,
   VOUCHER_TYPES,
@@ -189,6 +195,7 @@ import {
   type OutboxCommand,
   type Party,
   type PartyInput,
+  type PartyLedgerSort,
   type PermissionAction,
   type PermissionArea,
   type PrintableDocumentType,
@@ -200,7 +207,7 @@ import {
   type SyncCommandType,
   type SyncCompanyData,
   type SyncedAuditRecord,
-  type TaxSignoffState,
+  // type TaxSignoffState,
   type UpdateAlertPreferenceInput,
   type Voucher,
   type VoucherInput,
@@ -738,9 +745,12 @@ export class LocalOfflineApi {
       const companiesOutcome = this.resolveNotificationCompanyData(user, query, rawBody);
       if ('status' in companiesOutcome) return companiesOutcome;
 
-      const updatedPrefs = this.store.updateUserAlertPreferences(user.id, updates, this.nowIso(), {
-        pendingSync: true,
-      });
+      const updatedPrefs = this.store.updateUserAlertPreferences(
+        user.id,
+        updates,
+        this.nowIso(),
+        { pendingSync: true },
+      );
       return ok(
         buildOfflineAlerts(
           companiesOutcome.companyDataList,
@@ -1162,7 +1172,7 @@ export class LocalOfflineApi {
       const voucherId = sub[1]!;
       const voucher = data.vouchers.find((item) => item.id === voucherId);
       if (!voucher) return err(404, { code: 'NOT_FOUND', message: 'Voucher not found.' });
-      if (sub.length === 2) return ok(voucher);
+      if (sub.length === 2) return ok(attachOfflineVoucherPartyBalances(data, voucher));
       if (sub.length === 3 && sub[2] === 'history') {
         return ok(filterOfflineAudit(data, 'voucher', voucherId));
       }
@@ -1415,7 +1425,6 @@ export class LocalOfflineApi {
           ...expense,
           attachmentCount,
           policyFlags,
-          approval: expense.approval ? { ...expense.approval, policyFlags } : null,
         });
       }
       if (sub.length === 3 && sub[2] === 'history') {
@@ -1460,7 +1469,6 @@ export class LocalOfflineApi {
         return ok({
           ...claim,
           policyFlags,
-          approval: claim.approval ? { ...claim.approval, policyFlags } : null,
         });
       }
       if (sub.length === 3 && sub[2] === 'history') {
@@ -1595,14 +1603,6 @@ export class LocalOfflineApi {
       );
     }
 
-    if (sub[0] === 'approval-workflows' && sub.length === 1) {
-      return ok(data.approvalWorkflows);
-    }
-
-    if (sub[0] === 'approvals' && sub.length === 1) {
-      return ok([]);
-    }
-
     if (sub[0] === 'trial-balance' && sub.length === 1) {
       const report = buildOfflineTrialBalance(
         data,
@@ -1720,21 +1720,8 @@ export class LocalOfflineApi {
       return ok(result.report);
     }
 
-    if (sub[0] === 'tax-signoff') {
-      if (sub.length === 1) {
-        return ok({
-          status: 'pending',
-          warningRequired: false,
-          latestSignoff: null,
-          latestTaxConfigUpdatedAt: null,
-          signoffs: [],
-          history: [],
-        } satisfies TaxSignoffState);
-      }
-      if (sub.length === 2 && sub[1] === 'history') {
-        return ok([]);
-      }
-    }
+    // Tax sign-off route hidden while tax is disabled
+    // if (sub[0] === 'tax-signoff') { ... }
 
     if (sub[0] === 'audit' && sub.length === 1) {
       return ok(this.filterCompanyAuditOffline(data, query));
@@ -1765,9 +1752,7 @@ export class LocalOfflineApi {
     const entityTypeFilter = query.get('entityType');
     const entityIdFilter = query.get('entityId');
     const limitRaw = Number(query.get('limit') ?? 100);
-    const limit = Number.isFinite(limitRaw)
-      ? Math.min(Math.max(Math.trunc(limitRaw), 1), 500)
-      : 100;
+    const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 500) : 100;
 
     return data.auditEntries
       .filter(
@@ -1891,6 +1876,35 @@ export class LocalOfflineApi {
         if (!statement) return err(404, { code: 'NOT_FOUND', message: 'Ledger not found.' });
         entityId = ledger.id;
         payload = { kind: 'general-ledger', company, ledger, statement };
+        break;
+      }
+      case 'party-ledger': {
+        const partyId = query.get('partyId');
+        if (!partyId) {
+          return err(400, { code: 'VALIDATION_FAILED', message: 'Choose a party to export.' });
+        }
+        const party = data.parties.find((item) => item.id === partyId);
+        const ledger = party ? buildOfflinePartyLedger(data, partyId) : null;
+        if (!party || !ledger) {
+          return err(404, { code: 'NOT_FOUND', message: 'Party not found.' });
+        }
+        const projectName = query.get('projectName');
+        const sortParam = query.get('sort');
+        const sort =
+          sortParam && (PARTY_LEDGER_SORTS as readonly string[]).includes(sortParam)
+            ? (sortParam as PartyLedgerSort)
+            : undefined;
+        const filteredLedger = filterAndSortPartyLedger(ledger, { projectName, sort });
+        const projectFilterLabel = partyLedgerProjectFilterLabel(projectName);
+        entityId = party.id;
+        payload = {
+          kind: 'party-ledger',
+          company,
+          party,
+          ledger: filteredLedger,
+          asAt: today,
+          projectFilterLabel,
+        };
         break;
       }
       case 'ageing': {
@@ -2022,7 +2036,11 @@ export class LocalOfflineApi {
 
     const typeParam = query.get('type');
     const id = query.get('id');
-    if (!typeParam || !id || !(PRINTABLE_DOCUMENT_TYPES as readonly string[]).includes(typeParam)) {
+    if (
+      !typeParam ||
+      !id ||
+      !(PRINTABLE_DOCUMENT_TYPES as readonly string[]).includes(typeParam)
+    ) {
       return err(400, {
         code: 'VALIDATION_FAILED',
         message: 'Specify document type (invoice, bill, voucher) and document ID.',
@@ -2036,7 +2054,11 @@ export class LocalOfflineApi {
       const invoice = data.invoices.find((item) => item.id === id);
       if (!invoice) return err(404, { code: 'NOT_FOUND', message: 'Invoice not found.' });
       const party = data.parties.find((p) => p.id === invoice.partyId) ?? null;
-      const file = invoiceToDocumentPdf(invoice, company, { party });
+      const layout = query.get('layout') ?? 'standard';
+      const file =
+        layout === 'client_bill' && invoice.periodBilling
+          ? clientAccountStatementToPdf(invoice, company)
+          : invoiceToDocumentPdf(invoice, company, { party });
       this.recordOfflineExportAudit(
         user,
         companyId,
@@ -2090,7 +2112,7 @@ export class LocalOfflineApi {
 
     const voucher = data.vouchers.find((item) => item.id === id);
     if (!voucher) return err(404, { code: 'NOT_FOUND', message: 'Voucher not found.' });
-    const file = voucherToDocumentPdf(voucher, company);
+    const file = voucherToDocumentPdf(attachOfflineVoucherPartyBalances(data, voucher), company);
     this.recordOfflineExportAudit(
       user,
       companyId,
@@ -2147,11 +2169,6 @@ export class LocalOfflineApi {
         if (denied) return denied;
         return this.saveBillOffline(user, companyId, data, sub[1]!, body);
       }
-      if (method === 'POST' && sub.length === 3 && sub[2] === 'submit') {
-        const denied = this.checkPermission(data, 'accounting', 'create');
-        if (denied) return denied;
-        return this.submitBillOffline(user, companyId, data, sub[1]!);
-      }
       if (method === 'POST' && sub.length === 3 && sub[2] === 'attachments') {
         const denied = this.checkPermission(data, 'accounting', 'create');
         if (denied) return denied;
@@ -2184,11 +2201,6 @@ export class LocalOfflineApi {
         }
         return this.postVoucherOffline(user, companyId, data, sub[1]!);
       }
-      if (method === 'POST' && sub.length === 3 && sub[2] === 'submit') {
-        const denied = this.checkPermission(data, 'accounting', 'create');
-        if (denied) return denied;
-        return this.submitVoucherOffline(user, companyId, data, sub[1]!);
-      }
     }
 
     if (sub[0] === 'invoices') {
@@ -2201,11 +2213,6 @@ export class LocalOfflineApi {
         const denied = this.checkPermission(data, 'accounting', 'edit');
         if (denied) return denied;
         return this.saveInvoiceOffline(user, companyId, data, sub[1]!, body);
-      }
-      if (method === 'POST' && sub.length === 3 && sub[2] === 'submit') {
-        const denied = this.checkPermission(data, 'accounting', 'create');
-        if (denied) return denied;
-        return this.submitInvoiceOffline(user, companyId, data, sub[1]!);
       }
       if (method === 'POST' && sub.length === 3 && sub[2] === 'attachments') {
         const denied = this.checkPermission(data, 'accounting', 'create');
@@ -2298,11 +2305,6 @@ export class LocalOfflineApi {
         if (denied) return denied;
         return this.saveOfficeExpenseOffline(user, companyId, data, sub[1]!, body);
       }
-      if (method === 'POST' && sub.length === 3 && sub[2] === 'submit') {
-        const denied = this.checkPermission(data, 'accounting', 'create');
-        if (denied) return denied;
-        return this.submitOfficeExpenseOffline(user, companyId, data, sub[1]!);
-      }
       if (method === 'POST' && sub.length === 3 && sub[2] === 'attachments') {
         const denied = this.checkPermission(data, 'accounting', 'create');
         if (denied) return denied;
@@ -2328,11 +2330,6 @@ export class LocalOfflineApi {
         const denied = this.checkPermission(data, 'accounting', 'edit');
         if (denied) return denied;
         return this.saveExpenseClaimOffline(user, companyId, data, sub[1]!, body);
-      }
-      if (method === 'POST' && sub.length === 3 && sub[2] === 'submit') {
-        const denied = this.checkPermission(data, 'accounting', 'create');
-        if (denied) return denied;
-        return this.submitExpenseClaimOffline(user, companyId, data, sub[1]!);
       }
       if (method === 'POST' && sub.length === 3 && sub[2] === 'attachments') {
         const denied = this.checkPermission(data, 'accounting', 'create');
@@ -2585,10 +2582,6 @@ export class LocalOfflineApi {
 
       const deniedEdit = this.checkPermission(data, 'accounting', 'edit');
       if (deniedEdit) return deniedEdit;
-      if (issue.submitAfterSave) {
-        const deniedCreate = this.checkPermission(data, 'accounting', 'create');
-        if (deniedCreate) return deniedCreate;
-      }
 
       const storedPayload = (issue.payload ?? null) as SyncIssueStoredPayload | null;
       const input = storedPayload?.input;
@@ -2597,11 +2590,6 @@ export class LocalOfflineApi {
         if (issue.entityType === 'bill') {
           const saveRes = this.saveBillOffline(user, issue.companyId, data, issue.entityId, input);
           if (saveRes.status >= 400) throw new RollbackResolutionError(saveRes);
-          if (issue.submitAfterSave) {
-            const fresh = this.store.loadCompanyData(user.id, issue.companyId)!;
-            const subRes = this.submitBillOffline(user, issue.companyId, fresh, issue.entityId);
-            if (subRes.status >= 400) throw new RollbackResolutionError(subRes);
-          }
         } else if (issue.entityType === 'voucher') {
           const saveRes = this.saveVoucherOffline(
             user,
@@ -2611,11 +2599,6 @@ export class LocalOfflineApi {
             input,
           );
           if (saveRes.status >= 400) throw new RollbackResolutionError(saveRes);
-          if (issue.submitAfterSave) {
-            const fresh = this.store.loadCompanyData(user.id, issue.companyId)!;
-            const subRes = this.submitVoucherOffline(user, issue.companyId, fresh, issue.entityId);
-            if (subRes.status >= 400) throw new RollbackResolutionError(subRes);
-          }
         } else if (issue.entityType === 'invoice') {
           const saveRes = this.saveInvoiceOffline(
             user,
@@ -2625,11 +2608,6 @@ export class LocalOfflineApi {
             input,
           );
           if (saveRes.status >= 400) throw new RollbackResolutionError(saveRes);
-          if (issue.submitAfterSave) {
-            const fresh = this.store.loadCompanyData(user.id, issue.companyId)!;
-            const subRes = this.submitInvoiceOffline(user, issue.companyId, fresh, issue.entityId);
-            if (subRes.status >= 400) throw new RollbackResolutionError(subRes);
-          }
         } else if (issue.entityType === 'expense') {
           const saveRes = this.saveOfficeExpenseOffline(
             user,
@@ -2639,16 +2617,6 @@ export class LocalOfflineApi {
             input,
           );
           if (saveRes.status >= 400) throw new RollbackResolutionError(saveRes);
-          if (issue.submitAfterSave) {
-            const fresh = this.store.loadCompanyData(user.id, issue.companyId)!;
-            const subRes = this.submitOfficeExpenseOffline(
-              user,
-              issue.companyId,
-              fresh,
-              issue.entityId,
-            );
-            if (subRes.status >= 400) throw new RollbackResolutionError(subRes);
-          }
         } else if (issue.entityType === 'expense_category') {
           const saveRes = this.updateExpenseCategoryOffline(
             user,
@@ -2685,16 +2653,6 @@ export class LocalOfflineApi {
             input,
           );
           if (saveRes.status >= 400) throw new RollbackResolutionError(saveRes);
-          if (issue.submitAfterSave) {
-            const fresh = this.store.loadCompanyData(user.id, issue.companyId)!;
-            const subRes = this.submitExpenseClaimOffline(
-              user,
-              issue.companyId,
-              fresh,
-              issue.entityId,
-            );
-            if (subRes.status >= 400) throw new RollbackResolutionError(subRes);
-          }
         } else {
           const saveRes = this.savePartyOffline(user, issue.companyId, data, issue.entityId, input);
           if (saveRes.status >= 400) throw new RollbackResolutionError(saveRes);
@@ -2761,9 +2719,6 @@ export class LocalOfflineApi {
           issue.voucherNumber,
         );
         if (postRes.status >= 400) throw new RollbackResolutionError(postRes);
-      } else if (issue.commandType === 'voucher.submit' || issue.submitAfterSave) {
-        const subRes = this.submitVoucherOffline(user, issue.companyId, fresh, issue.entityId);
-        if (subRes.status >= 400) throw new RollbackResolutionError(subRes);
       } else {
         const savedVoucher = fresh.vouchers.find((v) => v.id === issue.entityId);
         if (savedVoucher) {
@@ -2793,8 +2748,8 @@ export class LocalOfflineApi {
     if (existingId && !existing) {
       return err(404, { code: 'NOT_FOUND', message: 'Bill not found.' });
     }
-    if (existing && existing.status === 'posted') {
-      return err(409, { code: 'CONFLICT', message: 'Posted bills cannot be changed.' });
+    if (existing && existing.status !== 'draft') {
+      return err(409, { code: 'CONFLICT', message: 'Only draft bills can be edited.' });
     }
 
     const raw = (rawBody ?? {}) as Record<string, unknown>;
@@ -2835,7 +2790,9 @@ export class LocalOfflineApi {
       ...(typeof raw.supplierGstin === 'string'
         ? { supplierGstin: normalizeGstin(raw.supplierGstin) }
         : {}),
-      ...(typeof raw.placeOfSupply === 'string' ? { placeOfSupply: raw.placeOfSupply.trim() } : {}),
+      ...(typeof raw.placeOfSupply === 'string'
+        ? { placeOfSupply: raw.placeOfSupply.trim() }
+        : {}),
       inputTaxEligible: typeof raw.inputTaxEligible === 'boolean' ? raw.inputTaxEligible : true,
       inputTaxIneligibleReason:
         typeof raw.inputTaxEligible === 'boolean' && !raw.inputTaxEligible
@@ -2999,7 +2956,6 @@ export class LocalOfflineApi {
       recurringBillId: existing?.recurringBillId ?? null,
       createdAt: existing?.createdAt ?? nowIso,
       ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
-      approval: existing?.approval ?? null,
       voucher: null,
       payments: existing?.payments ?? [],
       debitNotes: existing?.debitNotes ?? [],
@@ -3056,50 +3012,6 @@ export class LocalOfflineApi {
     return ok(saved, existing ? 200 : 201);
   }
 
-  private submitBillOffline(
-    user: AuthUser,
-    companyId: string,
-    data: SyncCompanyData,
-    billId: string,
-  ): BridgeResponse {
-    const existing = data.bills.find((bill) => bill.id === billId);
-    if (!existing) return err(404, { code: 'NOT_FOUND', message: 'Bill not found.' });
-    if (existing.status === 'posted') {
-      return err(409, {
-        code: 'CONFLICT',
-        message: 'Posted bills cannot be changed.',
-      });
-    }
-    const closedBillSubmit = checkOfflineCostDimensions(
-      data,
-      existing.lines.map((line) => ({ projectId: line.projectId, siteId: line.siteId })),
-    );
-    if (closedBillSubmit) return closedBillSubmit;
-
-    const nowIso = this.nowIso();
-    const updated: Bill = { ...existing, status: 'approved' };
-    const baseUpdatedAt = this.baseUpdatedAtForExisting(companyId, existing.id, existing.updatedAt);
-
-    this.store.runInTransaction(() => {
-      this.store.upsertCompanyRecord(companyId, 'bills', updated.id, updated);
-      this.recordAuditAndCommand(
-        companyId,
-        user,
-        'bill.submit',
-        updated.id,
-        baseUpdatedAt ? { baseUpdatedAt } : {},
-        {
-          entityType: 'bill',
-          action: 'submit',
-          summary: 'Marked ready to post',
-        },
-        nowIso,
-      );
-    });
-
-    return ok(updated, 200);
-  }
-
   private saveVoucherOffline(
     user: AuthUser,
     companyId: string,
@@ -3118,10 +3030,10 @@ export class LocalOfflineApi {
         message: 'Posted vouchers cannot be edited. Reverse the voucher instead.',
       });
     }
-    if (existing && existing.status === 'posted') {
+    if (existing && existing.status !== 'draft') {
       return err(409, {
         code: 'CONFLICT',
-        message: 'Posted vouchers cannot be changed.',
+        message: 'Only draft vouchers can be edited.',
       });
     }
 
@@ -3273,7 +3185,6 @@ export class LocalOfflineApi {
       postedAt: null,
       reversalOf: null,
       reversedBy: null,
-      lateEntry: existing?.lateEntry ?? null,
       ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
       lines,
     };
@@ -3316,6 +3227,12 @@ export class LocalOfflineApi {
       return err(409, {
         code: 'VOUCHER_POSTED',
         message: 'Posted vouchers cannot be deleted. Reverse the voucher instead.',
+      });
+    }
+    if (existing.status !== 'draft') {
+      return err(409, {
+        code: 'CONFLICT',
+        message: 'Only draft vouchers can be deleted.',
       });
     }
 
@@ -3421,7 +3338,7 @@ export class LocalOfflineApi {
         }),
       };
     }
-    if (period && period.status !== 'open' && !voucher.lateEntry?.approvedAt) {
+    if (period && period.status !== 'open') {
       return {
         ok: false,
         response: err(422, {
@@ -3441,71 +3358,6 @@ export class LocalOfflineApi {
     }
 
     return { ok: true, totalPaise: totals.debit, year };
-  }
-
-  private queueVoucherForApprovalOffline(
-    user: AuthUser,
-    companyId: string,
-    data: SyncCompanyData,
-    voucher: Voucher,
-    totalPaise: number,
-    summary: string,
-  ): BridgeResponse {
-    const nowIso = this.nowIso();
-    const updated: Voucher = {
-      ...voucher,
-      status: 'approved',
-      number: null,
-      postedAt: null,
-    };
-    const baseUpdatedAt = this.baseUpdatedAtForExisting(companyId, voucher.id, voucher.updatedAt);
-
-    this.store.runInTransaction(() => {
-      this.store.upsertCompanyRecord(companyId, 'vouchers', updated.id, updated);
-      this.recordAuditAndCommand(
-        companyId,
-        user,
-        'voucher.submit',
-        updated.id,
-        baseUpdatedAt ? { baseUpdatedAt } : {},
-        {
-          entityType: 'voucher',
-          action: 'submit',
-          summary,
-          changes: [{ field: 'status', label: 'Status', before: 'Draft', after: 'Submitted' }],
-        },
-        nowIso,
-      );
-    });
-
-    return ok(updated, 200);
-  }
-
-  private submitVoucherOffline(
-    user: AuthUser,
-    companyId: string,
-    data: SyncCompanyData,
-    voucherId: string,
-  ): BridgeResponse {
-    const existing = data.vouchers.find((voucher) => voucher.id === voucherId);
-    if (!existing) return err(404, { code: 'NOT_FOUND', message: 'Voucher not found.' });
-    if (existing.status === 'submitted') return ok(existing, 200);
-    if (existing.status === 'posted') {
-      return err(409, {
-        code: 'CONFLICT',
-        message: 'Posted vouchers cannot be changed.',
-      });
-    }
-    const validation = this.validateVoucherForOfflinePosting(data, existing);
-    if (!validation.ok) return validation.response;
-    return this.queueVoucherForApprovalOffline(
-      user,
-      companyId,
-      data,
-      existing,
-      validation.totalPaise,
-      'Marked ready to post',
-    );
   }
 
   private postVoucherOffline(
@@ -3530,6 +3382,12 @@ export class LocalOfflineApi {
       return err(409, {
         code: 'VOUCHER_ALREADY_POSTED',
         message: 'This voucher is already posted.',
+      });
+    }
+    if (existing.status !== 'draft') {
+      return err(409, {
+        code: 'CONFLICT',
+        message: 'Only draft vouchers can be posted offline.',
       });
     }
 
@@ -3586,7 +3444,6 @@ export class LocalOfflineApi {
         status: 'posted',
         number,
         postedAt: nowIso,
-        approval: existing.approval ?? null,
       };
       this.store.upsertCompanyRecord(companyId, 'vouchers', updated.id, updated);
       this.recordAuditAndCommand(
@@ -3620,8 +3477,8 @@ export class LocalOfflineApi {
     if (existingId && !existing) {
       return err(404, { code: 'NOT_FOUND', message: 'Invoice not found.' });
     }
-    if (existing && existing.status === 'posted') {
-      return err(409, { code: 'CONFLICT', message: 'Posted invoices cannot be changed.' });
+    if (existing && existing.status !== 'draft') {
+      return err(409, { code: 'CONFLICT', message: 'Only draft invoices can be edited.' });
     }
 
     const raw = (rawBody ?? {}) as Record<string, unknown>;
@@ -3733,7 +3590,8 @@ export class LocalOfflineApi {
         existing.billingMode === 'milestone' || (existing.billedMilestones?.length ?? 0) > 0;
       const isLockedVariation =
         existing.billingMode === 'variation' || (existing.billedVariations?.length ?? 0) > 0;
-      if (isLockedAgreedRate || isLockedMilestone || isLockedVariation) {
+      const isLockedPeriodBill = existing.billingMode === 'project_period';
+      if (isLockedAgreedRate || isLockedMilestone || isLockedVariation || isLockedPeriodBill) {
         const linesMatch =
           input.lines.length === existing.lines.length &&
           input.lines.every(
@@ -3749,11 +3607,13 @@ export class LocalOfflineApi {
         ) {
           return err(409, {
             code: 'CONFLICT',
-            message: isLockedVariation
-              ? 'This variation invoice is locked to approved project variations. Customer, project, quantities, and amounts cannot be changed.'
-              : isLockedMilestone
-                ? 'This milestone invoice is locked to approved contract milestones. Customer, project, quantities, and amounts cannot be changed.'
-                : 'This agreed-rate invoice is locked to approved work entries. Customer, project, quantities, and rates cannot be changed.',
+            message: isLockedPeriodBill
+              ? 'This project period bill is locked to its billed entries and profit calculation. Customer, project, quantities, and amounts cannot be changed.'
+              : isLockedVariation
+                ? 'This variation invoice is locked to linked project variations. Customer, project, quantities, and amounts cannot be changed.'
+                : isLockedMilestone
+                  ? 'This milestone invoice is locked to linked contract milestones. Customer, project, quantities, and amounts cannot be changed.'
+                  : 'This agreed-rate invoice is locked to linked work entries. Customer, project, quantities, and rates cannot be changed.',
           });
         }
       }
@@ -3805,7 +3665,6 @@ export class LocalOfflineApi {
       nettedPaise: existing?.nettedPaise ?? 0,
       createdAt: existing?.createdAt ?? nowIso,
       ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
-      approval: existing?.approval ?? null,
       voucher: null,
       receipts: existing?.receipts ?? [],
       creditNotes: existing?.creditNotes ?? [],
@@ -3853,45 +3712,6 @@ export class LocalOfflineApi {
     });
 
     return ok(saved, existing ? 200 : 201);
-  }
-
-  private submitInvoiceOffline(
-    user: AuthUser,
-    companyId: string,
-    data: SyncCompanyData,
-    invoiceId: string,
-  ): BridgeResponse {
-    const existing = data.invoices.find((invoice) => invoice.id === invoiceId);
-    if (!existing) return err(404, { code: 'NOT_FOUND', message: 'Invoice not found.' });
-    if (existing.status === 'posted') {
-      return err(409, {
-        code: 'CONFLICT',
-        message: 'Posted invoices cannot be changed.',
-      });
-    }
-
-    const nowIso = this.nowIso();
-    const updated: Invoice = { ...existing, status: 'approved' };
-    const baseUpdatedAt = this.baseUpdatedAtForExisting(companyId, existing.id, existing.updatedAt);
-
-    this.store.runInTransaction(() => {
-      this.store.upsertCompanyRecord(companyId, 'invoices', updated.id, updated);
-      this.recordAuditAndCommand(
-        companyId,
-        user,
-        'invoice.submit',
-        updated.id,
-        baseUpdatedAt ? { baseUpdatedAt } : {},
-        {
-          entityType: 'invoice',
-          action: 'submit',
-          summary: 'Marked ready to post',
-        },
-        nowIso,
-      );
-    });
-
-    return ok(updated, 200);
   }
 
   private savePartyOffline(
@@ -4003,6 +3823,21 @@ export class LocalOfflineApi {
 
     this.store.runInTransaction(() => {
       this.store.upsertCompanyRecord(companyId, 'parties', id, saved);
+      for (const other of this.store.listUserCompanies(user.id)) {
+        if (other.id === companyId) continue;
+        if (saved.type !== 'customer') {
+          const otherExisting = this.store
+            .loadCompanyData(user.id, other.id)
+            ?.parties.find((p) => p.id === id);
+          this.store.upsertCompanyRecord(other.id, 'parties', id, {
+            ...saved,
+            gradeId: otherExisting?.gradeId ?? null,
+            defaultTaxCodeId: otherExisting?.defaultTaxCodeId ?? null,
+          });
+        } else if (existing && existing.type !== 'customer') {
+          this.store.deleteCompanyRecord(other.id, 'parties', id);
+        }
+      }
       this.recordAuditAndCommand(
         companyId,
         user,
@@ -4337,10 +4172,10 @@ export class LocalOfflineApi {
     if (existingId && !existing) {
       return err(404, { code: 'NOT_FOUND', message: 'Office expense not found.' });
     }
-    if (existing && existing.status === 'posted') {
+    if (existing && existing.status !== 'draft') {
       return err(409, {
         code: 'CONFLICT',
-        message: 'Posted office expenses cannot be changed.',
+        message: 'Only draft office expenses can be edited.',
       });
     }
 
@@ -4359,7 +4194,9 @@ export class LocalOfflineApi {
       ...(typeof raw.vendorGstin === 'string'
         ? { vendorGstin: normalizeGstin(raw.vendorGstin) }
         : {}),
-      ...(typeof raw.placeOfSupply === 'string' ? { placeOfSupply: raw.placeOfSupply.trim() } : {}),
+      ...(typeof raw.placeOfSupply === 'string'
+        ? { placeOfSupply: raw.placeOfSupply.trim() }
+        : {}),
       inputTaxEligible: typeof raw.inputTaxEligible === 'boolean' ? raw.inputTaxEligible : true,
       inputTaxIneligibleReason:
         typeof raw.inputTaxEligible === 'boolean' && !raw.inputTaxEligible
@@ -4584,7 +4421,6 @@ export class LocalOfflineApi {
       taxLedgerName: existing?.taxLedgerName ?? null,
       createdAt: existing?.createdAt ?? nowIso,
       ...(existing?.updatedAt ? { updatedAt: existing.updatedAt } : {}),
-      approval: existing?.approval ?? null,
       voucher: null,
     };
 
@@ -4612,68 +4448,6 @@ export class LocalOfflineApi {
     });
 
     return ok(saved, existing ? 200 : 201);
-  }
-
-  private submitOfficeExpenseOffline(
-    user: AuthUser,
-    companyId: string,
-    data: SyncCompanyData,
-    expenseId: string,
-  ): BridgeResponse {
-    const existing = data.officeExpenses.find((exp) => exp.id === expenseId);
-    if (!existing) return err(404, { code: 'NOT_FOUND', message: 'Office expense not found.' });
-    if (existing.status === 'posted') {
-      return err(409, {
-        code: 'CONFLICT',
-        message: 'Posted office expenses cannot be changed.',
-      });
-    }
-    const closedExpenseSubmit = checkOfflineCostDimensions(data, [
-      { projectId: existing.projectId, siteId: existing.siteId },
-    ]);
-    if (closedExpenseSubmit) return closedExpenseSubmit;
-
-    const attachmentCount = data.expenseAttachments[existing.id]?.length ?? 0;
-    const policyEval = evaluateOfficeExpensePolicy(
-      existing,
-      data.expensePolicies ?? [],
-      attachmentCount,
-    );
-    if (!policyEval.canSubmit) {
-      return err(400, {
-        code: 'POLICY_VIOLATION',
-        message: policyEval.blockingReasons[0]!,
-        fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
-      });
-    }
-
-    const nowIso = this.nowIso();
-    const updated: OfficeExpense = {
-      ...existing,
-      attachmentCount,
-      policyFlags: policyEval.flags,
-      status: 'approved',
-    };
-    const baseUpdatedAt = this.baseUpdatedAtForExisting(companyId, existing.id, existing.updatedAt);
-
-    this.store.runInTransaction(() => {
-      this.store.upsertCompanyRecord(companyId, 'officeExpenses', updated.id, updated);
-      this.recordAuditAndCommand(
-        companyId,
-        user,
-        'expense.submit',
-        updated.id,
-        baseUpdatedAt ? { baseUpdatedAt } : {},
-        {
-          entityType: 'expense',
-          action: 'submit',
-          summary: 'Marked ready to post',
-        },
-        nowIso,
-      );
-    });
-
-    return ok(updated, 200);
   }
 
   private createExpensePolicyOffline(
@@ -4963,13 +4737,10 @@ export class LocalOfflineApi {
       workDate: typeof raw.workDate === 'string' ? raw.workDate : '',
       activity: typeof raw.activity === 'string' ? raw.activity : '',
       workers: typeof raw.workers === 'number' ? raw.workers : Number.NaN,
-      hoursCenti: typeof raw.hoursCenti === 'number' ? raw.hoursCenti : Number.NaN,
-      notes: typeof raw.notes === 'string' ? raw.notes : '',
-      isBillable: raw.isBillable === true,
-      ratePaise: typeof raw.ratePaise === 'number' ? raw.ratePaise : 0,
-      otWorkers: typeof raw.otWorkers === 'number' ? raw.otWorkers : 0,
-      otHoursCenti: typeof raw.otHoursCenti === 'number' ? raw.otHoursCenti : 0,
+      hoursCenti: typeof raw.hoursCenti === 'number' ? raw.hoursCenti : 0,
       otRatePaise: typeof raw.otRatePaise === 'number' ? raw.otRatePaise : 0,
+      notes: typeof raw.notes === 'string' ? raw.notes : '',
+      isBillable: Boolean(raw.isBillable),
     });
     const fieldErrors = validateLabourAttendance(input, project.sites, data.parties);
     if (Object.keys(fieldErrors).length > 0) {
@@ -4988,6 +4759,8 @@ export class LocalOfflineApi {
       ...project,
       attendance: sortLabourAttendance([record, ...(project.attendance ?? [])]),
     };
+    const otAuditSuffix =
+      (record.otRatePaise ?? 0) > 0 ? ` @ ${formatPaise(record.otRatePaise ?? 0)}/hr` : '';
     this.store.runInTransaction(() => {
       this.store.upsertCompanyRecord(companyId, 'projects', project.id, updated);
       const auditId = this.nextId();
@@ -5001,7 +4774,7 @@ export class LocalOfflineApi {
           actorName: user.displayName,
           occurredAt: nowIso,
           changes: [],
-          summary: `Recorded attendance on ${record.workDate}: ${party.code} · ${party.name} at ${site.code}, ${record.activity}, ${record.workers} workers, ${formatHoursCenti(record.hoursCenti)} hours.`,
+          summary: `Recorded attendance on ${record.workDate}: ${party.code} · ${party.name} at ${site.code}, ${record.activity}, ${record.workers} workers, ${formatHoursCenti(record.hoursCenti)} OT hours${otAuditSuffix}.`,
         },
       };
       this.store.upsertCompanyRecord(companyId, 'auditEntries', auditId, auditRecord);
@@ -5190,7 +4963,7 @@ export class LocalOfflineApi {
     if (existing && !isClaimEditable(existing.status)) {
       return err(409, {
         code: 'CONFLICT',
-        message: 'Posted or returned TA/DA claims cannot be changed.',
+        message: 'Only draft or returned TA/DA claims can be edited.',
       });
     }
 
@@ -5546,7 +5319,6 @@ export class LocalOfflineApi {
       settledAt: existing?.settledAt ?? null,
       advanceSettlement: existing?.advanceSettlement ?? null,
       reimbursementPayment: existing?.reimbursementPayment ?? null,
-      approval: existing?.approval ?? null,
       voucher: existing?.voucher ?? null,
       settlementVoucher: existing?.settlementVoucher ?? null,
       createdAt: existing?.createdAt ?? nowIso,
@@ -5688,65 +5460,5 @@ export class LocalOfflineApi {
     });
 
     return ok({ claim: updatedClaim, attachment }, 201);
-  }
-
-  private submitExpenseClaimOffline(
-    user: AuthUser,
-    companyId: string,
-    data: SyncCompanyData,
-    claimId: string,
-  ): BridgeResponse {
-    const existing = data.expenseClaims.find((clm) => clm.id === claimId);
-    if (!existing) return err(404, { code: 'NOT_FOUND', message: 'TA/DA claim not found.' });
-    if (!isClaimEditable(existing.status)) {
-      return err(409, {
-        code: 'CONFLICT',
-        message: 'Posted or returned TA/DA claims cannot be changed.',
-      });
-    }
-    const closedClaimSubmit = checkOfflineCostDimensions(data, [
-      { projectId: existing.projectId, siteId: existing.siteId },
-    ]);
-    if (closedClaimSubmit) return closedClaimSubmit;
-
-    const policyEval = evaluateClaimPolicy(
-      existing,
-      existing.employeeGradeId,
-      data.expensePolicies ?? [],
-    );
-    if (!policyEval.canSubmit) {
-      return err(400, {
-        code: 'POLICY_VIOLATION',
-        message: policyEval.blockingReasons[0]!,
-        fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
-      });
-    }
-
-    const nowIso = this.nowIso();
-    const updated: ExpenseClaim = {
-      ...existing,
-      policyFlags: policyEval.flags,
-      status: 'approved',
-    };
-    const baseUpdatedAt = this.baseUpdatedAtForExisting(companyId, existing.id, existing.updatedAt);
-
-    this.store.runInTransaction(() => {
-      this.store.upsertCompanyRecord(companyId, 'expenseClaims', updated.id, updated);
-      this.recordAuditAndCommand(
-        companyId,
-        user,
-        'claim.submit',
-        updated.id,
-        baseUpdatedAt ? { baseUpdatedAt } : {},
-        {
-          entityType: 'claim',
-          action: 'submit',
-          summary: 'Marked ready to post',
-        },
-        nowIso,
-      );
-    });
-
-    return ok(updated, 200);
   }
 }

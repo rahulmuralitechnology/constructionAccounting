@@ -327,7 +327,7 @@ export function ReimbursementsPage() {
               disableRowSelectionOnClick
               hideFooter={filteredPayableClaims.length <= 25}
               onRowClick={({ row }) => navigate(`/c/${company.id}/claims/${row.claimId}`)}
-              localeText={{ noRowsLabel: 'No approved or posted claims awaiting reimbursement.' }}
+              localeText={{ noRowsLabel: 'No posted claims awaiting reimbursement.' }}
               sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
             />
           ) : (

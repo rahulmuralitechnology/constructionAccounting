@@ -32,28 +32,26 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   can,
   dueDateFor,
-  effectiveLineTax,
+  // effectiveLineTax,
   formatPaise,
   formatQuantity,
-  formatTaxRateBp,
-  GST_RATES,
-  gstinStateMismatchHint,
-  INDIAN_STATES,
+  // formatTaxRateBp,
+  // GST_RATES,
   invoiceNetReceivable,
   invoiceTotals,
-  isInterState,
+  // isInterState,
   lineAmount,
-  normalizeGstin,
+  // normalizeGstin,
   parseQuantity,
   parseRetentionRate,
   partyLabel,
   PAYMENT_MODES,
   paymentReferenceLabel,
   projectOptionLabel,
-  resolveDefaultTaxCodeId,
+  // resolveDefaultTaxCodeId,
   rupeesToPaise,
-  stateName,
-  taxCodeLabel,
+  // stateName,
+  // taxCodeLabel,
   todayInIndia,
   validateInvoice,
   type BankAccount,
@@ -77,7 +75,7 @@ import {
   updateInvoice,
 } from '../../api';
 import {
-  findOutputGstLedger,
+  // findOutputGstLedger,
   findReceivableLedger,
   findRetentionReceivableLedger,
 } from '../../components/defaultLedgers';
@@ -95,8 +93,8 @@ import {
   sitesForProject,
 } from '../../components/smartClassification';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
-import { resolveFormTax } from '../tax/taxCodeUtils';
-import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
+// import { resolveFormTax } from '../tax/taxCodeUtils';
+// import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
 import { InvoiceTotals } from './InvoiceTotals';
 
 export interface InvoiceFormData {
@@ -132,17 +130,20 @@ interface LineDraft {
 }
 
 let nextKey = 0;
-const emptyLine = (defaultTaxCodeId = ''): LineDraft => ({
-  key: nextKey++,
-  classificationId: '',
-  description: '',
-  ledger: null,
-  quantity: '',
-  rate: '',
-  taxCodeId: defaultTaxCodeId,
-  taxCodeManual: false,
-  taxRate: 18,
-});
+const emptyLine = (defaultTaxCodeId = ''): LineDraft => {
+  void defaultTaxCodeId;
+  return {
+    key: nextKey++,
+    classificationId: '',
+    description: '',
+    ledger: null,
+    quantity: '',
+    rate: '',
+    taxCodeId: '',
+    taxCodeManual: false,
+    taxRate: 0,
+  };
+};
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
@@ -158,9 +159,9 @@ function linesFrom(draft: Invoice | null, ledgers: Ledger[]): LineDraft[] {
     ledger: ledgers.find((ledger) => ledger.id === line.ledgerId) ?? null,
     quantity: formatQuantity(line.quantityMilli),
     rate: (line.ratePaise / 100).toFixed(2),
-    taxCodeId: line.taxCodeId ?? '',
+    taxCodeId: '',
     taxCodeManual: true,
-    taxRate: line.taxRate,
+    taxRate: 0,
   }));
 }
 
@@ -168,7 +169,7 @@ export function InvoiceFormPage() {
   const {
     company,
     companyStateCode,
-    companyGstin = '',
+    // companyGstin = '',
     customers: initialCustomers,
     ledgers,
     allLedgers = ledgers,
@@ -176,7 +177,7 @@ export function InvoiceFormPage() {
     sites,
     bankAccounts = [],
     taxCodes = [],
-    taxSignoff: initialSignoff = null,
+    // taxSignoff: initialSignoff = null,
     draft,
     copyOfInvoice = null,
     lastInvoice = null,
@@ -190,10 +191,11 @@ export function InvoiceFormPage() {
   useEffect(() => setCustomerOptions(initialCustomers), [initialCustomers]);
   useEffect(() => setProjectOptions(initialProjects), [initialProjects]);
 
-  const [signoff, setSignoff] = useState<TaxSignoffState | null>(initialSignoff);
-  useEffect(() => {
-    setSignoff(initialSignoff);
-  }, [initialSignoff]);
+  // Tax signoff disabled
+  // const [signoff, setSignoff] = useState<TaxSignoffState | null>(initialSignoff);
+  // useEffect(() => {
+  //   setSignoff(initialSignoff);
+  // }, [initialSignoff]);
 
   const [customer, setCustomer] = useState<Party | null>(
     initialCustomers.find((party) => party.id === initialSource?.partyId) ?? null,
@@ -205,8 +207,8 @@ export function InvoiceFormPage() {
     initialSource ? dayjs(initialSource.dueDate) : null,
   );
   const [dueDateEdited, setDueDateEdited] = useState(Boolean(initialSource));
-  const [customerGstin, setCustomerGstin] = useState(initialSource?.customerGstin ?? '');
-  const [placeOfSupply, setPlaceOfSupply] = useState(initialSource?.placeOfSupply ?? '');
+  // const [customerGstin, setCustomerGstin] = useState(initialSource?.customerGstin ?? '');
+  const [placeOfSupply, setPlaceOfSupply] = useState(initialSource?.placeOfSupply ?? companyStateCode ?? '');
   const [projectId, setProjectId] = useState(initialSource?.projectId ?? '');
   const [siteId, setSiteId] = useState(initialSource?.siteId ?? '');
   const [clientOverrideOpen, setClientOverrideOpen] = useState(false);
@@ -228,7 +230,7 @@ export function InvoiceFormPage() {
   const defaultReceivableLedger = findReceivableLedger(allLedgers);
   const canRecordInstantReceipt =
     !draft &&
-    can(company.role, 'accounting', 'post') &&
+    company.role === null &&
     activeBankAccounts.length > 0 &&
     Boolean(defaultReceivableLedger);
   const [clientAlreadyPaid, setClientAlreadyPaid] = useState(false);
@@ -239,28 +241,18 @@ export function InvoiceFormPage() {
   const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [receiptRef, setReceiptRef] = useState('');
 
-  const [gstExpanded, setGstExpanded] = useState(
-    Boolean(
-      initialSource?.customerGstin ||
-        (initialSource?.placeOfSupply &&
-          companyStateCode &&
-          initialSource.placeOfSupply !== companyStateCode),
-    ),
-  );
+  // const [gstExpanded, setGstExpanded] = useState(Boolean(initialSource?.customerGstin));
   const [retentionExpanded, setRetentionExpanded] = useState(
     Boolean(initialSource?.retentionRateBp),
   );
 
   const invoiceDateIso = toIso(invoiceDate);
-  const resolvedLines = lines.map((line) =>
-    resolveFormTax(taxCodes, line.taxCodeId, invoiceDateIso, line.taxRate),
-  );
-  const parsed = lines.map((line, index) => ({
+  const parsed = lines.map((line) => ({
     quantityMilli: parseQuantity(line.quantity),
     ratePaise: toPaise(line.rate),
-    taxCodeId: resolvedLines[index]!.taxCodeId,
-    taxRateBp: resolvedLines[index]!.taxRateBp,
-    taxRate: resolvedLines[index]!.taxRate,
+    taxCodeId: null,
+    taxRateBp: 0,
+    taxRate: 0,
   }));
   const counted = parsed.map((line) => ({
     ...line,
@@ -268,10 +260,9 @@ export function InvoiceFormPage() {
     ratePaise: line.ratePaise || 0,
   }));
   const parsedRetentionRateBp = parseRetentionRate(retentionRate);
-  const interState = isInterState(companyStateCode, placeOfSupply);
   const totals = invoiceTotals(
     counted,
-    interState,
+    false,
     Number.isSafeInteger(parsedRetentionRateBp) ? parsedRetentionRateBp : 0,
   );
 
@@ -283,32 +274,8 @@ export function InvoiceFormPage() {
   function chooseCustomer(next: Party | null, list: readonly Party[] = customerOptions) {
     void list;
     setCustomer(next);
-    setCustomerGstin(next?.gstin ?? '');
     if (next?.stateCode) setPlaceOfSupply(next.stateCode);
-    if (next?.gstin || (next?.stateCode && companyStateCode && next.stateCode !== companyStateCode)) {
-      setGstExpanded(true);
-    }
-    setErrors((current) => {
-      if (!current.customerGstin) return current;
-      const nextErrors = { ...current };
-      delete nextErrors.customerGstin;
-      return nextErrors;
-    });
     followTerms(next, invoiceDate);
-    setLines((current) =>
-      current.map((line) =>
-        line.taxCodeManual
-          ? line
-          : {
-              ...line,
-              taxCodeId:
-                resolveDefaultTaxCodeId({
-                  ledgerTaxCodeId: line.ledger?.defaultTaxCodeId,
-                  partyTaxCodeId: next?.defaultTaxCodeId,
-                }) ?? '',
-            },
-      ),
-    );
   }
 
   function chooseProject(nextProjectId: string, projectsSource: readonly Project[] = projectOptions) {
@@ -345,8 +312,8 @@ export function InvoiceFormPage() {
     update(line.key, {
       classificationId: opt.id,
       ledger: resolved.ledger ?? line.ledger,
-      taxCodeId: resolved.taxCodeId || line.taxCodeId,
-      taxCodeManual: Boolean(resolved.taxCodeId),
+      taxCodeId: '',
+      taxRate: 0,
     });
   }
 
@@ -397,11 +364,13 @@ export function InvoiceFormPage() {
       for (const cells of matrix) {
         const [desc = '', qty = '1', rate = ''] = cells;
         const rowData: LineDraft = {
-          ...(next[cursor] ?? emptyLine(customer?.defaultTaxCodeId ?? '')),
+          ...(next[cursor] ?? emptyLine()),
           description: desc,
           quantity: qty.replace(/[,\s]/g, '') || '1',
           rate: rate.replace(/[₹,\s]/g, ''),
           ledger: next[cursor]?.ledger ?? defaultLedger,
+          taxCodeId: '',
+          taxRate: 0,
         };
         if (cursor < next.length) next[cursor] = rowData;
         else next.push(rowData);
@@ -418,7 +387,7 @@ export function InvoiceFormPage() {
       dueDate: toIso(dueDate),
       projectId: projectId || null,
       siteId: siteId || null,
-      customerGstin: normalizeGstin(customerGstin),
+      customerGstin: '',
       placeOfSupply,
       narration: narration.trim(),
       retentionRateBp: parsedRetentionRateBp,
@@ -428,9 +397,9 @@ export function InvoiceFormPage() {
         ledgerId: line.ledger?.id ?? '',
         quantityMilli: parsed[index]!.quantityMilli,
         ratePaise: parsed[index]!.ratePaise,
-        taxCodeId: parsed[index]!.taxCodeId,
-        taxRateBp: parsed[index]!.taxRateBp,
-        taxRate: parsed[index]!.taxRate,
+        taxCodeId: null,
+        taxRateBp: 0,
+        taxRate: 0,
       })),
     };
   }
@@ -438,13 +407,7 @@ export function InvoiceFormPage() {
   async function save() {
     const input = toInput();
     const fieldErrors = validateInvoice(input);
-    resolvedLines.forEach((resolved, index) => {
-      if (resolved.missingForDate && resolved.helperText) {
-        fieldErrors[`lines.${index}.taxCodeId`] = resolved.helperText;
-      }
-    });
     if (Object.keys(fieldErrors).length > 0) {
-      if (fieldErrors.customerGstin || fieldErrors.placeOfSupply) setGstExpanded(true);
       if (fieldErrors.retentionRateBp || fieldErrors.retentionReleaseDate) {
         setRetentionExpanded(true);
       }
@@ -452,7 +415,6 @@ export function InvoiceFormPage() {
       return;
     }
 
-    const defaultOutputGstLedger = totals.taxPaise > 0 ? findOutputGstLedger(allLedgers) : null;
     const defaultRetentionLedger =
       totals.retentionPaise > 0 ? findRetentionReceivableLedger(allLedgers) : null;
     const instantReceiptDate = toIso(receiptDate) || input.invoiceDate;
@@ -473,11 +435,10 @@ export function InvoiceFormPage() {
       }
       if (
         !defaultReceivableLedger ||
-        (totals.taxPaise > 0 && !defaultOutputGstLedger) ||
         (totals.retentionPaise > 0 && !defaultRetentionLedger)
       ) {
         setErrors({
-          form: 'Starter receivable/tax ledgers were not found automatically; save the invoice and post it from the invoice page.',
+          form: 'Starter receivable ledgers were not found automatically; save the invoice and post it from the invoice page.',
         });
         return;
       }
@@ -493,7 +454,7 @@ export function InvoiceFormPage() {
         try {
           const posted = await postInvoice(company.id, saved.id, {
             receivableLedgerId: defaultReceivableLedger.id,
-            taxLedgerId: totals.taxPaise > 0 ? (defaultOutputGstLedger?.id ?? null) : null,
+            taxLedgerId: null,
             retentionLedgerId:
               totals.retentionPaise > 0 ? (defaultRetentionLedger?.id ?? null) : null,
           });
@@ -533,9 +494,7 @@ export function InvoiceFormPage() {
       navigate(`/c/${company.id}/invoices/${saved.id}`, {
         replace: true,
         state: {
-          notice: draft
-              ? 'Invoice saved.'
-              : `Invoice ${saved.invoiceNumber} created.`,
+          notice: draft ? 'Invoice saved.' : `Invoice ${saved.invoiceNumber} created.`,
         },
       });
     } catch (error) {
@@ -612,7 +571,8 @@ export function InvoiceFormPage() {
             )}
           </Stack>
 
-          <TaxSignoffBanner company={company} signoff={signoff} onSignedOff={setSignoff} />
+          {/* Tax sign-off banner hidden — tax features disabled */}
+          {/* <TaxSignoffBanner company={company} signoff={signoff} onSignedOff={setSignoff} /> */}
 
           {copyOfInvoice && (
             <Alert severity="info">
@@ -631,23 +591,23 @@ export function InvoiceFormPage() {
           {isLockedBillableCosts && draft && (
             <Alert severity="info">
               {(draft.markupPaise ?? 0) > 0
-                ? `Cost-plus invoice: client, project, and pre-tax subtotal (${formatPaise(draft.subtotalPaise)}, including ${formatPaise(draft.markupPaise ?? 0)} markup) are locked to the linked billable costs.`
+                ? `Cost-plus invoice: client, project, and subtotal (${formatPaise(draft.subtotalPaise)}, including ${formatPaise(draft.markupPaise ?? 0)} markup) are locked to the linked billable costs.`
                 : `Exact-cost invoice: client, project, and recovered cost subtotal (${formatPaise(draft.subtotalPaise)}) are locked to the linked billable costs.`}
             </Alert>
           )}
           {isLockedAgreedRate && draft && (
             <Alert severity="info">
-              {`Agreed-rate invoice: client, project, quantities, and rates (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved work entries.`}
+              {`Agreed-rate invoice: client, project, quantities, and rates (${formatPaise(draft.subtotalPaise)}) are locked to the linked work entries.`}
             </Alert>
           )}
           {isLockedMilestone && draft && (
             <Alert severity="info">
-              {`Milestone invoice: client, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved milestones.`}
+              {`Milestone invoice: client, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)}) are locked to the linked milestones.`}
             </Alert>
           )}
           {isLockedVariation && draft && (
             <Alert severity="info">
-              {`Variation invoice: client, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)} pre-tax) are locked to the linked approved variations.`}
+              {`Variation invoice: client, project, quantities, and amounts (${formatPaise(draft.subtotalPaise)}) are locked to the linked variations.`}
             </Alert>
           )}
 
@@ -829,24 +789,20 @@ export function InvoiceFormPage() {
           <Paper variant="outlined" onPaste={handleLinesPaste}>
             <Box sx={{ px: 2, pt: 1.5, pb: 0.5 }}>
               <Typography variant="caption" color="text.secondary">
-                Tip: Pick a Category on any row to auto-fill Income Account &amp; GST, or paste rows
-                from Excel / Google Sheets (Description, Qty, Rate).
+                Tip: Pick a Category on any row to auto-fill Income Account, or paste rows from
+                Excel / Google Sheets (Description, Qty, Rate).
               </Typography>
             </Box>
             <TableContainer>
-              <Table aria-label="Invoice lines" sx={{ minWidth: 1020 }}>
+              <Table aria-label="Invoice lines" sx={{ minWidth: 820 }}>
                 <TableHead>
                   <TableRow>
                     <TableCell sx={{ minWidth: 210 }}>Work or item</TableCell>
                     <TableCell sx={{ minWidth: 220 }}>Category &amp; Income account</TableCell>
                     <TableCell align="right" sx={{ minWidth: 100 }}>Quantity</TableCell>
                     <TableCell align="right" sx={{ minWidth: 116 }}>Rate (₹)</TableCell>
-                    {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
-                      <TableCell sx={{ minWidth: 130 }}>Tax code</TableCell>
-                    )}
-                    <TableCell sx={{ minWidth: 96 }}>GST</TableCell>
+                    {/* Tax code, GST, and GST amount columns hidden — tax features disabled */}
                     <TableCell align="right" sx={{ minWidth: 100 }}>Amount</TableCell>
-                    <TableCell align="right" sx={{ minWidth: 100 }}>GST amount</TableCell>
                     <TableCell aria-label="Actions" sx={{ width: 48 }} />
                   </TableRow>
                 </TableHead>
@@ -855,9 +811,6 @@ export function InvoiceFormPage() {
                   const n = index + 1;
                   const error = (field: string) => errors[`lines.${index}.${field}`];
                   const amount = lineAmount(counted[index]!);
-                  const resolved = resolvedLines[index]!;
-                  const showTaxCodeCol =
-                    taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId));
                   return (
                     <TableRow key={line.key}>
                       <TableCell sx={{ verticalAlign: 'top' }}>
@@ -895,21 +848,7 @@ export function InvoiceFormPage() {
                           <Autocomplete
                             options={ledgers}
                             value={line.ledger}
-                            onChange={(_, ledger) =>
-                              update(
-                                line.key,
-                                line.taxCodeManual
-                                  ? { ledger }
-                                  : {
-                                      ledger,
-                                      taxCodeId:
-                                        resolveDefaultTaxCodeId({
-                                          ledgerTaxCodeId: ledger?.defaultTaxCodeId,
-                                          partyTaxCodeId: customer?.defaultTaxCodeId,
-                                        }) ?? '',
-                                    },
-                              )
-                            }
+                            onChange={(_, ledger) => update(line.key, { ledger })}
                             getOptionLabel={(ledger) => ledger.name}
                             isOptionEqualToValue={(a, b) => a.id === b.id}
                             renderInput={(params) => (
@@ -954,92 +893,13 @@ export function InvoiceFormPage() {
                           sx={{ width: 125 }}
                         />
                       </TableCell>
-                      {showTaxCodeCol && (
-                        <TableCell sx={{ verticalAlign: 'top' }}>
-                          <TextField
-                            select
-                            size="small"
-                            label={`Tax code for line ${n}`}
-                            value={line.taxCodeId}
-                            onChange={(event) =>
-                              update(line.key, {
-                                taxCodeId: event.target.value,
-                                taxCodeManual: true,
-                              })
-                            }
-                            error={Boolean(error('taxCodeId')) || resolved.missingForDate}
-                            helperText={
-                              error('taxCodeId') ??
-                              (resolved.missingForDate ? resolved.helperText : undefined)
-                            }
-                            sx={{ minWidth: 160 }}
-                          >
-                            <MenuItem value="">Manual</MenuItem>
-                            {taxCodes
-                              .filter((tc) => tc.active || tc.id === line.taxCodeId)
-                              .map((tc) => (
-                                <MenuItem key={tc.id} value={tc.id}>
-                                  {taxCodeLabel(tc)}
-                                </MenuItem>
-                              ))}
-                          </TextField>
-                        </TableCell>
-                      )}
-                      <TableCell sx={{ verticalAlign: 'top' }}>
-                        {line.taxCodeId ? (
-                          <TextField
-                            size="small"
-                            label={`GST for line ${n}`}
-                            value={
-                              resolved.taxRateBp !== null
-                                ? formatTaxRateBp(resolved.taxRateBp)
-                                : '—'
-                            }
-                            slotProps={{
-                              input: { readOnly: true },
-                              htmlInput: { style: { textAlign: 'right' } },
-                            }}
-                            error={Boolean(error('taxRate')) || resolved.missingForDate}
-                            helperText={
-                              error('taxRate') ??
-                              (!resolved.missingForDate ? resolved.helperText : undefined)
-                            }
-                            sx={{ width: 120 }}
-                          />
-                        ) : (
-                          <TextField
-                            select
-                            size="small"
-                            label={`GST for line ${n}`}
-                            value={line.taxRate}
-                            onChange={(event) =>
-                              update(line.key, { taxRate: Number(event.target.value) })
-                            }
-                            error={Boolean(error('taxRate'))}
-                            helperText={error('taxRate')}
-                            sx={{ width: 96 }}
-                          >
-                            {GST_RATES.map((rate) => (
-                              <MenuItem key={rate} value={rate}>
-                                {rate}%
-                              </MenuItem>
-                            ))}
-                          </TextField>
-                        )}
-                      </TableCell>
+                      {/* Tax code, GST, and GST amount cells hidden — tax features disabled */}
                       <TableCell
                         align="right"
                         aria-label={`Amount for line ${n}`}
                         sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
                       >
                         {formatPaise(amount)}
-                      </TableCell>
-                      <TableCell
-                        align="right"
-                        aria-label={`GST amount for line ${n}`}
-                        sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
-                      >
-                        {formatPaise(effectiveLineTax(amount, resolved))}
                       </TableCell>
                       <TableCell align="right" sx={{ verticalAlign: 'top' }}>
                         <IconButton
@@ -1063,7 +923,7 @@ export function InvoiceFormPage() {
                 startIcon={<AddIcon />}
                 disabled={saving || isOfflineReadOnly || isLockedLineAmounts}
                 onClick={() =>
-                  setLines((current) => [...current, emptyLine(customer?.defaultTaxCodeId ?? '')])
+                  setLines((current) => [...current, emptyLine()])
                 }
               >
                 Add line
@@ -1073,86 +933,11 @@ export function InvoiceFormPage() {
 
           <FormStepBadge
             step={3}
-            title="Optional GST / retention & review"
-            subtitle="Most simple invoices can skip the optional panels below."
+            title="Optional retention & review"
+            subtitle="Most simple invoices can skip the optional panel below."
           />
 
-          {/* Progressive Disclosure 1: GST & Place of Supply Details */}
-          <Accordion
-            variant="outlined"
-            expanded={gstExpanded}
-            onChange={(_, expanded) => setGstExpanded(expanded)}
-          >
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                  GST &amp; Place of Supply Details
-                </Typography>
-                {!gstExpanded && <Chip size="small" variant="outlined" label="Optional" />}
-                <Chip
-                  size="small"
-                  color={interState ? 'info' : 'default'}
-                  variant="outlined"
-                  aria-label="Supply type"
-                  label={interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
-                />
-              </Stack>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Stack spacing={2}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <HelpTip
-                    label="Client GST and Place of supply"
-                    title={PLAIN_HELP.invoiceGstSection}
-                  />
-                  {(companyGstin || companyStateCode) && (
-                    <Typography variant="caption" color="text.secondary">
-                      Supplier (Company): {companyGstin ? `GSTIN ${companyGstin}` : 'Unregistered'}
-                      {companyStateCode
-                        ? ` · ${stateName(companyStateCode) ?? companyStateCode}`
-                        : ''}
-                    </Typography>
-                  )}
-                </Stack>
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                  <TextField
-                    label="Client GSTIN"
-                    value={customerGstin}
-                    onChange={(event) => setCustomerGstin(event.target.value.toUpperCase())}
-                    slotProps={{ htmlInput: { maxLength: 15 } }}
-                    error={Boolean(errors.customerGstin)}
-                    helperText={
-                      errors.customerGstin ??
-                      gstinStateMismatchHint(customerGstin, placeOfSupply) ??
-                      '15-character GSTIN; leave blank for unregistered clients.'
-                    }
-                    sx={{ minWidth: { xs: 0, sm: 240 } }}
-                  />
-                  <TextField
-                    select
-                    label="Place of supply"
-                    value={placeOfSupply}
-                    onChange={(event) => setPlaceOfSupply(event.target.value)}
-                    error={Boolean(errors.placeOfSupply)}
-                    helperText={
-                      errors.placeOfSupply ??
-                      (interState ? 'Another state: IGST is charged.' : 'Same state: CGST and SGST.')
-                    }
-                    sx={{ minWidth: { xs: 0, sm: 240 } }}
-                  >
-                    <MenuItem value="">
-                      <em>Not recorded</em>
-                    </MenuItem>
-                    {INDIAN_STATES.map((state) => (
-                      <MenuItem key={state.code} value={state.code}>
-                        {state.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Stack>
-              </Stack>
-            </AccordionDetails>
-          </Accordion>
+          {/* Progressive Disclosure 1 (GST Details) hidden — tax features disabled */}
 
           {/* Progressive Disclosure 2: Held-back Retention */}
           <Accordion
@@ -1186,8 +971,8 @@ export function InvoiceFormPage() {
                     title={PLAIN_HELP.invoiceRetentionSection}
                   />
                   <Typography variant="body2" color="text.secondary">
-                    Hold back a percentage of work before GST until its release date, separate from
-                    current receivable.
+                    Hold back a percentage of work until its release date, separate from current
+                    receivable.
                   </Typography>
                 </Stack>
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -1203,7 +988,7 @@ export function InvoiceFormPage() {
                     helperText={
                       errors.retentionRateBp ??
                       (totals.retentionPaise > 0
-                        ? `${formatPaise(totals.retentionPaise)} held back on work before GST.`
+                        ? `${formatPaise(totals.retentionPaise)} held back on work.`
                         : 'Leave blank when no retention is held back.')
                     }
                     slotProps={{ htmlInput: { inputMode: 'decimal' } }}
@@ -1232,7 +1017,7 @@ export function InvoiceFormPage() {
             </AccordionDetails>
           </Accordion>
 
-          <InvoiceTotals totals={totals} interState={interState} />
+          <InvoiceTotals totals={totals} interState={false} />
 
           {canRecordInstantReceipt && (
             <Paper variant="outlined" sx={{ p: 2.5 }}>
@@ -1300,17 +1085,16 @@ export function InvoiceFormPage() {
               hint={
                 clientAlreadyPaid
                   ? 'Saving confirms this invoice into accounts and marks it Paid in one step.'
-                  : 'Saving keeps a draft you can still edit; post it to accounts from the next page.'
+                  : 'Saving as draft lets you review details or confirm this invoice into accounts on the next screen.'
               }
             >
               <strong>{customer?.name || 'This client'}</strong>{' '}
               {clientAlreadyPaid ? 'paid ' : 'will owe '}
-              <strong>{formatPaise(invoiceNetReceivable(totals))}</strong> due now (
-              {formatPaise(totals.subtotalPaise)} base + {formatPaise(totals.taxPaise)} GST
+              <strong>{formatPaise(invoiceNetReceivable(totals))}</strong> due now
               {totals.retentionPaise > 0
-                ? `, with ${formatPaise(totals.retentionPaise)} held back as retention`
+                ? ` (${formatPaise(totals.subtotalPaise)} base, with ${formatPaise(totals.retentionPaise)} held back as retention)`
                 : ''}
-              ).
+              .
             </PlainMoneySummary>
           )}
 
@@ -1343,10 +1127,9 @@ export function InvoiceFormPage() {
                     Save, confirm &amp; record receipt
                   </Button>
                 ) : (
-                                      <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
-                      {draft ? 'Save changes' : 'Save invoice'}
-                    </Button>
-
+                  <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
+                    {draft ? 'Save changes' : 'Save invoice'}
+                  </Button>
                 )}
               </>
             }

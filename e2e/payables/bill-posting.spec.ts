@@ -42,14 +42,13 @@ async function openBill(page: Page, company: Company, bill: Bill) {
   ).toBeVisible();
 }
 
-test.describe('F2.08 Bill approval and posting', () => {
+test.describe('F2.08 Bill posting', () => {
   test.skip(({ target }) => target !== 'web', 'Bill posting is verified in the web app.');
   test.describe.configure({ mode: 'serial' });
 
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let electricity: Ledger;
@@ -79,22 +78,10 @@ test.describe('F2.08 Bill approval and posting', () => {
     return (await created.json()) as Bill;
   };
 
-  const submit = async (bill: Bill) => {
-    const response = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`);
-    expect(response.status()).toBe(200);
-    return (await response.json()) as Bill;
-  };
-
-  const approve = async (bill: Bill) => {
-    const response = await approverApi.post(
-      `/api/c/${company.id}/approvals/${bill.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(response.status()).toBe(200);
-  };
-
   const post = (bill: Bill, accounts: { payableLedgerId: string; taxLedgerId: string | null }) =>
-    accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, { data: accounts });
+    accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
+      data: { ...accounts, tdsLedgerId: null },
+    });
 
   test.beforeAll(async ({ playwright }) => {
     const login = async (user: TestUser) => {
@@ -113,9 +100,7 @@ test.describe('F2.08 Bill approval and posting', () => {
     company = await createCompanyViaApi(ownerApi, 'Bill posting');
     accountant = createUser('post-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('post-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -144,7 +129,6 @@ test.describe('F2.08 Bill approval and posting', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('Ex 5: a ₹6,000 electricity bill reaches the expense ledger and supplier payable only after posting', async ({
@@ -167,38 +151,19 @@ test.describe('F2.08 Bill approval and posting', () => {
       ).toHaveText(formatPaise(0));
     };
 
-    // A draft bill touches no ledger and cannot be posted.
+    // A draft bill touches no ledger until it is confirmed (posted).
     await notPosted();
     await openBill(appPage, company, draft);
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');
-    await expect(appPage.getByRole('button', { name: 'Post bill' })).toHaveCount(0);
 
-    // Submitted, then approved: still nothing in the ledgers until it is posted.
-    const submitted = await submit(draft);
-    await appPage.reload();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
-    await expect(appPage.getByRole('button', { name: 'Post bill' })).toHaveCount(0);
-    await approve(submitted);
-    await notPosted();
-
-    await openBill(appPage, company, draft);
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
-    await appPage.getByRole('button', { name: 'Post bill' }).click();
-    const dialog = appPage.getByRole('dialog', { name: `Post bill ${invoiceNumber}` });
-    await expect(dialog.getByLabel(/^Input GST ledger/)).toHaveCount(0);
-    await dialog.getByRole('button', { name: 'Post' }).click();
-    await expect(dialog.getByText('Choose the supplier payable ledger.')).toBeVisible();
-    await dialog.getByRole('combobox', { name: /^Supplier payable ledger/ }).click();
-    await appPage.getByRole('option', { name: creditors.name }).click();
-    await dialog.getByRole('button', { name: 'Post' }).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
+    // Confirming posts the bill straight to Confirmed (Posted).
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
+    await expect(appPage.getByRole('dialog', { name: /^Post bill/ })).toHaveCount(0);
     const voucherNumber = (await appPage
       .getByRole('link', { name: 'Voucher', exact: true })
       .textContent())!;
     expect(voucherNumber).not.toBe('');
-    await expect(appPage.getByRole('button', { name: 'Post bill' })).toHaveCount(0);
 
     // The expense ledger is debited ₹6,000.
     await openLedger(appPage, company, electricity);
@@ -215,9 +180,9 @@ test.describe('F2.08 Bill approval and posting', () => {
     await expect(partyLedger.getByLabel('Payable to party')).toHaveText(formatPaise(600_000));
     const payable = partyLedger
       .getByRole('grid', { name: 'Party transactions' })
-      .getByRole('row', { name: new RegExp(voucherNumber) });
-    await expect(payable).toContainText(creditors.name);
+      .getByRole('row', { name: new RegExp(`Bill ${invoiceNumber}`) });
     await expect(payable).toContainText('Payable');
+    await expect(payable).toContainText(formatPaise(600_000));
 
     // The posted voucher opens from the bill.
     await openBill(appPage, company, draft);
@@ -227,17 +192,36 @@ test.describe('F2.08 Bill approval and posting', () => {
     ).toBeVisible();
   });
 
-  test('only approved bills are posted, to a liability payable and an input GST ledger', async () => {
+  test('clicking Confirm (Post to accounts) on a draft bill posts directly in one click without PostBillDialog', async ({
+    appPage,
+  }) => {
+    const invoiceNumber = `DIR/${randomDigits(6)}`;
+    const draft = await createBill(invoiceNumber, materials, 500_000, 18, 'Bricks');
+
+    await signInUi(appPage, accountant);
+    await openBill(appPage, company, draft);
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');
+
+    let postCalls = 0;
+    await appPage.route(`**/api/c/${company.id}/bills/${draft.id}/post`, async (route) => {
+      postCalls += 1;
+      await route.continue();
+    });
+
+    const postBtn = appPage.getByRole('button', { name: 'Confirm (Post to accounts)' });
+    await postBtn.dblclick();
+    await expect(appPage.getByRole('dialog', { name: /^Post bill/ })).toHaveCount(0);
+    await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
+    await expect(appPage.getByRole('link', { name: 'Voucher', exact: true })).toBeVisible();
+    expect(postCalls).toBe(1);
+    await appPage.unroute(`**/api/c/${company.id}/bills/${draft.id}/post`);
+  });
+
+  test('draft bills post to a liability payable and an input GST ledger and reject duplicate posting', async () => {
     const accounts = { payableLedgerId: creditors.id, taxLedgerId: inputGst.id };
     const draft = await createBill(`DSM/${randomDigits(6)}`, materials, 1_000_000, 18, 'Cement');
     expect(draft.totalPaise).toBe(1_180_000);
-
-    const early = await post(draft, accounts);
-    expect(early.status()).toBe(409);
-    expect(await early.json()).toMatchObject({ message: 'Only approved bills can be posted.' });
-    const submitted = await submit(draft);
-    expect((await post(submitted, accounts)).status()).toBe(409);
-    await approve(submitted);
 
     const noGst = await post(draft, { payableLedgerId: creditors.id, taxLedgerId: null });
     expect(noGst.status()).toBe(400);

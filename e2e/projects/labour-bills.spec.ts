@@ -97,7 +97,7 @@ test.describe('F5.04 — Labour contractor bills', () => {
         });
         expect(res.status(), await res.text()).toBe(201);
       };
-      // 30 + 50 = 80 man-days will be approved; the 20 man-days of plastering stay unapproved.
+      // 30 + 50 = 80 man-days will be billed first; 20 man-days of plastering stay unbilled.
       await record('2026-11-02', 'Shuttering', 30);
       await record('2026-11-03', 'Bar bending', 50);
       await record('2026-11-04', 'Plastering', 20);
@@ -106,25 +106,10 @@ test.describe('F5.04 — Labour contractor bills', () => {
       await openProject(page, company, project);
       const section = page.getByRole('region', { name: 'Labour attendance' });
       const register = section.getByRole('table', { name: 'Attendance register' });
-      // Header + 3 entries; each date also has a "Day total" row (wages per day).
-      await expect(register.getByRole('row').filter({ hasNotText: 'Day total' })).toHaveCount(4);
-      await expect(register.getByText('Pending approval')).toHaveCount(3);
+      await expect(register.getByRole('row')).toHaveCount(4);
+      await expect(register.getByText('Recorded', { exact: true })).toHaveCount(3);
 
-      // Approve two entries (80 man-days); approval is audited on the project.
-      for (const activity of ['Shuttering', 'Bar bending']) {
-        await register
-          .getByRole('button', { name: new RegExp(`^Approve attendance .*${activity}$`) })
-          .click();
-        await expect(page.getByText('Attendance approved.', { exact: true })).toBeVisible();
-        await expect(
-          register.getByRole('row', { name: new RegExp(activity) }).getByText('Approved'),
-        ).toBeVisible();
-      }
-      await expect(register.getByText('Pending approval')).toHaveCount(1);
-      const history = await api.get(`/api/c/${company.id}/projects/${project.id}/history`);
-      expect(await history.text()).toContain('Approved attendance on 2026-11-02');
-
-      // Create the bill from approved attendance: only the approved 80 man-days are pulled.
+      // Create the bill from recorded attendance: uncheck Plastering so only 80 man-days are pulled.
       await section.getByRole('button', { name: 'Create bill from attendance' }).click();
       const dialog = page.getByRole('dialog', { name: 'Create bill from attendance' });
       await expect(dialog).toBeVisible();
@@ -133,7 +118,8 @@ test.describe('F5.04 — Labour contractor bills', () => {
       const toBill = dialog.getByRole('table', { name: 'Billable attendance' });
       await expect(toBill).toContainText('Shuttering');
       await expect(toBill).toContainText('Bar bending');
-      await expect(toBill).not.toContainText('Plastering');
+      await expect(toBill).toContainText('Plastering');
+      await toBill.getByRole('checkbox', { name: 'Select 2026-11-04 Plastering' }).uncheck();
       await expect(toBill.getByRole('row', { name: /Total man-days/ })).toContainText('80');
       await dialog.getByLabel(/^Agreed rate per man-day/).fill('1500');
       await expect(dialog.getByLabel('Gross amount')).toHaveText('₹1,20,000.00');
@@ -164,11 +150,14 @@ test.describe('F5.04 — Labour contractor bills', () => {
       // The billed attendance is locked and no longer offered for billing.
       await openProject(page, company, project);
       await expect(register.getByText('Billed', { exact: true })).toHaveCount(2);
-      await expect(register.getByText('Pending approval')).toHaveCount(1);
+      await expect(register.getByText('Recorded', { exact: true })).toHaveCount(1);
       await section.getByRole('button', { name: 'Create bill from attendance' }).click();
-      await expect(dialog).toContainText(
-        'Approve attendance entries first before raising a contractor bill.',
-      );
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole('combobox', { name: /^Contractor/ }).click();
+      await page.getByRole('option', { name: new RegExp(partyLabel(gang)) }).click();
+      await expect(toBill).toContainText('Plastering');
+      await expect(toBill).not.toContainText('Shuttering');
+      await expect(toBill).not.toContainText('Bar bending');
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       await expect(dialog).toBeHidden();
 
@@ -189,21 +178,6 @@ test.describe('F5.04 — Labour contractor bills', () => {
       });
       expect(again.status()).toBe(400);
       expect(await again.text()).toContain('already billed');
-      const pending = detail.attendance.find((a) => a.activity === 'Plastering')!;
-      const unapproved = await api.post(
-        `/api/c/${company.id}/projects/${project.id}/labour-bills`,
-        {
-          data: {
-            contractorId: gang.id,
-            attendanceIds: [pending.id],
-            ratePaise: 150_000,
-            supplierInvoiceNumber: 'SHV/LB/013',
-            invoiceDate: '2026-11-15',
-            dueDate: '2026-11-30',
-          },
-        },
-      );
-      expect(unapproved.status()).toBe(400);
     } finally {
       await browser.close();
       await api.dispose();

@@ -60,7 +60,6 @@ const { positionals, values } = parseArgs({
     owner: { type: 'boolean' },
     company: { type: 'string' },
     role: { type: 'string' },
-    'approval-limit-paise': { type: 'string' },
     'json-stdin': { type: 'boolean' },
   },
 });
@@ -166,32 +165,17 @@ async function grantCompany(userEmail: string) {
   if (!isCompanyRole(role)) {
     fail(`Unknown role ${role}. Use one of: ${COMPANY_ROLES.map((r) => r.value).join(', ')}.`);
   }
-  const rawLimit = values['approval-limit-paise']?.trim();
-  let approvalLimitPaise: number | null | undefined;
-  if (rawLimit !== undefined) {
-    if (rawLimit === '' || rawLimit.toLowerCase() === 'null') {
-      approvalLimitPaise = null;
-    } else {
-      const parsedLimit = Number(rawLimit);
-      if (!Number.isSafeInteger(parsedLimit) || parsedLimit < 0) {
-        fail('Invalid --approval-limit-paise; pass a non-negative integer in paise.');
-      }
-      approvalLimitPaise = parsedLimit;
-    }
-  }
   await services.db
     .insert(companyMembers)
     .values({
       userId: user.id,
       companyId: company.id,
       role,
-      approvalLimitPaise: approvalLimitPaise ?? null,
     })
     .onConflictDoUpdate({
       target: [companyMembers.userId, companyMembers.companyId],
       set: {
         role,
-        ...(approvalLimitPaise !== undefined ? { approvalLimitPaise } : {}),
       },
     });
   console.log(

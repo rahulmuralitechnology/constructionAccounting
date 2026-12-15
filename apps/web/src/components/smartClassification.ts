@@ -106,10 +106,10 @@ export const INVOICE_CLASSIFICATIONS: readonly SinglePickInvoiceOption[] = [
   },
 ];
 
-function findTaxCodeByCode(taxCodes: readonly TaxCode[], code: string): TaxCode | undefined {
-  const upper = code.toUpperCase();
-  return taxCodes.find((tc) => tc.active && tc.code.toUpperCase() === upper);
-}
+// function findTaxCodeByCode(taxCodes: readonly TaxCode[], code: string): TaxCode | undefined {
+//   const upper = code.toUpperCase();
+//   return taxCodes.find((tc) => tc.active && tc.code.toUpperCase() === upper);
+// }
 
 export function resolvePurchaseClassification(
   option: SinglePickPurchaseOption,
@@ -122,6 +122,8 @@ export function resolvePurchaseClassification(
   taxCodeId: string;
   tdsSection: string;
 } {
+  void taxCodes;
+  void tdsSections;
   const expenseLedgers = ledgers.filter((l) => l.nature === 'expense' || l.nature === 'asset');
   let ledger: Ledger | undefined;
   for (const preferred of option.preferredLedgerNames) {
@@ -133,24 +135,25 @@ export function resolvePurchaseClassification(
   if (!ledger) {
     ledger = expenseLedgers.find((candidate) => candidate.costCategory === option.costCategory);
   }
-  const taxCode =
-    (ledger?.defaultTaxCodeId
-      ? taxCodes.find((tc) => tc.active && tc.id === ledger.defaultTaxCodeId)
-      : undefined) ?? findTaxCodeByCode(taxCodes, option.defaultTaxCode);
-
-  let tdsSection = '';
-  if (option.defaultTdsSection) {
-    const activeConfigured = tdsSections.find(
-      (s) => s.active && s.section.toUpperCase() === option.defaultTdsSection,
-    );
-    tdsSection = activeConfigured ? activeConfigured.section : option.defaultTdsSection;
-  }
+  // Tax auto-fill disabled
+  // const taxCode =
+  //   (ledger?.defaultTaxCodeId
+  //     ? taxCodes.find((tc) => tc.active && tc.id === ledger.defaultTaxCodeId)
+  //     : undefined) ?? findTaxCodeByCode(taxCodes, option.defaultTaxCode);
+  //
+  // let tdsSection = '';
+  // if (option.defaultTdsSection) {
+  //   const activeConfigured = tdsSections.find(
+  //     (s) => s.active && s.section.toUpperCase() === option.defaultTdsSection,
+  //   );
+  //   tdsSection = activeConfigured ? activeConfigured.section : option.defaultTdsSection;
+  // }
 
   return {
     ledger: ledger ?? null,
     costCategory: option.costCategory,
-    taxCodeId: taxCode?.id ?? '',
-    tdsSection,
+    taxCodeId: '',
+    tdsSection: '',
   };
 }
 
@@ -163,20 +166,23 @@ export function resolveMaterialClassification(
   costCategory: ProjectCostCategory;
   taxCodeId: string;
 } {
+  void material;
+  void taxCodes;
   const expenseLedgers = ledgers.filter((l) => l.nature === 'expense' || l.nature === 'asset');
   const ledger =
     expenseLedgers.find((l) => l.name.toLowerCase() === 'material purchases') ??
     expenseLedgers.find((l) => l.costCategory === 'material') ??
     null;
-  const taxCodeId =
-    material.defaultTaxCodeId ||
-    ledger?.defaultTaxCodeId ||
-    findTaxCodeByCode(taxCodes, 'GST18')?.id ||
-    '';
+  // Tax auto-fill disabled
+  // const taxCodeId =
+  //   material.defaultTaxCodeId ||
+  //   ledger?.defaultTaxCodeId ||
+  //   findTaxCodeByCode(taxCodes, 'GST18')?.id ||
+  //   '';
   return {
     ledger,
     costCategory: 'material',
-    taxCodeId,
+    taxCodeId: '',
   };
 }
 
@@ -188,6 +194,7 @@ export function resolveInvoiceClassification(
   ledger: Ledger | null;
   taxCodeId: string;
 } {
+  void taxCodes;
   let ledger: Ledger | undefined;
   for (const preferred of option.preferredLedgerNames) {
     ledger = incomeLedgers.find(
@@ -196,13 +203,14 @@ export function resolveInvoiceClassification(
     if (ledger) break;
   }
   if (!ledger) ledger = incomeLedgers[0];
-  const taxCode =
-    (ledger?.defaultTaxCodeId
-      ? taxCodes.find((tc) => tc.active && tc.id === ledger.defaultTaxCodeId)
-      : undefined) ?? findTaxCodeByCode(taxCodes, option.defaultTaxCode);
+  // Tax auto-fill disabled
+  // const taxCode =
+  //   (ledger?.defaultTaxCodeId
+  //     ? taxCodes.find((tc) => tc.active && tc.id === ledger.defaultTaxCodeId)
+  //     : undefined) ?? findTaxCodeByCode(taxCodes, option.defaultTaxCode);
   return {
     ledger: ledger ?? null,
-    taxCodeId: taxCode?.id ?? '',
+    taxCodeId: '',
   };
 }
 

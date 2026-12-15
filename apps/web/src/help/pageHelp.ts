@@ -22,11 +22,11 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
   ],
   [
     '/notifications',
-    'Messages for you, like items waiting for your approval or bills that are due.',
+    'Messages for you, like overdue bills, budget overruns, or low petty cash.',
   ],
   [
     '/c/:companyId/notifications',
-    'Messages for you about this company, like approvals waiting or bills due.',
+    'Messages for you about this company, like overdue bills or low petty cash.',
   ],
   [
     '/sync-issues',
@@ -51,7 +51,7 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/companies/new',
     'Add a new company. You can add its accounts, bank and contacts after saving.',
   ],
-  ['/companies/:id', 'Details of one company, like its name, address and GST number.'],
+  ['/companies/:id', 'Details of one company, like its name, address and registration details.'],
   ['/companies', 'All companies you run in this app. Open one to start working in it.'],
   [
     '/backups',
@@ -61,7 +61,6 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/owner-dashboard',
     'A quick look across all your companies: cash, money owed to you and money you owe.',
   ],
-  ['/owner-approvals', 'Requests from all your companies to change data already on a client bill.'],
   [
     '/cash-position',
     'How much money is in your bank and cash accounts across all companies today.',
@@ -86,7 +85,7 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
   // Company overview and projects
   [
     '/c/:companyId/overview',
-    'A summary of this company: cash in hand, money owed, items to approve and setup steps.',
+    'A summary of this company: cash in hand, money owed, and quick shortcuts.',
   ],
   [
     '/c/:companyId/projects/:projectId',
@@ -96,15 +95,11 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/c/:companyId/projects',
     'Your building jobs. Each project keeps its own costs and income so you can see if it makes money.',
   ],
-  [
-    '/c/:companyId/approvals',
-    'Requests to change data already on a client bill. The Owner allows or refuses each one.',
-  ],
 
   // Contacts
   [
     '/c/:companyId/parties/new',
-    'Add a supplier, client or worker you deal with. Their GST number and bank details are optional.',
+    'Add a supplier, client or worker you deal with. Their contact and bank details are optional.',
   ],
   [
     '/c/:companyId/parties/:partyId',
@@ -180,11 +175,15 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/c/:companyId/netting',
     'Cancel out what you owe a contact against what they owe you, so only the difference is paid.',
   ],
+  [
+    '/c/:companyId/receivable-payable',
+    'See how much you need to receive from each client, and how much you need to pay each labour contractor, supplier, subcontractor, employee or other contact.',
+  ],
 
   // Expenses and staff money
   [
     '/c/:companyId/expenses/:expenseId',
-    'One office expense, with its receipt photo and approval status.',
+    'One office expense, with its receipt photo and posting details.',
   ],
   [
     '/c/:companyId/expenses',
@@ -206,9 +205,9 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
   ['/c/:companyId/claims/:claimId/edit', 'Change a claim for money you spent on work.'],
   [
     '/c/:companyId/claims/:claimId',
-    'One staff claim for money spent on work, and where it is in approval.',
+    'One staff claim for money spent on work, with receipts and settlement status.',
   ],
-  ['/c/:companyId/claims', 'Staff requests to be paid back for money they spent on work.'],
+  ['/c/:companyId/claims', 'Staff expense claims for money spent on work.'],
   [
     '/c/:companyId/employee-advances/new',
     'Give money to a staff member in advance, for example for site purchases. They show receipts later.',
@@ -221,10 +220,10 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/c/:companyId/employee-advances',
     'Money given to staff before they spend it. Track what they still need to account for.',
   ],
-  ['/c/:companyId/reimbursements/new', 'Pay a staff member back for approved claims.'],
+  ['/c/:companyId/reimbursements/new', 'Pay a staff member back for posted claims.'],
   [
     '/c/:companyId/reimbursements/:reimbursementId',
-    'One payment to a staff member for their approved claims.',
+    'One payment to a staff member for their posted claims.',
   ],
   ['/c/:companyId/reimbursements', 'Payments made to staff to pay them back for work spending.'],
   [
@@ -286,14 +285,9 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/c/:companyId/expense-reports',
     'Totals of office and staff spending by category, person or project.',
   ],
-  [
-    '/c/:companyId/tax-reports',
-    'GST totals for filing returns. Share these with your tax filer each month.',
-  ],
-  [
-    '/c/:companyId/tds',
-    'TDS is income tax you cut from some payments and pay to the Government. This page shows what you cut and still need to pay.',
-  ],
+  // Tax report & TDS help entries hidden while tax is disabled
+  // ['/c/:companyId/tax-reports', ...],
+  // ['/c/:companyId/tds', ...],
   [
     '/c/:companyId/trial-balance',
     'A check list of every account’s balance. Your accountant uses it to make sure the books add up.',
@@ -310,10 +304,7 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     'The list of accounts where money is recorded, like Cement Purchases or Rent. Starter accounts are already added.',
   ],
   ['/c/:companyId/chart', 'The list of accounts where money is recorded, grouped by type.'],
-  [
-    '/c/:companyId/tax-codes',
-    'GST rates you use, like 5%, 18% or No GST. These are already set up; change only if a rate changes.',
-  ],
+  // ['/c/:companyId/tax-codes', ...],
   [
     '/c/:companyId/dimensions',
     'Extra labels, like site or department, to sort your spending in reports.',

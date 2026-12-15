@@ -4,7 +4,6 @@ export const PERMISSION_ACTIONS = [
   'view',
   'create',
   'edit',
-  'approve',
   'post',
   'void',
   'export',
@@ -41,7 +40,7 @@ export const ROLE_PERMISSIONS: Record<
   },
 };
 
-/** `role` is null for the Owner, who may do everything including approvals. */
+/** `role` is null for the Owner; both Owner and Accountant can post, edit, and manage within permitted companies. */
 export function can(
   role: CompanyRole | null,
   area: PermissionArea,
@@ -60,7 +59,6 @@ const ACTION_VERBS: Record<PermissionAction, string> = {
   view: 'view',
   create: 'create',
   edit: 'edit',
-  approve: 'approve',
   post: 'post',
   void: 'void',
   export: 'export',

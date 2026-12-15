@@ -8,7 +8,6 @@ import {
   evaluateLowPettyCashAlerts,
   evaluateOverduePayableAlerts,
   evaluateOverdueReceivableAlerts,
-  evaluatePendingApprovalAlerts,
   mergeAlertPreferenceUpdates,
   validateAlertPreferenceUpdate,
   type AlertCompanyContext,
@@ -152,90 +151,6 @@ describe('alerts evaluators', () => {
       metricLabel: '5 days overdue',
       link: '/c/comp-1/bills/bill-overdue',
     });
-  });
-
-  it('evaluates pending_approval for actionable requests and variations while enforcing role & submitter checks', () => {
-    const baseReq = {
-      documentType: 'bill' as const,
-      documentId: 'bill-1',
-      title: 'SUP-1 · Bill 1',
-      amountPaise: 250_000,
-      status: 'pending' as const,
-      currentStep: 0,
-      steps: [{ name: 'Owner review', approverRole: 'owner' as const }],
-      submittedById: 'user-submitter',
-      submittedByName: 'Asha',
-      submittedAt: '2026-11-19T10:00:00.000Z',
-      events: [],
-    };
-    const variation = {
-      id: 'var-1',
-      projectId: 'proj-1',
-      projectCode: 'PRJ-1',
-      projectName: 'Tower A',
-      variationNumber: 'VAR-00001',
-      variationDate: '2026-11-18',
-      title: 'Extra piling depth',
-      amountPaise: 500_000,
-      status: 'pending' as const,
-    };
-
-    const editReq = {
-      id: 'er-1',
-      companyId: 'comp-1',
-      documentType: 'client_bill' as const,
-      documentId: 'bill-9',
-      documentTitle: 'SUP/009 — Steel Traders',
-      requestedById: 'user-acct',
-      requestedByName: 'Asha Accountant',
-      requestedAt: '2026-11-18T11:00:00.000Z',
-      reason: 'Update supplier GST rate correction',
-      requestedChanges: 'Change line tax from 12% to 18%',
-      originalSnapshot: {
-        documentNumber: 'SUP/009',
-        documentDate: '2026-11-18',
-        amountPaise: 120_000,
-        status: 'approved',
-        partyName: 'Steel Traders',
-        narration: 'Steel supply',
-        lines: [],
-      },
-      status: 'pending' as const,
-      decidedById: null,
-      decidedByName: null,
-      decidedAt: null,
-      decisionComment: '',
-      completedAt: null,
-    };
-
-    // Accountant cannot approve bills, edit requests, or variations
-    expect(
-      evaluatePendingApprovalAlerts({
-        company: COMPANY,
-        userId: 'user-acct',
-        requests: [{ ...baseReq, id: 'req-1' }],
-        editRequests: [editReq],
-        variations: [variation],
-      }),
-    ).toHaveLength(0);
-
-    // Owner sees pending approvals and pending edit requests
-    const ownerAlerts = evaluatePendingApprovalAlerts({
-      company: { ...COMPANY, role: null },
-      userId: 'user-owner',
-      requests: [
-        { ...baseReq, id: 'req-self', submittedById: 'user-owner' },
-        { ...baseReq, id: 'req-other', submittedById: 'user-submitter' },
-      ],
-      editRequests: [editReq, { ...editReq, id: 'er-2', status: 'approved' as const }],
-      variations: [variation, { ...variation, id: 'var-2', status: 'approved' }],
-    });
-
-    expect(ownerAlerts).toHaveLength(4);
-    expect(ownerAlerts.map((a) => a.entityId)).toEqual(['req-self', 'req-other', 'er-1', 'var-1']);
-    expect(ownerAlerts[0]!.link).toBe('/c/comp-1/approvals');
-    expect(ownerAlerts[2]!.link).toBe('/c/comp-1/approvals?tab=edit-requests');
-    expect(ownerAlerts[3]!.link).toBe('/c/comp-1/projects/proj-1');
   });
 
   it('evaluates low_petty_cash with configurable threshold % and avoids false positives', () => {

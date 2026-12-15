@@ -1,8 +1,8 @@
 export type DeviceStatus = 'pending' | 'approved' | 'revoked' | 'deregistered';
 
 export const DEVICE_STATUS_LABELS: Record<DeviceStatus, string> = {
-  pending: 'Waiting for approval',
-  approved: 'Approved',
+  pending: 'Active',
+  approved: 'Active',
   revoked: 'Revoked',
   deregistered: 'De-registered',
 };

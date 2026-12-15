@@ -42,9 +42,6 @@ const snapshotA: OwnerDashboardCompanySnapshot = {
   projectBilledRevenuePaise: 2_500_000,
   projectDirectCostsPaise: 1_400_000,
   projectAllocatedOverheadsPaise: 150_000,
-  pendingApprovalsCount: 2,
-  pendingVariationsCount: 1,
-  pendingMilestonesCount: 1,
 };
 
 const snapshotB: OwnerDashboardCompanySnapshot = {
@@ -72,8 +69,6 @@ const snapshotB: OwnerDashboardCompanySnapshot = {
   projectBilledRevenuePaise: 500_000,
   projectDirectCostsPaise: 600_000,
   projectAllocatedOverheadsPaise: 50_000,
-  pendingApprovalsCount: 1,
-  pendingVariationsCount: 0,
 };
 
 const zeroSnapshotC: OwnerDashboardCompanySnapshot = {
@@ -101,8 +96,6 @@ const zeroSnapshotC: OwnerDashboardCompanySnapshot = {
   projectBilledRevenuePaise: 0,
   projectDirectCostsPaise: 0,
   projectAllocatedOverheadsPaise: 0,
-  pendingApprovalsCount: 0,
-  pendingVariationsCount: 0,
 };
 
 describe('buildOwnerDashboard', () => {
@@ -111,7 +104,6 @@ describe('buildOwnerDashboard', () => {
       companiesList,
       selectedCompanyIds: [COMPANY_A_ID, COMPANY_B_ID],
       companySnapshots: [snapshotB, snapshotA],
-      pendingIntercompanyCount: 2,
       asAtDate: '2026-11-20',
       fromDate: '2026-04-01',
       toDate: '2026-11-20',
@@ -145,11 +137,6 @@ describe('buildOwnerDashboard', () => {
       projectCostsPaise: 2_200_000,
       projectMarginPaise: 800_000,
       projectMarginPercent: 26.67,
-      pendingApprovalsCount: 3,
-      pendingVariationsCount: 1,
-      pendingMilestonesCount: 1,
-      pendingIntercompanyCount: 2,
-      pendingActionsCount: 7,
     });
 
     const alpha = dashboard.companies[0]!;
@@ -157,14 +144,12 @@ describe('buildOwnerDashboard', () => {
     expect(alpha.projectCostsPaise).toBe(1_550_000);
     expect(alpha.projectMarginPaise).toBe(950_000);
     expect(alpha.projectMarginPercent).toBe(38);
-    expect(alpha.pendingActionsCount).toBe(4);
 
     const beta = dashboard.companies[1]!;
     expect(beta.netProfitPaise).toBe(-250_000);
     expect(beta.projectCostsPaise).toBe(650_000);
     expect(beta.projectMarginPaise).toBe(-150_000);
     expect(beta.projectMarginPercent).toBe(-30);
-    expect(beta.pendingActionsCount).toBe(1);
   });
 
   it('filters to a single company subset accurately', () => {
@@ -172,7 +157,6 @@ describe('buildOwnerDashboard', () => {
       companiesList,
       selectedCompanyIds: [COMPANY_A_ID],
       companySnapshots: [snapshotA, snapshotB, zeroSnapshotC],
-      pendingIntercompanyCount: 0,
       asAtDate: '2026-11-20',
       fromDate: '2026-04-01',
       toDate: '2026-11-20',
@@ -186,7 +170,6 @@ describe('buildOwnerDashboard', () => {
     expect(dashboard.totals.expensesPaise).toBe(1_100_000);
     expect(dashboard.totals.projectCostsPaise).toBe(1_550_000);
     expect(dashboard.totals.projectMarginPaise).toBe(950_000);
-    expect(dashboard.totals.pendingActionsCount).toBe(4);
   });
 
   it('handles zero-data companies and empty company selection cleanly', () => {
@@ -202,13 +185,11 @@ describe('buildOwnerDashboard', () => {
     expect(zeroDashboard.companies).toHaveLength(1);
     expect(zeroDashboard.totals.cashAndBankPaise).toBe(0);
     expect(zeroDashboard.totals.projectMarginPercent).toBeNull();
-    expect(zeroDashboard.totals.pendingActionsCount).toBe(0);
 
     const emptyDashboard = buildOwnerDashboard({
       companiesList,
       selectedCompanyIds: [],
       companySnapshots: [snapshotA, snapshotB],
-      pendingIntercompanyCount: 0,
       asAtDate: '2026-11-20',
       fromDate: '2026-04-01',
       toDate: '2026-11-20',
@@ -217,6 +198,5 @@ describe('buildOwnerDashboard', () => {
     expect(emptyDashboard.companies).toHaveLength(0);
     expect(emptyDashboard.selectedCompanyIds).toEqual([]);
     expect(emptyDashboard.totals.cashAndBankPaise).toBe(0);
-    expect(emptyDashboard.totals.pendingActionsCount).toBe(0);
   });
 });

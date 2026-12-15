@@ -10,7 +10,6 @@ import {
   type FinancialYear,
   type Invoice,
   type Ledger,
-  type NotificationsResponse,
   type Party,
   type PettyCashFund,
 } from '@ledgerworks/domain';
@@ -62,10 +61,8 @@ test.describe('F7.08 Alerts and reminders', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let accountant: TestUser;
-  let approver: TestUser;
 
   let companyA: Company;
   let companyB: Company;
@@ -75,7 +72,6 @@ test.describe('F7.08 Alerts and reminders', () => {
   test.beforeAll(async ({ playwright }) => {
     const owner = createUser('notif-owner', { owner: true });
     accountant = createUser('notif-acct');
-    approver = createUser('notif-appr', { owner: true });
 
     ownerApi = await loginApi(playwright, owner);
     companyA = await createCompanyViaApi(ownerApi, 'Alerts Alpha');
@@ -84,23 +80,6 @@ test.describe('F7.08 Alerts and reminders', () => {
     grantCompany(accountant.email, companyA.code, 'accountant');
 
     accountantApi = await loginApi(playwright, accountant);
-    approverApi = await loginApi(playwright, approver);
-
-    for (const docType of ['bill', 'invoice'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${companyA.id}/approval-workflows/${docType}`, {
-        data: {
-          steps: [
-            {
-              name: `${docType} approval`,
-              approverRole: 'owner',
-              minAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.ok(), await wfRes.text()).toBe(true);
-    }
 
     const yearsRes = await ownerApi.get(`/api/c/${companyA.id}/financial-years`);
     expect(yearsRes.ok()).toBe(true);
@@ -279,24 +258,11 @@ test.describe('F7.08 Alerts and reminders', () => {
     });
     expect(billCreate.status(), await billCreate.text()).toBe(201);
     const billDraft = (await billCreate.json()) as Bill;
-    const billSub = (await (
-      await accountantApi.post(`/api/c/${companyA.id}/bills/${billDraft.id}/submit`)
-    ).json()) as Bill;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${companyA.id}/approvals/${billSub.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: 'Approved' } },
-        )
-      ).status(),
-    ).toBe(200);
-    expect(
-      (
-        await accountantApi.post(`/api/c/${companyA.id}/bills/${billDraft.id}/post`, {
-          data: { payableLedgerId: payableLedger.id, taxLedgerId: null, tdsLedgerId: null },
-        })
-      ).status(),
-    ).toBe(200);
+    const billPost = await accountantApi.post(`/api/c/${companyA.id}/bills/${billDraft.id}/post`, {
+      data: { payableLedgerId: payableLedger.id, taxLedgerId: null },
+    });
+    expect(billPost.status(), await billPost.text()).toBe(200);
+    expect(((await billPost.json()) as Bill).status).toBe('posted');
 
     // 3. Overdue receivable invoice
     const invCreate = await accountantApi.post(`/api/c/${companyA.id}/invoices`, {
@@ -321,17 +287,6 @@ test.describe('F7.08 Alerts and reminders', () => {
     });
     expect(invCreate.status(), await invCreate.text()).toBe(201);
     const invDraft = (await invCreate.json()) as Invoice;
-    const invSub = (await (
-      await accountantApi.post(`/api/c/${companyA.id}/invoices/${invDraft.id}/submit`)
-    ).json()) as Invoice;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${companyA.id}/approvals/${invSub.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: 'Approved' } },
-        )
-      ).status(),
-    ).toBe(200);
     expect(
       (
         await accountantApi.post(`/api/c/${companyA.id}/invoices/${invDraft.id}/post`, {
@@ -340,34 +295,7 @@ test.describe('F7.08 Alerts and reminders', () => {
       ).status(),
     ).toBe(200);
 
-    // 4. Pending approval request (submitted by accountant, waiting for approver)
-    const pendingBillCreate = await accountantApi.post(`/api/c/${companyA.id}/bills`, {
-      data: {
-        partyId: supplier.id,
-        supplierInvoiceNumber: 'DCS/702-PEND',
-        invoiceDate: today,
-        dueDate: today,
-        narration: 'Pending approval cement batch',
-        lines: [
-          {
-            description: 'OPC Cement',
-            ledgerId: materialLedger.id,
-            quantityMilli: 1000,
-            ratePaise: rupees(5_000),
-            taxRate: 0,
-            projectId: null,
-            siteId: null,
-          },
-        ],
-      },
-    });
-    expect(pendingBillCreate.status(), await pendingBillCreate.text()).toBe(201);
-    const pendingBill = (await pendingBillCreate.json()) as Bill;
-    expect(
-      (await accountantApi.post(`/api/c/${companyA.id}/bills/${pendingBill.id}/submit`)).status(),
-    ).toBe(200);
-
-    // 5. Unpermitted company B low petty cash fund -> must NEVER appear to accountant
+    // 4. Unpermitted company B low petty cash fund -> must NEVER appear to accountant
     const betaPcLedger = await createLedger(companyB.id, 'Beta Imprest Cash', 'asset');
     const betaEmpRes = await ownerApi.post(`/api/c/${companyB.id}/parties`, {
       data: { ...EMPTY_PARTY, code: 'EMP-BETA', name: 'Beta Custodian', type: 'employee' },
@@ -388,7 +316,6 @@ test.describe('F7.08 Alerts and reminders', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('web: low petty cash and budget overrun alerts appear in notification centre, drill down, send email digest, and mute persists across reload', async ({
@@ -397,12 +324,6 @@ test.describe('F7.08 Alerts and reminders', () => {
     target,
   }) => {
     test.skip(target !== 'web', 'Web notification centre test runs in the web project.');
-
-    // Approver sees pending_approval alert via API while accountant does not
-    const approverNotifsRes = await approverApi.get(`/api/notifications?companyId=${companyA.id}`);
-    expect(approverNotifsRes.status()).toBe(200);
-    const approverNotifs = (await approverNotifsRes.json()) as NotificationsResponse;
-    expect(approverNotifs.alerts.some((a) => a.alertType === 'pending_approval')).toBe(true);
 
     // Accountant cannot query unpermitted company B
     const forbiddenRes = await accountantApi.get(`/api/notifications?companyId=${companyB.id}`);

@@ -1,9 +1,3 @@
-import {
-  approvalBlocker,
-  approvalDocumentLabel,
-  type ApprovalRequest,
-} from './approval';
-import { type EditRequest } from './edit-request';
 import { totalDeductions, type BillDeductions, type BillStatus } from './bill';
 import { buildBudgetVsActual } from './budget-vs-actual';
 import { billOutstanding } from './debit-note';
@@ -19,12 +13,10 @@ import {
 import { type ProjectCategoryBudgets, type ProjectStatus } from './project';
 import { type ProjectCostEntry } from './project-cost';
 import { type CompanyRole } from './users';
-import { type VariationStatus } from './variation';
 
 export const ALERT_TYPES = [
   'overdue_receivable',
   'overdue_payable',
-  'pending_approval',
   'low_petty_cash',
   'budget_overrun',
 ] as const;
@@ -40,7 +32,6 @@ export const MAX_LOW_PETTY_CASH_PERCENT = 90;
 export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   overdue_receivable: 'Overdue receivables',
   overdue_payable: 'Overdue payables',
-  pending_approval: 'Pending approvals',
   low_petty_cash: 'Low petty cash',
   budget_overrun: 'Budget overruns',
 };
@@ -48,7 +39,6 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
 export const ALERT_TYPE_DESCRIPTIONS: Record<AlertType, string> = {
   overdue_receivable: 'Posted client invoices past their due date with open collectable balances.',
   overdue_payable: 'Posted supplier bills past their due date with unpaid balances.',
-  pending_approval: 'Submitted documents and project variations awaiting your approval decision.',
   low_petty_cash:
     'Active petty cash funds whose expected cash balance is at or below your threshold % of authorized float.',
   budget_overrun: 'Active projects where actual category spending exceeds the configured budget.',
@@ -57,7 +47,6 @@ export const ALERT_TYPE_DESCRIPTIONS: Record<AlertType, string> = {
 export const ALERT_TYPE_SEVERITIES: Record<AlertType, AlertSeverity> = {
   overdue_receivable: 'warning',
   overdue_payable: 'warning',
-  pending_approval: 'info',
   low_petty_cash: 'warning',
   budget_overrun: 'error',
 };
@@ -170,18 +159,6 @@ export interface OverduePayableAlertInput {
   debitNotePaise: number;
   nettedPaise?: number;
   lines?: readonly { projectId?: string | null }[];
-}
-
-export interface PendingVariationAlertInput {
-  id: string;
-  projectId: string;
-  projectCode: string;
-  projectName: string;
-  variationNumber: string;
-  variationDate: IsoDate;
-  title: string;
-  amountPaise: number;
-  status: VariationStatus;
 }
 
 export interface LowPettyCashAlertInput extends Pick<
@@ -391,93 +368,6 @@ export function evaluateOverduePayableAlerts(input: {
   return alerts;
 }
 
-export function evaluatePendingApprovalAlerts(input: {
-  company: AlertCompanyContext;
-  userId: string;
-  requests: readonly ApprovalRequest[];
-  editRequests?: readonly EditRequest[];
-  variations?: readonly PendingVariationAlertInput[];
-  assignedProjectIds?: ReadonlySet<string> | null;
-}): AlertItem[] {
-  const {
-    company,
-    userId,
-    requests,
-    editRequests = [],
-    variations = [],
-    assignedProjectIds,
-  } = input;
-  const alerts: AlertItem[] = [];
-  const actor = { id: userId, role: company.role };
-  const scoped = isProjectScoped(company.role);
-
-  for (const request of requests) {
-    if (approvalBlocker(request, actor) !== null) continue;
-    const submittedDate = request.submittedAt.slice(0, 10) as IsoDate;
-    alerts.push({
-      id: `pending_approval:${company.id}:request:${request.id}`,
-      alertType: 'pending_approval',
-      severity: ALERT_TYPE_SEVERITIES.pending_approval,
-      companyId: company.id,
-      companyCode: company.code,
-      companyName: company.legalName,
-      title: `Approval needed: ${request.title}`,
-      message: `${approvalDocumentLabel(request.documentType)} (${formatPaise(request.amountPaise)}) submitted by ${request.submittedByName}`,
-      metricLabel: approvalDocumentLabel(request.documentType),
-      amountPaise: request.amountPaise,
-      date: /^\d{4}-\d{2}-\d{2}$/.test(submittedDate) ? submittedDate : null,
-      link: `/c/${company.id}/approvals`,
-      entityId: request.id,
-    });
-  }
-
-  if (can(company.role, 'accounting', 'approve')) {
-    for (const editReq of editRequests) {
-      if (editReq.status !== 'pending') continue;
-      const requestedDate = editReq.requestedAt.slice(0, 10) as IsoDate;
-      alerts.push({
-        id: `pending_approval:${company.id}:edit_request:${editReq.id}`,
-        alertType: 'pending_approval',
-        severity: ALERT_TYPE_SEVERITIES.pending_approval,
-        companyId: company.id,
-        companyCode: company.code,
-        companyName: company.legalName,
-        title: `Edit request: ${editReq.documentTitle}`,
-        message: `Client bill edit requested by ${editReq.requestedByName}: ${editReq.reason}`,
-        metricLabel: 'Edit request',
-        amountPaise: editReq.originalSnapshot.amountPaise ?? null,
-        date: /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : null,
-        link: `/c/${company.id}/approvals?tab=edit-requests`,
-        entityId: editReq.id,
-      });
-    }
-  }
-
-  if (can(company.role, 'projects', 'approve')) {
-    for (const variation of variations) {
-      if (variation.status !== 'pending') continue;
-      if (scoped && !assignedProjectIds?.has(variation.projectId)) continue;
-      alerts.push({
-        id: `pending_approval:${company.id}:variation:${variation.id}`,
-        alertType: 'pending_approval',
-        severity: ALERT_TYPE_SEVERITIES.pending_approval,
-        companyId: company.id,
-        companyCode: company.code,
-        companyName: company.legalName,
-        title: `Variation approval: ${variation.variationNumber} · ${variation.title}`,
-        message: `${variation.projectCode} · ${variation.projectName} — ${formatPaise(variation.amountPaise)} pending approval`,
-        metricLabel: 'Project variation',
-        amountPaise: variation.amountPaise,
-        date: variation.variationDate,
-        link: `/c/${company.id}/projects/${variation.projectId}`,
-        entityId: variation.id,
-      });
-    }
-  }
-
-  return alerts;
-}
-
 export function evaluateLowPettyCashAlerts(input: {
   company: AlertCompanyContext;
   funds: readonly LowPettyCashAlertInput[];
@@ -507,6 +397,7 @@ export function evaluateLowPettyCashAlerts(input: {
 
     const actualPercent = (fund.expectedBalancePaise / fund.authorizedFloatPaise) * 100;
     const pctLabel = formatPercentMetric(actualPercent);
+    const isOverspent = fund.expectedBalancePaise < 0;
     alerts.push({
       id: `low_petty_cash:${company.id}:${fund.id}`,
       alertType: 'low_petty_cash',
@@ -515,8 +406,10 @@ export function evaluateLowPettyCashAlerts(input: {
       companyCode: company.code,
       companyName: company.legalName,
       title: `Low petty cash: ${fund.name}`,
-      message: `${fund.name} balance is ${formatPaise(fund.expectedBalancePaise)} (${pctLabel} of ${formatPaise(fund.authorizedFloatPaise)} authorized float; threshold ${thresholdPercent}%)`,
-      metricLabel: `${pctLabel} of float`,
+      message: isOverspent
+        ? `${fund.name} is overspent by ${formatPaise(Math.abs(fund.expectedBalancePaise))} (due to holder; authorized float ${formatPaise(fund.authorizedFloatPaise)})`
+        : `${fund.name} balance is ${formatPaise(fund.expectedBalancePaise)} (${pctLabel} of ${formatPaise(fund.authorizedFloatPaise)} authorized float; threshold ${thresholdPercent}%)`,
+      metricLabel: isOverspent ? 'Due to holder' : `${pctLabel} of float`,
       amountPaise: fund.expectedBalancePaise,
       date: fund.lastReconciledDate,
       link: `/c/${company.id}/petty-cash/${fund.id}`,
@@ -600,14 +493,12 @@ export function buildAlertDigest(input: {
   const totalByType: Record<AlertType, number> = {
     overdue_receivable: 0,
     overdue_payable: 0,
-    pending_approval: 0,
     low_petty_cash: 0,
     budget_overrun: 0,
   };
   const mutedByType: Record<AlertType, number> = {
     overdue_receivable: 0,
     overdue_payable: 0,
-    pending_approval: 0,
     low_petty_cash: 0,
     budget_overrun: 0,
   };

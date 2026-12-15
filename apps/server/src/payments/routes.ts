@@ -4,12 +4,15 @@ import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   attachments,
+  billLines,
   bills,
   debitNotes,
+  labourAttendance,
   ledgers,
   parties,
   partyNettings,
   paymentAllocations,
+  projects,
   supplierPayments,
   uuidv7,
   voucherLines,
@@ -141,7 +144,7 @@ async function openBills(tx: Transaction, where: SQL | undefined, lock = false) 
   const rows = lock ? await query.for('update') : await query;
   if (rows.length === 0) return [];
   const ids = rows.map((row) => row.billId);
-  const [paid, notes, netted, payables] = await Promise.all([
+  const [paid, notes, netted, payables, lineProjects, attendanceRows] = await Promise.all([
     tx
       .select({
         billId: paymentAllocations.billId,
@@ -177,22 +180,66 @@ async function openBills(tx: Transaction, where: SQL | undefined, lock = false) 
           eq(voucherLines.partyId, bills.partyId),
         ),
       ),
+    tx
+      .select({ billId: billLines.billId, projectName: projects.name })
+      .from(billLines)
+      .innerJoin(projects, eq(projects.id, billLines.projectId))
+      .where(inArray(billLines.billId, ids)),
+    tx
+      .select({
+        billId: labourAttendance.billedBillId,
+        projectName: projects.name,
+        workers: labourAttendance.workers,
+        hoursCenti: labourAttendance.hoursCenti,
+      })
+      .from(labourAttendance)
+      .leftJoin(projects, eq(projects.id, labourAttendance.projectId))
+      .where(inArray(labourAttendance.billedBillId, ids)),
   ]);
-  return rows.map((row): OpenBill => ({
-    billId: row.billId,
-    partyId: row.partyId,
-    supplierInvoiceNumber: row.supplierInvoiceNumber,
-    invoiceDate: row.invoiceDate,
-    dueDate: row.dueDate,
-    totalPaise: row.totalPaise,
-    outstandingPaise:
-      row.totalPaise -
-      row.tdsPaise -
-      (notes.find((entry) => entry.billId === row.billId)?.notePaise ?? 0) -
-      (paid.find((entry) => entry.billId === row.billId)?.paidPaise ?? 0) -
-      (netted.find((entry) => entry.billId === row.billId)?.nettedPaise ?? 0),
-    payableLedgerId: payables.find((line) => line.voucherId === row.voucherId)?.ledgerId ?? '',
-  }));
+  const projectNamesByBill = new Map<string, Set<string>>();
+  for (const line of lineProjects) {
+    if (!line.projectName) continue;
+    const set = projectNamesByBill.get(line.billId) ?? new Set<string>();
+    set.add(line.projectName);
+    projectNamesByBill.set(line.billId, set);
+  }
+  const labourByBill = new Map<string, { workers: number; hoursCenti: number }>();
+  for (const entry of attendanceRows) {
+    if (!entry.billId) continue;
+    if (entry.projectName) {
+      const set = projectNamesByBill.get(entry.billId) ?? new Set<string>();
+      set.add(entry.projectName);
+      projectNamesByBill.set(entry.billId, set);
+    }
+    const current = labourByBill.get(entry.billId) ?? { workers: 0, hoursCenti: 0 };
+    current.workers += entry.workers;
+    current.hoursCenti += entry.hoursCenti;
+    labourByBill.set(entry.billId, current);
+  }
+  return rows.map((row): OpenBill => {
+    const paidPaise = paid.find((entry) => entry.billId === row.billId)?.paidPaise ?? 0;
+    const projectNames = projectNamesByBill.get(row.billId);
+    const labour = labourByBill.get(row.billId);
+    return {
+      billId: row.billId,
+      partyId: row.partyId,
+      supplierInvoiceNumber: row.supplierInvoiceNumber,
+      invoiceDate: row.invoiceDate,
+      dueDate: row.dueDate,
+      totalPaise: row.totalPaise,
+      paidPaise,
+      outstandingPaise:
+        row.totalPaise -
+        row.tdsPaise -
+        (notes.find((entry) => entry.billId === row.billId)?.notePaise ?? 0) -
+        paidPaise -
+        (netted.find((entry) => entry.billId === row.billId)?.nettedPaise ?? 0),
+      payableLedgerId: payables.find((line) => line.voucherId === row.voucherId)?.ledgerId ?? '',
+      projectName: projectNames && projectNames.size > 0 ? [...projectNames].join(', ') : null,
+      totalLabours: labour ? labour.workers : null,
+      totalHoursCenti: labour ? labour.hoursCenti : null,
+    };
+  });
 }
 
 const summaryColumns = {

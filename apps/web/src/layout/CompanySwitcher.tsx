@@ -3,8 +3,6 @@ import { useLocation, useNavigate } from 'react-router';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import useMediaQuery from '@mui/material/useMediaQuery';
-import type { Theme } from '@mui/material/styles';
 import type { CompanySummary } from '@ledgerworks/domain';
 
 /** Company sections a user can stay on when switching company; detail pages go to their list. */
@@ -28,9 +26,10 @@ const SECTIONS = [
   'expense-reports',
   'project-reports',
   'dimensions',
-  'tax-codes',
-  'tax-reports',
-  'tds',
+  // Tax routes hidden — tax features disabled
+  // 'tax-codes',
+  // 'tax-reports',
+  // 'tds',
   'parties',
   'bills',
   'recurring-bills',
@@ -49,7 +48,6 @@ const SECTIONS = [
   'reimbursements',
   'petty-cash',
   'billable-costs',
-  'approvals',
   'document-templates',
   'period-close',
   'financial-years',
@@ -71,8 +69,6 @@ export const CompanySwitcher = memo(function CompanySwitcher({
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
-  // Phones have room for the short company code only; the full name would be cut to a few letters.
-  const compact = useMediaQuery((theme: Theme) => theme.breakpoints.down('sm'));
   const choices = companies.filter(
     (company) => company.status === 'active' || company.id === current.id,
   );
@@ -89,7 +85,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
         }}
         noWrap
       >
-        {compact ? current.code : current.legalName}
+        {current.legalName}
       </Typography>
     );
   }
@@ -100,23 +96,26 @@ export const CompanySwitcher = memo(function CompanySwitcher({
     <TextField
       select
       size="small"
+      label="Current company"
       value={current.id}
       onChange={(event) => navigate(`/c/${event.target.value}/${section}`)}
       slotProps={{
-        // Named for screen readers; a floating label is cut off by the top bar.
         select: {
-          SelectDisplayProps: { 'aria-label': 'Current company', 'aria-labelledby': undefined },
           onOpen: () => setMenuOpen(true),
           onClose: () => setMenuOpen(false),
-          renderValue: () => (compact ? current.code : current.legalName),
         },
       }}
       sx={{
-        minWidth: { xs: 84, sm: 136, md: 190, lg: 240 },
-        maxWidth: { xs: 124, sm: 185, md: 260, lg: 360 },
+        mt: 0.25,
+        minWidth: { xs: 92, sm: 150, md: 200, lg: 240 },
+        maxWidth: { xs: 122, sm: 195, md: 260, lg: 360 },
         flexShrink: 1,
+        '& .MuiInputLabel-root': {
+          maxWidth: 'calc(100% - 14px)',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+        },
         '& .MuiSelect-select': {
-          pl: { xs: 1.25, sm: 1.75 },
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',

@@ -4,7 +4,6 @@ import {
   applyCategoryDefaults,
   BUILT_IN_EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_AUDIT_FIELDS,
-  expenseApprovalTitle,
   expenseCategoryAuditView,
   expensePayeeLabel,
   expenseTotals,
@@ -105,7 +104,7 @@ describe('office expense domain rules (F4.01)', () => {
     });
   });
 
-  it('enforces approved-only posting and generates balanced payment or journal voucher lines', () => {
+  it('enforces draft-only posting and generates balanced payment or journal voucher lines', () => {
     const ledgers = new Map<string, { id: string; nature: LedgerNature }>([
       ['led-elec', { id: 'led-elec', nature: 'expense' }],
       ['led-bank', { id: 'led-bank', nature: 'asset' }],
@@ -115,15 +114,15 @@ describe('office expense domain rules (F4.01)', () => {
 
     expect(
       validateOfficeExpensePosting(
-        { status: 'draft', taxPaise: 0, expenseLedgerId: 'led-elec' },
+        { status: 'posted', taxPaise: 0, expenseLedgerId: 'led-elec' },
         { paidFromLedgerId: 'led-bank', taxLedgerId: null },
         ledgers,
       ).statusError,
-    ).toBe('Approve the office expense before posting it.');
+    ).toBe('This office expense is already posted.');
 
     expect(
       validateOfficeExpensePosting(
-        { status: 'approved', taxPaise: 153_000, expenseLedgerId: 'led-elec' },
+        { status: 'draft', taxPaise: 153_000, expenseLedgerId: 'led-elec' },
         { paidFromLedgerId: 'led-bank', taxLedgerId: null },
         ledgers,
       ).fieldErrors,
@@ -131,7 +130,7 @@ describe('office expense domain rules (F4.01)', () => {
 
     expect(
       validateOfficeExpensePosting(
-        { status: 'approved', taxPaise: 153_000, expenseLedgerId: 'led-elec' },
+        { status: 'draft', taxPaise: 153_000, expenseLedgerId: 'led-elec' },
         { paidFromLedgerId: 'led-bank', taxLedgerId: 'led-gst' },
         ledgers,
       ),
@@ -202,18 +201,10 @@ describe('office expense domain rules (F4.01)', () => {
     ]);
   });
 
-  it('builds titles, narrations, and project scope checks', () => {
+  it('builds narrations and project scope checks', () => {
     expect(expensePayeeLabel({ partyName: 'SUP-01 — MSEDCL', vendorName: 'Ignored' })).toBe(
       'SUP-01 — MSEDCL',
     );
-    expect(
-      expenseApprovalTitle({
-        expenseNumber: 'EXP-00001',
-        categoryName: 'Electricity',
-        description: 'November power bill',
-        payeeLabel: 'MSEDCL',
-      }),
-    ).toBe('EXP-00001 — Electricity: November power bill (MSEDCL)');
     expect(
       officeExpenseVoucherNarration({
         expenseNumber: 'EXP-00001',

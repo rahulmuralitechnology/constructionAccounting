@@ -57,7 +57,6 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
 export type AuditEntityType =
   | 'account_transfer'
   | 'accounting_period'
-  | 'approval_workflow'
   | 'bank_account'
   | 'bank_reconciliation'
   | 'bill'

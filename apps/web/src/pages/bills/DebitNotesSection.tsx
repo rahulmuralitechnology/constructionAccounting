@@ -9,7 +9,7 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import MenuItem from '@mui/material/MenuItem';
+// import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
@@ -27,7 +27,7 @@ import {
   debitNoteTotals,
   formatIsoDate,
   formatPaise,
-  GST_RATES,
+  // GST_RATES,
   rupeesToPaise,
   todayInIndia,
   validateDebitNote,
@@ -36,8 +36,10 @@ import {
   type Ledger,
 } from '@ledgerworks/domain';
 import { ApiError, raiseDebitNote } from '../../api';
+// import { NO_INPUT_GST_LEDGER_TEXT, filterInputGstLedgers } from '../../components/defaultLedgers';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 /** Debit notes raised against a posted bill, and the dialog to raise another. */
 export function DebitNotesSection({
@@ -93,7 +95,7 @@ export function DebitNotesSection({
                 <TableCell>Reason</TableCell>
                 <TableCell>Credited to</TableCell>
                 <TableCell align="right">Amount</TableCell>
-                <TableCell align="right">GST</TableCell>
+                {/* GST column hidden — tax features disabled */}
                 <TableCell align="right">Total</TableCell>
               </TableRow>
             </TableHead>
@@ -110,9 +112,7 @@ export function DebitNotesSection({
                   <TableCell>{note.reason}</TableCell>
                   <TableCell>{note.returnLedgerName}</TableCell>
                   <TableCell align="right">{formatPaise(note.amountPaise)}</TableCell>
-                  <TableCell align="right">
-                    {formatPaise(note.taxPaise)} ({note.taxRate}%)
-                  </TableCell>
+                  {/* GST cell hidden — tax features disabled */}
                   <TableCell align="right">{formatPaise(note.totalPaise)}</TableCell>
                 </TableRow>
               ))}
@@ -153,15 +153,13 @@ function RaiseDebitNoteDialog({
   onRaised: (bill: Bill) => Promise<void>;
 }) {
   const creditable = ledgers.filter((ledger) => ledger.nature !== 'liability');
-  const assets = ledgers.filter((ledger) => ledger.nature === 'asset');
   const [noteDate, setNoteDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [reason, setReason] = useState('');
   const [returnLedger, setReturnLedger] = useState<Ledger | null>(
     ledgers.find((ledger) => ledger.id === bill.lines[0]?.ledgerId) ?? null,
   );
   const [amount, setAmount] = useState('');
-  const [taxRate, setTaxRate] = useState<number>(bill.lines[0]?.taxRate ?? 0);
-  const [taxLedger, setTaxLedger] = useState<Ledger | null>(null);
+  const taxRate = 0;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -173,7 +171,7 @@ function RaiseDebitNoteDialog({
     returnLedgerId: returnLedger?.id ?? '',
     amountPaise,
     taxRate,
-    taxLedgerId: totals.taxPaise > 0 ? (taxLedger?.id ?? null) : null,
+    taxLedgerId: null,
   };
 
   async function raise() {
@@ -247,53 +245,17 @@ function RaiseDebitNoteDialog({
               />
             )}
           />
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField
-              label="Amount before GST (₹)"
-              required
-              value={amount}
-              onChange={(event) => setAmount(event.target.value)}
-              error={Boolean(errors.amountPaise)}
-              helperText={errors.amountPaise}
-              slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-              sx={{ flexGrow: 1 }}
-            />
-            <TextField
-              select
-              label="GST rate"
-              value={taxRate}
-              onChange={(event) => setTaxRate(Number(event.target.value))}
-              error={Boolean(errors.taxRate)}
-              helperText={errors.taxRate}
-              sx={{ minWidth: 140 }}
-            >
-              {GST_RATES.map((rate) => (
-                <MenuItem key={rate} value={rate}>
-                  {rate}%
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-          {totals.taxPaise > 0 && (
-            <Autocomplete
-              options={assets}
-              value={taxLedger}
-              onChange={(_, next) => setTaxLedger(next)}
-              getOptionLabel={(ledger) => ledger.name}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Input GST ledger"
-                  required
-                  error={Boolean(errors.taxLedgerId)}
-                  helperText={
-                    errors.taxLedgerId ?? `${formatPaise(totals.taxPaise)} of GST reversed`
-                  }
-                />
-              )}
-            />
-          )}
+          <TextField
+            label="Amount (₹)"
+            required
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+            error={Boolean(errors.amountPaise)}
+            helperText={errors.amountPaise}
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            fullWidth
+          />
+          {/* GST rate & Input GST ledger fields hidden — tax features disabled */}
           <Typography>
             Debit note total{' '}
             <Typography component="span" sx={{ fontWeight: 600 }} aria-label="Debit note total">

@@ -12,12 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -111,7 +106,6 @@ test.describe('F4.09 — Employee reimbursements', () => {
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
   let travelLedger: Ledger;
   let lodgingLedger: Ledger;
@@ -140,7 +134,6 @@ test.describe('F4.09 — Employee reimbursements', () => {
 
     accountant = createUser('reimb-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('reimb-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -178,21 +171,6 @@ test.describe('F4.09 — Employee reimbursements', () => {
     });
     expect(emp2Res.status()).toBe(201);
     employee2 = (await emp2Res.json()) as Party;
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/claim`, {
-      data: {
-        steps: [
-          {
-            name: 'Finance claim review',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok()).toBe(true);
   });
 
   test.afterAll(async () => {
@@ -200,7 +178,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
     await accountantApi.dispose();
   });
 
-  test('approved out-of-pocket claim appears as payable to employee; paying it links payment to claim and marks claim settled', async ({
+  test('out-of-pocket claim appears as payable to employee; paying it links payment to claim and marks claim settled', async ({
     appPage,
   }) => {
     test.setTimeout(90_000);
@@ -268,56 +246,18 @@ test.describe('F4.09 — Employee reimbursements', () => {
       .trim();
     await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
 
-    // While Draft, claim is NOT payable in Employee reimbursements.
-    await openCompanySection(appPage, company, 'Reimbursements');
-    await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(0));
-    await expect(appPage.getByLabel('Paid reimbursements')).toHaveText(formatPaise(0));
-    await expect(
-      appPage.getByRole('grid', { name: 'Payable claims' }).getByRole('row', {
-        name: new RegExp(claimNumber),
-      }),
-    ).toHaveCount(0);
-
-    // Submit claim for approval; while Submitted (unapproved), still NOT payable.
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await appPage
-      .getByRole('grid', { name: 'TA/DA claims' })
-      .getByRole('row', { name: new RegExp(claimNumber) })
-      .click();
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-
-    await openCompanySection(appPage, company, 'Reimbursements');
-    await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(0));
-    await signOutUi(appPage);
-
-    // 2. Approver approves the claim.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    await openApprovalDocumentFromInbox(appPage, new RegExp(claimNumber), claimNumber);
-    await appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('button', { name: 'Approve' })
-      .click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog.getByLabel('Comment').fill('Out-of-pocket travel bills approved.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(approveDialog).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    // 3. Approved out-of-pocket claim immediately appears as payable in Employee reimbursements!
-    await signInUi(appPage, accountant);
+    // Out-of-pocket Draft claim immediately appears as payable in Employee reimbursements!
     await openCompanySection(appPage, company, 'Reimbursements');
     await expect(appPage.getByLabel('Total payable to employees')).toHaveText(formatPaise(640_000));
+    await expect(appPage.getByLabel('Paid reimbursements')).toHaveText(formatPaise(0));
     const payableGrid = appPage.getByRole('grid', { name: 'Payable claims' });
-    const approvedPayableRow = payableGrid.getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(approvedPayableRow).toContainText(employee1.name);
-    await expect(approvedPayableRow).toContainText('Approved');
-    await expect(approvedPayableRow).toContainText(formatPaise(640_000));
+    const draftPayableRow = payableGrid.getByRole('row', { name: new RegExp(claimNumber) });
+    await expect(draftPayableRow).toContainText(employee1.name);
+    await expect(draftPayableRow).toContainText('Draft');
+    await expect(draftPayableRow).toContainText(formatPaise(640_000));
 
-    // Post the approved claim to Employee Reimbursements Payable (liability) and verify Party Ledger payable.
-    await approvedPayableRow.getByRole('link', { name: claimNumber }).click();
+    // Post the draft claim to Employee Reimbursements Payable (liability) and verify Party Ledger payable.
+    await draftPayableRow.getByRole('link', { name: claimNumber }).click();
     await expect(claimHeading).toBeVisible();
     await appPage.getByRole('button', { name: 'Post claim' }).click();
     const postDialog = appPage.getByRole('dialog', {
@@ -427,11 +367,9 @@ test.describe('F4.09 — Employee reimbursements', () => {
     await expect(appPage.getByLabel('Balance', { exact: true })).toHaveText(
       formatBalance(-640_000, formatPaise),
     );
-
-    await signOutUi(appPage);
   });
 
-  test('paying two approved out-of-pocket claims of an employee in a single reimbursement settles and links both claims', async ({
+  test('paying two out-of-pocket claims of an employee in a single reimbursement settles and links both claims', async ({
     appPage,
   }) => {
     test.setTimeout(90_000);
@@ -441,7 +379,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
     const trip2Day = `${yearMonth}-07`;
     const batchPayDay = `${yearMonth}-10`;
 
-    const createAndSubmitClaim = async (params: {
+    const createAndPostClaim = async (params: {
       date: string;
       destination: string;
       purpose: string;
@@ -481,13 +419,20 @@ test.describe('F4.09 — Employee reimbursements', () => {
       });
       await expect(heading).toBeVisible();
       const claimNo = (await heading.textContent())!.replace('Travel & site claim ', '').trim();
-      await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-      await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
+      await appPage.getByRole('button', { name: 'Post claim' }).click();
+      const postDialog = appPage.getByRole('dialog', {
+        name: `Post TA/DA claim ${claimNo}`,
+      });
+      await postDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+      await appPage.getByRole('option', { name: `${payableLedger.name} (Liability)` }).click();
+      await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
+      await expect(postDialog).toHaveCount(0);
+      await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Confirmed');
       return claimNo;
     };
 
     await signInUi(appPage, accountant);
-    const claimA = await createAndSubmitClaim({
+    const claimA = await createAndPostClaim({
       date: trip1Day,
       destination: 'Satara',
       purpose: 'Satara quarry aggregate testing',
@@ -496,7 +441,7 @@ test.describe('F4.09 — Employee reimbursements', () => {
       amountRupees: '2100',
       ledgerName: travelLedger.name,
     });
-    const claimB = await createAndSubmitClaim({
+    const claimB = await createAndPostClaim({
       date: trip2Day,
       destination: 'Kolhapur',
       purpose: 'Kolhapur canal lining audit',
@@ -505,25 +450,8 @@ test.describe('F4.09 — Employee reimbursements', () => {
       amountRupees: '3500',
       ledgerName: lodgingLedger.name,
     });
-    await signOutUi(appPage);
 
-    // Approver approves both claims.
-    await signInUi(appPage, approver);
-    for (const claimNo of [claimA, claimB]) {
-      await openCompanySection(appPage, company, 'Approvals');
-      await openApprovalDocumentFromInbox(appPage, new RegExp(claimNo), claimNo);
-      await appPage
-        .getByRole('region', { name: 'Approval' })
-        .getByRole('button', { name: 'Approve' })
-        .click();
-      const dialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-      await dialog.getByRole('button', { name: 'Approve' }).click();
-      await expect(dialog).toHaveCount(0);
-      await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    }
-    await signOutUi(appPage);
-
-    // Accountant pays both approved claims in a single reimbursement (₹2,100 + ₹3,500 = ₹5,600.00).
+    // Accountant pays both posted claims in a single reimbursement (₹2,100 + ₹3,500 = ₹5,600.00).
     await signInUi(appPage, accountant);
     await openCompanySection(appPage, company, 'Reimbursements');
     await appPage.getByRole('combobox', { name: 'Filter by employee' }).click();

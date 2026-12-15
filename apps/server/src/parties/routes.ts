@@ -1,10 +1,25 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  billLines,
+  bills,
+  creditNotes,
+  customerReceipts,
+  debitNotes,
   employeeGrades,
+  invoices,
+  labourAttendance,
   ledgers,
   parties,
+  partyCompanySettings,
+  partyNettings,
+  payableRetentionReleases,
+  paymentAllocations,
+  projects,
+  receiptAllocations,
+  retentionReleases,
+  supplierPayments,
   taxCodes,
   uuidv7,
   voucherLines,
@@ -28,6 +43,7 @@ import {
   type Party,
   type PartyField,
   type PartyInput,
+  type PartyLedger,
   type PermissionAction,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
@@ -35,7 +51,6 @@ import { requirePermission, withCompany, type Transaction } from '../companies/c
 import { listAudit, recordAudit } from '../audit/audit';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 import { checkDefaultTdsSectionRefInTx } from '../tax/tds';
-import { creditWorkInTx, loadWorkStatementInTx, WorkStatementError } from './work-statement';
 
 export interface PartyRouteOptions {
   db: Database;
@@ -76,29 +91,91 @@ const partyParams = z.object({ partyId: z.uuid() });
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Party not found.' };
 
 type PartyRow = typeof parties.$inferSelect;
+type PartySettingsRow = Pick<typeof partyCompanySettings.$inferSelect, 'gradeId' | 'defaultTaxCodeId'>;
 
-export const toParty = (row: PartyRow): Party => ({
-  id: row.id,
-  code: row.code,
-  name: row.name,
-  type: row.type,
-  contactName: row.contactName,
-  phone: row.phone,
-  email: row.email,
-  address: row.address,
-  stateCode: row.stateCode,
-  pincode: row.pincode,
-  pan: row.pan,
-  gstin: row.gstin,
-  paymentTermsDays: row.paymentTermsDays,
-  creditLimitPaise: row.creditLimitPaise,
-  gradeId: row.gradeId,
-  defaultTaxCodeId: row.defaultTaxCodeId,
-  defaultTdsSection: row.defaultTdsSection,
-  active: row.active,
-  createdAt: row.createdAt.toISOString(),
-  updatedAt: row.updatedAt.toISOString(),
-});
+export const toParty = (
+  row: PartyRow,
+  companyId?: string,
+  settings?: PartySettingsRow | null,
+): Party => {
+  const isOwnerCompany = !companyId || row.companyId === companyId;
+  const effectiveGradeId =
+    row.type !== 'employee'
+      ? null
+      : settings
+        ? settings.gradeId
+        : isOwnerCompany
+          ? row.gradeId
+          : null;
+  const effectiveDefaultTaxCodeId = settings
+    ? settings.defaultTaxCodeId
+    : isOwnerCompany
+      ? row.defaultTaxCodeId
+      : null;
+
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    type: row.type,
+    contactName: row.contactName,
+    phone: row.phone,
+    email: row.email,
+    address: row.address,
+    stateCode: row.stateCode,
+    pincode: row.pincode,
+    pan: row.pan,
+    gstin: row.gstin,
+    paymentTermsDays: row.paymentTermsDays,
+    creditLimitPaise: row.creditLimitPaise,
+    gradeId: effectiveGradeId,
+    defaultTaxCodeId: effectiveDefaultTaxCodeId,
+    defaultTdsSection: row.defaultTdsSection,
+    active: row.active,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+};
+
+export async function listPartiesInTx(
+  tx: Transaction,
+  companyId: string,
+  orderBy: 'code' | 'name' = 'code',
+): Promise<Party[]> {
+  const rows = await tx
+    .select({
+      party: parties,
+      settings: {
+        partyId: partyCompanySettings.partyId,
+        gradeId: partyCompanySettings.gradeId,
+        defaultTaxCodeId: partyCompanySettings.defaultTaxCodeId,
+      },
+    })
+    .from(parties)
+    .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
+    .orderBy(asc(orderBy === 'name' ? parties.name : parties.code));
+  return rows.map((row) => toParty(row.party, companyId, row.settings));
+}
+
+export async function loadPartyInTx(
+  tx: Transaction,
+  companyId: string,
+  partyId: string,
+): Promise<Party | null> {
+  const [row] = await tx
+    .select({
+      party: parties,
+      settings: {
+        partyId: partyCompanySettings.partyId,
+        gradeId: partyCompanySettings.gradeId,
+        defaultTaxCodeId: partyCompanySettings.defaultTaxCodeId,
+      },
+    })
+    .from(parties)
+    .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
+    .where(eq(parties.id, partyId));
+  return row ? toParty(row.party, companyId, row.settings) : null;
+}
 
 const partyChanges = (
   before: PartyInput | null,
@@ -158,19 +235,25 @@ function sendConflict(reply: FastifyReply, error: unknown, code: string) {
   return reply.code(conflict.status).send(conflict.body);
 }
 
-async function duplicatesOf(tx: Transaction, input: PartyInput, excludeId?: string) {
-  const all = (await tx.select().from(parties)).map(toParty);
+async function duplicatesOf(
+  tx: Transaction,
+  companyId: string,
+  input: PartyInput,
+  excludeId?: string,
+) {
+  const all = await listPartiesInTx(tx, companyId);
   return findPartyDuplicates(input, all, excludeId);
 }
 
 /** Refuses likely duplicates until the user confirms; returns a note for the history. */
 async function checkPartyDuplicates(
   tx: Transaction,
+  companyId: string,
   input: PartyInput,
   allowDuplicate: boolean,
   excludeId?: string,
 ) {
-  const duplicates = await duplicatesOf(tx, input, excludeId);
+  const duplicates = await duplicatesOf(tx, companyId, input, excludeId);
   if (duplicates.length === 0) return undefined;
   if (!allowDuplicate) {
     throw new PartyError(409, {
@@ -289,7 +372,7 @@ export async function createPartyInTx(
     .from(parties)
     .where(eq(parties.code, normalizedInput.code));
   if (sameCode) throw partyCodeConflict(normalizedInput.code);
-  const note = await checkPartyDuplicates(tx, normalizedInput, allowDuplicate);
+  const note = await checkPartyDuplicates(tx, companyId, normalizedInput, allowDuplicate);
   const [row] = await tx
     .insert(parties)
     .values({
@@ -301,6 +384,14 @@ export async function createPartyInTx(
       defaultTdsSection: normalizedInput.defaultTdsSection ?? null,
     })
     .returning();
+  if (normalizedInput.gradeId != null || normalizedInput.defaultTaxCodeId != null) {
+    await tx.insert(partyCompanySettings).values({
+      companyId,
+      partyId: row!.id,
+      gradeId: normalizedInput.gradeId ?? null,
+      defaultTaxCodeId: normalizedInput.defaultTaxCodeId ?? null,
+    });
+  }
   await recordAudit(tx, {
     companyId,
     entityType: 'party',
@@ -310,7 +401,10 @@ export async function createPartyInTx(
     changes: partyChanges(null, normalizedInput, gradeLabels, taxCodeLabels),
     summary: note,
   });
-  return toParty(row!);
+  return toParty(row!, companyId, {
+    gradeId: normalizedInput.gradeId ?? null,
+    defaultTaxCodeId: normalizedInput.defaultTaxCodeId ?? null,
+  });
 }
 
 export async function updatePartyInTx(
@@ -323,10 +417,19 @@ export async function updatePartyInTx(
   const { input, allowDuplicate } = validatedParty(body);
   const [current] = await tx.select().from(parties).where(eq(parties.id, partyId)).for('update');
   if (!current) throw new PartyError(404, NOT_FOUND);
+  const [currentSettings] = await tx
+    .select({
+      gradeId: partyCompanySettings.gradeId,
+      defaultTaxCodeId: partyCompanySettings.defaultTaxCodeId,
+    })
+    .from(partyCompanySettings)
+    .where(eq(partyCompanySettings.partyId, partyId));
+  const currentParty = toParty(current, companyId, currentSettings ?? null);
+
   const [gradeLabels, taxCodeLabels, tdsCheck] = await Promise.all([
-    validatePartyGrade(tx, input.gradeId, current.gradeId),
-    validatePartyTaxCode(tx, input.defaultTaxCodeId, current.defaultTaxCodeId),
-    checkDefaultTdsSectionRefInTx(tx, input.defaultTdsSection, current.defaultTdsSection),
+    validatePartyGrade(tx, input.gradeId, currentParty.gradeId),
+    validatePartyTaxCode(tx, input.defaultTaxCodeId, currentParty.defaultTaxCodeId),
+    checkDefaultTdsSectionRefInTx(tx, input.defaultTdsSection, currentParty.defaultTdsSection),
   ]);
   if (tdsCheck.error) {
     throw new PartyError(400, {
@@ -335,26 +438,84 @@ export async function updatePartyInTx(
       fieldErrors: { defaultTdsSection: tdsCheck.error },
     });
   }
+  if (current.type !== 'customer' && input.type === 'customer') {
+    const usedCheck = await tx.execute(
+      sql`select party_used_outside_company(${current.id}::uuid, ${companyId}::uuid) as used`,
+    );
+    const usedRow = (usedCheck.rows?.[0] ?? null) as { used?: boolean } | null;
+    if (usedRow?.used) {
+      const message =
+        'This contact is used in another company, so its type cannot be changed to Client.';
+      throw new PartyError(400, {
+        code: 'VALIDATION_FAILED',
+        message,
+        fieldErrors: { type: message },
+      });
+    }
+  }
   const normalizedInput: PartyInput = { ...input, defaultTdsSection: tdsCheck.section };
-  const changes = partyChanges(toParty(current), normalizedInput, gradeLabels, taxCodeLabels);
-  if (changes.length === 0) return toParty(current);
+  const changes = partyChanges(currentParty, normalizedInput, gradeLabels, taxCodeLabels);
+  if (changes.length === 0) return currentParty;
   const [sameCode] = await tx
     .select({ id: parties.id })
     .from(parties)
     .where(and(eq(parties.code, normalizedInput.code), ne(parties.id, current.id)));
   if (sameCode) throw partyCodeConflict(normalizedInput.code);
-  const note = await checkPartyDuplicates(tx, normalizedInput, allowDuplicate, current.id);
+  const note = await checkPartyDuplicates(
+    tx,
+    companyId,
+    normalizedInput,
+    allowDuplicate,
+    current.id,
+  );
+  const nextGradeId = normalizedInput.type === 'employee' ? (normalizedInput.gradeId ?? null) : null;
+  const nextTaxCodeId = normalizedInput.defaultTaxCodeId ?? null;
+  const updateOwnerFields = current.companyId === companyId || normalizedInput.type === 'customer';
+  const now = new Date();
   const [updated] = await tx
     .update(parties)
     .set({
-      ...normalizedInput,
-      gradeId: normalizedInput.gradeId ?? null,
-      defaultTaxCodeId: normalizedInput.defaultTaxCodeId ?? null,
+      code: normalizedInput.code,
+      name: normalizedInput.name,
+      type: normalizedInput.type,
+      contactName: normalizedInput.contactName,
+      phone: normalizedInput.phone,
+      email: normalizedInput.email,
+      address: normalizedInput.address,
+      stateCode: normalizedInput.stateCode,
+      pincode: normalizedInput.pincode,
+      pan: normalizedInput.pan,
+      gstin: normalizedInput.gstin,
+      paymentTermsDays: normalizedInput.paymentTermsDays,
+      creditLimitPaise: normalizedInput.creditLimitPaise,
       defaultTdsSection: normalizedInput.defaultTdsSection ?? null,
-      updatedAt: new Date(),
+      ...(current.type !== 'customer' && normalizedInput.type === 'customer' ? { companyId } : {}),
+      ...(updateOwnerFields
+        ? { gradeId: nextGradeId, defaultTaxCodeId: nextTaxCodeId }
+        : normalizedInput.type !== 'employee'
+          ? { gradeId: null }
+          : {}),
+      updatedAt: now,
     })
     .where(eq(parties.id, current.id))
     .returning();
+  await tx
+    .insert(partyCompanySettings)
+    .values({
+      companyId,
+      partyId: current.id,
+      gradeId: nextGradeId,
+      defaultTaxCodeId: nextTaxCodeId,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [partyCompanySettings.companyId, partyCompanySettings.partyId],
+      set: {
+        gradeId: nextGradeId,
+        defaultTaxCodeId: nextTaxCodeId,
+        updatedAt: now,
+      },
+    });
   await recordAudit(tx, {
     companyId,
     entityType: 'party',
@@ -364,7 +525,237 @@ export async function updatePartyInTx(
     changes,
     summary: note,
   });
-  return toParty(updated!);
+  return toParty(updated!, companyId, { gradeId: nextGradeId, defaultTaxCodeId: nextTaxCodeId });
+}
+
+export async function loadPartyLedgerInTx(
+  tx: Transaction,
+  partyId: string,
+): Promise<PartyLedger | null> {
+  const [party] = await tx.select({ id: parties.id }).from(parties).where(eq(parties.id, partyId));
+  if (!party) return null;
+  const lines = await tx
+    .select({
+      voucherId: vouchers.id,
+      voucherNumber: vouchers.number,
+      voucherType: vouchers.type,
+      voucherDate: vouchers.voucherDate,
+      narration: vouchers.narration,
+      lineNo: voucherLines.lineNo,
+      ledgerName: ledgers.name,
+      ledgerNature: ledgers.nature,
+      debitPaise: voucherLines.debitPaise,
+      creditPaise: voucherLines.creditPaise,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .innerJoin(ledgers, eq(ledgers.id, voucherLines.ledgerId))
+    .where(and(eq(voucherLines.partyId, party.id), eq(vouchers.status, 'posted')));
+  if (lines.length === 0) return buildPartyLedger([]);
+
+  const voucherIds = [...new Set(lines.map((line) => line.voucherId))];
+  const [
+    voucherLineProjects,
+    directBills,
+    paymentBills,
+    debitNoteBills,
+    payableRetentionBills,
+    invoiceProjects,
+    receiptProjects,
+    receiptAllocProjects,
+    creditNoteProjects,
+    retentionProjects,
+    nettingLinks,
+  ] = await Promise.all([
+    tx
+      .select({ voucherId: voucherLines.voucherId, projectName: projects.name })
+      .from(voucherLines)
+      .innerJoin(projects, eq(projects.id, voucherLines.projectId))
+      .where(inArray(voucherLines.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: bills.voucherId, billId: bills.id })
+      .from(bills)
+      .where(inArray(bills.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: supplierPayments.voucherId, billId: paymentAllocations.billId })
+      .from(supplierPayments)
+      .innerJoin(paymentAllocations, eq(paymentAllocations.paymentId, supplierPayments.id))
+      .where(inArray(supplierPayments.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: debitNotes.voucherId, billId: debitNotes.billId })
+      .from(debitNotes)
+      .where(inArray(debitNotes.voucherId, voucherIds)),
+    tx
+      .select({
+        voucherId: payableRetentionReleases.voucherId,
+        billId: payableRetentionReleases.billId,
+      })
+      .from(payableRetentionReleases)
+      .where(inArray(payableRetentionReleases.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: invoices.voucherId, projectName: projects.name })
+      .from(invoices)
+      .innerJoin(projects, eq(projects.id, invoices.projectId))
+      .where(inArray(invoices.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: customerReceipts.voucherId, projectName: projects.name })
+      .from(customerReceipts)
+      .innerJoin(projects, eq(projects.id, customerReceipts.projectId))
+      .where(inArray(customerReceipts.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: customerReceipts.voucherId, projectName: projects.name })
+      .from(customerReceipts)
+      .innerJoin(receiptAllocations, eq(receiptAllocations.receiptId, customerReceipts.id))
+      .innerJoin(invoices, eq(invoices.id, receiptAllocations.invoiceId))
+      .innerJoin(projects, eq(projects.id, invoices.projectId))
+      .where(inArray(customerReceipts.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: creditNotes.voucherId, projectName: projects.name })
+      .from(creditNotes)
+      .innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId))
+      .innerJoin(projects, eq(projects.id, invoices.projectId))
+      .where(inArray(creditNotes.voucherId, voucherIds)),
+    tx
+      .select({ voucherId: retentionReleases.voucherId, projectName: projects.name })
+      .from(retentionReleases)
+      .innerJoin(invoices, eq(invoices.id, retentionReleases.invoiceId))
+      .innerJoin(projects, eq(projects.id, invoices.projectId))
+      .where(inArray(retentionReleases.voucherId, voucherIds)),
+    tx
+      .select({
+        voucherId: partyNettings.voucherId,
+        billId: partyNettings.billId,
+        invoiceProjectName: projects.name,
+      })
+      .from(partyNettings)
+      .leftJoin(invoices, eq(invoices.id, partyNettings.invoiceId))
+      .leftJoin(projects, eq(projects.id, invoices.projectId))
+      .where(inArray(partyNettings.voucherId, voucherIds)),
+  ]);
+
+  const allBillLinks: Array<{ voucherId: string | null; billId: string }> = [
+    ...directBills,
+    ...paymentBills,
+    ...debitNoteBills,
+    ...payableRetentionBills,
+    ...nettingLinks
+      .filter((row): row is typeof row & { billId: string } => Boolean(row.billId))
+      .map((row) => ({ voucherId: row.voucherId, billId: row.billId })),
+  ];
+  const allBillIds = [...new Set(allBillLinks.map((row) => row.billId))];
+
+  const projectNamesByBill = new Map<string, Set<string>>();
+  const activitiesByBill = new Map<string, string[]>();
+  const workersByBill = new Map<string, number>();
+
+  const addUniqueText = (map: Map<string, string[]>, key: string, raw: string | null) => {
+    const textValue = (raw ?? '').trim();
+    if (!textValue) return;
+    const list = map.get(key) ?? [];
+    const lower = textValue.toLowerCase();
+    if (!list.some((item) => item.toLowerCase() === lower)) {
+      list.push(textValue);
+      map.set(key, list);
+    }
+  };
+
+  if (allBillIds.length > 0) {
+    const [billLineProjects, attendanceRows] = await Promise.all([
+      tx
+        .select({ billId: billLines.billId, projectName: projects.name })
+        .from(billLines)
+        .innerJoin(projects, eq(projects.id, billLines.projectId))
+        .where(inArray(billLines.billId, allBillIds)),
+      tx
+        .select({
+          billId: labourAttendance.billedBillId,
+          projectName: projects.name,
+          activity: labourAttendance.activity,
+          workers: labourAttendance.workers,
+        })
+        .from(labourAttendance)
+        .leftJoin(projects, eq(projects.id, labourAttendance.projectId))
+        .where(inArray(labourAttendance.billedBillId, allBillIds))
+        .orderBy(
+          asc(labourAttendance.workDate),
+          asc(labourAttendance.createdAt),
+          asc(labourAttendance.id),
+        ),
+    ]);
+
+    for (const row of billLineProjects) {
+      if (!row.projectName) continue;
+      const set = projectNamesByBill.get(row.billId) ?? new Set<string>();
+      set.add(row.projectName);
+      projectNamesByBill.set(row.billId, set);
+    }
+    for (const row of attendanceRows) {
+      if (!row.billId) continue;
+      if (row.projectName) {
+        const set = projectNamesByBill.get(row.billId) ?? new Set<string>();
+        set.add(row.projectName);
+        projectNamesByBill.set(row.billId, set);
+      }
+      addUniqueText(activitiesByBill, row.billId, row.activity);
+      workersByBill.set(row.billId, (workersByBill.get(row.billId) ?? 0) + row.workers);
+    }
+  }
+
+  const projectNamesByVoucher = new Map<string, Set<string>>();
+  const addVoucherProject = (voucherId: string | null, name: string | null | undefined) => {
+    if (!voucherId || !name) return;
+    const set = projectNamesByVoucher.get(voucherId) ?? new Set<string>();
+    set.add(name);
+    projectNamesByVoucher.set(voucherId, set);
+  };
+
+  for (const row of [
+    ...voucherLineProjects,
+    ...invoiceProjects,
+    ...receiptProjects,
+    ...receiptAllocProjects,
+    ...creditNoteProjects,
+    ...retentionProjects,
+  ]) {
+    addVoucherProject(row.voucherId, row.projectName);
+  }
+  for (const row of nettingLinks) {
+    addVoucherProject(row.voucherId, row.invoiceProjectName);
+  }
+
+  const workTypesByVoucher = new Map<string, string[]>();
+  for (const link of allBillLinks) {
+    if (!link.voucherId) continue;
+    for (const name of projectNamesByBill.get(link.billId) ?? []) {
+      addVoucherProject(link.voucherId, name);
+    }
+    for (const activity of activitiesByBill.get(link.billId) ?? []) {
+      addUniqueText(workTypesByVoucher, link.voucherId, activity);
+    }
+  }
+
+  // Only attach worker counts to direct bill vouchers so payments/adjustments never double-count.
+  const workersByVoucher = new Map<string, number>();
+  for (const link of directBills) {
+    if (!link.voucherId) continue;
+    const count = workersByBill.get(link.billId);
+    if (count != null) {
+      workersByVoucher.set(link.voucherId, (workersByVoucher.get(link.voucherId) ?? 0) + count);
+    }
+  }
+
+  return buildPartyLedger(
+    lines.map((line) => {
+      const projectSet = projectNamesByVoucher.get(line.voucherId);
+      const workTypes = workTypesByVoucher.get(line.voucherId);
+      return {
+        ...line,
+        projectName: projectSet && projectSet.size > 0 ? [...projectSet].join(', ') : null,
+        workType: workTypes && workTypes.length > 0 ? workTypes.join(', ') : null,
+        workers: workersByVoucher.get(line.voucherId) ?? null,
+      };
+    }),
+  );
 }
 
 export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOptions) {
@@ -374,9 +765,7 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
   });
 
   app.get('/c/:companyId/parties', allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, async (tx) =>
-      (await tx.select().from(parties).orderBy(asc(parties.code))).map(toParty),
-    ),
+    withCompany(db, request.company!.id, (tx) => listPartiesInTx(tx, request.company!.id, 'code')),
   );
 
   app.post('/c/:companyId/parties/duplicates', allowed('view'), async (request) => {
@@ -384,7 +773,9 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
     if (!parsed.success) return [];
     const { excludeId, ...fields } = parsed.data;
     const input = normalizePartyInput({ ...EMPTY_PARTY, ...fields });
-    return withCompany(db, request.company!.id, (tx) => duplicatesOf(tx, input, excludeId));
+    return withCompany(db, request.company!.id, (tx) =>
+      duplicatesOf(tx, request.company!.id, input, excludeId),
+    );
   });
 
   app.post('/c/:companyId/parties', allowed('create'), async (request, reply) => {
@@ -404,79 +795,20 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
   app.get('/c/:companyId/parties/:partyId', allowed('view'), async (request, reply) => {
     const params = partyParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const [row] = await withCompany(db, request.company!.id, (tx) =>
-      tx.select().from(parties).where(eq(parties.id, params.data.partyId)),
+    const party = await withCompany(db, request.company!.id, (tx) =>
+      loadPartyInTx(tx, request.company!.id, params.data.partyId),
     );
-    return row ? toParty(row) : reply.code(404).send(NOT_FOUND);
+    return party ?? reply.code(404).send(NOT_FOUND);
   });
 
   app.get('/c/:companyId/parties/:partyId/ledger', allowed('view'), async (request, reply) => {
     const params = partyParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const ledger = await withCompany(db, request.company!.id, async (tx) => {
-      const [party] = await tx
-        .select({ id: parties.id })
-        .from(parties)
-        .where(eq(parties.id, params.data.partyId));
-      if (!party) return null;
-      const lines = await tx
-        .select({
-          voucherId: vouchers.id,
-          voucherNumber: vouchers.number,
-          voucherType: vouchers.type,
-          voucherDate: vouchers.voucherDate,
-          narration: vouchers.narration,
-          lineNo: voucherLines.lineNo,
-          ledgerName: ledgers.name,
-          ledgerNature: ledgers.nature,
-          debitPaise: voucherLines.debitPaise,
-          creditPaise: voucherLines.creditPaise,
-        })
-        .from(voucherLines)
-        .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
-        .innerJoin(ledgers, eq(ledgers.id, voucherLines.ledgerId))
-        .where(and(eq(voucherLines.partyId, party.id), eq(vouchers.status, 'posted')));
-      return buildPartyLedger(lines);
-    });
+    const ledger = await withCompany(db, request.company!.id, (tx) =>
+      loadPartyLedgerInTx(tx, params.data.partyId),
+    );
     return ledger ?? reply.code(404).send(NOT_FOUND);
   });
-
-  app.get(
-    '/c/:companyId/parties/:partyId/work-statement',
-    allowed('view'),
-    async (request, reply) => {
-      const params = partyParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
-      const statement = await withCompany(db, request.company!.id, (tx) =>
-        loadWorkStatementInTx(tx, params.data.partyId),
-      );
-      return statement ?? reply.code(404).send(NOT_FOUND);
-    },
-  );
-
-  app.post(
-    '/c/:companyId/parties/:partyId/work-credits',
-    allowed('create'),
-    async (request, reply) => {
-      const params = partyParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
-      try {
-        const result = await withCompany(db, request.company!.id, (tx) =>
-          creditWorkInTx(
-            tx,
-            request.company!,
-            request.auth!.user,
-            params.data.partyId,
-            request.body,
-          ),
-        );
-        return reply.code(201).send(result);
-      } catch (error) {
-        if (error instanceof WorkStatementError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
 
   app.get('/c/:companyId/parties/:partyId/history', allowed('view'), async (request, reply) => {
     const params = partyParams.safeParse(request.params);
@@ -512,7 +844,7 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
         const params = partyParams.safeParse(request.params);
         if (!params.success) return reply.code(404).send(NOT_FOUND);
         const companyId = request.company!.id;
-        const row = await withCompany(db, companyId, async (tx) => {
+        const party = await withCompany(db, companyId, async (tx) => {
           const [updated] = await tx
             .update(parties)
             .set({ active, updatedAt: new Date() })
@@ -526,15 +858,10 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
               action,
               actor: request.auth!.user,
             });
-            return updated;
           }
-          const [unchanged] = await tx
-            .select()
-            .from(parties)
-            .where(eq(parties.id, params.data.partyId));
-          return unchanged ?? null;
+          return loadPartyInTx(tx, companyId, params.data.partyId);
         });
-        return row ? toParty(row) : reply.code(404).send(NOT_FOUND);
+        return party ?? reply.code(404).send(NOT_FOUND);
       },
     );
   }

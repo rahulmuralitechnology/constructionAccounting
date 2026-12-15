@@ -1,5 +1,6 @@
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,20 +18,33 @@ if ((!certFile || !certPass) && !allowUnsigned) {
   process.exit(1);
 }
 
-execFileSync(
-  'pnpm',
-  ['exec', 'electron-builder', '--win', 'nsis', '--x64', '--config', 'electron-builder.yml', '--publish', 'never'],
-  {
-    cwd: desktopDir,
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      ...(certFile ? { CSC_LINK: certFile } : {}),
-      ...(certPass ? { CSC_KEY_PASSWORD: certPass } : {}),
-    },
-    shell: process.platform === 'win32',
-  },
-);
+process.chdir(desktopDir);
+if (certFile) process.env.CSC_LINK = certFile;
+if (certPass) process.env.CSC_KEY_PASSWORD = certPass;
+
+const desktopReq = createRequire(import.meta.url);
+if (process.platform === 'win32') {
+  // Keep NSIS template include paths under 32-bit makensis.exe's 260-char MAX_PATH.
+  const ebPkgPath = desktopReq.resolve('electron-builder/package.json');
+  const ebReq = createRequire(ebPkgPath);
+  const nsisUtil = ebReq('app-builder-lib/out/targets/nsis/nsisUtil');
+  if (typeof nsisUtil.nsisTemplatesDir === 'string' && nsisUtil.nsisTemplatesDir.length > 180) {
+    const shortTemplatesDir = execSync(`for %I in ("${nsisUtil.nsisTemplatesDir}") do @echo %~sI`, {
+      encoding: 'utf8',
+      shell: 'cmd.exe',
+    }).trim();
+    if (shortTemplatesDir) {
+      nsisUtil.nsisTemplatesDir = shortTemplatesDir;
+    }
+  }
+}
+
+const { build } = desktopReq('electron-builder');
+await build({
+  win: ['nsis'],
+  config: 'electron-builder.yml',
+  publish: 'never',
+});
 
 const expectedManifest = path.join(desktopDir, 'dist-installer', 'latest.yml');
 if (!existsSync(expectedManifest)) {

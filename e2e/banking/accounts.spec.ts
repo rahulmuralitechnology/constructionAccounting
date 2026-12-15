@@ -40,7 +40,6 @@ test.describe('F6.01 Cash and bank accounts', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let year: FinancialYear;
@@ -78,9 +77,7 @@ test.describe('F6.01 Cash and bank accounts', () => {
     company = await createCompanyViaApi(ownerApi, 'Cash Bank');
     accountant = createUser('bank-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('bank-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const years = (await (
       await ownerApi.get(`/api/c/${company.id}/financial-years`)
@@ -136,16 +133,8 @@ test.describe('F6.01 Cash and bank accounts', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const inv = (await created.json()) as Invoice;
-      const submitted = (await (
-        await accountantApi.post(`/api/c/${company.id}/invoices/${inv.id}/submit`)
-      ).json()) as Invoice;
-      const approved = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status()).toBe(200);
       const posted = await accountantApi.post(`/api/c/${company.id}/invoices/${inv.id}/post`, {
-        data: { receivableLedgerId: debtors.id, taxLedgerId: null },
+        data: { receivableLedgerId: debtors.id, taxLedgerId: null, retentionLedgerId: null },
       });
       expect(posted.status(), await posted.text()).toBe(200);
       return (await posted.json()) as Invoice;
@@ -172,19 +161,13 @@ test.describe('F6.01 Cash and bank accounts', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const bill = (await created.json()) as Bill;
-      const submitted = (await (
-        await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
-      ).json()) as Bill;
-      const approved = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status()).toBe(200);
       const posted = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-        data: { payableLedgerId: creditors.id, taxLedgerId: null },
+        data: { payableLedgerId: creditors.id, taxLedgerId: null, tdsLedgerId: null },
       });
       expect(posted.status(), await posted.text()).toBe(200);
-      return (await posted.json()) as Bill;
+      const loaded = (await posted.json()) as Bill;
+      expect(loaded.status).toBe('posted');
+      return loaded;
     };
 
     invoice1 = await postInvoice(d1, 45_000);
@@ -195,7 +178,6 @@ test.describe('F6.01 Cash and bank accounts', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('create bank, cash, and petty cash accounts with opening balances and verify validation', async ({

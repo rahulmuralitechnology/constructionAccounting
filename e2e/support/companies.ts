@@ -6,7 +6,7 @@ import {
   type Company,
   type CompanyRole,
 } from '@ledgerworks/domain';
-import { compose, DEPLOY_URL } from './deployment';
+import { compose, DEPLOY_URL, isNativeE2e, runServerCli } from './deployment';
 
 export interface TestCompany {
   code: string;
@@ -55,12 +55,7 @@ export async function createCompanyViaApi(
 
 /** Grants a user Accountant access to a company. */
 export function grantCompany(email: string, companyCode: string, role: CompanyRole = 'accountant') {
-  compose([
-    'exec',
-    '-T',
-    'api',
-    'node',
-    'dist/cli.js',
+  const cliArgs = [
     'grant-company',
     '--email',
     email,
@@ -68,5 +63,10 @@ export function grantCompany(email: string, companyCode: string, role: CompanyRo
     companyCode,
     '--role',
     role,
-  ]);
+  ];
+  if (isNativeE2e()) {
+    runServerCli(cliArgs);
+  } else {
+    compose(['exec', '-T', 'api', 'node', 'dist/cli.js', ...cliArgs]);
+  }
 }

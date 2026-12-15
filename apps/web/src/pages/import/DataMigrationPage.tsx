@@ -63,13 +63,13 @@ export interface DataMigrationData {
 const HiddenFileInput = styled('input')({
   clip: 'rect(0 0 0 0)',
   clipPath: 'inset(50%)',
-  height: '1px',
+  height: 1,
   overflow: 'hidden',
   position: 'absolute',
   bottom: 0,
   left: 0,
   whiteSpace: 'nowrap',
-  width: '1px',
+  width: 1,
 });
 
 function formatSignedPaise(paise: number): string {

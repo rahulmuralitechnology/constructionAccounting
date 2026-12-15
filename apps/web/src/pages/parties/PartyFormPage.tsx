@@ -48,7 +48,7 @@ import {
   type StoredDocument,
   type TaxCode,
   type TdsSectionConfig,
-  taxCodeLabel,
+  // taxCodeLabel,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import {
@@ -59,14 +59,12 @@ import {
   updateParty,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
-import { mergeTdsSectionOptions } from '../tax/tdsUtils';
+// import { mergeTdsSectionOptions } from '../tax/tdsUtils';
 import { PartyDocuments } from './PartyDocuments';
 import { EmployeeAdvancesSection } from './EmployeeAdvancesSection';
 import { EmployeeReimbursementsSection } from './EmployeeReimbursementsSection';
 import { PartyLedgerSection } from './PartyLedgerSection';
 import { PartyNettingsSection } from './PartyNettingsSection';
-import { PartyWorkStatementSection } from './PartyWorkStatementSection';
-import { ClientBillsSection } from '../../components/ClientBillsSection';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
@@ -191,8 +189,6 @@ function PartyForm({
   reimbursements,
   documents,
   grades,
-  taxCodes = [],
-  tdsSections = [],
 }: PartyData) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -215,7 +211,7 @@ function PartyForm({
   const availableGrades = sortEmployeeGrades(
     grades.filter((grade) => grade.active || grade.id === values.gradeId),
   );
-  const tdsSectionOptions = mergeTdsSectionOptions(tdsSections, values.defaultTdsSection);
+  // const tdsSectionOptions = mergeTdsSectionOptions(tdsSections, values.defaultTdsSection);
 
   function field(name: TextKey | 'paymentTermsDays', label: string, props: TextFieldProps = {}) {
     return (
@@ -313,7 +309,7 @@ function PartyForm({
   }
 
   return (
-    <Container component="main" maxWidth="md" sx={{ py: 4 }}>
+    <Container component="main" maxWidth={party ? 'xl' : 'md'} sx={{ py: 4 }}>
       <Stack component="form" spacing={3} onSubmit={handleSubmit} noValidate>
         <Box>
           <Button startIcon={<ArrowBackIcon />} onClick={() => navigate(listPath)} sx={{ mb: 1 }}>
@@ -327,12 +323,20 @@ function PartyForm({
               {isNew ? 'New contact' : party.name}
             </Typography>
             {party && (
-              <Chip
-                label={party.active ? 'Active' : 'Inactive'}
-                color={party.active ? 'success' : 'default'}
-                size="small"
-                aria-label="Contact status"
-              />
+              <>
+                <Chip
+                  label={party.active ? 'Active' : 'Inactive'}
+                  color={party.active ? 'success' : 'default'}
+                  size="small"
+                  aria-label="Contact status"
+                />
+                <Chip
+                  label={party.type === 'customer' ? 'This company only' : 'All companies'}
+                  variant="outlined"
+                  size="small"
+                  aria-label="Contact scope"
+                />
+              </>
             )}
           </Stack>
           <PageHelpLine />
@@ -438,7 +442,12 @@ function PartyForm({
                 }));
               }}
               error={Boolean(errors.type)}
-              helperText={errors.type}
+              helperText={
+                errors.type ??
+                (values.type === 'customer'
+                  ? 'Clients are accessible only in this company.'
+                  : 'Accessible across all companies.')
+              }
             >
               {PARTY_TYPES.map((option) => (
                 <MenuItem key={option.value} value={option.value}>
@@ -512,76 +521,10 @@ function PartyForm({
           </Grid>
         </Section>
 
-        <Section
-          step={3}
-          title="Tax details (GST & TDS)"
-          optional
-          subtitle="Skip if this contact is unregistered or you don't have their GSTIN yet."
-        >
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            {field('pan', 'PAN', { slotProps: { htmlInput: { maxLength: 10 } } })}
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            {field('gstin', 'GSTIN', { slotProps: { htmlInput: { maxLength: 15 } } })}
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <TextField
-              select
-              fullWidth
-              label="Default tax code"
-              name="defaultTaxCodeId"
-              value={values.defaultTaxCodeId}
-              disabled={!editable}
-              onChange={(event) => {
-                setValues((current) => ({ ...current, defaultTaxCodeId: event.target.value }));
-                setErrors((current) => ({ ...current, defaultTaxCodeId: undefined }));
-              }}
-              error={Boolean(errors.defaultTaxCodeId)}
-              helperText={
-                errors.defaultTaxCodeId ??
-                'Optional fallback tax code for bills or invoices with this party.'
-              }
-            >
-              <MenuItem value="">None</MenuItem>
-              {taxCodes
-                .filter((tc) => tc.active || tc.id === values.defaultTaxCodeId)
-                .map((tc) => (
-                  <MenuItem key={tc.id} value={tc.id}>
-                    {taxCodeLabel(tc)}
-                  </MenuItem>
-                ))}
-            </TextField>
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <TextField
-              select
-              fullWidth
-              label="Default TDS section"
-              name="defaultTdsSection"
-              value={values.defaultTdsSection}
-              disabled={!editable}
-              onChange={(event) => {
-                setValues((current) => ({ ...current, defaultTdsSection: event.target.value }));
-                setErrors((current) => ({ ...current, defaultTdsSection: undefined }));
-              }}
-              error={Boolean(errors.defaultTdsSection)}
-              helperText={
-                errors.defaultTdsSection ??
-                'Optional default TDS section applied on supplier bills.'
-              }
-            >
-              <MenuItem value="">None</MenuItem>
-              {tdsSectionOptions.map((option) => (
-                <MenuItem key={option.value} value={option.value}>
-                  {option.label}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Grid>
-        </Section>
+        {/* Tax details (GST & TDS) hidden while tax is disabled */}
 
         <Section
-          step={4}
+          step={3}
           title="Payment terms & credit limit"
           optional
           subtitle="Auto-fills due dates on new bills and invoices."
@@ -656,57 +599,9 @@ function PartyForm({
           />
         </Box>
       )}
-      {party && party.type === 'customer' && can(company.role, 'accounting', 'post') && (
-        <Paper variant="outlined" sx={{ mt: 3, p: { xs: 2, sm: 3 } }}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-          >
-            <Box>
-              <Typography variant="h6" component="h2">
-                Money received
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Record an amount received from this client against one of their projects.
-              </Typography>
-            </Box>
-            <Button
-              variant="contained"
-              disabled={isOfflinePostingBlocked}
-              component={RouterLink}
-              to={`/c/${company.id}/receipts/new?partyId=${party.id}`}
-            >
-              Add received amount
-            </Button>
-          </Stack>
-        </Paper>
-      )}
-      {party && party.type === 'customer' && (
-        <Box sx={{ mt: 3 }}>
-          <ClientBillsSection
-          isOwner={company.role === null}
-            key={party.id}
-            companyId={company.id}
-            partyId={party.id}
-            projectId={null}
-            canCreate={!isOfflineReadOnly && can(company.role, 'accounting', 'create')}
-          />
-        </Box>
-      )}
-      {party && party.type !== 'customer' && (
-        <Box sx={{ mt: 3 }}>
-          <PartyWorkStatementSection
-            key={party.id}
-            companyId={company.id}
-            partyId={party.id}
-            canCredit={!isOfflineReadOnly && can(company.role, 'accounting', 'create')}
-          />
-        </Box>
-      )}
       {party && ledger && (
         <Box sx={{ mt: 3 }}>
-          <PartyLedgerSection companyId={company.id} ledger={ledger} />
+          <PartyLedgerSection company={company} party={party} ledger={ledger} />
         </Box>
       )}
       {party && (

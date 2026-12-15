@@ -25,8 +25,7 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import dayjs, { type Dayjs } from 'dayjs';
 import {
   BILLABLE_COST_SOURCE_LABELS,
-  GST_RATES,
-  INDIAN_STATES,
+  // GST_RATES,
   PROJECT_BILLING_MARKUP_TYPES,
   QUANTITY_SCALE,
   computeCostPlusBreakdown,
@@ -103,10 +102,8 @@ export function ExactCostBillingDialog({
     dayjs(dueDateFor(todayInIndia(), DEFAULT_TERMS_DAYS)),
   );
   const [dueEdited, setDueEdited] = useState(false);
-  const [placeOfSupply, setPlaceOfSupply] = useState<string>(
-    companyStateCode || INDIAN_STATES[0].code,
-  );
-  const [taxRate, setTaxRate] = useState<number>(0);
+  const placeOfSupply = client?.stateCode || companyStateCode || '';
+  const taxRate = 0;
   const [narration, setNarration] = useState('');
   const [markupType, setMarkupType] = useState<ProjectBillingMarkupType>('none');
   const [markupRateText, setMarkupRateText] = useState('');
@@ -132,8 +129,7 @@ export function ExactCostBillingDialog({
     setInvoiceDate(dayjs(today));
     setDueDate(dayjs(dueDateFor(today, terms)));
     setDueEdited(false);
-    setPlaceOfSupply(client?.stateCode || companyStateCode || INDIAN_STATES[0].code);
-    setTaxRate(0);
+    // setTaxRate(0);
     setNarration('');
 
     if (
@@ -229,6 +225,11 @@ export function ExactCostBillingDialog({
       siteId: summary.singleSiteId,
     };
 
+    const validationPayload = {
+      ...basePayload,
+      incomeLedgerId: basePayload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
+    };
+
     if (isCostPlus) {
       const payload = {
         ...basePayload,
@@ -236,10 +237,19 @@ export function ExactCostBillingDialog({
         billingMarkupRateBp: parsedRateBp,
         billingMarkupFixedPaise: parsedFixedPaise,
       };
-      const validation = validateCostPlusBilling(orderedItems, payload, {
-        refs: payload.items,
-        requireMarkup: true,
-      });
+      const validation = validateCostPlusBilling(
+        orderedItems,
+        {
+          ...validationPayload,
+          billingMarkupType: markupType,
+          billingMarkupRateBp: parsedRateBp,
+          billingMarkupFixedPaise: parsedFixedPaise,
+        },
+        {
+          refs: payload.items,
+          requireMarkup: true,
+        },
+      );
       if (Object.keys(validation.fieldErrors).length > 0 || !validation.invoiceInput) {
         setErrors(validation.fieldErrors);
         setSubmitError(
@@ -272,7 +282,7 @@ export function ExactCostBillingDialog({
       return;
     }
 
-    const validation = validateExactCostBilling(orderedItems, basePayload, {
+    const validation = validateExactCostBilling(orderedItems, validationPayload, {
       refs: basePayload.items,
     });
     if (Object.keys(validation.fieldErrors).length > 0 || !validation.invoiceInput) {
@@ -334,13 +344,14 @@ export function ExactCostBillingDialog({
           <Stack spacing={2.5} sx={{ mt: 1 }}>
             <Typography variant="body2" color="text.secondary">
               {isCostPlus
-                ? 'Selected costs plus the contract markup form the pre-tax invoice subtotal, with GST calculated after markup. Once created, the source records are locked against editing, re-classification, or re-billing.'
-                : 'Each selected cost is invoiced at its exact pre-tax amount with tax added separately. Once created, the source records are locked against editing, re-classification, or re-billing.'}
+                ? 'Selected costs plus the contract markup form the invoice subtotal. Once created, the source records are locked against editing, re-classification, or re-billing.'
+                : 'Each selected cost is invoiced at its exact amount. Once created, the source records are locked against editing, re-classification, or re-billing.'}
             </Typography>
 
             {incomeLedgers.length === 0 ? (
-              <Alert severity="warning">
-                Create an active income ledger under Chart of accounts before billing costs.
+              <Alert severity="info">
+                No income account yet — default &quot;Contract Billing&quot; will be created
+                automatically.
               </Alert>
             ) : null}
 
@@ -388,7 +399,7 @@ export function ExactCostBillingDialog({
                   {!isCostPlus ? (
                     <Stack spacing={0.5} sx={{ alignItems: { sm: 'flex-end' } }}>
                       <Typography variant="caption" color="text.secondary">
-                        Pre-tax recoverable cost
+                        Recoverable cost
                       </Typography>
                       <Typography
                         variant="h6"
@@ -433,13 +444,13 @@ export function ExactCostBillingDialog({
                     </Grid>
                     <Grid size={{ xs: 12, sm: 4 }}>
                       <Typography variant="caption" color="text.secondary" component="p">
-                        Pre-tax invoice subtotal
+                        Invoice subtotal
                       </Typography>
                       <Typography
                         variant="h6"
                         fontWeight={700}
                         color="primary.main"
-                        aria-label="Pre-tax invoice subtotal"
+                        aria-label="Invoice subtotal"
                       >
                         {formatPaise(breakdown.preTaxSubtotalPaise)}
                       </Typography>
@@ -450,7 +461,7 @@ export function ExactCostBillingDialog({
             </Paper>
 
             <Grid container spacing={2}>
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12 }}>
                 <Autocomplete
                   options={incomeLedgers}
                   value={incomeLedger}
@@ -461,50 +472,19 @@ export function ExactCostBillingDialog({
                     <TextField
                       {...params}
                       label="Income ledger"
-                      required
+                      required={incomeLedgers.length > 0}
                       error={Boolean(errors.incomeLedgerId)}
-                      helperText={errors.incomeLedgerId}
+                      helperText={
+                        errors.incomeLedgerId ??
+                        (incomeLedgers.length === 0
+                          ? 'Default "Contract Billing" will be created automatically'
+                          : undefined)
+                      }
                     />
                   )}
                 />
               </Grid>
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="Place of supply"
-                  value={placeOfSupply}
-                  onChange={(event) => setPlaceOfSupply(event.target.value)}
-                  error={Boolean(errors.placeOfSupply)}
-                  helperText={errors.placeOfSupply}
-                  fullWidth
-                >
-                  {INDIAN_STATES.map((state) => (
-                    <MenuItem key={state.code} value={state.code}>
-                      {state.code} · {state.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="GST rate"
-                  value={taxRate}
-                  onChange={(event) => setTaxRate(Number(event.target.value))}
-                  error={Boolean(errors.taxRate)}
-                  helperText={
-                    errors.taxRate ??
-                    (isCostPlus ? 'Calculated after markup' : 'Added separately to pre-tax cost')
-                  }
-                  fullWidth
-                >
-                  {GST_RATES.map((rate) => (
-                    <MenuItem key={rate} value={rate}>
-                      {rate}%
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+              {/* GST rate field hidden — tax features disabled */}
               <Grid size={{ xs: 12, sm: 4 }}>
                 <DatePicker
                   label="Invoice date"
@@ -594,7 +574,7 @@ export function ExactCostBillingDialog({
                       htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
                     }}
                     error={Boolean(errors.billingMarkupRateBp)}
-                    helperText={errors.billingMarkupRateBp ?? 'Applied before GST'}
+                    helperText={errors.billingMarkupRateBp ?? 'Applied on recoverable cost'}
                     fullWidth
                   />
                 </Grid>
@@ -610,7 +590,7 @@ export function ExactCostBillingDialog({
                       htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
                     }}
                     error={Boolean(errors.billingMarkupFixedPaise)}
-                    helperText={errors.billingMarkupFixedPaise ?? 'Added before GST'}
+                    helperText={errors.billingMarkupFixedPaise ?? 'Added to recoverable cost'}
                     fullWidth
                   />
                 </Grid>
@@ -633,7 +613,7 @@ export function ExactCostBillingDialog({
                     <TableCell>Date</TableCell>
                     <TableCell>Invoice line description</TableCell>
                     <TableCell align="right">
-                      {isCostPlus ? 'Pre-tax amount' : 'Exact cost'}
+                      {isCostPlus ? 'Amount' : 'Exact cost'}
                     </TableCell>
                   </TableRow>
                 </TableHead>
@@ -678,7 +658,7 @@ export function ExactCostBillingDialog({
                     <TableCell colSpan={4} align="right">
                       <Typography variant="subtitle2">
                         {isCostPlus
-                          ? 'Pre-tax invoice subtotal (cost + markup)'
+                          ? 'Invoice subtotal (cost + markup)'
                           : 'Subtotal at exact cost'}
                       </Typography>
                     </TableCell>
@@ -704,7 +684,7 @@ export function ExactCostBillingDialog({
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || !summary.canBill || incomeLedgers.length === 0}
+            disabled={saving || !summary.canBill}
           >
             {saving ? 'Creating invoice...' : 'Create invoice'}
           </Button>

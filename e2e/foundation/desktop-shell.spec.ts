@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { Company } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, grantCompany } from '../support/companies';
+import { createCompanyViaApi } from '../support/companies';
 import { createUser, DEPLOY_URL } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
 import {
@@ -104,7 +104,6 @@ test.describe('F0.12 Windows app shell (online)', () => {
 
   test('signs in and navigates the same menus as the web app', async ({ playwright, appPage }) => {
     const owner = createUser('shell-owner', { owner: true });
-    const admin = createUser('shell-admin');
     const ownerApi = await playwright.request.newContext({
       baseURL: DEPLOY_URL,
       ignoreHTTPSErrors: true,
@@ -113,25 +112,28 @@ test.describe('F0.12 Windows app shell (online)', () => {
       data: { email: owner.email, password: owner.password },
     });
     const company: Company = await createCompanyViaApi(ownerApi, 'Shell');
-    grantCompany(admin.email, company.code);
     await ownerApi.dispose();
 
     // The same user in the browser, for comparison.
     const browser = await playwright.chromium.launch();
     const web = await browser.newPage({ baseURL: DEPLOY_URL, ignoreHTTPSErrors: true });
     await web.goto('/');
-    await signIn(web, admin);
+    await signIn(web, owner);
     await openHome(web);
     const webMenu = await mainMenu(web).getByRole('button').allInnerTexts();
     await browser.close();
-    // Two-role model: managing users is owner-only, so the accountant's menu has no Users item.
-    expect(webMenu).toEqual(expect.arrayContaining(['Security settings']));
-    expect(webMenu).not.toContain('Users');
+    expect(webMenu).toEqual(expect.arrayContaining(['Users', 'Security settings']));
 
     // Desktop: signs in over the bridge and shows the same menu.
-    await signIn(appPage, admin);
+    await signIn(appPage, owner);
     await openHome(appPage);
     expect(await mainMenu(appPage).getByRole('button').allInnerTexts()).toEqual(webMenu);
+
+    await mainMenu(appPage).getByRole('button', { name: 'Users' }).click();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+    await expect(appPage.getByRole('grid', { name: 'Users' })).toBeVisible();
+    await appPage.goBack();
+    await openHome(appPage);
 
     await mainMenu(appPage).getByRole('button', { name: 'Security settings' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();

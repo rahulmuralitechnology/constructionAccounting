@@ -41,9 +41,6 @@ describe('project profitability', () => {
         { id: 'inv-1', status: 'posted', subtotalPaise: rupee(400_000) },
         { id: 'inv-2', status: 'posted', subtotalPaise: rupee(200_000) },
         { id: 'inv-draft', status: 'draft', subtotalPaise: rupee(150_000) },
-        { id: 'inv-sub', status: 'submitted', subtotalPaise: rupee(50_000) },
-        { id: 'inv-app', status: 'approved', subtotalPaise: rupee(50_000) },
-        { id: 'inv-rej', status: 'rejected', subtotalPaise: rupee(50_000) },
       ],
       postedCreditNotes: [
         { id: 'cn-1', invoiceId: 'inv-1', amountPaise: rupee(50_000) },

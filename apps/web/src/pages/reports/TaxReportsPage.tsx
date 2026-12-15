@@ -340,17 +340,6 @@ function TaxReportsView({
         valueFormatter: (value: string) => value || '—',
       },
       {
-        field: 'placeOfSupply',
-        headerName: 'Place of supply',
-        width: 170,
-        valueGetter: (_, row) =>
-          row.placeOfSupply
-            ? row.placeOfSupplyName
-              ? `${row.placeOfSupply} · ${row.placeOfSupplyName}`
-              : row.placeOfSupply
-            : '—',
-      },
-      {
         field: 'supplyType',
         headerName: 'Supply type',
         width: 165,
@@ -409,17 +398,6 @@ function TaxReportsView({
         headerName: 'GSTIN',
         width: 165,
         valueFormatter: (value: string) => value || '—',
-      },
-      {
-        field: 'placeOfSupply',
-        headerName: 'Place of supply',
-        width: 170,
-        valueGetter: (_, row) =>
-          row.placeOfSupply
-            ? row.placeOfSupplyName
-              ? `${row.placeOfSupply} · ${row.placeOfSupplyName}`
-              : row.placeOfSupply
-            : '—',
       },
       {
         field: 'inputTaxEligible',

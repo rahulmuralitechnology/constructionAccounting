@@ -116,7 +116,7 @@ export function CancelAndFixDialog({
               multiline
               minRows={2}
               label="Reason for cancelling / fixing"
-              placeholder="e.g. Wrong unit rate billed or wrong tax code selected"
+              placeholder="e.g. Wrong unit rate billed or wrong quantity entered"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />

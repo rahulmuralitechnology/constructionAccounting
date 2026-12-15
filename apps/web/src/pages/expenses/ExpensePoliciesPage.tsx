@@ -229,9 +229,9 @@ export function ExpensePoliciesPage() {
 
         <Typography color="text.secondary">
           Configure spending limits by TA/DA claim line type and employee grade or by office expense
-          category, and enforce mandatory receipt evidence before submission. Claims or expenses
-          exceeding a spending limit can still be submitted when required receipts are attached, and
-          display policy flags to approvers.
+          category, and enforce mandatory receipt evidence before posting. Claims or expenses
+          exceeding a spending limit can still be posted when required receipts are attached, with
+          policy flags recorded on the entry.
         </Typography>
 
         <Paper variant="outlined">
@@ -456,7 +456,7 @@ function ExpensePolicyDialog({
                     helperText={
                       errors.claimLineType ?? 'Leave as All claim line types for a default cap'
                     }
-                    slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                    slotProps={{ select: { displayEmpty: true } }}
                   >
                     <MenuItem value="">All claim line types</MenuItem>
                     {ACTUAL_EXPENSE_LINE_TYPES.map((option) => (
@@ -482,7 +482,7 @@ function ExpensePolicyDialog({
                     helperText={
                       errors.gradeId ?? 'Specific grade rule overrides All grades for the same type'
                     }
-                    slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                    slotProps={{ select: { displayEmpty: true } }}
                   >
                     <MenuItem value="">All grades</MenuItem>
                     {grades
@@ -511,7 +511,7 @@ function ExpensePolicyDialog({
                   errors.categoryId ??
                   'Leave as All office expense categories for a company-wide default rule'
                 }
-                slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                slotProps={{ select: { displayEmpty: true } }}
               >
                 <MenuItem value="">All office expense categories</MenuItem>
                 {categories
@@ -536,7 +536,7 @@ function ExpensePolicyDialog({
               error={Boolean(errors.limitPaise)}
               helperText={
                 errors.limitPaise ??
-                'Optional: exceeding this amount flags the claim or expense for approver review'
+                'Optional: exceeding this amount shows a policy warning on the claim or expense'
               }
               slotProps={{
                 htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },

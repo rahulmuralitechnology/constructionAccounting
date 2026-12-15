@@ -6,10 +6,10 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import MenuItem from '@mui/material/MenuItem';
+// import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import { taxCodeLabel, type LedgerGroup, type TaxCode } from '@ledgerworks/domain';
+import { type Ledger, type LedgerGroup, type TaxCode } from '@ledgerworks/domain';
 import { ApiError, createLedger, createLedgerGroup } from '../../api';
 import { GroupSelect } from './GroupSelect';
 
@@ -26,6 +26,7 @@ function NameAndGroupDialog({
   submitLabel,
   groups,
   initialGroupId,
+  initialName,
   groupField,
   extraFields,
   onSubmit,
@@ -37,18 +38,20 @@ function NameAndGroupDialog({
   submitLabel: string;
   groups: LedgerGroup[];
   initialGroupId: string;
+  initialName?: string;
   groupField: 'groupId' | 'parentId';
   extraFields?: ReactNode;
   onSubmit: (name: string, groupId: string) => Promise<void>;
   onClose: () => void;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
   const [groupId, setGroupId] = useState(initialGroupId);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     setSaving(true);
     setErrors({});
     try {
@@ -103,8 +106,10 @@ function NameAndGroupDialog({
 export function NewLedgerDialog({
   companyId,
   groups,
-  taxCodes = [],
   initialGroupId,
+  initialName,
+  title = 'New ledger',
+  submitLabel = 'Create ledger',
   onClose,
   onCreated,
 }: {
@@ -112,47 +117,31 @@ export function NewLedgerDialog({
   groups: LedgerGroup[];
   taxCodes?: TaxCode[];
   initialGroupId?: string;
+  initialName?: string;
+  title?: string;
+  submitLabel?: string;
   onClose: () => void;
-  onCreated: () => void;
+  onCreated: (ledger: Ledger) => void;
 }) {
-  const [defaultTaxCodeId, setDefaultTaxCodeId] = useState('');
-  const activeTaxCodes = taxCodes.filter((tc) => tc.active);
   const assets = groups.find((group) => group.isPrimary && group.nature === 'asset');
   return (
     <NameAndGroupDialog
-      title="New ledger"
+      title={title}
       nameLabel="Ledger name"
       groupLabel="Group"
-      submitLabel="Create ledger"
+      submitLabel={submitLabel}
       groups={groups}
       initialGroupId={initialGroupId ?? assets?.id ?? ''}
+      initialName={initialName}
       groupField="groupId"
-      extraFields={
-        taxCodes.length > 0 ? (
-          <TextField
-            select
-            fullWidth
-            label="Default tax code"
-            value={defaultTaxCodeId}
-            onChange={(event) => setDefaultTaxCodeId(event.target.value)}
-          >
-            <MenuItem value="">None</MenuItem>
-            {activeTaxCodes.map((tc) => (
-              <MenuItem key={tc.id} value={tc.id}>
-                {taxCodeLabel(tc)}
-              </MenuItem>
-            ))}
-          </TextField>
-        ) : undefined
-      }
       onClose={onClose}
       onSubmit={async (name, groupId) => {
-        await createLedger(companyId, {
-          name,
+        const created = await createLedger(companyId, {
+          name: name.trim(),
           groupId,
-          defaultTaxCodeId: defaultTaxCodeId || null,
+          defaultTaxCodeId: null,
         });
-        onCreated();
+        onCreated(created);
       }}
     />
   );

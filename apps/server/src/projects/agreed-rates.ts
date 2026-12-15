@@ -20,7 +20,6 @@ import {
   validateAgreedRateBilling,
   validateRateSchedule,
   validateWorkEntry,
-  workEntryApprovalError,
   diffRecords,
   type AgreedRateBillingInput,
   type CompanySummary,
@@ -31,10 +30,10 @@ import {
   type ProjectRateScheduleInput,
   type ProjectWorkEntry,
   type ProjectWorkEntryInput,
-  type WorkEntryStatus,
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { ensureDefaultIncomeLedgerInTx } from '../chart/chart';
 import {
   checkInvoiceReferences,
   INVOICE_AUDIT_FIELDS,
@@ -201,11 +200,9 @@ export async function loadWorkEntriesByProjectInTx(
       description: r.row.description,
       quantityMilli: r.row.quantityMilli,
       amountPaise: agreedRateAmountPaise(r.row.quantityMilli, r.ratePaise),
-      status: (r.row.status === 'approved' ? 'approved' : 'draft') as WorkEntryStatus,
       isBillable: r.row.isBillable,
       billedInvoiceId: r.row.billedInvoiceId,
       billedInvoiceNumber: r.billedInvoiceNumber ?? null,
-      approvedAt: r.row.approvedAt ? r.row.approvedAt.toISOString() : null,
       createdAt: r.row.createdAt.toISOString(),
       updatedAt: r.row.updatedAt.toISOString(),
     });
@@ -417,9 +414,6 @@ export async function createWorkEntryInTx(
     workDate: input.workDate,
     description: input.description,
     quantityMilli: input.quantityMilli,
-    status: 'approved',
-    approvedBy: actor.id,
-    approvedAt: new Date(),
     isBillable: input.isBillable,
     createdBy: actor.id,
   });
@@ -570,52 +564,6 @@ export async function toggleWorkEntryBillableInTx(
   return detail!;
 }
 
-export async function approveWorkEntryInTx(
-  tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
-  actor: AuthUser,
-  project: ProjectDetail,
-  entryId: string,
-): Promise<ProjectDetail> {
-  if (!UUID_RE.test(entryId)) {
-    throw new AgreedRateError(404, { code: 'NOT_FOUND', message: 'Work entry not found.' });
-  }
-  const [row] = await tx
-    .select()
-    .from(projectWorkEntries)
-    .where(and(eq(projectWorkEntries.id, entryId), eq(projectWorkEntries.projectId, project.id)))
-    .for('update');
-  if (!row) {
-    throw new AgreedRateError(404, { code: 'NOT_FOUND', message: 'Work entry not found.' });
-  }
-  const problem = workEntryApprovalError({
-    status: row.status === 'approved' ? 'approved' : 'draft',
-    billedInvoiceId: row.billedInvoiceId,
-  });
-  if (problem) {
-    throw new AgreedRateError(409, { code: 'CONFLICT', message: problem });
-  }
-
-  const now = new Date();
-  await tx
-    .update(projectWorkEntries)
-    .set({ status: 'approved', approvedBy: actor.id, approvedAt: now, updatedAt: now })
-    .where(eq(projectWorkEntries.id, row.id));
-
-  const entry = (project.workEntries ?? []).find((e) => e.id === row.id);
-  await recordAudit(tx, {
-    companyId: company.id,
-    entityType: 'project',
-    entityId: project.id,
-    action: 'approve',
-    actor,
-    summary: `Approved work entry on ${row.workDate}: ${entry?.itemName ?? ''} — ${formatQuantity(row.quantityMilli)} ${entry?.unit ?? 'units'} (${formatPaise(entry?.amountPaise ?? 0)}).`,
-  });
-
-  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
-  return detail!;
-}
-
 export async function createAgreedRateInvoiceInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,
@@ -630,7 +578,7 @@ export async function createAgreedRateInvoiceInTx(
   const data = parsed.data;
   const rawIds = data.workEntryIds.map((id) => id.trim()).filter(Boolean);
   if (rawIds.length === 0) {
-    throw invalid({ workEntryIds: 'Select at least one approved work entry to invoice.' });
+    throw invalid({ workEntryIds: 'Select at least one work entry to invoice.' });
   }
   if (rawIds.some((id) => !UUID_RE.test(id))) {
     throw invalid({ workEntryIds: 'Select valid work entries.' });
@@ -658,10 +606,14 @@ export async function createAgreedRateInvoiceInTx(
     .where(eq(companies.id, company.id));
   const interState = isInterState(companyRow?.stateCode ?? '', data.placeOfSupply.trim());
 
+  const requestedIncomeLedgerId = data.incomeLedgerId?.trim() ?? '';
+  const incomeLedgerId =
+    requestedIncomeLedgerId || (await ensureDefaultIncomeLedgerInTx(tx, company.id)).id;
+
   const billingInput: AgreedRateBillingInput = {
     workEntryIds: rawIds,
     partyId: data.partyId ?? null,
-    incomeLedgerId: data.incomeLedgerId ?? null,
+    incomeLedgerId,
     taxRate: data.taxRate ?? null,
     invoiceDate: data.invoiceDate.trim(),
     dueDate: data.dueDate.trim(),
@@ -722,7 +674,6 @@ export async function createAgreedRateInvoiceInTx(
         inArray(projectWorkEntries.id, uniqueIds),
         eq(projectWorkEntries.projectId, project.id),
         isNull(projectWorkEntries.billedInvoiceId),
-        eq(projectWorkEntries.status, 'approved'),
         eq(projectWorkEntries.isBillable, true),
       ),
     )
@@ -754,7 +705,7 @@ export async function createAgreedRateInvoiceInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Billed ${uniqueIds.length} approved ${noun} on agreed-rate invoice ${created.invoiceNumber} (${formatPaise(created.subtotalPaise)}).`,
+    summary: `Billed ${uniqueIds.length} ${noun} on agreed-rate invoice ${created.invoiceNumber} (${formatPaise(created.subtotalPaise)}).`,
   });
 
   return created;

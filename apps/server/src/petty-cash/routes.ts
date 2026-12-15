@@ -28,8 +28,10 @@ import {
   isInvoiceableParty,
   isPettyCashFundInProjectScope,
   isProjectScoped,
+  nextPettyCashHandoverNumbers,
   nextPettyCashReconciliationNumber,
   nextPettyCashReplenishmentNumber,
+  nextPettyCashReturnNumber,
   nextPettyCashVoucherNumber,
   normalizeBillableStatus,
   partyLabel,
@@ -38,17 +40,23 @@ import {
   PETTY_CASH_RECONCILIATION_STATUS_LABELS,
   pettyCashCustodianLabel,
   pettyCashFundAuditView,
+  pettyCashHandoverNarration,
+  pettyCashHandoverPostingLines,
   pettyCashReconciliationNarration,
   pettyCashReconciliationPostingLines,
   pettyCashReplenishmentNarration,
   pettyCashReplenishmentPostingLines,
+  pettyCashReturnNarration,
+  pettyCashReturnPostingLines,
   pettyCashVoucherNarration,
   pettyCashVoucherPostingLines,
   summarizePettyCashMovements,
   toPettyCashFundSummary,
   validatePettyCashFund,
+  validatePettyCashHandover,
   validatePettyCashReconciliation,
   validatePettyCashReplenishment,
+  validatePettyCashReturn,
   validatePettyCashVoucher,
   type BillableStatus,
   type PaymentMode,
@@ -57,9 +65,12 @@ import {
   type PettyCashFund,
   type PettyCashFundInput,
   type PettyCashFundSummary,
+  type PettyCashHandoverInput,
   type PettyCashReconciliation,
   type PettyCashReconciliationInput,
   type PettyCashReplenishmentInput,
+  type PettyCashReturnInput,
+  type PettyCashSpendKind,
   type PettyCashVoucherInput,
   type ProjectCostCategory,
   type StoredDocument,
@@ -102,6 +113,7 @@ const createFundBody = z.object({
   custodianId: z.string().max(100).default(''),
   ledgerId: z.string().max(100).default(''),
   authorizedFloatPaise: z.number().default(Number.NaN),
+  allowOverspend: z.boolean().optional(),
   departmentId: z.string().max(100).nullable().optional(),
   projectId: z.string().max(100).nullable().optional(),
   siteId: z.string().max(100).nullable().optional(),
@@ -112,6 +124,7 @@ const updateFundBody = z.object({
   name: z.string().max(200).optional(),
   custodianId: z.string().max(100).optional(),
   authorizedFloatPaise: z.number().optional(),
+  allowOverspend: z.boolean().optional(),
   departmentId: z.string().max(100).nullable().optional(),
   projectId: z.string().max(100).nullable().optional(),
   siteId: z.string().max(100).nullable().optional(),
@@ -130,7 +143,8 @@ const replenishmentBody = z.object({
 
 const voucherBody = z.object({
   entryDate: z.string().max(30).default(''),
-  categoryId: z.string().max(100).default(''),
+  spendKind: z.enum(['site_expense', 'self_ta']).optional(),
+  categoryId: z.string().max(100).nullable().optional(),
   expenseLedgerId: z.string().max(100).default(''),
   amountPaise: z.number().default(Number.NaN),
   payeeName: z.string().max(240).default(''),
@@ -144,6 +158,24 @@ const voucherBody = z.object({
   costCategory: z.string().max(40).nullable().optional(),
   billableStatus: z.string().max(40).optional(),
   clientId: z.string().max(100).nullable().optional(),
+});
+
+const returnBody = z.object({
+  entryDate: z.string().max(30).default(''),
+  amountPaise: z.number().default(Number.NaN),
+  mode: z.string().max(30).default(''),
+  reference: z.string().max(200).default(''),
+  destinationLedgerId: z.string().max(100).default(''),
+  narration: z.string().max(1000).default(''),
+});
+
+const handoverBody = z.object({
+  entryDate: z.string().max(30).default(''),
+  targetFundId: z.string().max(100).default(''),
+  amountPaise: z.number().default(Number.NaN),
+  mode: z.string().max(30).optional(),
+  reference: z.string().max(200).default(''),
+  narration: z.string().max(1000).default(''),
 });
 
 const reconciliationBody = z.object({
@@ -177,9 +209,12 @@ function invalid(errors: Record<string, string>): PettyCashError {
     errors.authorizedFloatPaise ??
     errors.entryDate ??
     errors.countDate ??
+    errors.spendKind ??
     errors.categoryId ??
     errors.expenseLedgerId ??
     errors.sourceLedgerId ??
+    errors.destinationLedgerId ??
+    errors.targetFundId ??
     errors.adjustmentLedgerId ??
     errors.amountPaise ??
     errors.countedPaise ??
@@ -226,15 +261,39 @@ const entryDeptAlias = alias(dimensionValues, 'pc_entry_dept');
 const entrySiteAlias = alias(dimensionValues, 'pc_entry_site');
 const entryClientAlias = alias(parties, 'pc_entry_client');
 const entryBilledInvoiceAlias = alias(invoices, 'pc_entry_billed_invoice');
+const entryCounterpartyFundAlias = alias(pettyCashFunds, 'pc_entry_counterparty_fund');
+const entryCounterpartyCustodianAlias = alias(parties, 'pc_entry_counterparty_custodian');
 
 const recAdjustmentLedgerAlias = alias(ledgers, 'pc_rec_adj_ledger');
+
+async function loadLedgerFundCounts(
+  tx: Transaction,
+  ledgerIds: readonly string[],
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  const uniqueIds = [...new Set(ledgerIds)];
+  if (uniqueIds.length === 0) return map;
+  const rows = await tx
+    .select({
+      ledgerId: pettyCashFunds.ledgerId,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(pettyCashFunds)
+    .where(inArray(pettyCashFunds.ledgerId, uniqueIds))
+    .groupBy(pettyCashFunds.ledgerId);
+  for (const row of rows) {
+    map.set(row.ledgerId, row.count);
+  }
+  return map;
+}
 
 async function loadOpeningBalancesByLedger(
   tx: Transaction,
   ledgerIds: readonly string[],
 ): Promise<Map<string, number>> {
   const map = new Map<string, number>();
-  if (ledgerIds.length === 0) return map;
+  const uniqueIds = [...new Set(ledgerIds)];
+  if (uniqueIds.length === 0) return map;
   const rows = await tx
     .select({
       ledgerId: openingBalances.ledgerId,
@@ -242,7 +301,7 @@ async function loadOpeningBalancesByLedger(
       creditPaise: openingBalances.creditPaise,
     })
     .from(openingBalances)
-    .where(inArray(openingBalances.ledgerId, [...ledgerIds]));
+    .where(inArray(openingBalances.ledgerId, uniqueIds));
   for (const row of rows) {
     map.set(row.ledgerId, (map.get(row.ledgerId) ?? 0) + row.debitPaise - row.creditPaise);
   }
@@ -269,6 +328,9 @@ async function loadEntriesForFunds(
       clientCode: entryClientAlias.code,
       clientName: entryClientAlias.name,
       billedInvoiceNumber: entryBilledInvoiceAlias.invoiceNumber,
+      counterpartyFundName: entryCounterpartyFundAlias.name,
+      counterpartyCustodianCode: entryCounterpartyCustodianAlias.code,
+      counterpartyCustodianName: entryCounterpartyCustodianAlias.name,
       voucherNumber: vouchers.number,
     })
     .from(pettyCashEntries)
@@ -291,6 +353,14 @@ async function loadEntriesForFunds(
       entryBilledInvoiceAlias,
       eq(entryBilledInvoiceAlias.id, pettyCashEntries.billedInvoiceId),
     )
+    .leftJoin(
+      entryCounterpartyFundAlias,
+      eq(entryCounterpartyFundAlias.id, pettyCashEntries.counterpartyFundId),
+    )
+    .leftJoin(
+      entryCounterpartyCustodianAlias,
+      eq(entryCounterpartyCustodianAlias.id, entryCounterpartyFundAlias.custodianId),
+    )
     .where(inArray(pettyCashEntries.fundId, [...fundIds]))
     .orderBy(
       desc(pettyCashEntries.entryDate),
@@ -304,6 +374,16 @@ async function loadEntriesForFunds(
       companyId: row.entry.companyId,
       fundId: row.entry.fundId,
       entryType: row.entry.entryType,
+      spendKind: row.entry.spendKind ?? null,
+      counterpartyFundId: row.entry.counterpartyFundId ?? null,
+      counterpartyFundName: row.counterpartyFundName ?? null,
+      counterpartyCustodianName:
+        row.counterpartyCustodianCode && row.counterpartyCustodianName
+          ? partyLabel({
+              code: row.counterpartyCustodianCode,
+              name: row.counterpartyCustodianName,
+            })
+          : (row.counterpartyCustodianName ?? null),
       entryNumber: row.entry.entryNumber,
       entryDate: row.entry.entryDate,
       amountPaise: row.entry.amountPaise,
@@ -426,16 +506,21 @@ export async function loadPettyCashFund(
 
   if (!row) return null;
 
-  const [openingMap, entriesMap, reconciliationsMap] = await Promise.all([
+  const [openingMap, ledgerCounts, entriesMap, reconciliationsMap] = await Promise.all([
     loadOpeningBalancesByLedger(tx, [row.fund.ledgerId]),
+    loadLedgerFundCounts(tx, [row.fund.ledgerId]),
     loadEntriesForFunds(tx, [fundId]),
     loadReconciliationsForFunds(tx, [fundId]),
   ]);
 
   const entries = entriesMap.get(fundId) ?? [];
   const reconciliations = reconciliationsMap.get(fundId) ?? [];
+  const openingBalancePaise =
+    (ledgerCounts.get(row.fund.ledgerId) ?? 1) === 1
+      ? (openingMap.get(row.fund.ledgerId) ?? 0)
+      : 0;
   const summary = summarizePettyCashMovements(entries, reconciliations, {
-    openingBalancePaise: openingMap.get(row.fund.ledgerId) ?? 0,
+    openingBalancePaise,
     authorizedFloatPaise: row.fund.authorizedFloatPaise,
   });
 
@@ -449,6 +534,7 @@ export async function loadPettyCashFund(
     ledgerId: row.fund.ledgerId,
     ledgerName: row.ledgerName,
     authorizedFloatPaise: row.fund.authorizedFloatPaise,
+    allowOverspend: row.fund.allowOverspend,
     departmentId: row.fund.departmentId,
     departmentName: row.departmentName ?? null,
     projectId: row.fund.projectId,
@@ -487,8 +573,9 @@ export async function listPettyCashFundsInTx(
 
   const fundIds = rows.map((r) => r.fund.id);
   const ledgerIds = rows.map((r) => r.fund.ledgerId);
-  const [openingMap, entriesMap, reconciliationsMap] = await Promise.all([
+  const [openingMap, ledgerCounts, entriesMap, reconciliationsMap] = await Promise.all([
     loadOpeningBalancesByLedger(tx, ledgerIds),
+    loadLedgerFundCounts(tx, ledgerIds),
     loadEntriesForFunds(tx, fundIds),
     loadReconciliationsForFunds(tx, fundIds),
   ]);
@@ -496,8 +583,12 @@ export async function listPettyCashFundsInTx(
   return rows.map((row) => {
     const entries = entriesMap.get(row.fund.id) ?? [];
     const reconciliations = reconciliationsMap.get(row.fund.id) ?? [];
+    const openingBalancePaise =
+      (ledgerCounts.get(row.fund.ledgerId) ?? 1) === 1
+        ? (openingMap.get(row.fund.ledgerId) ?? 0)
+        : 0;
     const summary = summarizePettyCashMovements(entries, reconciliations, {
-      openingBalancePaise: openingMap.get(row.fund.ledgerId) ?? 0,
+      openingBalancePaise,
       authorizedFloatPaise: row.fund.authorizedFloatPaise,
     });
     return {
@@ -510,6 +601,7 @@ export async function listPettyCashFundsInTx(
       ledgerId: row.fund.ledgerId,
       ledgerName: row.ledgerName,
       authorizedFloatPaise: row.fund.authorizedFloatPaise,
+      allowOverspend: row.fund.allowOverspend,
       departmentId: row.fund.departmentId,
       departmentName: row.departmentName ?? null,
       projectId: row.fund.projectId,
@@ -667,6 +759,7 @@ export function registerPettyCashRoutes(
           custodianId: '',
           ledgerId: '',
           authorizedFloatPaise: Number.NaN,
+          allowOverspend: false,
           departmentId: null,
           projectId: null,
           siteId: null,
@@ -678,6 +771,7 @@ export function registerPettyCashRoutes(
       authorizedFloatPaise: Number.isFinite(raw.authorizedFloatPaise)
         ? Math.trunc(raw.authorizedFloatPaise)
         : Number.NaN,
+      allowOverspend: raw.allowOverspend ?? false,
       departmentId: raw.departmentId?.trim() || null,
       projectId: raw.projectId?.trim() || null,
       siteId: raw.siteId?.trim() || null,
@@ -710,15 +804,13 @@ export function registerPettyCashRoutes(
               .where(eq(ledgers.id, input.ledgerId))
           : [];
 
-        const existing = await tx
-          .select({ name: pettyCashFunds.name, ledgerId: pettyCashFunds.ledgerId })
-          .from(pettyCashFunds);
+        const existing = await tx.select({ name: pettyCashFunds.name }).from(pettyCashFunds);
 
         const errors = validatePettyCashFund(input, {
           custodian,
           ledger,
           existingNames: existing.map((r) => r.name),
-          existingLedgerIds: existing.map((r) => r.ledgerId),
+          allowSharedLedger: true,
         });
 
         await checkDimensionReferences(tx, input, errors);
@@ -732,6 +824,7 @@ export function registerPettyCashRoutes(
           custodianId: input.custodianId,
           ledgerId: input.ledgerId,
           authorizedFloatPaise: input.authorizedFloatPaise,
+          allowOverspend: input.allowOverspend ?? false,
           departmentId: input.departmentId ?? null,
           projectId: input.projectId ?? null,
           siteId: input.siteId ?? null,
@@ -812,6 +905,7 @@ export function registerPettyCashRoutes(
                 ? Math.trunc(parsed.data.authorizedFloatPaise)
                 : Number.NaN
               : before.authorizedFloatPaise,
+          allowOverspend: parsed.data.allowOverspend ?? before.allowOverspend ?? false,
           departmentId:
             parsed.data.departmentId !== undefined
               ? parsed.data.departmentId?.trim() || null
@@ -842,7 +936,7 @@ export function registerPettyCashRoutes(
           .where(eq(ledgers.id, before.ledgerId));
 
         const otherFunds = await tx
-          .select({ name: pettyCashFunds.name, ledgerId: pettyCashFunds.ledgerId })
+          .select({ name: pettyCashFunds.name })
           .from(pettyCashFunds)
           .where(ne(pettyCashFunds.id, before.id));
 
@@ -850,7 +944,7 @@ export function registerPettyCashRoutes(
           custodian,
           ledger,
           existingNames: otherFunds.map((r) => r.name),
-          existingLedgerIds: otherFunds.map((r) => r.ledgerId),
+          allowSharedLedger: true,
         });
         await checkDimensionReferences(tx, nextInput, errors, {
           allowInactiveFund: nextInput.active === false,
@@ -863,6 +957,7 @@ export function registerPettyCashRoutes(
             name: nextInput.name,
             custodianId: nextInput.custodianId,
             authorizedFloatPaise: nextInput.authorizedFloatPaise,
+            allowOverspend: nextInput.allowOverspend ?? false,
             departmentId: nextInput.departmentId ?? null,
             projectId: nextInput.projectId ?? null,
             siteId: nextInput.siteId ?? null,
@@ -1023,6 +1118,7 @@ export function registerPettyCashRoutes(
               fundLedgerId: locked.ledgerId,
               sourceLedgerId: input.sourceLedgerId,
               amountPaise: input.amountPaise,
+              custodianId: locked.custodianId,
             }),
           );
           const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
@@ -1087,6 +1183,7 @@ export function registerPettyCashRoutes(
       ? parsed.data
       : {
           entryDate: '',
+          spendKind: undefined,
           categoryId: '',
           expenseLedgerId: '',
           amountPaise: Number.NaN,
@@ -1118,37 +1215,48 @@ export function registerPettyCashRoutes(
         if (!locked) throw new PettyCashError(404, NOT_FOUND);
 
         const beforeFund = (await loadPettyCashFund(tx, locked.id))!;
+        const spendKind: PettyCashSpendKind = raw.spendKind ?? 'site_expense';
+        const rawCategoryId = raw.categoryId?.trim() ?? '';
 
         const input: PettyCashVoucherInput = {
           entryDate: raw.entryDate.trim(),
-          categoryId: raw.categoryId.trim(),
+          spendKind,
+          categoryId: rawCategoryId || null,
           expenseLedgerId: raw.expenseLedgerId.trim(),
           amountPaise: Number.isFinite(raw.amountPaise) ? Math.trunc(raw.amountPaise) : Number.NaN,
-          payeeName: raw.payeeName.trim(),
-          partyId: raw.partyId?.trim() || null,
+          payeeName:
+            raw.payeeName.trim() ||
+            (spendKind === 'self_ta' ? beforeFund.custodianName : ''),
+          partyId:
+            raw.partyId?.trim() || (spendKind === 'self_ta' ? locked.custodianId : null),
           description: raw.description.trim(),
           reference: raw.reference.trim(),
           narration: raw.narration.trim(),
           departmentId: raw.departmentId?.trim() || null,
           projectId: raw.projectId?.trim() || null,
           siteId: raw.siteId?.trim() || null,
-          costCategory: (raw.costCategory?.trim() || null) as ProjectCostCategory | null,
+          costCategory:
+            ((raw.costCategory?.trim() || null) as ProjectCostCategory | null) ??
+            (spendKind === 'self_ta' && (raw.projectId?.trim() || locked.projectId)
+              ? 'travel'
+              : null),
           ...(raw.billableStatus !== undefined
             ? { billableStatus: raw.billableStatus.trim() as BillableStatus }
             : {}),
           clientId: raw.clientId?.trim() || null,
         };
 
-        const [category] = uuid.safeParse(input.categoryId).success
-          ? await tx
-              .select({
-                id: expenseCategories.id,
-                name: expenseCategories.name,
-                active: expenseCategories.active,
-              })
-              .from(expenseCategories)
-              .where(eq(expenseCategories.id, input.categoryId))
-          : [];
+        const [category] =
+          rawCategoryId && uuid.safeParse(rawCategoryId).success
+            ? await tx
+                .select({
+                  id: expenseCategories.id,
+                  name: expenseCategories.name,
+                  active: expenseCategories.active,
+                })
+                .from(expenseCategories)
+                .where(eq(expenseCategories.id, rawCategoryId))
+            : [];
 
         const [expenseLedger] = uuid.safeParse(input.expenseLedgerId).success
           ? await tx
@@ -1163,6 +1271,7 @@ export function registerPettyCashRoutes(
           categoryActive: category?.active,
           expenseLedger,
           availableBalancePaise: beforeFund.expectedBalancePaise,
+          allowOverspend: locked.allowOverspend,
         });
 
         if (input.partyId) {
@@ -1222,7 +1331,8 @@ export function registerPettyCashRoutes(
         const voucherNarration = pettyCashVoucherNarration({
           entryNumber,
           fundName: beforeFund.name,
-          categoryName: category!.name,
+          categoryName: category?.name ?? null,
+          spendKind,
           description: input.description,
           payeeName: input.payeeName,
           narration: input.narration,
@@ -1246,6 +1356,7 @@ export function registerPettyCashRoutes(
             expenseLedgerId: input.expenseLedgerId,
             amountPaise: input.amountPaise,
             partyId: input.partyId,
+            custodianId: locked.custodianId,
             departmentId: input.departmentId,
             projectId: input.projectId,
             siteId: input.siteId,
@@ -1260,13 +1371,14 @@ export function registerPettyCashRoutes(
           companyId,
           fundId: locked.id,
           entryType: 'expense',
+          spendKind,
           entryNumber,
           entryDate: input.entryDate,
           amountPaise: input.amountPaise,
           reference: input.reference ?? '',
           payeeName: input.payeeName ?? '',
           partyId: input.partyId ?? null,
-          categoryId: input.categoryId,
+          categoryId: category?.id ?? null,
           expenseLedgerId: input.expenseLedgerId,
           description: input.description,
           narration: input.narration ?? '',
@@ -1285,13 +1397,14 @@ export function registerPettyCashRoutes(
           .set({ updatedAt: new Date() })
           .where(eq(pettyCashFunds.id, locked.id));
 
+        const kindSummary = category?.name ?? (spendKind === 'self_ta' ? 'Self TA' : 'Petty cash');
         await recordAudit(tx, {
           companyId,
           entityType: 'petty_cash',
           entityId: locked.id,
           action: 'post',
           actor,
-          summary: `Recorded petty cash voucher ${entryNumber} (${category!.name}: ${input.description}) for ${formatPaise(input.amountPaise)} (voucher ${voucherNumber})`,
+          summary: `Recorded petty cash voucher ${entryNumber} (${kindSummary}: ${input.description}) for ${formatPaise(input.amountPaise)} (voucher ${voucherNumber})`,
         });
 
         const updatedFund = (await loadPettyCashFund(tx, locked.id))!;
@@ -1426,6 +1539,7 @@ export function registerPettyCashRoutes(
                 adjustmentLedgerId: input.adjustmentLedgerId!,
                 differencePaise,
                 adjustmentLedgerNature: adjustmentLedger!.nature,
+                custodianId: locked.custodianId,
                 departmentId: locked.departmentId,
                 projectId: locked.projectId,
                 siteId: locked.siteId,
@@ -1472,6 +1586,348 @@ export function registerPettyCashRoutes(
           return (await loadPettyCashFund(tx, locked.id))!;
         });
         return reply.code(201).send(updatedFund);
+      } catch (error) {
+        return fail(reply, error, attempt.number);
+      }
+    },
+  );
+
+  /** Records cash returned by the petty cash custodian back into a company cash or bank ledger. */
+  app.post('/c/:companyId/petty-cash/:fundId/returns', allowedRecord(), async (request, reply) => {
+    const params = fundParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+
+    const parsed = returnBody.safeParse(request.body);
+    const raw = parsed.success
+      ? parsed.data
+      : {
+          entryDate: '',
+          amountPaise: Number.NaN,
+          mode: '',
+          reference: '',
+          destinationLedgerId: '',
+          narration: '',
+        };
+
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    const uuid = z.uuid();
+    const attempt = { number: '' };
+
+    try {
+      const updatedFund = await withCompany(db, companyId, async (tx) => {
+        const [locked] = await tx
+          .select()
+          .from(pettyCashFunds)
+          .where(eq(pettyCashFunds.id, params.data.fundId))
+          .for('update');
+        if (!locked) throw new PettyCashError(404, NOT_FOUND);
+
+        const beforeFund = (await loadPettyCashFund(tx, locked.id))!;
+
+        const input: PettyCashReturnInput = {
+          entryDate: raw.entryDate.trim(),
+          amountPaise: Number.isFinite(raw.amountPaise) ? Math.trunc(raw.amountPaise) : Number.NaN,
+          mode: raw.mode.trim() as PaymentMode,
+          reference: raw.reference.trim(),
+          destinationLedgerId: raw.destinationLedgerId.trim(),
+          narration: raw.narration.trim(),
+        };
+
+        const [destinationLedger] = uuid.safeParse(input.destinationLedgerId).success
+          ? await tx
+              .select({ id: ledgers.id, name: ledgers.name, nature: ledgers.nature })
+              .from(ledgers)
+              .where(eq(ledgers.id, input.destinationLedgerId))
+          : [];
+
+        const errors = validatePettyCashReturn(input, {
+          fundLedgerId: locked.ledgerId,
+          fundActive: locked.active,
+          destinationLedger,
+          availableBalancePaise: beforeFund.expectedBalancePaise,
+        });
+        if (Object.keys(errors).length > 0) throw invalid(errors);
+
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtext(${`petty-cash-return-seq:${companyId}`}))`,
+        );
+        const existingNumbers = await tx
+          .select({ entryNumber: pettyCashEntries.entryNumber })
+          .from(pettyCashEntries)
+          .where(eq(pettyCashEntries.entryType, 'return'));
+        const entryNumber = nextPettyCashReturnNumber(existingNumbers.map((r) => r.entryNumber));
+
+        const voucherId = uuidv7();
+        const voucherNarration = pettyCashReturnNarration({
+          entryNumber,
+          fundName: beforeFund.name,
+          custodianName: beforeFund.custodianName,
+          destinationLedgerName: destinationLedger!.name,
+          narration: input.narration,
+        });
+
+        await tx.insert(vouchers).values({
+          id: voucherId,
+          companyId,
+          type: 'receipt',
+          status: 'draft',
+          voucherDate: input.entryDate,
+          narration: voucherNarration,
+          createdBy: actor.id,
+        });
+        await insertLines(
+          tx,
+          companyId,
+          voucherId,
+          pettyCashReturnPostingLines({
+            fundLedgerId: locked.ledgerId,
+            destinationLedgerId: input.destinationLedgerId,
+            amountPaise: input.amountPaise,
+            custodianId: locked.custodianId,
+          }),
+        );
+        const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+        const voucherNumber = await postDraft(tx, draft!, actor, attempt);
+
+        await tx.insert(pettyCashEntries).values({
+          id: uuidv7(),
+          companyId,
+          fundId: locked.id,
+          entryType: 'return',
+          entryNumber,
+          entryDate: input.entryDate,
+          amountPaise: input.amountPaise,
+          mode: input.mode,
+          reference: input.reference ?? '',
+          sourceLedgerId: input.destinationLedgerId,
+          partyId: locked.custodianId,
+          payeeName: beforeFund.custodianName,
+          description: `Cash returned to ${destinationLedger!.name}`,
+          narration: input.narration ?? '',
+          departmentId: locked.departmentId,
+          projectId: locked.projectId,
+          siteId: locked.siteId,
+          voucherId,
+          createdBy: actor.id,
+        });
+
+        await tx
+          .update(pettyCashFunds)
+          .set({ updatedAt: new Date() })
+          .where(eq(pettyCashFunds.id, locked.id));
+
+        const how = `${paymentModeLabel(input.mode)}${input.reference ? ` ${input.reference}` : ''}`;
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'petty_cash',
+          entityId: locked.id,
+          action: 'post',
+          actor,
+          summary: `Returned ${formatPaise(input.amountPaise)} (${entryNumber}) to ${destinationLedger!.name} via ${how} (voucher ${voucherNumber})`,
+        });
+
+        return (await loadPettyCashFund(tx, locked.id))!;
+      });
+      return reply.code(201).send(updatedFund);
+    } catch (error) {
+      return fail(reply, error, attempt.number);
+    }
+  });
+
+  /** Hands over petty cash from one custodian fund to another, posting a single balanced journal voucher. */
+  app.post(
+    '/c/:companyId/petty-cash/:fundId/handovers',
+    allowedRecord(),
+    async (request, reply) => {
+      const params = fundParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+
+      const parsed = handoverBody.safeParse(request.body);
+      const raw = parsed.success
+        ? parsed.data
+        : {
+            entryDate: '',
+            targetFundId: '',
+            amountPaise: Number.NaN,
+            mode: 'cash',
+            reference: '',
+            narration: '',
+          };
+
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      const uuid = z.uuid();
+      const attempt = { number: '' };
+
+      try {
+        const result = await withCompany(db, companyId, async (tx) => {
+          const sourceId = params.data.fundId;
+          const targetId = raw.targetFundId.trim();
+          const lockIds =
+            uuid.safeParse(targetId).success && targetId !== sourceId
+              ? [sourceId, targetId].sort()
+              : [sourceId];
+
+          const lockedRows = await tx
+            .select()
+            .from(pettyCashFunds)
+            .where(inArray(pettyCashFunds.id, lockIds))
+            .orderBy(asc(pettyCashFunds.id))
+            .for('update');
+
+          const sourceLocked = lockedRows.find((r) => r.id === sourceId);
+          if (!sourceLocked) throw new PettyCashError(404, NOT_FOUND);
+          const targetLocked = targetId ? lockedRows.find((r) => r.id === targetId) : undefined;
+
+          const beforeSource = (await loadPettyCashFund(tx, sourceLocked.id))!;
+          const beforeTarget = targetLocked
+            ? await loadPettyCashFund(tx, targetLocked.id)
+            : null;
+
+          const resolvedMode = (raw.mode?.trim() || 'cash') as PaymentMode;
+          const input: PettyCashHandoverInput = {
+            entryDate: raw.entryDate.trim(),
+            targetFundId: targetId,
+            amountPaise: Number.isFinite(raw.amountPaise) ? Math.trunc(raw.amountPaise) : Number.NaN,
+            mode: resolvedMode,
+            reference: raw.reference.trim(),
+            narration: raw.narration.trim(),
+          };
+
+          const errors = validatePettyCashHandover(input, {
+            sourceFundId: sourceLocked.id,
+            sourceFundActive: sourceLocked.active,
+            targetFundActive: targetLocked?.active,
+            allowOverspend: sourceLocked.allowOverspend,
+            availableBalancePaise: beforeSource.expectedBalancePaise,
+          });
+          if (Object.keys(errors).length > 0) throw invalid(errors);
+
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtext(${`petty-cash-handover-seq:${companyId}`}))`,
+          );
+          const existingNumbers = await tx
+            .select({ entryNumber: pettyCashEntries.entryNumber })
+            .from(pettyCashEntries)
+            .where(inArray(pettyCashEntries.entryType, ['transfer_out', 'transfer_in']));
+          const { outNumber, inNumber } = nextPettyCashHandoverNumbers(
+            existingNumbers.map((r) => r.entryNumber),
+          );
+
+          const voucherId = uuidv7();
+          const voucherNarration = pettyCashHandoverNarration({
+            outNumber,
+            inNumber,
+            sourceFundName: beforeSource.name,
+            sourceCustodianName: beforeSource.custodianName,
+            targetFundName: beforeTarget!.name,
+            targetCustodianName: beforeTarget!.custodianName,
+            narration: input.narration,
+          });
+
+          await tx.insert(vouchers).values({
+            id: voucherId,
+            companyId,
+            type: 'journal',
+            status: 'draft',
+            voucherDate: input.entryDate,
+            narration: voucherNarration,
+            createdBy: actor.id,
+          });
+          await insertLines(
+            tx,
+            companyId,
+            voucherId,
+            pettyCashHandoverPostingLines({
+              sourceFundLedgerId: sourceLocked.ledgerId,
+              targetFundLedgerId: targetLocked!.ledgerId,
+              amountPaise: input.amountPaise,
+              sourceCustodianId: sourceLocked.custodianId,
+              targetCustodianId: targetLocked!.custodianId,
+            }),
+          );
+          const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+          const voucherNumber = await postDraft(tx, draft!, actor, attempt);
+
+          await tx.insert(pettyCashEntries).values([
+            {
+              id: uuidv7(),
+              companyId,
+              fundId: sourceLocked.id,
+              entryType: 'transfer_out',
+              counterpartyFundId: targetLocked!.id,
+              entryNumber: outNumber,
+              entryDate: input.entryDate,
+              amountPaise: input.amountPaise,
+              mode: resolvedMode,
+              reference: input.reference ?? '',
+              partyId: targetLocked!.custodianId,
+              payeeName: beforeTarget!.custodianName,
+              description: `Cash handover to ${beforeTarget!.name}`,
+              narration: input.narration ?? '',
+              departmentId: sourceLocked.departmentId,
+              projectId: sourceLocked.projectId,
+              siteId: sourceLocked.siteId,
+              voucherId,
+              createdBy: actor.id,
+            },
+            {
+              id: uuidv7(),
+              companyId,
+              fundId: targetLocked!.id,
+              entryType: 'transfer_in',
+              counterpartyFundId: sourceLocked.id,
+              entryNumber: inNumber,
+              entryDate: input.entryDate,
+              amountPaise: input.amountPaise,
+              mode: resolvedMode,
+              reference: input.reference ?? '',
+              partyId: sourceLocked.custodianId,
+              payeeName: beforeSource.custodianName,
+              description: `Cash handover from ${beforeSource.name}`,
+              narration: input.narration ?? '',
+              departmentId: targetLocked!.departmentId,
+              projectId: targetLocked!.projectId,
+              siteId: targetLocked!.siteId,
+              voucherId,
+              createdBy: actor.id,
+            },
+          ]);
+
+          const now = new Date();
+          await tx
+            .update(pettyCashFunds)
+            .set({ updatedAt: now })
+            .where(inArray(pettyCashFunds.id, [sourceLocked.id, targetLocked!.id]));
+
+          const how = `${paymentModeLabel(resolvedMode)}${input.reference ? ` ${input.reference}` : ''}`;
+          await Promise.all([
+            recordAudit(tx, {
+              companyId,
+              entityType: 'petty_cash',
+              entityId: sourceLocked.id,
+              action: 'post',
+              actor,
+              summary: `Handed over ${formatPaise(input.amountPaise)} (${outNumber}) to ${beforeTarget!.name} via ${how} (voucher ${voucherNumber})`,
+            }),
+            recordAudit(tx, {
+              companyId,
+              entityType: 'petty_cash',
+              entityId: targetLocked!.id,
+              action: 'post',
+              actor,
+              summary: `Received handover ${formatPaise(input.amountPaise)} (${inNumber}) from ${beforeSource.name} via ${how} (voucher ${voucherNumber})`,
+            }),
+          ]);
+
+          const [sourceFund, targetFund] = await Promise.all([
+            loadPettyCashFund(tx, sourceLocked.id),
+            loadPettyCashFund(tx, targetLocked!.id),
+          ]);
+          return { sourceFund: sourceFund!, targetFund: targetFund! };
+        });
+        return reply.code(201).send(result);
       } catch (error) {
         return fail(reply, error, attempt.number);
       }

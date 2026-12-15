@@ -5,7 +5,6 @@ import {
   todayInIndia,
   type Company,
   type FinancialYear,
-  type Invoice,
   type Ledger,
   type Party,
   type ProjectDetail,
@@ -24,13 +23,11 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
   let owner: TestUser;
   let pm: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
 
   let ownerApi: APIRequestContext;
   let pmApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let pmId: string;
   let txDate: string;
@@ -58,14 +55,12 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     company = await createCompanyViaApi(ownerApi, 'Agreed Rate Billing');
 
     pm = createUser('f512-pm');
-    grantCompany(pm.email, company.code, 'accountant');
+    grantCompany(pm.email, company.code, 'project_manager');
     accountant = createUser('f512-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f512-approver', { owner: true });
 
     pmApi = await login(pm);
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const pmSessionRes = await pmApi.get('/api/auth/session');
     expect(pmSessionRes.ok(), await pmSessionRes.text()).toBe(true);
@@ -97,30 +92,15 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     });
     expect(clientRes.status(), await clientRes.text()).toBe(201);
     client = (await clientRes.json()) as Party;
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/invoice`, {
-      data: {
-        steps: [
-          {
-            name: 'Commercial approval',
-            approverRole: 'owner' as const,
-            minAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.status(), await wfRes.text()).toBe(200);
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await pmApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
-  test('verifies Ex 9: 40 units × ₹2,500 = ₹1,00,000 pre-tax + GST, blocks draft/non-billable/re-billing, posts to profitability, and releases on rejection', async ({
+  test('verifies Ex 9: 40 units × ₹2,500 = ₹1,00,000 pre-tax + GST, blocks non-billable/re-billing, posts to profitability, and releases on draft deletion', async ({
     appPage,
   }) => {
     // 1. Create project with client and assign PM.
@@ -197,80 +177,35 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
 
     // Ex 9 entry: 40 units × ₹2,500 = ₹1,00,000.00
     await recordWork(/Retaining Wall Masonry/, '40', 'Chainage 0+000 to 0+200 masonry', true);
-    // Non-billable entry: 3 days × ₹4,000 = ₹12,000.00 (excluded from billing even after approval)
+    // Non-billable entry: 3 days × ₹4,000 = ₹12,000.00 (excluded from billing)
     await recordWork(/Site Supervision/, '3', 'Internal QA snag rectification', false);
-    // Secondary billable entry: 10 hours × ₹500 = ₹5,000.00 (for rejection unlock verification)
+    // Secondary billable entry: 10 hours × ₹500 = ₹5,000.00 (for draft deletion unlock verification)
     await recordWork(/Dewatering Pump Operation/, '10', 'Monsoon trench dewatering', true);
 
     const workGrid = agreedRateSection.getByRole('grid', { name: 'Work entries' });
     await expect(workGrid).toContainText('Retaining Wall Masonry');
     await expect(workGrid).toContainText(formatPaise(rupees(100_000)));
     await expect(workGrid).toContainText('Non-billable');
-    await expect(workGrid).toContainText('Draft');
+    await expect(workGrid).toContainText('Ready to bill');
 
     await signOutUi(appPage);
 
-    // 3. Approver signs in and approves the 3 draft entries via UI.
-    await signInUi(appPage, approver);
-    await appPage.goto(`/c/${company.id}/projects/${projectId}`);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Sahyadri Retaining Wall Package' }),
-    ).toBeVisible();
-    await openWorkspaceTab(appPage, 'Billing & Revenue');
-
-    await appPage
-      .getByRole('button', { name: 'Approve Retaining Wall Masonry (40 Units)' })
-      .click();
-    await expect(
-      appPage.getByRole('button', { name: 'Approve Retaining Wall Masonry (40 Units)' }),
-    ).toBeHidden();
-
-    await appPage.getByRole('button', { name: 'Approve Site Supervision (3 Days)' }).click();
-    await expect(
-      appPage.getByRole('button', { name: 'Approve Site Supervision (3 Days)' }),
-    ).toBeHidden();
-
-    await appPage
-      .getByRole('button', { name: 'Approve Dewatering Pump Operation (10 Hours)' })
-      .click();
-    await expect(
-      appPage.getByRole('button', { name: 'Approve Dewatering Pump Operation (10 Hours)' }),
-    ).toBeHidden();
-
-    await signOutUi(appPage);
-
-    // 4. Seed one Draft billable entry via API so we also verify Draft cannot be selected in UI.
+    // 3. Look up created entries via API for double-billing / non-billable API guard checks.
     const latestProj = (await (
       await ownerApi.get(`/api/c/${company.id}/projects/${projectId}`)
     ).json()) as ProjectDetail;
     const masonrySchedule = latestProj.rateSchedules!.find(
       (s) => s.itemName === 'Retaining Wall Masonry',
     )!;
-    const draftEntryRes = await pmApi.post(
-      `/api/c/${company.id}/projects/${projectId}/work-entries`,
-      {
-        data: {
-          rateScheduleId: masonrySchedule.id,
-          workDate: txDate,
-          quantityMilli: 5_000,
-          description: 'Unapproved pending measurement',
-          isBillable: true,
-        },
-      },
-    );
-    expect(draftEntryRes.status(), await draftEntryRes.text()).toBe(201);
-
-    const refreshedProj = (await draftEntryRes.json()) as ProjectDetail;
-    const masonryEntry = refreshedProj.workEntries!.find(
-      (e) => e.itemName === 'Retaining Wall Masonry' && e.status === 'approved',
+    const masonryEntry = latestProj.workEntries!.find(
+      (e) => e.itemName === 'Retaining Wall Masonry',
     )!;
-    const nonBillableEntry = refreshedProj.workEntries!.find(
+    const nonBillableEntry = latestProj.workEntries!.find(
       (e) => e.itemName === 'Site Supervision',
     )!;
-    const draftEntry = refreshedProj.workEntries!.find((e) => e.status === 'draft')!;
 
-    // 5. Accountant signs in, verifies Draft & Non-billable entries are NEVER selectable,
-    //    and bills the 40-unit approved entry (40 × ₹2,500 = ₹1,00,000 pre-tax + 18% GST = ₹1,18,000).
+    // 4. Accountant signs in, verifies Non-billable entries are NEVER selectable,
+    //    and bills the 40-unit entry (40 × ₹2,500 = ₹1,00,000 pre-tax + 18% GST = ₹1,18,000).
     await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
@@ -282,33 +217,14 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
       name: 'Agreed-rate schedules & billing',
     });
 
-    // Draft entry checkbox is disabled
-    await expect(
-      acctSection.getByRole('checkbox', {
-        name: 'Retaining Wall Masonry (5 Units) unavailable for billing',
-      }),
-    ).toBeDisabled();
-
-    // Non-billable approved entry checkbox is disabled (F5.14 safety)
+    // Non-billable entry checkbox is disabled (F5.14 safety)
     await expect(
       acctSection.getByRole('checkbox', {
         name: 'Site Supervision (3 Days) unavailable for billing',
       }),
     ).toBeDisabled();
 
-    // API also rejects billing Draft or Non-billable entries
-    const draftBillRes = await accountantApi.post(
-      `/api/c/${company.id}/projects/${projectId}/agreed-rate-invoices`,
-      {
-        data: {
-          workEntryIds: [draftEntry.id],
-          invoiceDate: txDate,
-          dueDate: txDate,
-        },
-      },
-    );
-    expect(draftBillRes.status()).toBe(409);
-
+    // API also rejects billing Non-billable entries
     const nbBillRes = await accountantApi.post(
       `/api/c/${company.id}/projects/${projectId}/agreed-rate-invoices`,
       {
@@ -321,7 +237,7 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     );
     expect(nbBillRes.status()).toBe(400);
 
-    // Select approved 40-unit entry and create agreed-rate invoice
+    // Select billable 40-unit entry and create agreed-rate invoice
     await acctSection
       .getByRole('checkbox', { name: 'Select Retaining Wall Masonry (40 Units)' })
       .check();
@@ -353,7 +269,6 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
 
     // 6. Verify draft invoice page.
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const invoiceId = appPage.url().split('/invoices/')[1]!;
     const invoiceHeading = await appPage.getByRole('heading', { level: 1 }).innerText();
     const invoiceNumber = invoiceHeading.match(/INV-\d+/)![0];
 
@@ -406,20 +321,7 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: invoiceNumber })).toBeVisible();
     await expect(appPage.getByLabel('Amount before GST')).toHaveText(formatPaise(rupees(100_000)));
 
-    // 7. Submit, approve, and post invoice -> confirm F5.09 profitability reflects ₹1,00,000.00 revenue.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedInv = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${invoiceId}`)
-    ).json()) as Invoice;
-    const approveInvRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedInv.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved agreed-rate progress claim' } },
-    );
-    expect(approveInvRes.status(), await approveInvRes.text()).toBe(200);
-
-    await appPage.reload();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
+    // 7. Post invoice -> confirm F5.09 profitability reflects ₹1,00,000.00 revenue.
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
     await postDialog.getByLabel('Client receivable account').click();
@@ -447,7 +349,7 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
       }),
     ).toBeDisabled();
 
-    // 8. Bill the 10-hour entry, submit, reject -> verify entry unlocks back to Approved.
+    // 8. Bill the 10-hour entry, delete draft -> verify entry unlocks back to Ready to bill.
     await gridAfterPost
       .getByRole('checkbox', { name: 'Select Dewatering Pump Operation (10 Hours)' })
       .check();
@@ -461,19 +363,12 @@ test.describe('F5.12 — Agreed-rate billing (Ex 9)', () => {
     );
     await secondBillingDialog.getByRole('button', { name: 'Create invoice' }).click();
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const secondInvoiceId = appPage.url().split('/invoices/')[1]!;
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedSecond = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${secondInvoiceId}`)
-    ).json()) as Invoice;
-
-    const rejectRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedSecond.approval!.id}/decisions`,
-      { data: { decision: 'reject', comment: 'Need log sheet copy first' } },
-    );
-    expect(rejectRes.status(), await rejectRes.text()).toBe(200);
+    await appPage.getByRole('button', { name: 'Delete draft' }).click();
+    const deleteDialog = appPage.getByRole('dialog', { name: 'Delete draft invoice?' });
+    await expect(deleteDialog).toBeVisible();
+    await deleteDialog.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(appPage).toHaveURL(/\/invoices$/);
 
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await openWorkspaceTab(appPage, 'Billing & Revenue');

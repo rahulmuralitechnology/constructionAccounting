@@ -101,11 +101,17 @@ export function NotificationBell({
           paper: {
             role: 'dialog',
             'aria-label': 'Notifications preview',
-            sx: { width: 420, maxWidth: '92vw' },
+            sx: { width: { xs: 'calc(100vw - 24px)', sm: 400 }, maxWidth: '92vw' },
           },
         }}
       >
-        <Box sx={{ px: 2, py: 1.5 }}>
+        <Box
+          sx={{
+            px: 2,
+            py: 1.5,
+            bgcolor: (theme) => theme.palette.pastel.surface,
+          }}
+        >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="subtitle1" sx={{ fontWeight: 600, flexGrow: 1 }}>
               Notifications

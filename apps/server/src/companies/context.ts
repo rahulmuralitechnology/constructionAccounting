@@ -112,13 +112,12 @@ export async function accessibleCompanies(
       .from(companies)
       .where(companyId ? eq(companies.id, companyId) : undefined)
       .orderBy(asc(companies.legalName));
-    return rows.map((row) => ({ ...row, role: null, approvalLimitPaise: null }));
+    return rows.map((row) => ({ ...row, role: null }));
   }
   return db
     .select({
       ...companyColumns,
       role: companyMembers.role,
-      approvalLimitPaise: companyMembers.approvalLimitPaise,
     })
     .from(companies)
     .innerJoin(companyMembers, eq(companyMembers.companyId, companies.id))

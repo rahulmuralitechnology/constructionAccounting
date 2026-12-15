@@ -101,13 +101,13 @@ function writeReconciliationGuideDismissed(dismissed: boolean): void {
 const HiddenFileInput = styled('input')({
   clip: 'rect(0 0 0 0)',
   clipPath: 'inset(50%)',
-  height: '1px',
+  height: 1,
   overflow: 'hidden',
   position: 'absolute',
   bottom: 0,
   left: 0,
   whiteSpace: 'nowrap',
-  width: '1px',
+  width: 1,
 });
 
 function ReportStat({
@@ -828,14 +828,14 @@ function ReconciliationView({
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 310,
+      width: 330,
       sortable: false,
       filterable: false,
       renderCell: ({ row }) => {
         const busy = busyLineId === row.id;
         if (row.status === 'unmatched') {
           return (
-            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', py: 0.5 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', py: 0.75 }}>
               {canEdit && row.suggestions.length > 0 && (
                 <Button
                   size="small"

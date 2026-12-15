@@ -1,5 +1,4 @@
 import type { AdvanceSettlementCalculation, AdvanceSettlementLink } from './advance';
-import type { ApprovalRequest } from './approval';
 import { validateBillableFields, type BillableStatus } from './billable';
 import type { LineDimensions } from './dimension';
 import type { PolicyFlag } from './expense-policy';
@@ -31,24 +30,12 @@ export const CLAIM_METHOD_LABELS: Record<ClaimMethod, string> = {
   rate: 'Fixed daily / km rate',
 };
 
-export const CLAIM_STATUSES = [
-  'draft',
-  'submitted',
-  'returned',
-  'approved',
-  'rejected',
-  'posted',
-  'settled',
-] as const;
+export const CLAIM_STATUSES = ['draft', 'posted', 'settled'] as const;
 
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 
 export const CLAIM_STATUS_LABELS: Record<ClaimStatus, string> = {
   draft: 'Draft',
-  submitted: 'Draft',
-  returned: 'Returned for correction',
-  approved: 'Ready to post',
-  rejected: 'Cancelled',
   posted: 'Posted',
   settled: 'Settled',
 };
@@ -104,15 +91,11 @@ export function isClaimLineType(value: string): value is ClaimLineType {
 }
 
 export function isClaimEditable(status: ClaimStatus): boolean {
-  return status !== 'posted' && status !== 'settled';
-}
-
-export function canSubmitClaim(status: ClaimStatus): boolean {
-  return status === 'draft' || status === 'returned' || status === 'rejected';
+  return status === 'draft';
 }
 
 export function canPostClaim(status: ClaimStatus): boolean {
-  return status !== 'posted' && status !== 'settled' && status !== 'rejected';
+  return status === 'draft';
 }
 
 export function canSettleClaim(status: ClaimStatus): boolean {
@@ -127,32 +110,30 @@ export interface ClaimLifecycleStep {
   error: boolean;
 }
 
-/** The claim's progress: draft, posted to accounts, settled. */
+/**
+ * Computes the 3-stage claim status progression (`Draft → Posted → Settled`).
+ */
 export function claimLifecycleSteps(status: ClaimStatus): {
   activeStep: number;
   steps: ClaimLifecycleStep[];
 } {
-  const activeStep = status === 'settled' ? 3 : status === 'posted' ? 1 : 0;
+  const activeStep = status === 'draft' ? 0 : status === 'posted' ? 1 : 3;
 
   const baseSteps: { key: ClaimLifecycleStep['key']; label: string }[] = [
-    {
-      key: 'draft',
-      label: status === 'rejected' ? CLAIM_STATUS_LABELS.rejected : CLAIM_STATUS_LABELS.draft,
-    },
+    { key: 'draft', label: CLAIM_STATUS_LABELS.draft },
     { key: 'posted', label: CLAIM_STATUS_LABELS.posted },
     { key: 'settled', label: CLAIM_STATUS_LABELS.settled },
   ];
 
   const steps = baseSteps.map((step, index): ClaimLifecycleStep => {
-    const error = status === 'rejected' && index === 0;
-    const completed = status === 'settled' || (!error && index < activeStep);
+    const completed = status === 'settled' || index < activeStep;
     const active = status !== 'settled' && index === activeStep;
     return {
       key: step.key,
       label: step.label,
       completed,
       active,
-      error,
+      error: false,
     };
   });
 
@@ -596,7 +577,6 @@ export interface ExpenseClaim extends ExpenseClaimSummary {
   settledAt: string | null;
   advanceSettlement: AdvanceSettlementLink | null;
   reimbursementPayment?: ClaimReimbursementRef | null;
-  approval: ApprovalRequest | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -675,7 +655,7 @@ export function claimEmployeeLabel(claim: { employeeCode: string; employeeName: 
   return code ? `${code} · ${claim.employeeName}` : claim.employeeName;
 }
 
-export function claimApprovalTitle(claim: {
+export function claimSummaryTitle(claim: {
   claimNumber: string;
   employeeName: string;
   purpose: string;
@@ -905,7 +885,7 @@ export function expenseClaimVoucherNarration(claim: {
   destination: string;
   narration: string;
 }): string {
-  const base = claimApprovalTitle(claim);
+  const base = claimSummaryTitle(claim);
   const extra = claim.narration.trim();
   return extra ? `${base} — ${extra}` : base;
 }
@@ -1202,7 +1182,7 @@ export function claimAdvanceSettlementNarration(
     'appliedPaise' | 'returnDuePaise' | 'reimbursementPayablePaise'
   >,
 ): string {
-  const base = `${claimApprovalTitle(claim)} — settled against ${advanceNumber} (${formatPaise(calc.appliedPaise)} applied`;
+  const base = `${claimSummaryTitle(claim)} — settled against ${advanceNumber} (${formatPaise(calc.appliedPaise)} applied`;
   const outcome =
     calc.returnDuePaise > 0
       ? `, ${formatPaise(calc.returnDuePaise)} to return)`

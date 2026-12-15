@@ -8,7 +8,6 @@ import {
   type ExpenseCategory,
   type ExpenseClaim,
   type FinancialYear,
-  type Invoice,
   type Ledger,
   type OfficeExpense,
   type Party,
@@ -28,16 +27,15 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
 
   let owner: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let txDate: string;
   let costPlusIncome: Ledger;
   let receivableLedger: Ledger;
+  let payableLedger: Ledger;
   let bankLedger: Ledger;
   let pettyCashLedger: Ledger;
   let outputGstLedger: Ledger;
@@ -50,13 +48,6 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
   let interStateClient: Party;
   let employee: Party;
   let supplier: Party;
-
-  async function approveDoc(approvalId: string) {
-    const res = await approverApi.post(`/api/c/${company.id}/approvals/${approvalId}/decisions`, {
-      data: { decision: 'approve', comment: 'Approved for cost-plus billing' },
-    });
-    expect(res.status(), await res.text()).toBe(200);
-  }
 
   test.beforeAll(async ({ playwright }) => {
     const login = async (user: TestUser) => {
@@ -78,10 +69,8 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
 
     accountant = createUser('f511-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f511-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const today = todayInIndia();
     const years = (await (
@@ -95,6 +84,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
 
     costPlusIncome = await createLedger('Reimbursable & Cost-Plus Income', 'income');
     receivableLedger = await createLedger('Trade Receivables', 'asset');
+    payableLedger = await createLedger('Trade Payables', 'liability');
     bankLedger = await createLedger('ICICI Project Bank', 'asset');
     pettyCashLedger = await createLedger('Site Imprest Cash', 'asset');
     outputGstLedger = await createLedger('Output GST Payable', 'liability');
@@ -136,28 +126,11 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     });
     expect(categoryRes.status(), await categoryRes.text()).toBe(201);
     category = (await categoryRes.json()) as ExpenseCategory;
-
-    for (const docType of ['expense', 'claim', 'bill', 'invoice'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${docType}`, {
-        data: {
-          steps: [
-            {
-              name: 'Manager approval',
-              approverRole: 'owner' as const,
-              minAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.status(), await wfRes.text()).toBe(200);
-    }
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('verifies Ex 7: configures 10% contract markup on project, bills ₹1,00,000 costs -> ₹1,10,000 pre-tax + 18% GST = ₹1,29,800, locks costs, and posts to profitability', async ({
@@ -211,9 +184,6 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     });
     expect(expRes.status(), await expRes.text()).toBe(201);
     const exp = (await expRes.json()) as OfficeExpense;
-    const expSub = await accountantApi.post(`/api/c/${company.id}/expenses/${exp.id}/submit`);
-    expect(expSub.status(), await expSub.text()).toBe(200);
-    await approveDoc(((await expSub.json()) as OfficeExpense).approval!.id);
     const expPost = await accountantApi.post(`/api/c/${company.id}/expenses/${exp.id}/post`, {
       data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
     });
@@ -244,9 +214,10 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     });
     expect(claimRes.status(), await claimRes.text()).toBe(201);
     const claim = (await claimRes.json()) as ExpenseClaim;
-    const claimSub = await accountantApi.post(`/api/c/${company.id}/claims/${claim.id}/submit`);
-    expect(claimSub.status(), await claimSub.text()).toBe(200);
-    await approveDoc(((await claimSub.json()) as ExpenseClaim).approval!.id);
+    const claimPost = await accountantApi.post(`/api/c/${company.id}/claims/${claim.id}/post`, {
+      data: { paidFromLedgerId: bankLedger.id, defaultExpenseLedgerId: travelExpenseLedger.id },
+    });
+    expect(claimPost.status(), await claimPost.text()).toBe(200);
 
     const fundRes = await ownerApi.post(`/api/c/${company.id}/petty-cash`, {
       data: {
@@ -313,9 +284,10 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     });
     expect(billRes.status(), await billRes.text()).toBe(201);
     const bill = (await billRes.json()) as Bill;
-    const billSub = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`);
-    expect(billSub.status(), await billSub.text()).toBe(200);
-    await approveDoc(((await billSub.json()) as Bill).approval!.id);
+    const billPost = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
+      data: { payableLedgerId: payableLedger.id, taxLedgerId: null, tdsLedgerId: null },
+    });
+    expect(billPost.status(), await billPost.text()).toBe(200);
     const billLineDocNumber = `${bill.supplierInvoiceNumber} #1`;
 
     // 3. Sign in as accountant, open project -> Billable costs -> select all ₹1,00,000 costs.
@@ -376,7 +348,6 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
 
     // 4. Verify generated draft invoice page.
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const invoiceId = appPage.url().split('/invoices/')[1]!;
     const invoiceHeading = await appPage.getByRole('heading', { level: 1 }).innerText();
     const invoiceNumber = invoiceHeading.match(/INV-\d+/)![0];
 
@@ -431,16 +402,7 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: invoiceNumber })).toBeVisible();
     await expect(appPage.getByLabel('Amount before GST')).toHaveText(formatPaise(rupees(110_000)));
 
-    // 6. Submit, approve, and post invoice; verify profitability picks up ₹1,10,000 billed revenue.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedInv = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${invoiceId}`)
-    ).json()) as Invoice;
-    await approveDoc(submittedInv.approval!.id);
-
-    await appPage.reload();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
+    // 6. Post invoice; verify profitability picks up ₹1,10,000 billed revenue.
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
     await postDialog.getByLabel('Client receivable account').click();
@@ -517,9 +479,10 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     });
     expect(expRes.status(), await expRes.text()).toBe(201);
     const exp = (await expRes.json()) as OfficeExpense;
-    const expSub = await accountantApi.post(`/api/c/${company.id}/expenses/${exp.id}/submit`);
-    expect(expSub.status(), await expSub.text()).toBe(200);
-    await approveDoc(((await expSub.json()) as OfficeExpense).approval!.id);
+    const expPost = await accountantApi.post(`/api/c/${company.id}/expenses/${exp.id}/post`, {
+      data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
+    });
+    expect(expPost.status(), await expPost.text()).toBe(200);
 
     // 3. Bill via UI: ₹50,000 cost + ₹15,000 fixed markup = ₹65,000 pre-tax; 18% IGST = ₹11,700 -> ₹76,700 total.
     await signInUi(appPage, accountant);
@@ -554,7 +517,6 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
 
     await billingDialog.getByRole('button', { name: 'Create invoice' }).click();
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const invoiceId = appPage.url().split('/invoices/')[1]!;
 
     await expect(appPage.getByLabel('Cost-plus markup')).toHaveText(
       `Fixed (${formatPaise(rupees(15_000))})`,
@@ -565,18 +527,12 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
       formatPaise(rupees(76_700)),
     );
 
-    // 4. Submit and reject the cost-plus invoice -> verify the cost is released back to Ready to bill.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedInv = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${invoiceId}`)
-    ).json()) as Invoice;
-
-    const rejectRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedInv.approval!.id}/decisions`,
-      { data: { decision: 'reject', comment: 'Hold until joint survey sign-off' } },
-    );
-    expect(rejectRes.status(), await rejectRes.text()).toBe(200);
+    // 4. Delete the draft cost-plus invoice -> verify the cost is released back to Ready to bill.
+    await appPage.getByRole('button', { name: 'Delete draft' }).click();
+    const deleteDialog = appPage.getByRole('dialog', { name: 'Delete draft invoice?' });
+    await expect(deleteDialog).toBeVisible();
+    await deleteDialog.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(appPage).toHaveURL(/\/invoices$/);
 
     await appPage.goto(
       `/c/${company.id}/billable-costs?projectId=${encodeURIComponent(projectId)}&view=ready_to_bill`,

@@ -58,8 +58,7 @@ import {
   formatIsoDate,
   formatPaise,
   formatQuantity,
-  GST_RATES,
-  INDIAN_STATES,
+  // GST_RATES,
   invoiceTotals,
   isInterState,
   isWorkEntryEligibleForBilling,
@@ -73,7 +72,6 @@ import {
   validateAgreedRateBilling,
   validateRateSchedule,
   validateWorkEntry,
-  WORK_ENTRY_STATUS_LABELS,
   type AgreedRateBillingInput,
   type Invoice,
   type IsoDate,
@@ -87,7 +85,6 @@ import {
 } from '@ledgerworks/domain';
 import {
   ApiError,
-  approveProjectWorkEntry,
   createAgreedRateInvoice,
   createProjectRateSchedule,
   createProjectWorkEntry,
@@ -161,7 +158,7 @@ function RateScheduleDialog({
   const [unit, setUnit] = useState('');
   const [rateText, setRateText] = useState('');
   const [ledger, setLedger] = useState<Ledger | null>(null);
-  const [taxRate, setTaxRate] = useState<number>(18);
+  const taxRate = 0;
   const [active, setActive] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -174,7 +171,6 @@ function RateScheduleDialog({
     setLedger(
       schedule?.ledgerId ? (incomeLedgers.find((l) => l.id === schedule.ledgerId) ?? null) : null,
     );
-    setTaxRate(schedule?.taxRate ?? 18);
     setActive(schedule?.active ?? true);
     setErrors({});
     setSaving(false);
@@ -274,39 +270,23 @@ function RateScheduleDialog({
                 helperText={errors.ratePaise}
               />
             </Stack>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <Autocomplete
-                options={incomeLedgers}
-                value={ledger}
-                onChange={(_, next) => setLedger(next)}
-                getOptionLabel={(option) => option.name}
-                isOptionEqualToValue={(a, b) => a.id === b.id}
-                fullWidth
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Default income ledger"
-                    error={Boolean(errors.ledgerId)}
-                    helperText={errors.ledgerId ?? 'Optional default for agreed-rate invoices'}
-                  />
-                )}
-              />
-              <TextField
-                select
-                label="Default GST (%)"
-                value={taxRate}
-                onChange={(e) => setTaxRate(Number(e.target.value))}
-                error={Boolean(errors.taxRate)}
-                helperText={errors.taxRate}
-                sx={{ minWidth: { sm: 160 } }}
-              >
-                {GST_RATES.map((rate) => (
-                  <MenuItem key={rate} value={rate}>
-                    {rate}%
-                  </MenuItem>
-                ))}
-              </TextField>
-            </Stack>
+            <Autocomplete
+              options={incomeLedgers}
+              value={ledger}
+              onChange={(_, next) => setLedger(next)}
+              getOptionLabel={(option) => option.name}
+              isOptionEqualToValue={(a, b) => a.id === b.id}
+              fullWidth
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Default income ledger"
+                  error={Boolean(errors.ledgerId)}
+                  helperText={errors.ledgerId ?? 'Optional default for agreed-rate invoices'}
+                />
+              )}
+            />
+            {/* Default GST (%) field hidden — tax features disabled */}
             {isEdit && (
               <FormControlLabel
                 control={<Switch checked={active} onChange={(e) => setActive(e.target.checked)} />}
@@ -489,17 +469,17 @@ function WorkEntryDialog({
                   errors.quantityMilli ??
                   (selectedSchedule
                     ? `In ${selectedSchedule.unit} at ${formatPaise(selectedSchedule.ratePaise)} per ${selectedSchedule.unit}`
-                    : 'Enter approved units, days or hours')
+                    : 'Enter units, days or hours')
                 }
               />
               <Box sx={{ minWidth: { xs: 0, sm: 180 }, textAlign: { sm: 'right' } }}>
                 <Typography variant="caption" color="text.secondary" component="p">
-                  Pre-tax amount
+                  Amount
                 </Typography>
                 <Typography
                   variant="subtitle1"
                   fontWeight={600}
-                  aria-label="Pre-tax work amount"
+                  aria-label="Work amount"
                   sx={{ fontVariantNumeric: 'tabular-nums' }}
                 >
                   {formatPaise(previewAmountPaise)}
@@ -562,22 +542,16 @@ function AgreedRateBillingDialog({
   );
   const [customer, setCustomer] = useState<Party | null>(null);
   const [incomeLedger, setIncomeLedger] = useState<Ledger | null>(null);
-  const [taxRateChoice, setTaxRateChoice] = useState<string>('18');
+  const taxOverride = 0;
   const [invoiceDate, setInvoiceDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [dueDate, setDueDate] = useState<Dayjs | null>(
     dayjs(dueDateFor(todayInIndia(), DEFAULT_TERMS_DAYS)),
   );
   const [dueEdited, setDueEdited] = useState(false);
-  const [placeOfSupply, setPlaceOfSupply] = useState(companyStateCode || INDIAN_STATES[0].code);
   const [narration, setNarration] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  const hasMixedScheduleTaxes = useMemo(() => {
-    const rates = new Set(selectedEntries.map((entry) => entry.defaultTaxRate));
-    return rates.size > 1;
-  }, [selectedEntries]);
 
   const allHaveScheduleLedger = useMemo(
     () =>
@@ -598,15 +572,12 @@ function AgreedRateBillingDialog({
       distinctLedgerIds.length === 1 && selectedEntries.every((e) => e.defaultLedgerId)
         ? (incomeLedgers.find((l) => l.id === distinctLedgerIds[0]) ?? null)
         : null;
-    const distinctTaxes = [...new Set(selectedEntries.map((e) => e.defaultTaxRate))];
 
     setCustomer(resolvedCustomer);
     setIncomeLedger(defaultLedger);
-    setTaxRateChoice(distinctTaxes.length === 1 ? String(distinctTaxes[0]!) : 'default');
     setInvoiceDate(dayjs(today));
     setDueDate(dayjs(dueDateFor(today, terms)));
     setDueEdited(false);
-    setPlaceOfSupply(resolvedCustomer?.stateCode || companyStateCode || INDIAN_STATES[0].code);
     setNarration('');
     setErrors({});
     setSubmitError(null);
@@ -614,16 +585,16 @@ function AgreedRateBillingDialog({
   }, [open, projectClient, selectedEntries, incomeLedgers, companyStateCode]);
 
   const effectiveCustomer = projectClient ?? customer;
+  const placeOfSupply = effectiveCustomer?.stateCode || companyStateCode || '';
   const interState = isInterState(companyStateCode, placeOfSupply);
-  const taxOverride = taxRateChoice === 'default' ? null : Number(taxRateChoice);
   const preview = useMemo(
     () =>
       buildAgreedRateBillingPreview(selectedEntries, {
         incomeLedgerId: incomeLedger?.id ?? null,
         taxRate: taxOverride,
-        interState,
+        interState: false,
       }),
-    [selectedEntries, incomeLedger?.id, taxOverride, interState],
+    [selectedEntries, incomeLedger?.id, taxOverride],
   );
   const previewTotals = useMemo(
     () =>
@@ -631,11 +602,11 @@ function AgreedRateBillingDialog({
         preview.lines.map((line) => ({
           quantityMilli: line.quantityMilli,
           ratePaise: line.ratePaise,
-          taxRate: (GST_RATES as readonly number[]).includes(line.taxRate) ? line.taxRate : 0,
+          taxRate: 0,
         })),
-        interState,
+        false,
       ),
-    [preview.lines, interState],
+    [preview.lines],
   );
 
   function handleInvoiceDateChange(next: Dayjs | null) {
@@ -663,7 +634,11 @@ function AgreedRateBillingDialog({
 
     const validation = validateAgreedRateBilling(
       selectedEntries,
-      payload,
+      {
+        ...payload,
+        incomeLedgerId:
+          payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : null),
+      },
       { id: project.id, clientId: project.clientId },
       { interState },
     );
@@ -710,14 +685,14 @@ function AgreedRateBillingDialog({
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Approved billable work entries are billed at their contract schedule rates (quantity ×
-              rate pre-tax), with GST calculated separately. Selected work entries are locked to the
-              resulting invoice.
+              Billable work entries are billed at their contract schedule rates (quantity ×
+              rate). Selected work entries are locked to the resulting invoice.
             </Typography>
 
             {incomeLedgers.length === 0 && (
-              <Alert severity="warning">
-                Create an active income ledger under Chart of accounts before billing.
+              <Alert severity="info">
+                No income account yet — default &quot;Contract Billing&quot; will be created
+                automatically.
               </Alert>
             )}
             {submitError && <Alert severity="error">{submitError}</Alert>}
@@ -745,13 +720,13 @@ function AgreedRateBillingDialog({
                 </Stack>
                 <Stack spacing={0.5} sx={{ alignItems: { sm: 'flex-end' } }}>
                   <Typography variant="caption" color="text.secondary">
-                    Pre-tax work value
+                    Work value
                   </Typography>
                   <Typography
                     variant="h6"
                     fontWeight={700}
                     color="primary.main"
-                    aria-label="Pre-tax work value"
+                    aria-label="Work value"
                   >
                     {formatPaise(preview.subtotalPaise)}
                   </Typography>
@@ -767,7 +742,6 @@ function AgreedRateBillingDialog({
                     value={customer}
                     onChange={(_, next) => {
                       setCustomer(next);
-                      if (next?.stateCode) setPlaceOfSupply(next.stateCode);
                       if (!dueEdited && next && invoiceDate?.isValid()) {
                         setDueDate(
                           dayjs(
@@ -794,7 +768,7 @@ function AgreedRateBillingDialog({
                 </Grid>
               )}
 
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12 }}>
                 <Autocomplete
                   options={incomeLedgers}
                   value={incomeLedger}
@@ -805,55 +779,22 @@ function AgreedRateBillingDialog({
                     <TextField
                       {...params}
                       label="Income ledger"
-                      required={!allHaveScheduleLedger}
+                      required={!allHaveScheduleLedger && incomeLedgers.length > 0}
                       error={Boolean(errors.incomeLedgerId)}
                       helperText={
                         errors.incomeLedgerId ??
-                        (allHaveScheduleLedger
-                          ? 'Optional override; defaults to each rate schedule’s ledger'
-                          : 'Required when a schedule has no default ledger')
+                        (incomeLedgers.length === 0
+                          ? 'Default "Contract Billing" will be created automatically'
+                          : allHaveScheduleLedger
+                            ? 'Optional override; defaults to each rate schedule’s ledger'
+                            : 'Required when a schedule has no default ledger')
                       }
                     />
                   )}
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="Place of supply"
-                  value={placeOfSupply}
-                  onChange={(e) => setPlaceOfSupply(e.target.value)}
-                  error={Boolean(errors.placeOfSupply)}
-                  helperText={errors.placeOfSupply}
-                  fullWidth
-                >
-                  {INDIAN_STATES.map((state) => (
-                    <MenuItem key={state.code} value={state.code}>
-                      {state.code} · {state.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="GST rate"
-                  value={taxRateChoice}
-                  onChange={(e) => setTaxRateChoice(e.target.value)}
-                  error={Boolean(errors.taxRate)}
-                  helperText={errors.taxRate ?? 'Calculated separately'}
-                  fullWidth
-                >
-                  {hasMixedScheduleTaxes && <MenuItem value="default">Schedule default</MenuItem>}
-                  {GST_RATES.map((rate) => (
-                    <MenuItem key={rate} value={String(rate)}>
-                      {rate}%
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+              {/* GST rate field hidden — tax features disabled */}
 
               <Grid size={{ xs: 12, sm: 4 }}>
                 <DatePicker
@@ -913,8 +854,8 @@ function AgreedRateBillingDialog({
                     <TableCell>Item / activity</TableCell>
                     <TableCell align="right">Quantity</TableCell>
                     <TableCell align="right">Rate</TableCell>
-                    <TableCell align="right">Pre-tax amount</TableCell>
-                    <TableCell align="right">GST</TableCell>
+                    <TableCell align="right">Amount</TableCell>
+                    {/* GST column hidden — tax features disabled */}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -927,31 +868,25 @@ function AgreedRateBillingDialog({
                       </TableCell>
                       <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
                       <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
-                      <TableCell align="right">
-                        {`${formatPaise(line.taxPaise)} (${line.taxRate}%)`}
-                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
                 <TableFooter>
                   <TableRow>
                     <TableCell colSpan={4} align="right">
-                      <Typography variant="subtitle2">Pre-tax invoice subtotal</Typography>
+                      <Typography variant="subtitle2">Invoice subtotal</Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="subtitle2" aria-label="Pre-tax invoice subtotal">
+                      <Typography variant="subtitle2" aria-label="Invoice subtotal">
                         {formatPaise(preview.subtotalPaise)}
                       </Typography>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Typography variant="subtitle2">{formatPaise(preview.taxPaise)}</Typography>
                     </TableCell>
                   </TableRow>
                 </TableFooter>
               </Table>
             </TableContainer>
 
-            <InvoiceTotals totals={previewTotals} interState={interState} />
+            <InvoiceTotals totals={previewTotals} interState={false} />
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -961,7 +896,7 @@ function AgreedRateBillingDialog({
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || selectedEntries.length === 0 || incomeLedgers.length === 0}
+            disabled={saving || selectedEntries.length === 0}
           >
             {saving ? 'Creating invoice...' : 'Create invoice'}
           </Button>
@@ -978,7 +913,6 @@ export function AgreedRateSection({
   incomeLedgers,
   companyStateCode,
   canEdit,
-  canApprove,
   canBill,
   onUpdated,
 }: {
@@ -988,7 +922,6 @@ export function AgreedRateSection({
   incomeLedgers: Ledger[];
   companyStateCode: string;
   canEdit: boolean;
-  canApprove: boolean;
   canBill: boolean;
   onUpdated: () => void;
 }) {
@@ -1053,21 +986,6 @@ export function AgreedRateSection({
     setSelectedIds(eligibleEntries.map((entry) => entry.id).filter((id) => !model.ids.has(id)));
   }
 
-  async function handleApprove(entry: ProjectWorkEntry) {
-    setBusyEntryId(entry.id);
-    try {
-      await approveProjectWorkEntry(companyId, project.id, entry.id);
-      setToast(
-        `Approved ${entry.itemName} (${formatQuantity(entry.quantityMilli)} ${entry.unit}).`,
-      );
-      onUpdated();
-    } catch (caught) {
-      setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
-    } finally {
-      setBusyEntryId(null);
-    }
-  }
-
   async function handleToggleBillable(entry: ProjectWorkEntry) {
     setBusyEntryId(entry.id);
     try {
@@ -1127,7 +1045,7 @@ export function AgreedRateSection({
     },
     {
       field: 'amountPaise',
-      headerName: 'Pre-tax amount',
+      headerName: 'Amount',
       ...money,
       width: 140,
       valueFormatter: (value: number) => formatPaise(value ?? 0),
@@ -1164,13 +1082,13 @@ export function AgreedRateSection({
         ) : (
           <Chip
             size="small"
-            color={row.status === 'approved' ? 'success' : 'warning'}
-            variant={row.status === 'approved' ? 'filled' : 'outlined'}
-            label={WORK_ENTRY_STATUS_LABELS[row.status]}
+            color={row.isBillable ? 'success' : 'default'}
+            variant="outlined"
+            label={row.isBillable ? 'Ready to bill' : 'Unbilled'}
           />
         ),
     },
-    ...(canApprove || (canEdit && project.status !== 'closed')
+    ...(canEdit && project.status !== 'closed'
       ? ([
           {
             field: 'actions',
@@ -1180,20 +1098,6 @@ export function AgreedRateSection({
             filterable: false,
             renderCell: ({ row }) => (
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-                {row.status === 'draft' && canApprove && (
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    disabled={busyEntryId !== null}
-                    aria-label={`Approve ${row.itemName} (${formatQuantity(row.quantityMilli)} ${row.unit})`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleApprove(row);
-                    }}
-                  >
-                    Approve
-                  </Button>
-                )}
                 {!row.billedInvoiceId && canEdit && project.status !== 'closed' && (
                   <Button
                     size="small"
@@ -1240,7 +1144,7 @@ export function AgreedRateSection({
             Agreed-rate schedules &amp; billing
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Contract rate schedules by unit, day or hour. Approve billable work entries to create
+            Contract rate schedules by unit, day or hour. Record billable work entries to create
             agreed-rate client invoices.
           </Typography>
         </Box>
@@ -1300,7 +1204,7 @@ export function AgreedRateSection({
                   <TableCell>Unit</TableCell>
                   <TableCell align="right">Agreed rate</TableCell>
                   <TableCell>Default ledger</TableCell>
-                  <TableCell align="right">Default GST</TableCell>
+                  {/* Default GST column hidden — tax features disabled */}
                   <TableCell>Status</TableCell>
                   {canEdit && isOpen && <TableCell align="right">Actions</TableCell>}
                 </TableRow>
@@ -1314,7 +1218,7 @@ export function AgreedRateSection({
                       {formatPaise(schedule.ratePaise)}
                     </TableCell>
                     <TableCell>{schedule.ledgerName ?? '—'}</TableCell>
-                    <TableCell align="right">{schedule.taxRate}%</TableCell>
+                    {/* Default GST cell hidden — tax features disabled */}
                     <TableCell>
                       <Chip
                         size="small"
@@ -1367,13 +1271,13 @@ export function AgreedRateSection({
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               {selectedEntries.length === 0 ? (
                 <Typography variant="body2" color="text.secondary">
-                  Select approved billable work entries to create an agreed-rate invoice.
+                  Select billable work entries to create an agreed-rate invoice.
                 </Typography>
               ) : (
                 <>
                   <Typography variant="body2">
                     {selectedEntries.length} {selectedEntries.length === 1 ? 'entry' : 'entries'}{' '}
-                    selected · Pre-tax{' '}
+                    selected · Subtotal{' '}
                     <Typography
                       component="span"
                       variant="body2"
@@ -1424,7 +1328,7 @@ export function AgreedRateSection({
             localeText={{
               noRowsLabel:
                 workView === 'ready_to_bill'
-                  ? 'No approved billable work entries ready to bill.'
+                  ? 'No billable work entries ready to bill.'
                   : workView === 'non_billable'
                     ? 'No non-billable work entries on this project.'
                     : 'No agreed-rate work entries recorded yet.',

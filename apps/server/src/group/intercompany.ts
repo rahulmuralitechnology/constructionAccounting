@@ -14,19 +14,17 @@ import {
   buildIntercompanyPostingPair,
   canCreateIntercompany,
   canEditIntercompany,
-  canSubmitIntercompany,
+  canPostIntercompany,
   canViewIntercompany,
   closedPeriodMessage,
   formatIsoDate,
   formatPaise,
-  intercompanyApprovalBlocker,
   intercompanyTypeLabel,
   lockedPeriodMessage,
   nextIntercompanyNumber,
   normalizeIntercompanyInput,
   validateIntercompanyInput,
   validateIntercompanyLedgerNatures,
-  validateRejectionReason,
   type CompanySummary,
   type IntercompanyInput,
   type IntercompanyLedgerDetail,
@@ -60,7 +58,7 @@ class IntercompanyError extends Error {
 const idParams = z.object({ id: z.uuid() });
 const listQuery = z.object({
   companyId: z.string().optional(),
-  status: z.enum(['draft', 'submitted', 'approved', 'rejected', 'posted']).optional(),
+  status: z.enum(['draft', 'posted']).optional(),
 });
 const upsertBody = z.object({
   txnDate: z.string().max(30).default(''),
@@ -75,9 +73,6 @@ const upsertBody = z.object({
   targetPrimaryLedgerId: z.string().max(100).default(''),
   targetIntercompanyLedgerId: z.string().max(100).default(''),
   narration: z.string().max(1000).default(''),
-});
-const rejectBody = z.object({
-  reason: z.string().max(1000).default(''),
 });
 
 const uuidSchema = z.uuid();
@@ -296,9 +291,7 @@ async function loadDetailInTx(
       : Promise.resolve([]),
   ]);
 
-  const userIds = [
-    ...new Set([row.createdBy, row.submittedBy ?? '', row.approvedBy ?? ''].filter(Boolean)),
-  ];
+  const userIds = [...new Set([row.createdBy].filter(Boolean))];
   const userRows =
     userIds.length > 0
       ? await tx
@@ -368,13 +361,6 @@ async function loadDetailInTx(
       ? { id: row.targetVoucherId, number: targetVoucherRows[0]?.number ?? null }
       : null,
     narration: row.narration,
-    rejectionReason: row.rejectionReason,
-    submittedBy: row.submittedBy,
-    submittedByName: row.submittedBy ? (userNameById.get(row.submittedBy) ?? null) : null,
-    submittedAt: row.submittedAt?.toISOString() ?? null,
-    approvedBy: row.approvedBy,
-    approvedByName: row.approvedBy ? (userNameById.get(row.approvedBy) ?? null) : null,
-    approvedAt: row.approvedAt?.toISOString() ?? null,
     postedAt: row.postedAt?.toISOString() ?? null,
     createdBy: row.createdBy,
     createdByName: userNameById.get(row.createdBy) ?? 'Unknown user',
@@ -866,7 +852,7 @@ export function registerIntercompanyRoutes(
   });
 
   app.post(
-    '/inter-company/:id/submit',
+    '/inter-company/:id/post',
     { preHandler: [requireSession] },
     async (request, reply) => {
       const params = idParams.safeParse(request.params);
@@ -874,9 +860,10 @@ export function registerIntercompanyRoutes(
 
       const actor = request.auth!.user;
       const { byId } = await loadCompanyAccessMap(db, actor);
+      const attempt = { number: '' };
 
       try {
-        const submitted = await db.transaction(async (tx) => {
+        const posted = await db.transaction(async (tx) => {
           const [existing] = await tx
             .select()
             .from(intercompanyTransactions)
@@ -886,23 +873,23 @@ export function registerIntercompanyRoutes(
 
           const src = byId.get(existing.sourceCompanyId);
           const tgt = byId.get(existing.targetCompanyId);
-          if (!src || !tgt || (!actor.isOwner && !canSubmitIntercompany(src.role, tgt.role))) {
+          if (!src || !tgt || (!actor.isOwner && !canPostIntercompany(src.role, tgt.role))) {
             throw new IntercompanyError(403, {
               code: 'FORBIDDEN',
               message:
-                'You need accounting create or edit permission in both companies to submit inter-company transactions.',
+                'You need accounting posting permission in both companies to post inter-company transactions.',
             });
           }
           if (existing.status !== 'draft') {
             throw new IntercompanyError(409, {
               code: 'CONFLICT',
-              message: 'Only draft inter-company transactions can be submitted for approval.',
+              message: 'Only draft inter-company transactions can be posted.',
             });
           }
           if (src.status !== 'active' || tgt.status !== 'active') {
             throw new IntercompanyError(409, {
               code: 'CONFLICT',
-              message: 'Both companies must be active to submit an inter-company transaction.',
+              message: 'Both companies must be active to post an inter-company transaction.',
             });
           }
 
@@ -969,126 +956,6 @@ export function registerIntercompanyRoutes(
           await setCompanyScope(tx, existing.targetCompanyId);
           await checkCompanyDateOpenInTx(tx, existing.txnDate, tgt.legalName);
 
-          const now = new Date();
-          const [saved] = await tx
-            .update(intercompanyTransactions)
-            .set({
-              status: 'submitted',
-              submittedBy: actor.id,
-              submittedAt: now,
-              updatedAt: now,
-            })
-            .where(eq(intercompanyTransactions.id, existing.id))
-            .returning();
-
-          await setCompanyScope(tx, existing.sourceCompanyId);
-          await recordAudit(tx, {
-            companyId: existing.sourceCompanyId,
-            entityType: 'intercompany',
-            entityId: existing.id,
-            action: 'submit',
-            actor,
-            summary: `Submitted ${existing.documentNumber} for dual-company approval`,
-          });
-          await setCompanyScope(tx, existing.targetCompanyId);
-          await recordAudit(tx, {
-            companyId: existing.targetCompanyId,
-            entityType: 'intercompany',
-            entityId: existing.id,
-            action: 'submit',
-            actor,
-            summary: `Submitted ${existing.documentNumber} for dual-company approval`,
-          });
-
-          return loadDetailInTx(tx, saved!, byId);
-        });
-
-        return submitted ?? reply.code(404).send(NOT_FOUND);
-      } catch (error) {
-        return fail(reply, error);
-      }
-    },
-  );
-
-  app.post(
-    '/inter-company/:id/approve',
-    { preHandler: [requireSession] },
-    async (request, reply) => {
-      const params = idParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
-
-      const actor = request.auth!.user;
-      const { byId } = await loadCompanyAccessMap(db, actor);
-      const attempt = { number: '' };
-
-      try {
-        const posted = await db.transaction(async (tx) => {
-          const [existing] = await tx
-            .select()
-            .from(intercompanyTransactions)
-            .where(eq(intercompanyTransactions.id, params.data.id))
-            .for('update');
-          if (!existing) return null;
-
-          const src = byId.get(existing.sourceCompanyId);
-          const tgt = byId.get(existing.targetCompanyId);
-          const blocker = intercompanyApprovalBlocker({
-            status: existing.status,
-            sourceRole: src?.role,
-            targetRole: tgt?.role,
-            submittedById: existing.submittedBy,
-            actorId: actor.id,
-            isOwner: actor.isOwner,
-          });
-          if (blocker) {
-            throw new IntercompanyError(blocker.code === 'FORBIDDEN' ? 403 : 409, blocker);
-          }
-
-          if (src!.status !== 'active' || tgt!.status !== 'active') {
-            throw new IntercompanyError(409, {
-              code: 'CONFLICT',
-              message: 'Both companies must be active to approve and post this transaction.',
-            });
-          }
-
-          await resolveAndValidateLedgersInTx(
-            tx,
-            {
-              txnDate: existing.txnDate,
-              txnType: existing.txnType,
-              sourceCompanyId: existing.sourceCompanyId,
-              targetCompanyId: existing.targetCompanyId,
-              totalAmountPaise: existing.totalAmountPaise,
-              allocatedAmountPaise: existing.allocatedAmountPaise,
-              sourcePrimaryLedgerId: existing.sourcePrimaryLedgerId,
-              sourceSettlementLedgerId: existing.sourceSettlementLedgerId,
-              sourceIntercompanyLedgerId: existing.sourceIntercompanyLedgerId,
-              targetPrimaryLedgerId: existing.targetPrimaryLedgerId,
-              targetIntercompanyLedgerId: existing.targetIntercompanyLedgerId,
-              narration: existing.narration,
-            },
-            src!.legalName,
-            tgt!.legalName,
-          );
-
-          const postingPair = buildIntercompanyPostingPair({
-            documentNumber: existing.documentNumber,
-            txnDate: existing.txnDate,
-            txnType: existing.txnType,
-            totalAmountPaise: existing.totalAmountPaise,
-            allocatedAmountPaise: existing.allocatedAmountPaise,
-            sourceCompanyCode: src!.code,
-            sourceCompanyName: src!.legalName,
-            targetCompanyCode: tgt!.code,
-            targetCompanyName: tgt!.legalName,
-            sourcePrimaryLedgerId: existing.sourcePrimaryLedgerId,
-            sourceSettlementLedgerId: existing.sourceSettlementLedgerId,
-            sourceIntercompanyLedgerId: existing.sourceIntercompanyLedgerId,
-            targetPrimaryLedgerId: existing.targetPrimaryLedgerId,
-            targetIntercompanyLedgerId: existing.targetIntercompanyLedgerId,
-            narration: existing.narration,
-          });
-
           // 1. Create and post Company A voucher under Company A's RLS scope.
           await setCompanyScope(tx, existing.sourceCompanyId);
           const sourceVoucherId = uuidv7();
@@ -1108,9 +975,9 @@ export function registerIntercompanyRoutes(
             companyId: existing.sourceCompanyId,
             entityType: 'intercompany',
             entityId: existing.id,
-            action: 'approve',
+            action: 'post',
             actor,
-            summary: `Approved and posted ${existing.documentNumber} (voucher ${sourceVoucherNo})`,
+            summary: `Posted ${existing.documentNumber} (voucher ${sourceVoucherNo})`,
           });
 
           // 2. Create and post Company B voucher under Company B's RLS scope.
@@ -1132,9 +999,9 @@ export function registerIntercompanyRoutes(
             companyId: existing.targetCompanyId,
             entityType: 'intercompany',
             entityId: existing.id,
-            action: 'approve',
+            action: 'post',
             actor,
-            summary: `Approved and posted ${existing.documentNumber} (voucher ${targetVoucherNo})`,
+            summary: `Posted ${existing.documentNumber} (voucher ${targetVoucherNo})`,
           });
 
           // 3. Mark inter-company transaction posted with both linked voucher IDs.
@@ -1145,8 +1012,6 @@ export function registerIntercompanyRoutes(
               status: 'posted',
               sourceVoucherId,
               targetVoucherId,
-              approvedBy: actor.id,
-              approvedAt: now,
               postedAt: now,
               updatedAt: now,
             })
@@ -1159,89 +1024,6 @@ export function registerIntercompanyRoutes(
         return posted ?? reply.code(404).send(NOT_FOUND);
       } catch (error) {
         return fail(reply, error, attempt.number);
-      }
-    },
-  );
-
-  app.post(
-    '/inter-company/:id/reject',
-    { preHandler: [requireSession] },
-    async (request, reply) => {
-      const params = idParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
-
-      const parsed = rejectBody.safeParse(request.body);
-      const reason = parsed.success ? parsed.data.reason.trim() : '';
-      const reasonError = validateRejectionReason(reason);
-      if (reasonError) {
-        return reply.code(400).send({
-          code: 'VALIDATION_FAILED',
-          message: reasonError,
-          fieldErrors: { reason: reasonError },
-        } satisfies ApiErrorBody);
-      }
-
-      const actor = request.auth!.user;
-      const { byId } = await loadCompanyAccessMap(db, actor);
-
-      try {
-        const rejected = await db.transaction(async (tx) => {
-          const [existing] = await tx
-            .select()
-            .from(intercompanyTransactions)
-            .where(eq(intercompanyTransactions.id, params.data.id))
-            .for('update');
-          if (!existing) return null;
-
-          const src = byId.get(existing.sourceCompanyId);
-          const tgt = byId.get(existing.targetCompanyId);
-          const blocker = intercompanyApprovalBlocker({
-            status: existing.status,
-            sourceRole: src?.role,
-            targetRole: tgt?.role,
-            submittedById: existing.submittedBy,
-            actorId: actor.id,
-            isOwner: actor.isOwner,
-          });
-          if (blocker) {
-            throw new IntercompanyError(blocker.code === 'FORBIDDEN' ? 403 : 409, blocker);
-          }
-
-          const [saved] = await tx
-            .update(intercompanyTransactions)
-            .set({
-              status: 'rejected',
-              rejectionReason: reason,
-              updatedAt: new Date(),
-            })
-            .where(eq(intercompanyTransactions.id, existing.id))
-            .returning();
-
-          await setCompanyScope(tx, existing.sourceCompanyId);
-          await recordAudit(tx, {
-            companyId: existing.sourceCompanyId,
-            entityType: 'intercompany',
-            entityId: existing.id,
-            action: 'reject',
-            actor,
-            summary: `Rejected ${existing.documentNumber}: ${reason}`,
-          });
-          await setCompanyScope(tx, existing.targetCompanyId);
-          await recordAudit(tx, {
-            companyId: existing.targetCompanyId,
-            entityType: 'intercompany',
-            entityId: existing.id,
-            action: 'reject',
-            actor,
-            summary: `Rejected ${existing.documentNumber}: ${reason}`,
-          });
-
-          return loadDetailInTx(tx, saved!, byId);
-        });
-
-        return rejected ?? reply.code(404).send(NOT_FOUND);
-      } catch (error) {
-        return fail(reply, error);
       }
     },
   );

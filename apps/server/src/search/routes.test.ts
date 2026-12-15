@@ -94,7 +94,6 @@ describe('search routes', () => {
                   legalName: 'Alpha Infra Pvt Ltd',
                   status: 'active',
                   role: 'accountant',
-                  approvalLimitPaise: null,
                 },
               ],
             }),
@@ -183,6 +182,9 @@ describe('search routes', () => {
       entityType: 'site',
       route: `/c/${COMPANY_A_ID}/dimensions`,
     });
+
+    const queryText = JSON.stringify(executedSql[1]);
+    expect(queryText).toContain("p.type <> 'customer' or p.company_id =");
 
     await app.close();
   });

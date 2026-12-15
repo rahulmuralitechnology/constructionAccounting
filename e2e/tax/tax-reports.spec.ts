@@ -53,12 +53,10 @@ test.describe('F6.09 Tax reports', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
-  let cashierApi: APIRequestContext;
+  let outsiderApi: APIRequestContext;
 
   let company: Company;
   let accountant: TestUser;
-  let cashier: TestUser;
 
   let intraInvoice: Invoice;
   let interInvoice: Invoice;
@@ -87,13 +85,10 @@ test.describe('F6.09 Tax reports', () => {
 
     accountant = createUser('tax-rep-acct');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('tax-rep-appr', { owner: true });
-    cashier = createUser('tax-rep-cash');
-    // Two-role model: no role lacks export, so the "denied" user has no access to the company.
+    const outsider = createUser('tax-rep-out');
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
-    cashierApi = await login(cashier);
+    outsiderApi = await login(outsider);
 
     const createLedger = async (
       name: string,
@@ -177,17 +172,7 @@ test.describe('F6.09 Tax reports', () => {
       buildValidGstin('27', 'AABCS2468F'),
     );
 
-    const submitApproveAndPostInvoice = async (invoiceId: string) => {
-      const subRes = await accountantApi.post(
-        `/api/c/${company.id}/invoices/${invoiceId}/submit`,
-      );
-      expect(subRes.status(), await subRes.text()).toBe(200);
-      const sub = (await subRes.json()) as Invoice;
-      const appRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${sub.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(appRes.status(), await appRes.text()).toBe(200);
+    const postInvoice = async (invoiceId: string) => {
       const postRes = await accountantApi.post(`/api/c/${company.id}/invoices/${invoiceId}/post`, {
         data: {
           receivableLedgerId: receivableLedger.id,
@@ -231,7 +216,7 @@ test.describe('F6.09 Tax reports', () => {
       });
       expect(res.status(), await res.text()).toBe(201);
       const inv = (await res.json()) as Invoice;
-      return opts.post === false ? inv : submitApproveAndPostInvoice(inv.id);
+      return opts.post === false ? inv : postInvoice(inv.id);
     };
 
     // Period 1: Intra-state invoice ₹1,00,000 @ 18% -> CGST ₹9,000 + SGST ₹9,000
@@ -292,15 +277,7 @@ test.describe('F6.09 Tax reports', () => {
       description: 'November Milestone Billing',
     });
 
-    const submitApproveAndPostBill = async (billId: string, hasTds: boolean) => {
-      const subRes = await accountantApi.post(`/api/c/${company.id}/bills/${billId}/submit`);
-      expect(subRes.status(), await subRes.text()).toBe(200);
-      const sub = (await subRes.json()) as Bill;
-      const appRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${sub.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(appRes.status(), await appRes.text()).toBe(200);
+    const postBill = async (billId: string, hasTds: boolean) => {
       const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${billId}/post`, {
         data: {
           payableLedgerId: payableLedger.id,
@@ -337,10 +314,7 @@ test.describe('F6.09 Tax reports', () => {
       },
     });
     expect(eligibleBillRes.status(), await eligibleBillRes.text()).toBe(201);
-    eligibleBill = await submitApproveAndPostBill(
-      ((await eligibleBillRes.json()) as Bill).id,
-      true,
-    );
+    eligibleBill = await postBill(((await eligibleBillRes.json()) as Bill).id, true);
 
     // Period 1: Debit note ₹10,000 @ 18% against eligibleBill -> -₹900 CGST, -₹900 SGST
     const dnRes = await accountantApi.post(
@@ -385,10 +359,7 @@ test.describe('F6.09 Tax reports', () => {
       },
     });
     expect(ineligibleBillRes.status(), await ineligibleBillRes.text()).toBe(201);
-    ineligibleBill = await submitApproveAndPostBill(
-      ((await ineligibleBillRes.json()) as Bill).id,
-      false,
-    );
+    ineligibleBill = await postBill(((await ineligibleBillRes.json()) as Bill).id, false);
 
     // Period 1: Eligible intra-state office expense ₹10,000 @ 12% -> CGST ₹600 + SGST ₹600
     const catRes = await accountantApi.get(`/api/c/${company.id}/expense-categories`);
@@ -418,16 +389,6 @@ test.describe('F6.09 Tax reports', () => {
     });
     expect(expCreateRes.status(), await expCreateRes.text()).toBe(201);
     const expDraft = (await expCreateRes.json()) as OfficeExpense;
-    const expSubRes = await accountantApi.post(
-      `/api/c/${company.id}/expenses/${expDraft.id}/submit`,
-    );
-    expect(expSubRes.status(), await expSubRes.text()).toBe(200);
-    const expSub = (await expSubRes.json()) as OfficeExpense;
-    const expAppRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${expSub.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(expAppRes.status(), await expAppRes.text()).toBe(200);
     const expPostRes = await accountantApi.post(
       `/api/c/${company.id}/expenses/${expDraft.id}/post`,
       { data: { paidFromLedgerId: bankLedger.id, taxLedgerId: inputGstLedger.id } },
@@ -439,8 +400,7 @@ test.describe('F6.09 Tax reports', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
-    await cashierApi.dispose();
+    await outsiderApi.dispose();
   });
 
   test('displays accurate GST output/input, net GST, and TDS totals by period and drills down', async ({
@@ -626,19 +586,12 @@ test.describe('F6.09 Tax reports', () => {
     expect(history.some((entry) => entry.summary?.includes('CSV'))).toBe(true);
     expect(history.some((entry) => entry.summary?.includes('XLSX'))).toBe(true);
 
-    // A user without access to the company sees no tax report and gets 403 on export.
-    await appPage.context().clearCookies();
-    await appPage.goto(DEPLOY_URL);
-    await signInUi(appPage, cashier);
-    await appPage.goto(`/c/${company.id}/tax-reports`);
-    await expect(appPage.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
-
-    const forbiddenCsv = await cashierApi.get(
+    // A user without company membership gets 403 on the export endpoints
+    const forbiddenCsv = await outsiderApi.get(
       `/api/c/${company.id}/tax-reports/export?format=csv&from=2026-10-01&to=2026-10-31`,
     );
     expect(forbiddenCsv.status()).toBe(403);
-    const forbiddenXlsx = await cashierApi.get(
+    const forbiddenXlsx = await outsiderApi.get(
       `/api/c/${company.id}/tax-reports/export?format=xlsx&from=2026-10-01&to=2026-10-31`,
     );
     expect(forbiddenXlsx.status()).toBe(403);

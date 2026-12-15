@@ -41,7 +41,6 @@ test.describe('F5.05 Subcontractor deductions', () => {
   const invoiceNumber = `RAB/${randomDigits(5)}`;
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let subcontractWork: Ledger;
@@ -52,17 +51,6 @@ test.describe('F5.05 Subcontractor deductions', () => {
   let otherIncome: Ledger;
   let contractor: Party;
   let billId: string;
-
-  const approve = async (id: string) => {
-    const bill = (await (
-      await accountantApi.get(`/api/c/${company.id}/bills/${id}`)
-    ).json()) as Bill;
-    const response = await approverApi.post(
-      `/api/c/${company.id}/approvals/${bill.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(response.status()).toBe(200);
-  };
 
   test.beforeAll(async ({ playwright }) => {
     const login = async (user: TestUser) => {
@@ -81,9 +69,7 @@ test.describe('F5.05 Subcontractor deductions', () => {
     company = await createCompanyViaApi(ownerApi, 'Contractor deductions');
     accountant = createUser('ded-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('ded-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) =>
       ensureLedgerViaApi(accountantApi, company.id, `${name} ${randomDigits(4)}`, {
@@ -106,7 +92,6 @@ test.describe('F5.05 Subcontractor deductions', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('a contractor bill shows gross, each deduction and net payable, and posts them', async ({
@@ -163,18 +148,13 @@ test.describe('F5.05 Subcontractor deductions', () => {
     await expectTotals();
     await expect(appPage.getByText('Other deductions: Penalty for delayed handover')).toBeVisible();
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
     billId = appPage.url().split('/').pop()!;
-    await approve(billId);
-    await appPage.reload();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
-
-    await appPage.getByRole('button', { name: 'Post bill' }).click();
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
     const dialog = appPage.getByRole('dialog', { name: `Post bill ${invoiceNumber}` });
-    await chooseFrom(appPage, 'Supplier payable ledger', creditors.name);
+    await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Post' }).click();
-    await expect(dialog.getByText('Choose the retention payable ledger.')).toBeVisible();
+    await expect(dialog.getByText('Choose the recoveries ledger.')).toBeVisible();
+    await chooseFrom(appPage, 'Supplier payable ledger', creditors.name);
     await chooseFrom(appPage, 'Advance recovered ledger', advances.name);
     await chooseFrom(appPage, 'Retention ledger', retention.name);
     await chooseFrom(appPage, 'Recoveries ledger', recoveries.name);

@@ -34,8 +34,15 @@ import {
   listLedgers,
   updateIntercompanyTransaction,
 } from '../../api';
+import {
+  NO_CASH_BANK_LEDGER_TEXT,
+  filterCashAndBankLedgers,
+  filterIntercompanyReceivableLedgers,
+  isCashOrBankLedger,
+} from '../../components/defaultLedgers';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const paiseToRupeeInput = (paise: number) => (paise / 100).toFixed(2);
@@ -168,17 +175,17 @@ export function InterCompanyDialog({
   );
 
   const sourceAssetLedgers = useMemo(
-    () => sourceLedgers.filter((ledger) => ledger.nature === 'asset'),
+    () => filterIntercompanyReceivableLedgers(sourceLedgers),
     [sourceLedgers],
   );
   const sourceSettlementOptions = useMemo(
     () =>
       txnType === 'shared_expense'
         ? sourceLedgers.filter(
-            (ledger) => ledger.nature === 'asset' || ledger.nature === 'liability',
+            (ledger) => isCashOrBankLedger(ledger) || ledger.nature === 'liability',
           )
-        : sourceAssetLedgers,
-    [txnType, sourceLedgers, sourceAssetLedgers],
+        : filterCashAndBankLedgers(sourceLedgers),
+    [txnType, sourceLedgers],
   );
   const sourcePrimaryOptions = useMemo(
     () =>
@@ -194,7 +201,7 @@ export function InterCompanyDialog({
   const targetPrimaryOptions = useMemo(
     () =>
       txnType === 'loan' || txnType === 'transfer'
-        ? targetLedgers.filter((ledger) => ledger.nature === 'asset')
+        ? filterCashAndBankLedgers(targetLedgers)
         : targetLedgers.filter(
             (ledger) => ledger.nature === 'expense' || ledger.nature === 'asset',
           ),
@@ -391,7 +398,7 @@ export function InterCompanyDialog({
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <DialogContentText>
               Record a shared expense, loan, fund transfer, or cross-charge between two group
-              companies. Post it to create linked vouchers in both books.
+              companies. Save as a draft, then post linked vouchers into both books directly.
             </DialogContentText>
 
             {errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -542,7 +549,9 @@ export function InterCompanyDialog({
                       errors.sourceSettlementLedgerId ||
                       (loadingSourceLedgers
                         ? 'Loading Company A ledgers...'
-                        : 'Credited with the outgoing or payable amount')
+                        : txnType !== 'shared_expense' && sourceSettlementOptions.length === 0
+                          ? `${NO_CASH_BANK_LEDGER_TEXT}.`
+                          : 'Credited with the outgoing or payable amount')
                     }
                   >
                     {sourceSettlementOptions.map((ledger) => (
@@ -651,7 +660,10 @@ export function InterCompanyDialog({
                     errors.targetPrimaryLedgerId ||
                     (loadingTargetLedgers
                       ? 'Loading Company B ledgers...'
-                      : 'Debited in Company B with the allocated amount')
+                      : (txnType === 'loan' || txnType === 'transfer') &&
+                          targetPrimaryOptions.length === 0
+                        ? `${NO_CASH_BANK_LEDGER_TEXT}.`
+                        : 'Debited in Company B with the allocated amount')
                   }
                 >
                   {targetPrimaryOptions.map((ledger) => (
@@ -710,7 +722,7 @@ export function InterCompanyDialog({
             {previewText && (
               <Alert severity="info" aria-label="Posting preview">
                 <Typography variant="subtitle2" component="p">
-                  Dual-company posting preview (not posted yet)
+                  Dual-company posting preview
                 </Typography>
                 <Typography variant="body2">{previewText}</Typography>
               </Alert>

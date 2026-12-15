@@ -5,17 +5,24 @@ import {
   canRecordPettyCash,
   computePettyCashCountDifference,
   computePettyCashExpectedBalance,
+  defaultTravelExpenseLedger,
   isPettyCashFundInProjectScope,
+  nextPettyCashHandoverNumbers,
   nextPettyCashReconciliationNumber,
   nextPettyCashReplenishmentNumber,
+  nextPettyCashReturnNumber,
   nextPettyCashVoucherNumber,
+  pettyCashHandoverPostingLines,
   pettyCashReconciliationPostingLines,
   pettyCashReplenishmentPostingLines,
+  pettyCashReturnPostingLines,
   pettyCashVoucherPostingLines,
   summarizePettyCashMovements,
   validatePettyCashFund,
+  validatePettyCashHandover,
   validatePettyCashReconciliation,
   validatePettyCashReplenishment,
+  validatePettyCashReturn,
   validatePettyCashVoucher,
 } from './petty-cash';
 
@@ -164,6 +171,7 @@ describe('petty cash domain (F4.10, Req 8.10, Ex 6)', () => {
           ledger: { id: 'led-other-pc', nature: 'asset', isSummary: false },
           existingNames: ['head office petty cash'],
           existingLedgerIds: ['led-other-pc'],
+          allowSharedLedger: false,
         },
       ),
     ).toEqual({
@@ -172,6 +180,25 @@ describe('petty cash domain (F4.10, Req 8.10, Ex 6)', () => {
       ledgerId: 'This ledger is already assigned to another petty cash fund.',
       authorizedFloatPaise: 'Enter an authorized float greater than zero.',
     });
+
+    // Shared control ledger and `other` custodian (site supervisor) are permitted by default
+    expect(
+      validatePettyCashFund(
+        {
+          name: 'Supervisor B Imprest',
+          custodianId: 'oth-1',
+          ledgerId: 'led-other-pc',
+          authorizedFloatPaise: 500_000,
+          allowOverspend: true,
+        },
+        {
+          custodian: { id: 'oth-1', type: 'other', active: true },
+          ledger: { id: 'led-other-pc', nature: 'asset', isSummary: false },
+          existingNames: ['Head Office Petty Cash'],
+          existingLedgerIds: ['led-other-pc'],
+        },
+      ),
+    ).toEqual({});
 
     expect(
       validatePettyCashReplenishment(
@@ -361,5 +388,145 @@ describe('petty cash domain (F4.10, Req 8.10, Ex 6)', () => {
         new Set(['proj-assigned']),
       ),
     ).toBe(true);
+  });
+
+  it('supports Self TA vouchers, overspend tracking, returns, handovers, and custodian party tagging', () => {
+    // Sequential return & handover numbers
+    expect(nextPettyCashReturnNumber([])).toBe('PC-RET-00001');
+    expect(nextPettyCashReturnNumber(['PC-RET-00004'])).toBe('PC-RET-00005');
+    expect(nextPettyCashHandoverNumbers([])).toEqual({
+      outNumber: 'PC-XFR-00001-OUT',
+      inNumber: 'PC-XFR-00001-IN',
+    });
+    expect(nextPettyCashHandoverNumbers(['PC-XFR-00002-OUT', 'PC-XFR-00002-IN'])).toEqual({
+      outNumber: 'PC-XFR-00003-OUT',
+      inNumber: 'PC-XFR-00003-IN',
+    });
+
+    // Summarize mixed site_expense, self_ta, return, handover, and negative balance (dueToHolder)
+    const summary = summarizePettyCashMovements(
+      [
+        { entryType: 'float', entryDate: '2026-06-01', amountPaise: 1_000_000 },
+        {
+          entryType: 'expense',
+          spendKind: 'site_expense',
+          entryDate: '2026-06-02',
+          amountPaise: 600_000,
+        },
+        {
+          entryType: 'expense',
+          spendKind: 'self_ta',
+          entryDate: '2026-06-03',
+          amountPaise: 250_000,
+        },
+        { entryType: 'transfer_out', entryDate: '2026-06-04', amountPaise: 200_000 },
+        { entryType: 'transfer_in', entryDate: '2026-06-05', amountPaise: 100_000 },
+        { entryType: 'return', entryDate: '2026-06-06', amountPaise: 150_000 },
+      ],
+      [],
+      { authorizedFloatPaise: 1_000_000 },
+    );
+    expect(summary.totalSiteExpensesPaise).toBe(600_000);
+    expect(summary.totalSelfTaPaise).toBe(250_000);
+    expect(summary.totalVouchersPaise).toBe(850_000);
+    expect(summary.totalTransfersOutPaise).toBe(200_000);
+    expect(summary.totalTransfersInPaise).toBe(100_000);
+    expect(summary.totalReturnsPaise).toBe(150_000);
+    // 10,000 + 1,000 - 8,500 - 2,000 - 1,500 = -1,000
+    expect(summary.expectedBalancePaise).toBe(-100_000);
+    expect(summary.dueToHolderPaise).toBe(100_000);
+    expect(summary.imprestTopUpNeededPaise).toBe(1_100_000);
+
+    // Self TA voucher allows optional categoryId, and allowOverspend allows exceeding available balance
+    expect(
+      validatePettyCashVoucher(
+        {
+          entryDate: '2026-06-07',
+          spendKind: 'self_ta',
+          expenseLedgerId: 'led-travel',
+          amountPaise: 500_000,
+          description: 'Bus and meals for site inspection',
+        },
+        {
+          fundLedgerId: 'led-pc',
+          fundActive: true,
+          categoryActive: undefined,
+          expenseLedger: { id: 'led-travel', nature: 'expense', isSummary: false },
+          availableBalancePaise: 100_000,
+          allowOverspend: true,
+        },
+      ),
+    ).toEqual({});
+
+    // Return validation checks positive available balance
+    expect(
+      validatePettyCashReturn(
+        {
+          entryDate: '2026-06-08',
+          amountPaise: 200_000,
+          mode: 'cash',
+          destinationLedgerId: 'led-main-cash',
+        },
+        {
+          fundLedgerId: 'led-pc',
+          fundActive: true,
+          destinationLedger: { id: 'led-main-cash', nature: 'asset', isSummary: false },
+          availableBalancePaise: 150_000,
+        },
+      ),
+    ).toEqual({
+      amountPaise: 'Amount exceeds available petty cash (₹1,500.00).',
+    });
+
+    // Handover validation checks distinct active target fund and overspend rule
+    expect(
+      validatePettyCashHandover(
+        {
+          entryDate: '2026-06-08',
+          targetFundId: 'fund-2',
+          amountPaise: 200_000,
+        },
+        {
+          sourceFundId: 'fund-1',
+          sourceFundActive: true,
+          targetFundActive: true,
+          allowOverspend: true,
+          availableBalancePaise: 150_000,
+        },
+      ),
+    ).toEqual({});
+
+    // Posting lines tag custodianId on petty cash ledger lines
+    expect(
+      pettyCashReturnPostingLines({
+        fundLedgerId: 'led-pc',
+        destinationLedgerId: 'led-bank',
+        amountPaise: 150_000,
+        custodianId: 'emp-1',
+      }),
+    ).toEqual([
+      { ledgerId: 'led-bank', debitPaise: 150_000, creditPaise: 0 },
+      { ledgerId: 'led-pc', debitPaise: 0, creditPaise: 150_000, partyId: 'emp-1' },
+    ]);
+
+    expect(
+      pettyCashHandoverPostingLines({
+        sourceFundLedgerId: 'led-pc',
+        targetFundLedgerId: 'led-pc',
+        amountPaise: 200_000,
+        sourceCustodianId: 'emp-1',
+        targetCustodianId: 'emp-2',
+      }),
+    ).toEqual([
+      { ledgerId: 'led-pc', debitPaise: 200_000, creditPaise: 0, partyId: 'emp-2' },
+      { ledgerId: 'led-pc', debitPaise: 0, creditPaise: 200_000, partyId: 'emp-1' },
+    ]);
+
+    expect(
+      defaultTravelExpenseLedger([
+        { id: 'l1', name: 'Site Consumables', nature: 'expense', isSummary: false },
+        { id: 'l2', name: 'Travel & Conveyance', nature: 'expense', isSummary: false },
+      ])?.id,
+    ).toBe('l2');
   });
 });

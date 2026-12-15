@@ -28,7 +28,6 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let cement: Ledger;
@@ -39,7 +38,7 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
   let bill: Bill;
 
   /** 100 bags of cement at ₹380 with 28% GST: ₹48,640. Posted unless `stopAt` says otherwise. */
-  const cementBill = async (stopAt: 'draft' | 'approved' | 'posted' = 'posted') => {
+  const cementBill = async (stopAt: 'draft' | 'posted' = 'posted') => {
     const created = await accountantApi.post(`/api/c/${company.id}/bills`, {
       data: {
         partyId: supplier.id,
@@ -61,18 +60,6 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
     expect(created.status()).toBe(201);
     const draft = (await created.json()) as Bill;
     if (stopAt === 'draft') return draft;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/submit`)
-    ).json()) as Bill;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: '' } },
-        )
-      ).status(),
-    ).toBe(200);
-    if (stopAt === 'approved') return submitted;
     const posted = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {
       data: { payableLedgerId: creditors.id, taxLedgerId: inputGst.id, tdsLedgerId: null },
     });
@@ -97,9 +84,7 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
     company = await createCompanyViaApi(ownerApi, 'Debit notes');
     accountant = createUser('dn-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('dn-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -125,7 +110,6 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('a debit note against a bill reduces its outstanding amount and appears in the party ledger', async ({
@@ -233,13 +217,11 @@ test.describe('F2.12 Purchase returns and debit notes', () => {
         },
       });
 
-    for (const unposted of [await cementBill('draft'), await cementBill('approved')]) {
-      const refused = await raise(unposted);
-      expect(refused.status()).toBe(409);
-      expect(await refused.json()).toMatchObject({
-        message: 'Debit notes can only be raised against posted bills.',
-      });
-    }
+    const refused = await raise(await cementBill('draft'));
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      message: 'Debit notes can only be raised against posted bills.',
+    });
     const early = await raise(bill, { noteDate: '2020-01-01' });
     expect(await early.json()).toMatchObject({
       fieldErrors: { noteDate: 'The debit note cannot be dated before the bill.' },

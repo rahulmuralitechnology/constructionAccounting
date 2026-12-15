@@ -1,5 +1,6 @@
+import { deflateSync, inflateSync } from 'node:zlib';
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   billLines,
@@ -11,7 +12,10 @@ import {
   equipmentHires,
   expenseClaims,
   invoiceLines,
+  invoicePeriodItems,
+  invoicePeriodPayments,
   invoices,
+  labourAttendance,
   ledgers,
   materialMovements,
   materials,
@@ -36,17 +40,24 @@ import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   agreedRateAmountPaise,
   calculateMilestoneAmountPaise,
+  clientAccountStatementToPdf,
+  computeEffectiveProfitRateBp,
+  computePeriodStatementColumnTotals,
   creditNotePostingLines,
   creditNoteTotals,
   diffRecords,
+  documentTemplateToPdfTemplate,
   effectiveLineTax,
   formatPaise,
+  formatPeriodStatementShareText,
+  formatQuantityCompact,
   formatRetentionRate,
   inactivePartyMessage,
   invoiceNetReceivable,
   invoiceOutstanding,
   invoicePostingLines,
   invoiceRetentionHeld,
+  invoiceToDocumentPdf,
   invoiceTotals,
   isInterState,
   isInvoiceableParty,
@@ -73,6 +84,9 @@ import {
   type InvoiceBilledWorkEntryLink,
   type InvoiceBillingMode,
   type InvoiceInput,
+  type InvoicePeriodBillingSummary,
+  type InvoicePeriodItemSourceType,
+  type InvoicePeriodLabourBreakdownRow,
   type InvoicePostingAccounts,
   type InvoiceSummary,
   type IsoDate,
@@ -82,7 +96,11 @@ import {
   type RetentionReleaseInput,
 } from '@ledgerworks/domain';
 import type { Database, FileStore } from '../services';
+import type { Mailer } from '../mailer';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
+import { toCompany } from '../companies/routes';
+import { loadDocumentTemplateInTx, loadPrimaryBankDetailsInTx } from '../documents/templates';
+import { loadUnbilledAttendanceForPeriodInTx } from '../projects/period-billing';
 import { assignedProjectSet } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import {
@@ -92,7 +110,6 @@ import {
   storeAttachment,
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
-import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
@@ -100,6 +117,7 @@ export interface InvoiceRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
   files?: FileStore;
+  mailer?: Mailer;
 }
 
 const invoiceBody = z.object({
@@ -377,6 +395,13 @@ export async function insertDraftInvoice(
     billingMarkupType?: ProjectBillingMarkupType;
     billingMarkupRateBp?: number;
     markupPaise?: number;
+    billingPeriodFrom?: IsoDate | null;
+    billingPeriodTo?: IsoDate | null;
+    profitMode?: 'none' | 'per_entry' | 'total';
+    amountNotBilledPaise?: number;
+    advanceAdjustedPaise?: number;
+    openingBalancePaise?: number;
+    closingBalancePaise?: number;
   },
 ) {
   // Numbers are handed out one at a time per company so two drafts never share a number.
@@ -392,6 +417,13 @@ export async function insertDraftInvoice(
     billingMarkupType: billingMeta?.billingMarkupType ?? 'none',
     billingMarkupRateBp: billingMeta?.billingMarkupRateBp ?? 0,
     markupPaise: billingMeta?.markupPaise ?? 0,
+    billingPeriodFrom: billingMeta?.billingPeriodFrom ?? null,
+    billingPeriodTo: billingMeta?.billingPeriodTo ?? null,
+    profitMode: billingMeta?.profitMode ?? 'none',
+    amountNotBilledPaise: billingMeta?.amountNotBilledPaise ?? 0,
+    advanceAdjustedPaise: billingMeta?.advanceAdjustedPaise ?? 0,
+    openingBalancePaise: billingMeta?.openingBalancePaise ?? 0,
+    closingBalancePaise: billingMeta?.closingBalancePaise ?? 0,
     createdBy,
   });
   await writeLines(tx, companyId, id, input);
@@ -426,8 +458,11 @@ const summaryColumns = {
   invoice: invoices,
   partyCode: parties.code,
   partyName: parties.name,
+  partyEmail: parties.email,
+  partyPhone: parties.phone,
   projectCode: projects.code,
   projectName: projects.name,
+  projectLocation: projects.location,
   receivedPaise: invoiceReceivedPaise,
   creditNotePaise: invoiceCreditNotePaise,
   retentionReleasedPaise: invoiceRetentionReleasedPaise,
@@ -438,8 +473,11 @@ const toSummary = ({
   invoice,
   partyCode,
   partyName,
+  partyEmail,
+  partyPhone,
   projectCode,
   projectName,
+  projectLocation,
   receivedPaise,
   creditNotePaise,
   retentionReleasedPaise,
@@ -448,8 +486,11 @@ const toSummary = ({
   invoice: typeof invoices.$inferSelect;
   partyCode: string;
   partyName: string;
+  partyEmail: string;
+  partyPhone: string;
   projectCode: string | null;
   projectName: string | null;
+  projectLocation: string | null;
   receivedPaise: number;
   creditNotePaise: number;
   retentionReleasedPaise: number;
@@ -459,6 +500,8 @@ const toSummary = ({
   invoiceNumber: invoice.invoiceNumber,
   partyId: invoice.partyId,
   partyName: partyLabel({ code: partyCode, name: partyName }),
+  customerEmail: partyEmail || undefined,
+  customerPhone: partyPhone || undefined,
   customerGstin: invoice.customerGstin,
   placeOfSupply: invoice.placeOfSupply,
   interState: invoice.interState,
@@ -466,11 +509,18 @@ const toSummary = ({
   dueDate: invoice.dueDate,
   projectId: invoice.projectId,
   projectName: projectCode ? `${projectCode} · ${projectName}` : null,
+  projectLocation: projectLocation || null,
   status: invoice.status,
   billingMode: invoice.billingMode as InvoiceBillingMode,
   billingMarkupType: invoice.billingMarkupType as ProjectBillingMarkupType,
   billingMarkupRateBp: invoice.billingMarkupRateBp,
   markupPaise: invoice.markupPaise,
+  billingPeriodFrom: (invoice.billingPeriodFrom as IsoDate | null) ?? null,
+  billingPeriodTo: (invoice.billingPeriodTo as IsoDate | null) ?? null,
+  amountNotBilledPaise: invoice.amountNotBilledPaise,
+  advanceAdjustedPaise: invoice.advanceAdjustedPaise,
+  openingBalancePaise: invoice.openingBalancePaise,
+  closingBalancePaise: invoice.closingBalancePaise,
   subtotalPaise: invoice.subtotalPaise,
   taxPaise: invoice.taxPaise,
   totalPaise: invoice.totalPaise,
@@ -769,7 +819,7 @@ async function releaseBilledCostsForInvoiceInTx(
         entityId: exp.id,
         action: 'edit',
         actor,
-        summary: `Released from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     ...releasedClaims.map((clm) =>
@@ -779,7 +829,7 @@ async function releaseBilledCostsForInvoiceInTx(
         entityId: clm.id,
         action: 'edit',
         actor,
-        summary: `Released from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     ...releasedPetty.map((pc) =>
@@ -789,7 +839,7 @@ async function releaseBilledCostsForInvoiceInTx(
         entityId: pc.fundId,
         action: 'edit',
         actor,
-        summary: `Released petty cash voucher ${pc.number} from rejected invoice ${invoiceNumber}`,
+        summary: `Released petty cash voucher ${pc.number} from deleted draft invoice ${invoiceNumber}`,
       }),
     ),
     ...billIds.map((billId) =>
@@ -799,7 +849,7 @@ async function releaseBilledCostsForInvoiceInTx(
         entityId: billId,
         action: 'edit',
         actor,
-        summary: `Released bill line(s) from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released bill line(s) from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     ...projectIds.map((projectId) =>
@@ -809,7 +859,7 @@ async function releaseBilledCostsForInvoiceInTx(
         entityId: projectId,
         action: 'edit',
         actor,
-        summary: `Released project material/equipment cost(s) from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released project material/equipment cost(s) from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     recordAudit(tx, {
@@ -818,7 +868,7 @@ async function releaseBilledCostsForInvoiceInTx(
       entityId: invoiceId,
       action: 'edit',
       actor,
-      summary: `Released ${totalReleased} billed cost(s) back to unbilled after rejection`,
+      summary: `Released ${totalReleased} billed cost(s) back to unbilled`,
     }),
   ]);
 }
@@ -884,7 +934,7 @@ async function releaseBilledWorkEntriesForInvoiceInTx(
         entityId: projectId,
         action: 'edit',
         actor,
-        summary: `Released ${released.length} agreed-rate ${noun} from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released ${released.length} agreed-rate ${noun} from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     recordAudit(tx, {
@@ -893,7 +943,7 @@ async function releaseBilledWorkEntriesForInvoiceInTx(
       entityId: invoiceId,
       action: 'edit',
       actor,
-      summary: `Released ${released.length} billed work ${noun} back to unbilled after rejection`,
+      summary: `Released ${released.length} billed work ${noun} back to unbilled`,
     }),
   ]);
 }
@@ -921,9 +971,6 @@ async function loadBilledMilestonesForInvoiceInTx(
     percentageBp: milestone.percentageBp,
     amountPaise: calculateMilestoneAmountPaise(contractValuePaise, milestone.percentageBp),
     dueDate: (milestone.dueDate as IsoDate | null) ?? null,
-    claimSubmittedAt: milestone.claimSubmittedAt ? milestone.claimSubmittedAt.toISOString() : null,
-    claimNotes: milestone.claimNotes,
-    approvedAt: milestone.approvedAt ? milestone.approvedAt.toISOString() : null,
   }));
 }
 
@@ -936,7 +983,7 @@ async function releaseBilledMilestonesForInvoiceInTx(
 ): Promise<void> {
   const released = await tx
     .update(projectMilestones)
-    .set({ status: 'approved', billedInvoiceId: null, updatedAt: new Date() })
+    .set({ status: 'pending', billedInvoiceId: null, updatedAt: new Date() })
     .where(eq(projectMilestones.billedInvoiceId, invoiceId))
     .returning({
       id: projectMilestones.id,
@@ -954,7 +1001,7 @@ async function releaseBilledMilestonesForInvoiceInTx(
         entityId: projectId,
         action: 'edit',
         actor,
-        summary: `Released ${released.length} contract ${noun} from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released ${released.length} contract ${noun} from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     recordAudit(tx, {
@@ -963,7 +1010,7 @@ async function releaseBilledMilestonesForInvoiceInTx(
       entityId: invoiceId,
       action: 'edit',
       actor,
-      summary: `Released ${released.length} billed ${noun} back to approved after rejection`,
+      summary: `Released ${released.length} billed ${noun} back to pending`,
     }),
   ]);
 }
@@ -986,8 +1033,266 @@ async function loadBilledVariationsForInvoiceInTx(
     title: variation.title,
     description: variation.description,
     amountPaise: variation.amountPaise,
-    approvedAt: variation.approvedAt ? variation.approvedAt.toISOString() : null,
   }));
+}
+
+async function loadPeriodBillingForInvoiceInTx(
+  tx: Transaction,
+  invoiceRow: typeof invoices.$inferSelect,
+  creditNotesTotalPaise = 0,
+): Promise<InvoicePeriodBillingSummary | null> {
+  if (
+    invoiceRow.billingMode !== 'project_period' ||
+    !invoiceRow.billingPeriodFrom ||
+    !invoiceRow.billingPeriodTo
+  ) {
+    return null;
+  }
+
+  const periodFrom = invoiceRow.billingPeriodFrom as IsoDate;
+  const periodTo = invoiceRow.billingPeriodTo as IsoDate;
+
+  const [itemRows, paymentRows, unbilledAttendance, projectBills] = await Promise.all([
+    tx
+      .select()
+      .from(invoicePeriodItems)
+      .where(eq(invoicePeriodItems.invoiceId, invoiceRow.id))
+      .orderBy(asc(invoicePeriodItems.sequenceNo)),
+    tx
+      .select()
+      .from(invoicePeriodPayments)
+      .where(eq(invoicePeriodPayments.invoiceId, invoiceRow.id))
+      .orderBy(asc(invoicePeriodPayments.receiptDate), asc(invoicePeriodPayments.voucherNumber)),
+    invoiceRow.projectId
+      ? loadUnbilledAttendanceForPeriodInTx(tx, invoiceRow.projectId, periodFrom, periodTo)
+      : Promise.resolve([]),
+    invoiceRow.projectId
+      ? tx
+          .select({
+            id: invoices.id,
+            status: invoices.status,
+            invoiceDate: invoices.invoiceDate,
+            billingPeriodTo: invoices.billingPeriodTo,
+            createdAt: invoices.createdAt,
+            totalPaise: invoices.totalPaise,
+            advanceAdjustedPaise: invoices.advanceAdjustedPaise,
+            receivedPaise: invoiceReceivedPaise,
+            creditNotePaise: invoiceCreditNotePaise,
+          })
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.projectId, invoiceRow.projectId),
+              eq(invoices.billingMode, 'project_period'),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+
+  const mapItem = (r: typeof invoicePeriodItems.$inferSelect) => ({
+    id: r.id,
+    sequenceNo: r.sequenceNo,
+    status: (r.status === 'deferred' ? 'deferred' : 'billed') as 'billed' | 'deferred',
+    sourceType: r.sourceType as InvoicePeriodItemSourceType,
+    sourceId: r.sourceId,
+    entryDate: r.entryDate as IsoDate,
+    carriedForward: r.carriedForward,
+    documentNumber: r.documentNumber,
+    categoryLabel: r.categoryLabel,
+    description: r.description,
+    quantityLabel: r.quantityLabel || '',
+    baseAmountPaise: r.baseAmountPaise,
+    profitRateBp: r.profitRateBp,
+    profitPaise: r.profitPaise,
+    billedAmountPaise: r.billedAmountPaise,
+    deferralNote: r.deferralNote,
+  });
+
+  const billedItems = itemRows.filter((r) => r.status === 'billed').map(mapItem);
+  const deferredItems = itemRows.filter((r) => r.status === 'deferred').map(mapItem);
+
+  const billedBillLineIds = [
+    ...new Set(
+      billedItems.filter((item) => item.sourceType === 'bill_line').map((item) => item.sourceId),
+    ),
+  ];
+  const labourBreakdown: InvoicePeriodLabourBreakdownRow[] = [];
+  if (billedBillLineIds.length > 0) {
+    const attRows = await tx
+      .select({
+        att: labourAttendance,
+        contractorName: parties.name,
+      })
+      .from(labourAttendance)
+      .innerJoin(parties, eq(parties.id, labourAttendance.contractorId))
+      .where(
+        or(
+          inArray(labourAttendance.billedBillLineId, billedBillLineIds),
+          inArray(labourAttendance.billedOtBillLineId, billedBillLineIds),
+        ),
+      )
+      .orderBy(asc(labourAttendance.workDate), asc(labourAttendance.createdAt));
+
+    const attByBillLineId = new Map<string, typeof attRows>();
+    for (const row of attRows) {
+      for (const blId of [row.att.billedBillLineId, row.att.billedOtBillLineId]) {
+        if (!blId) continue;
+        const list = attByBillLineId.get(blId) ?? [];
+        if (!list.some((item) => item.att.id === row.att.id)) {
+          list.push(row);
+          attByBillLineId.set(blId, list);
+        }
+      }
+    }
+
+    const breakdownByAttId = new Map<string, (typeof labourBreakdown)[number]>();
+    for (const item of billedItems) {
+      if (item.sourceType !== 'bill_line') continue;
+      const group = attByBillLineId.get(item.sourceId);
+      if (!group || group.length === 0) continue;
+      const isOtLine = group.every(
+        (entry) =>
+          entry.att.billedOtBillLineId === item.sourceId &&
+          entry.att.billedBillLineId !== item.sourceId,
+      );
+      const totalWeight = group.reduce(
+        (sum, entry) => sum + Math.max(0, isOtLine ? entry.att.hoursCenti : entry.att.workers),
+        0,
+      );
+      let remaining = item.baseAmountPaise;
+      group.forEach((entry, idx) => {
+        const isLast = idx === group.length - 1;
+        const weight = Math.max(0, isOtLine ? entry.att.hoursCenti : entry.att.workers);
+        const share = isLast
+          ? remaining
+          : totalWeight > 0
+            ? Math.round((item.baseAmountPaise * weight) / totalWeight)
+            : Math.round(item.baseAmountPaise / group.length);
+        remaining -= share;
+        const existing = breakdownByAttId.get(entry.att.id);
+        if (existing) {
+          existing.amountPaise += share;
+        } else {
+          const qtyLabel =
+            entry.att.workers > 0
+              ? `${entry.att.workers} NOS`
+              : entry.att.hoursCenti > 0
+                ? `${formatQuantityCompact(entry.att.hoursCenti * 10)} HRS`
+                : '';
+          breakdownByAttId.set(entry.att.id, {
+            id: entry.att.id,
+            workDate: entry.att.workDate as IsoDate,
+            contractorName: entry.contractorName,
+            activity: entry.att.activity,
+            workers: entry.att.workers,
+            hoursCenti: entry.att.hoursCenti,
+            quantityLabel: qtyLabel,
+            amountPaise: share,
+            notes: entry.att.notes,
+          });
+        }
+      });
+    }
+    labourBreakdown.push(...breakdownByAttId.values());
+    labourBreakdown.sort(
+      (a, b) => a.workDate.localeCompare(b.workDate) || a.id.localeCompare(b.id),
+    );
+  }
+
+  const baseBilledPaise = billedItems.reduce((sum, item) => sum + item.baseAmountPaise, 0);
+  const advanceAdjustedPaise = paymentRows.reduce((sum, p) => sum + p.appliedPaise, 0);
+  const profitMode = (invoiceRow.profitMode as 'none' | 'per_entry' | 'total') ?? 'none';
+  const totalProfitType = invoiceRow.billingMarkupType === 'fixed' ? 'fixed' : 'percent';
+  const effectiveProfitRateBp =
+    profitMode === 'total' && invoiceRow.billingMarkupType !== 'fixed' && baseBilledPaise > 0
+      ? invoiceRow.billingMarkupRateBp
+      : computeEffectiveProfitRateBp(baseBilledPaise, invoiceRow.markupPaise);
+  const totalAmountWithOpeningPaise = invoiceRow.totalPaise + invoiceRow.openingBalancePaise;
+  const thisPeriodNetPaise = invoiceRow.totalPaise - advanceAdjustedPaise;
+
+  const summaryBase: InvoicePeriodBillingSummary = {
+    periodFrom,
+    periodTo,
+    profitMode,
+    totalProfitType,
+    totalProfitRateBp: invoiceRow.billingMarkupRateBp,
+    effectiveProfitRateBp,
+    baseBilledPaise,
+    profitPaise: invoiceRow.markupPaise,
+    amountBilledPreTaxPaise: invoiceRow.subtotalPaise,
+    amountBilledTotalPaise: invoiceRow.totalPaise,
+    amountNotBilledPaise: invoiceRow.amountNotBilledPaise,
+    advanceAdjustedPaise,
+    openingBalancePaise: invoiceRow.openingBalancePaise,
+    totalAmountWithOpeningPaise,
+    thisPeriodNetPaise,
+    closingBalancePaise: invoiceRow.closingBalancePaise,
+    netBalancePaise: invoiceRow.closingBalancePaise,
+    billedItems,
+    deferredItems,
+    payments: paymentRows.map((p) => ({
+      id: p.id,
+      receiptId: p.receiptId,
+      receiptDate: p.receiptDate as IsoDate,
+      voucherNumber: p.voucherNumber,
+      mode: p.mode,
+      reference: p.reference,
+      appliedPaise: p.appliedPaise,
+      allocatedAtPosting: p.allocatedAtPosting,
+    })),
+    unbilledAttendance,
+    labourBreakdown,
+  };
+
+  const columnTotals = computePeriodStatementColumnTotals(
+    summaryBase,
+    { taxPaise: invoiceRow.taxPaise },
+    creditNotesTotalPaise > 0
+      ? [
+          {
+            id: 'credit-notes-summary',
+            creditNoteNumber: '',
+            noteDate: periodTo,
+            reason: '',
+            totalPaise: creditNotesTotalPaise,
+          },
+        ]
+      : [],
+  );
+
+  const chronologicalBills = projectBills
+    .slice()
+    .sort(
+      (a, b) =>
+        (a.billingPeriodTo ?? a.invoiceDate).localeCompare(b.billingPeriodTo ?? b.invoiceDate) ||
+        a.invoiceDate.localeCompare(b.invoiceDate) ||
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.id.localeCompare(b.id),
+    );
+  const thisBillIndex = chronologicalBills.findIndex((b) => b.id === invoiceRow.id);
+  const periodBillNo = thisBillIndex >= 0 ? thisBillIndex + 1 : undefined;
+  const billsUpToNow =
+    thisBillIndex >= 0 ? chronologicalBills.slice(0, thisBillIndex + 1) : [];
+  const cumulativeBilledPaise = billsUpToNow.length
+    ? billsUpToNow.reduce((sum, b) => sum + b.totalPaise, 0)
+    : invoiceRow.totalPaise;
+  const cumulativeReceivedPaise = billsUpToNow.length
+    ? billsUpToNow.reduce(
+        (sum, b) => sum + Math.max(b.advanceAdjustedPaise, b.receivedPaise) + b.creditNotePaise,
+        0,
+      )
+    : advanceAdjustedPaise + creditNotesTotalPaise;
+
+  return {
+    ...summaryBase,
+    periodBillNo,
+    totalDebitPaise: columnTotals.totalDebitPaise,
+    totalCreditPaise: columnTotals.totalCreditPaise,
+    creditNotesPaise: columnTotals.creditNotesPaise,
+    cumulativeBilledPaise,
+    cumulativeReceivedPaise,
+    cumulativeNetBalancePaise: columnTotals.closingBalancePaise,
+  };
 }
 
 async function releaseBilledVariationsForInvoiceInTx(
@@ -999,7 +1304,7 @@ async function releaseBilledVariationsForInvoiceInTx(
 ): Promise<void> {
   const released = await tx
     .update(projectVariations)
-    .set({ status: 'approved', billedInvoiceId: null, updatedAt: new Date() })
+    .set({ status: 'active', billedInvoiceId: null, updatedAt: new Date() })
     .where(eq(projectVariations.billedInvoiceId, invoiceId))
     .returning({
       id: projectVariations.id,
@@ -1017,7 +1322,7 @@ async function releaseBilledVariationsForInvoiceInTx(
         entityId: projectId,
         action: 'edit',
         actor,
-        summary: `Released ${released.length} approved ${noun} from rejected invoice ${invoiceNumber}; available for billing again`,
+        summary: `Released ${released.length} ${noun} from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     recordAudit(tx, {
@@ -1026,7 +1331,7 @@ async function releaseBilledVariationsForInvoiceInTx(
       entityId: invoiceId,
       action: 'edit',
       actor,
-      summary: `Released ${released.length} billed ${noun} back to approved after rejection`,
+      summary: `Released ${released.length} billed ${noun} back to active`,
     }),
   ]);
 }
@@ -1116,7 +1421,6 @@ export async function loadInvoice(tx: Transaction, invoiceId: string): Promise<I
     retentionLedgerName: retentionLedger?.name ?? null,
     createdAt: row.invoice.createdAt.toISOString(),
     updatedAt: row.invoice.updatedAt.toISOString(),
-    approval: await latestRequest(tx, 'invoice', invoiceId),
     voucher: row.invoice.voucherId
       ? { id: row.invoice.voucherId, number: voucher?.number ?? null }
       : null,
@@ -1206,6 +1510,11 @@ export async function loadInvoice(tx: Transaction, invoiceId: string): Promise<I
     billedWorkEntries: await loadBilledWorkEntriesForInvoiceInTx(tx, invoiceId),
     billedMilestones: await loadBilledMilestonesForInvoiceInTx(tx, invoiceId),
     billedVariations: await loadBilledVariationsForInvoiceInTx(tx, invoiceId),
+    periodBilling: await loadPeriodBillingForInvoiceInTx(
+      tx,
+      row.invoice,
+      notes.reduce((sum, entry) => sum + entry.note.totalPaise, 0),
+    ),
   };
 }
 
@@ -1277,68 +1586,6 @@ export const invoiceAuditView = (invoice: Invoice) => ({
       : null,
 });
 const auditView = invoiceAuditView;
-
-const INVOICE_OUTCOMES = {
-  advanced: { status: null, action: 'approve' },
-  approved: { status: 'approved', action: 'approve' },
-  returned: { status: 'draft', action: 'return' },
-  rejected: { status: 'rejected', action: 'reject' },
-} as const;
-
-/** Moves the invoice along with its approval: approved, back to draft, or rejected. */
-export const invoiceApprovalEffect: ApprovalEffect = async (tx, context) => {
-  const { status, action } = INVOICE_OUTCOMES[context.outcome];
-  if (status) {
-    await tx
-      .update(invoices)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(invoices.id, context.documentId));
-  }
-  const comment = context.comment ? `: ${context.comment}` : '';
-  await recordAudit(tx, {
-    companyId: context.companyId,
-    entityType: 'invoice',
-    entityId: context.documentId,
-    action,
-    actor: context.actor,
-    summary: `${context.stepName}${comment}`,
-  });
-  if (context.outcome === 'rejected') {
-    const [inv] = await tx
-      .select({ invoiceNumber: invoices.invoiceNumber })
-      .from(invoices)
-      .where(eq(invoices.id, context.documentId));
-    const invoiceNumber = inv?.invoiceNumber ?? context.documentId;
-    await releaseBilledCostsForInvoiceInTx(
-      tx,
-      context.companyId,
-      context.documentId,
-      invoiceNumber,
-      context.actor,
-    );
-    await releaseBilledWorkEntriesForInvoiceInTx(
-      tx,
-      context.companyId,
-      context.documentId,
-      invoiceNumber,
-      context.actor,
-    );
-    await releaseBilledMilestonesForInvoiceInTx(
-      tx,
-      context.companyId,
-      context.documentId,
-      invoiceNumber,
-      context.actor,
-    );
-    await releaseBilledVariationsForInvoiceInTx(
-      tx,
-      context.companyId,
-      context.documentId,
-      invoiceNumber,
-      context.actor,
-    );
-  }
-};
 
 async function invoiceReceivableLedgerId(tx: Transaction, voucherId: string, partyId: string) {
   const [receivable] = await tx
@@ -1440,8 +1687,8 @@ export async function updateDraftInvoiceInTx(
 ): Promise<Invoice> {
   const input = validatedInvoice(body);
   const current = await lockInvoiceRow(tx, invoiceId);
-  if (current.status === 'posted') {
-    throw invoiceConflict('Posted invoices cannot be changed. Reverse the posting instead.');
+  if (current.status !== 'draft') {
+    throw invoiceConflict('Only draft invoices can be edited.');
   }
   const linkedCosts = await loadBilledCostsForInvoiceInTx(tx, current.id);
   if (linkedCosts.length > 0) {
@@ -1471,7 +1718,7 @@ export async function updateDraftInvoiceInTx(
       tx,
       current,
       input,
-      'This agreed-rate invoice is locked to approved work entries. Customer, project, quantities, and rates cannot be changed.',
+      'This agreed-rate invoice is locked to billed work entries. Customer, project, quantities, and rates cannot be changed.',
     );
   }
   if (current.billingMode === 'milestone' || linkedMilestones.length > 0) {
@@ -1479,7 +1726,7 @@ export async function updateDraftInvoiceInTx(
       tx,
       current,
       input,
-      'This milestone invoice is locked to approved contract milestones. Customer, project, quantities, and amounts cannot be changed.',
+      'This milestone invoice is locked to billed contract milestones. Customer, project, quantities, and amounts cannot be changed.',
     );
   }
   if (current.billingMode === 'variation' || linkedVariations.length > 0) {
@@ -1487,7 +1734,15 @@ export async function updateDraftInvoiceInTx(
       tx,
       current,
       input,
-      'This variation invoice is locked to approved project variations. Customer, project, quantities, and amounts cannot be changed.',
+      'This variation invoice is locked to billed project variations. Customer, project, quantities, and amounts cannot be changed.',
+    );
+  }
+  if (current.billingMode === 'project_period') {
+    await assertLockedInvoiceLinesUnchangedInTx(
+      tx,
+      current,
+      input,
+      'This project period bill is locked to its billed entries and profit calculation. Customer, project, quantities, and amounts cannot be changed.',
     );
   }
   await checkInvoiceReferences(tx, input);
@@ -1525,34 +1780,35 @@ export async function updateDraftInvoiceInTx(
   return updated;
 }
 
-export async function submitDraftInvoiceInTx(
+export async function deleteDraftInvoiceInTx(
   tx: Transaction,
   companyId: string,
   invoiceId: string,
   actor: AuthUser,
-): Promise<Invoice> {
+): Promise<{ deleted: true; id: string }> {
   const current = await lockInvoiceRow(tx, invoiceId);
-  if (current.status === 'posted') {
-    throw invoiceConflict('Posted invoices cannot be changed. Reverse the posting instead.');
+  if (current.status !== 'draft') {
+    throw invoiceConflict('Only draft invoices can be deleted.');
   }
-  const invoice = (await loadInvoice(tx, current.id))!;
-  await tx
-    .update(invoices)
-    .set({ status: 'approved', updatedAt: new Date() })
-    .where(eq(invoices.id, invoice.id));
+  const invoiceNumber = current.invoiceNumber;
+  await releaseBilledCostsForInvoiceInTx(tx, companyId, current.id, invoiceNumber, actor);
+  await releaseBilledWorkEntriesForInvoiceInTx(tx, companyId, current.id, invoiceNumber, actor);
+  await releaseBilledMilestonesForInvoiceInTx(tx, companyId, current.id, invoiceNumber, actor);
+  await releaseBilledVariationsForInvoiceInTx(tx, companyId, current.id, invoiceNumber, actor);
   await recordAudit(tx, {
     companyId,
     entityType: 'invoice',
-    entityId: invoice.id,
-    action: 'submit',
+    entityId: current.id,
+    action: 'delete',
     actor,
-    summary: 'Marked ready to post',
+    summary: `Deleted draft invoice ${invoiceNumber}`,
   });
-  return (await loadInvoice(tx, invoice.id))!;
+  await tx.delete(invoices).where(eq(invoices.id, current.id));
+  return { deleted: true, id: current.id };
 }
 
 export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRouteOptions) {
-  const { db, companyAccess, files } = options;
+  const { db, companyAccess, files, mailer } = options;
   const allowed = (action: PermissionAction) => ({
     preHandler: [...companyAccess, requirePermission('accounting', action)],
   });
@@ -1666,21 +1922,21 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
     });
   });
 
-  app.post(`${base}/:invoiceId/submit`, allowed('create'), async (request, reply) => {
+  app.delete(`${base}/:invoiceId`, allowed('edit'), async (request, reply) => {
     const params = invoiceParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
       return await withCompany(db, companyId, (tx) =>
-        submitDraftInvoiceInTx(tx, companyId, params.data.invoiceId, actor),
+        deleteDraftInvoiceInTx(tx, companyId, params.data.invoiceId, actor),
       );
     } catch (error) {
       return fail(reply, error);
     }
   });
 
-  /** Posts an approved invoice: receivable (and any retention) debited, income and GST credited. */
+  /** Posts a draft invoice: receivable (and any retention) debited, income and GST credited. */
   app.post(`${base}/:invoiceId/post`, allowed('post'), async (request, reply) => {
     const params = invoiceParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
@@ -1697,11 +1953,11 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
     try {
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockInvoice(tx, params.data.invoiceId);
-        if (current.status === 'posted' || current.status === 'rejected') {
+        if (current.status !== 'draft') {
           throw conflict(
             current.status === 'posted'
               ? 'This invoice is already posted.'
-              : 'This entry was cancelled. Edit it before posting.',
+              : 'Only draft invoices can be posted.',
           );
         }
         const invoice = (await loadInvoice(tx, current.id))!;
@@ -1774,6 +2030,165 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
           invoice.retentionPaise > 0
             ? `, ${formatPaise(invoice.retentionPaise)} held in retention until ${invoice.retentionReleaseDate}`
             : '';
+
+        if (current.billingMode === 'project_period') {
+          let remainingToSettle = dueNow;
+
+          // First apply any advance credit carried forward via negative opening balance from earlier period bills.
+          if (current.openingBalancePaise < 0 && current.projectId && remainingToSettle > 0) {
+            let creditRemaining = Math.min(-current.openingBalancePaise, remainingToSettle);
+            const priorPeriodReceipts = await tx
+              .select({
+                receiptId: invoicePeriodPayments.receiptId,
+                appliedPaise: invoicePeriodPayments.appliedPaise,
+              })
+              .from(invoicePeriodPayments)
+              .innerJoin(invoices, eq(invoices.id, invoicePeriodPayments.invoiceId))
+              .where(
+                and(
+                  eq(invoices.projectId, current.projectId),
+                  eq(invoices.billingMode, 'project_period'),
+                  ne(invoices.id, invoice.id),
+                ),
+              )
+              .orderBy(asc(invoicePeriodPayments.receiptDate));
+            const priorPeriodReservedByReceipt = new Map<string, number>();
+            for (const row of priorPeriodReceipts) {
+              priorPeriodReservedByReceipt.set(
+                row.receiptId,
+                (priorPeriodReservedByReceipt.get(row.receiptId) ?? 0) + row.appliedPaise,
+              );
+            }
+            const seenCreditReceipts = new Set<string>();
+            for (const row of priorPeriodReceipts) {
+              if (creditRemaining <= 0 || remainingToSettle <= 0) break;
+              if (seenCreditReceipts.has(row.receiptId)) continue;
+              seenCreditReceipts.add(row.receiptId);
+              const [receiptRow] = await tx
+                .select({ amountPaise: customerReceipts.amountPaise })
+                .from(customerReceipts)
+                .where(eq(customerReceipts.id, row.receiptId))
+                .for('update');
+              if (!receiptRow) continue;
+              const [[allocSum], [priorPeriodAllocSum]] = await Promise.all([
+                tx
+                  .select({
+                    allocatedPaise:
+                      sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(Number),
+                  })
+                  .from(receiptAllocations)
+                  .where(eq(receiptAllocations.receiptId, row.receiptId)),
+                tx
+                  .select({
+                    allocatedPaise:
+                      sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(Number),
+                  })
+                  .from(receiptAllocations)
+                  .innerJoin(invoices, eq(invoices.id, receiptAllocations.invoiceId))
+                  .where(
+                    and(
+                      eq(receiptAllocations.receiptId, row.receiptId),
+                      eq(invoices.projectId, current.projectId),
+                      eq(invoices.billingMode, 'project_period'),
+                      ne(invoices.id, invoice.id),
+                    ),
+                  ),
+              ]);
+              const unallocated = Math.max(
+                0,
+                receiptRow.amountPaise - (allocSum?.allocatedPaise ?? 0),
+              );
+              const priorPeriodReserved = priorPeriodReservedByReceipt.get(row.receiptId) ?? 0;
+              const priorPeriodAllocated = priorPeriodAllocSum?.allocatedPaise ?? 0;
+              const carryCreditCap = Math.max(0, priorPeriodReserved - priorPeriodAllocated);
+              const allocatePaise = Math.min(
+                creditRemaining,
+                unallocated,
+                carryCreditCap,
+                remainingToSettle,
+              );
+              if (allocatePaise <= 0) continue;
+
+              await tx.insert(receiptAllocations).values({
+                id: uuidv7(),
+                companyId,
+                receiptId: row.receiptId,
+                invoiceId: invoice.id,
+                amountPaise: allocatePaise,
+              });
+              creditRemaining -= allocatePaise;
+              remainingToSettle -= allocatePaise;
+
+              await recordAudit(tx, {
+                companyId,
+                entityType: 'receipt',
+                entityId: row.receiptId,
+                action: 'edit',
+                actor,
+                summary: `Auto-allocated ${formatPaise(allocatePaise)} carried-forward advance to period invoice ${invoice.invoiceNumber}`,
+              });
+            }
+          }
+
+          const periodPayments = await tx
+            .select()
+            .from(invoicePeriodPayments)
+            .where(
+              and(
+                eq(invoicePeriodPayments.invoiceId, invoice.id),
+                eq(invoicePeriodPayments.allocatedAtPosting, false),
+              ),
+            )
+            .orderBy(
+              asc(invoicePeriodPayments.receiptDate),
+              asc(invoicePeriodPayments.voucherNumber),
+            );
+          for (const pp of periodPayments) {
+            if (remainingToSettle <= 0) break;
+            const [receiptRow] = await tx
+              .select({ amountPaise: customerReceipts.amountPaise })
+              .from(customerReceipts)
+              .where(eq(customerReceipts.id, pp.receiptId))
+              .for('update');
+            if (!receiptRow) continue;
+            const [allocSum] = await tx
+              .select({
+                allocatedPaise:
+                  sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(Number),
+              })
+              .from(receiptAllocations)
+              .where(eq(receiptAllocations.receiptId, pp.receiptId));
+            const unallocated = Math.max(
+              0,
+              receiptRow.amountPaise - (allocSum?.allocatedPaise ?? 0),
+            );
+            const allocatePaise = Math.min(pp.appliedPaise, unallocated, remainingToSettle);
+            if (allocatePaise <= 0) continue;
+
+            await tx.insert(receiptAllocations).values({
+              id: uuidv7(),
+              companyId,
+              receiptId: pp.receiptId,
+              invoiceId: invoice.id,
+              amountPaise: allocatePaise,
+            });
+            await tx
+              .update(invoicePeriodPayments)
+              .set({ allocatedAtPosting: true })
+              .where(eq(invoicePeriodPayments.id, pp.id));
+            remainingToSettle -= allocatePaise;
+
+            await recordAudit(tx, {
+              companyId,
+              entityType: 'receipt',
+              entityId: pp.receiptId,
+              action: 'edit',
+              actor,
+              summary: `Auto-allocated ${formatPaise(allocatePaise)} to posted period invoice ${invoice.invoiceNumber}`,
+            });
+          }
+        }
+
         await recordAudit(tx, {
           companyId,
           entityType: 'invoice',
@@ -2058,6 +2473,149 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
     return withCompany(db, request.company!.id, (tx) =>
       listAudit(tx, 'retention_release', params.data.releaseId),
     );
+  });
+
+  const shareEmailBody = z.object({
+    to: z.string().trim().email('Enter a valid recipient email address.').max(200),
+    subject: z.string().trim().min(1).max(300).optional(),
+    message: z.string().max(4000).optional(),
+    layout: z.enum(['standard', 'client_bill']).default('client_bill'),
+    includeDeferred: z.boolean().optional(),
+    includePayments: z.boolean().optional(),
+    includeUnbilledAttendance: z.boolean().optional(),
+    includeLabourBreakdown: z.boolean().optional(),
+  });
+
+  app.post(`${base}/:invoiceId/share-email`, allowed('export'), async (request, reply) => {
+    const params = invoiceParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const parsedBody = shareEmailBody.safeParse(request.body);
+    if (!parsedBody.success) {
+      return reply.code(400).send({
+        code: 'VALIDATION_FAILED',
+        message: 'Enter a valid recipient email address.',
+        fieldErrors: { to: 'Enter a valid recipient email address.' },
+      } satisfies ApiErrorBody);
+    }
+    if (!mailer) {
+      return reply.code(501).send({
+        code: 'CONFLICT',
+        message: 'Email delivery is not configured on this server.',
+      } satisfies ApiErrorBody);
+    }
+
+    const companyId = request.company!.id;
+    const outcome = await withCompany(db, companyId, async (tx) => {
+      const invoice = await loadInvoice(tx, params.data.invoiceId);
+      if (!invoice) return { kind: 'not_found' as const };
+      if (isProjectScoped(request.company!.role)) {
+        const assigned = await assignedProjectSet(tx, request.auth!.user.id);
+        if (!isInvoiceInProjectScope(invoice, assigned)) {
+          return { kind: 'not_found' as const };
+        }
+      }
+      const [compRow, partyRow, template, bankDetails] = await Promise.all([
+        tx
+          .select()
+          .from(companies)
+          .where(eq(companies.id, companyId))
+          .then((r) => r[0]),
+        tx
+          .select({
+            address: parties.address,
+            stateCode: parties.stateCode,
+            pincode: parties.pincode,
+            pan: parties.pan,
+            gstin: parties.gstin,
+          })
+          .from(parties)
+          .where(eq(parties.id, invoice.partyId))
+          .then((r) => r[0] ?? null),
+        loadDocumentTemplateInTx(tx, companyId, 'invoice'),
+        loadPrimaryBankDetailsInTx(tx),
+      ]);
+      if (!compRow) return { kind: 'not_found' as const };
+      const company = toCompany(compRow);
+      const pdfTemplate = documentTemplateToPdfTemplate(template, {
+        inflateZlib: inflateSync,
+        deflateZlib: deflateSync,
+      });
+      const pdf =
+        invoice.periodBilling && parsedBody.data.layout === 'client_bill'
+          ? clientAccountStatementToPdf(
+              invoice,
+              { ...company, bankDetails },
+              { template: pdfTemplate },
+            )
+          : invoiceToDocumentPdf(
+              invoice,
+              { ...company, bankDetails },
+              { party: partyRow, template: pdfTemplate },
+            );
+      const defaultSummary = invoice.periodBilling
+        ? formatPeriodStatementShareText(invoice, company, {
+            includeDeferred: parsedBody.data.includeDeferred,
+            includePayments: parsedBody.data.includePayments,
+            includeUnbilledAttendance: parsedBody.data.includeUnbilledAttendance,
+          })
+        : [
+            company.legalName,
+            `Invoice ${invoice.invoiceNumber} — ${invoice.partyName}`,
+            `Date: ${invoice.invoiceDate} · Due: ${invoice.dueDate}`,
+            `Total: ${formatPaise(invoice.totalPaise)}`,
+          ].join('\n');
+      const customNote = parsedBody.data.message?.trim();
+      const textBody = customNote ? `${customNote}\n\n${defaultSummary}` : defaultSummary;
+      const billNo = invoice.periodBilling?.periodBillNo;
+      const defaultSubject = billNo
+        ? `${company.legalName} — Account Statement Bill No. ${billNo} (${invoice.invoiceNumber})`
+        : `${company.legalName} — Client Bill ${invoice.invoiceNumber}`;
+      const subject = parsedBody.data.subject || defaultSubject;
+
+      await recordAudit(tx, {
+        companyId,
+        entityType: 'invoice',
+        entityId: invoice.id,
+        action: 'export',
+        actor: request.auth!.user,
+        summary: `Shared bill statement (${invoice.invoiceNumber}) by email to ${parsedBody.data.to}`,
+      });
+
+      return {
+        kind: 'ok' as const,
+        to: parsedBody.data.to,
+        subject,
+        textBody,
+        pdf,
+      };
+    });
+
+    if (outcome.kind === 'not_found') return reply.code(404).send(NOT_FOUND);
+
+    const escapeHtml = (value: string) =>
+      value
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    const html = `<pre style="font-family:system-ui,-apple-system,sans-serif;white-space:pre-wrap;line-height:1.45">${escapeHtml(outcome.textBody)}</pre>`;
+
+    await mailer.send({
+      to: outcome.to,
+      subject: outcome.subject,
+      text: outcome.textBody,
+      html,
+      attachments: [
+        {
+          filename: outcome.pdf.filename,
+          content: Buffer.from(outcome.pdf.bytes),
+          contentType: outcome.pdf.contentType,
+        },
+      ],
+    });
+
+    return { ok: true, to: outcome.to, subject: outcome.subject };
   });
 
   if (!files) return;

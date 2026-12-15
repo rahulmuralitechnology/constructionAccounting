@@ -11,7 +11,7 @@ import {
   formatBalance,
   formatPaise,
   natureLabel,
-  taxCodeLabel,
+  // taxCodeLabel,
   type CompanySummary,
   type Ledger,
   type LedgerGroup,
@@ -40,10 +40,9 @@ const baseColumns: GridColDef<Ledger>[] = [
 ];
 
 export function LedgersPage() {
-  const { company, ledgers, groups, taxCodes } = useLoaderData() as LedgersData;
+  const { company, ledgers, groups } = useLoaderData() as LedgersData;
   const columns = useMemo<GridColDef<Ledger>[]>(() => {
     const names = new Map(groups.map((group) => [group.id, group.name]));
-    const taxCodeNames = new Map(taxCodes.map((tc) => [tc.id, taxCodeLabel(tc)]));
     return [
       baseColumns[0]!,
       {
@@ -54,14 +53,7 @@ export function LedgersPage() {
         valueGetter: (value: string) => names.get(value) ?? '',
       },
       ...baseColumns.slice(1),
-      {
-        field: 'defaultTaxCodeId',
-        headerName: 'Default tax code',
-        flex: 1.2,
-        minWidth: 170,
-        valueGetter: (value: string | null | undefined) =>
-          value ? (taxCodeNames.get(value) ?? '—') : '—',
-      },
+      // Default tax code column hidden while tax is disabled
       {
         field: 'balancePaise',
         headerName: 'Balance',
@@ -73,7 +65,7 @@ export function LedgersPage() {
         valueFormatter: (value: number) => formatBalance(value, formatPaise),
       },
     ];
-  }, [groups, taxCodes]);
+  }, [groups]);
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [creating, setCreating] = useState(false);
@@ -113,7 +105,6 @@ export function LedgersPage() {
         <NewLedgerDialog
           companyId={company.id}
           groups={groups}
-          taxCodes={taxCodes}
           onClose={() => setCreating(false)}
           onCreated={() => {
             setCreating(false);

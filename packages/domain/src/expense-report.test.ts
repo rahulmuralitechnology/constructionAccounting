@@ -89,38 +89,6 @@ function makeSampleInputs(): ExpenseReportInputs {
       billedInvoiceNumber: null,
       voucher: null,
     },
-    {
-      id: 'exp-3',
-      expenseNumber: 'EXP-00003',
-      expenseDate: '2026-05-15',
-      categoryId: 'cat-elec',
-      categoryName: 'Electricity',
-      expenseLedgerId: 'led-exp',
-      expenseLedgerName: 'Electricity Charges',
-      partyId: null,
-      partyName: null,
-      vendorName: 'DG Rentals',
-      payeeLabel: 'DG Rentals',
-      reference: 'DG-99',
-      description: 'Rejected duplicate bill',
-      status: 'rejected',
-      amountPaise: 500_000,
-      taxRate: 0,
-      taxPaise: 0,
-      totalPaise: 500_000,
-      departmentId: null,
-      departmentName: null,
-      projectId: 'proj-1',
-      projectName: 'PRJ-01 · Metro Bridge',
-      siteId: 'site-1',
-      siteName: 'S-01 · North Pier',
-      billableStatus: 'non_billable',
-      clientId: null,
-      clientName: null,
-      billedInvoiceId: null,
-      billedInvoiceNumber: null,
-      voucher: null,
-    },
   ];
 
   const tadaClaims: ExpenseClaimSummary[] = [
@@ -219,7 +187,7 @@ function makeSampleInputs(): ExpenseReportInputs {
       method: 'actual',
       fromDate: '2026-05-20',
       toDate: '2026-05-20',
-      purpose: 'Returned cab claim',
+      purpose: 'Draft cab claim',
       origin: 'Office',
       destination: 'Airport',
       departmentId: null,
@@ -237,7 +205,7 @@ function makeSampleInputs(): ExpenseReportInputs {
       advanceAppliedPaise: 0,
       lineCount: 1,
       missingReceiptCount: 1,
-      status: 'returned',
+      status: 'draft',
       voucher: null,
       settlementVoucher: null,
     },
@@ -744,14 +712,12 @@ describe('expense-report domain builder', () => {
     expect(may.totals.pettyCashExpensePaise).toBe(55_000);
   });
 
-  it('partitions non-rejected statuses cleanly across all 5 streams', () => {
+  it('partitions statuses cleanly across all 5 streams', () => {
     const inputs = makeSampleInputs();
     const baseline = buildExpenseReport(inputs);
 
     const activeStatuses: ExpenseReportStatus[] = [
       'draft',
-      'submitted',
-      'approved',
       'posted',
       'settled',
       'outstanding',
@@ -787,9 +753,6 @@ describe('expense-report domain builder', () => {
     expect(sumRmbPaid).toBe(baseline.totals.reimbursementPaidPaise);
     expect(sumRmbPayable).toBe(baseline.totals.reimbursementPayablePaise);
     expect(sumPetty).toBe(baseline.totals.pettyCashExpensePaise);
-
-    const rejected = buildExpenseReport(inputs, { status: 'rejected' });
-    expect(rejected.totals.officeExpenseTotalPaise).toBe(500_000);
   });
 
   it('scopes inputs strictly to assigned projects for project-scoped roles', () => {

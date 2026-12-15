@@ -93,7 +93,6 @@ async function expectKpis(
     netProfit: number;
     projectCosts: number;
     projectMargin: number;
-    pendingActions: number;
   },
 ) {
   await expect(page.getByLabel('Cash & bank', { exact: true })).toHaveText(
@@ -113,9 +112,6 @@ async function expectKpis(
   await expect(page.getByLabel('Project margin', { exact: true })).toHaveText(
     money(expected.projectMargin),
   );
-  await expect(page.getByLabel('Pending actions', { exact: true })).toHaveText(
-    String(expected.pendingActions),
-  );
 }
 
 test.describe('F7.04 Owner dashboard', () => {
@@ -125,7 +121,6 @@ test.describe('F7.04 Owner dashboard', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let owner: TestUser;
   let accountant: TestUser;
@@ -139,7 +134,6 @@ test.describe('F7.04 Owner dashboard', () => {
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('od-owner', { owner: true });
     accountant = createUser('od-acct');
-    const approver = createUser('od-appr', { owner: true });
 
     ownerApi = await loginApi(playwright, owner);
     companyA = await createCompanyViaApi(ownerApi, 'Dash Alpha');
@@ -149,26 +143,6 @@ test.describe('F7.04 Owner dashboard', () => {
     grantCompany(accountant.email, companyB.code, 'accountant');
 
     accountantApi = await loginApi(playwright, accountant);
-    approverApi = await loginApi(playwright, approver);
-
-    for (const company of [companyA, companyB]) {
-      for (const docType of ['bill', 'invoice'] as const) {
-        const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${docType}`, {
-          data: {
-            steps: [
-              {
-                name: `${docType} approval`,
-                approverRole: 'owner',
-                minAmountPaise: null,
-                maxAmountPaise: null,
-                projectId: null,
-              },
-            ],
-          },
-        });
-        expect(wfRes.ok(), await wfRes.text()).toBe(true);
-      }
-    }
 
     const yearsARes = await ownerApi.get(`/api/c/${companyA.id}/financial-years`);
     expect(yearsARes.ok()).toBe(true);
@@ -230,14 +204,6 @@ test.describe('F7.04 Owner dashboard', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const inv = (await created.json()) as Invoice;
-      const submitted = (await (
-        await ownerApi.post(`/api/c/${companyId}/invoices/${inv.id}/submit`)
-      ).json()) as Invoice;
-      const approved = await approverApi.post(
-        `/api/c/${companyId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status(), await approved.text()).toBe(200);
       const posted = await ownerApi.post(`/api/c/${companyId}/invoices/${inv.id}/post`, {
         data: { receivableLedgerId, taxLedgerId: null },
       });
@@ -245,7 +211,7 @@ test.describe('F7.04 Owner dashboard', () => {
       return (await posted.json()) as Invoice;
     };
 
-    const createSubmittedBill = async (
+    const createBill = async (
       companyId: string,
       partyId: string,
       projectId: string,
@@ -276,21 +242,15 @@ test.describe('F7.04 Owner dashboard', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const bill = (await created.json()) as Bill;
-      const submittedRes = await ownerApi.post(`/api/c/${companyId}/bills/${bill.id}/submit`);
-      expect(submittedRes.status(), await submittedRes.text()).toBe(200);
-      const submitted = (await submittedRes.json()) as Bill;
-      if (!postWithPayableLedgerId) return submitted;
+      if (!postWithPayableLedgerId) return bill;
 
-      const approved = await approverApi.post(
-        `/api/c/${companyId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status(), await approved.text()).toBe(200);
       const posted = await ownerApi.post(`/api/c/${companyId}/bills/${bill.id}/post`, {
         data: { payableLedgerId: postWithPayableLedgerId, taxLedgerId: null },
       });
       expect(posted.status(), await posted.text()).toBe(200);
-      return (await posted.json()) as Bill;
+      const loaded = (await posted.json()) as Bill;
+      expect(loaded.status).toBe('posted');
+      return loaded;
     };
 
     // --- Seed Company A ---
@@ -299,7 +259,6 @@ test.describe('F7.04 Owner dashboard', () => {
     // Payables: ₹60,000 posted bill
     // Period expenses: ₹60,000; Period revenue: ₹1,50,000; Net profit: ₹90,000
     // Project costs: ₹60,000 direct + ₹10,000 overhead = ₹70,000; Project margin: ₹1,50,000 - ₹70,000 = ₹80,000
-    // Pending actions: 1 submitted bill awaiting approval
     revA = await createLedger(companyA.id, 'Contract Revenue A', 'income');
     expA = await createLedger(companyA.id, 'Site Materials Expense A', 'expense');
     const debtorsA = await createLedger(companyA.id, 'Sundry Debtors A', 'asset');
@@ -362,7 +321,7 @@ test.describe('F7.04 Owner dashboard', () => {
     });
     expect(recARes.status(), await recARes.text()).toBe(201);
 
-    await createSubmittedBill(companyA.id, supA.id, projA.id, expA.id, today, today, 60_000, creditorsA.id);
+    await createBill(companyA.id, supA.id, projA.id, expA.id, today, today, 60_000, creditorsA.id);
     const ovhARes = await ownerApi.post(`/api/c/${companyA.id}/projects/${projA.id}/overheads`, {
       data: {
         allocationDate: today,
@@ -371,7 +330,7 @@ test.describe('F7.04 Owner dashboard', () => {
       },
     });
     expect(ovhARes.status(), await ovhARes.text()).toBe(201);
-    await createSubmittedBill(companyA.id, supA.id, projA.id, expA.id, today, today, 15_000, null);
+    await createBill(companyA.id, supA.id, projA.id, expA.id, today, today, 15_000, null);
 
     // --- Seed Company B ---
     // Cash & bank: ₹1,00,000 bank + ₹10,000 petty cash = ₹1,10,000
@@ -379,7 +338,6 @@ test.describe('F7.04 Owner dashboard', () => {
     // Payables: ₹35,000 open bill
     // Period expenses: ₹35,000; Period revenue: ₹80,000; Net profit: ₹45,000
     // Project costs: ₹35,000; Project margin: ₹80,000 - ₹35,000 = ₹45,000
-    // Pending actions: 1 submitted bill + 1 pending variation = 2
     const revB = await createLedger(companyB.id, 'Contract Revenue B', 'income');
     const expB = await createLedger(companyB.id, 'Site Materials Expense B', 'expense');
     const debtorsB = await createLedger(companyB.id, 'Sundry Debtors B', 'asset');
@@ -417,8 +375,8 @@ test.describe('F7.04 Owner dashboard', () => {
     const projB = (await projBRes.json()) as ProjectDetail;
 
     await postInvoice(companyB.id, custB.id, projB.id, revB.id, debtorsB.id, today, today, 80_000);
-    await createSubmittedBill(companyB.id, supB.id, projB.id, expB.id, d1, d1, 35_000, creditorsB.id);
-    await createSubmittedBill(companyB.id, supB.id, projB.id, expB.id, today, today, 12_000, null);
+    await createBill(companyB.id, supB.id, projB.id, expB.id, d1, d1, 35_000, creditorsB.id);
+    await createBill(companyB.id, supB.id, projB.id, expB.id, today, today, 12_000, null);
     const varBRes = await ownerApi.post(`/api/c/${companyB.id}/projects/${projB.id}/variations`, {
       data: {
         variationDate: today,
@@ -432,7 +390,6 @@ test.describe('F7.04 Owner dashboard', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('web: non-owner cannot open owner dashboard via nav, route, or API', async ({
@@ -482,7 +439,6 @@ test.describe('F7.04 Owner dashboard', () => {
       netProfit: 135_000,
       projectCosts: 105_000,
       projectMargin: 125_000,
-      pendingActions: 3,
     });
 
     const byCompanyGrid = appPage.getByRole('grid', { name: 'Owner dashboard by company' });
@@ -511,7 +467,6 @@ test.describe('F7.04 Owner dashboard', () => {
       netProfit: 90_000,
       projectCosts: 70_000,
       projectMargin: 80_000,
-      pendingActions: 1,
     });
 
     // Add Company B back -> combined figures update cleanly.
@@ -525,7 +480,6 @@ test.describe('F7.04 Owner dashboard', () => {
       netProfit: 135_000,
       projectCosts: 105_000,
       projectMargin: 125_000,
-      pendingActions: 3,
     });
 
     // Drill down into Company A's Accounts -> verifies URL, Company A ledgers & exact balance.
@@ -635,7 +589,6 @@ test.describe('F7.04 Owner dashboard', () => {
         netProfit: 135_000,
         projectCosts: 105_000,
         projectMargin: 125_000,
-        pendingActions: 3,
       });
 
       // Drill down into Company A's Accounts inside Desktop.
@@ -686,7 +639,6 @@ test.describe('F7.04 Owner dashboard', () => {
         netProfit: 135_000,
         projectCosts: 105_000,
         projectMargin: 125_000,
-        pendingActions: 3,
       });
 
       const byCompanyGrid = page.getByRole('grid', { name: 'Owner dashboard by company' });

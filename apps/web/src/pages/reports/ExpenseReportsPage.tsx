@@ -69,18 +69,11 @@ const CUSTOM_PERIOD = 'custom';
 
 const OFFICE_STATUS_COLOR: Record<OfficeExpenseStatus, ChipProps['color']> = {
   draft: 'default',
-  submitted: 'info',
-  approved: 'warning',
-  rejected: 'error',
   posted: 'success',
 };
 
 const CLAIM_STATUS_COLOR: Record<ClaimStatus, ChipProps['color']> = {
   draft: 'default',
-  submitted: 'info',
-  returned: 'warning',
-  approved: 'warning',
-  rejected: 'error',
   posted: 'primary',
   settled: 'success',
 };
@@ -296,8 +289,8 @@ function ExpenseReportsView({
       align: 'right',
       headerAlign: 'right',
     },
-    moneyColumn<OfficeExpenseCategoryBreakdown>('amountPaise', 'Taxable amount', 140),
-    moneyColumn<OfficeExpenseCategoryBreakdown>('taxPaise', 'GST', 120),
+    moneyColumn<OfficeExpenseCategoryBreakdown>('amountPaise', 'Amount', 140),
+    // moneyColumn<OfficeExpenseCategoryBreakdown>('taxPaise', 'GST', 120),
     moneyColumn<OfficeExpenseCategoryBreakdown>('totalPaise', 'Total', 140),
   ];
 

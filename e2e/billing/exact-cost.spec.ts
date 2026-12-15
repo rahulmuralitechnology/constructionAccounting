@@ -28,12 +28,10 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
 
   let owner: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   test.beforeAll(async ({ playwright }) => {
     const login = async (user: TestUser) => {
@@ -55,19 +53,16 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
 
     accountant = createUser('f510-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f510-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
-  test('verifies Ex 8: selects ₹18,500 eligible approved billable costs, invoices at exact cost, and locks same costs against re-billing', async ({
+  test('verifies Ex 8: selects ₹18,500 eligible billable costs, invoices at exact cost, and locks same costs against re-billing', async ({
     appPage,
   }) => {
     const today = todayInIndia();
@@ -82,6 +77,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
 
     const reimbursableIncome = await createLedger('Reimbursable Expenses', 'income');
     const receivableLedger = await createLedger('Trade Receivables', 'asset');
+    const payableLedger = await createLedger('Trade Payables', 'liability');
     const bankLedger = await createLedger('HDFC Project Bank', 'asset');
     const pettyCashLedger = await createLedger('Site Petty Cash', 'asset');
     const outputGstLedger = await createLedger('Output GST Payable', 'liability');
@@ -136,31 +132,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     expect(categoryRes.status(), await categoryRes.text()).toBe(201);
     const category = (await categoryRes.json()) as ExpenseCategory;
 
-    // Single-step approvals for expense, claim, bill, and invoice.
-    for (const docType of ['expense', 'claim', 'bill', 'invoice'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${docType}`, {
-        data: {
-          steps: [
-            {
-              name: 'Manager approval',
-              approverRole: 'owner' as const,
-              minAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.status(), await wfRes.text()).toBe(200);
-    }
-
-    const approveDoc = async (approvalId: string) => {
-      const res = await approverApi.post(`/api/c/${company.id}/approvals/${approvalId}/decisions`, {
-        data: { decision: 'approve', comment: 'Approved for client recovery' },
-      });
-      expect(res.status(), await res.text()).toBe(200);
-    };
-
-    // 1. Approved & posted billable Office Expense: ₹8,500
+    // 1. Posted billable Office Expense: ₹8,500
     const exp1Res = await accountantApi.post(`/api/c/${company.id}/expenses`, {
       data: {
         expenseDate: txDate,
@@ -177,15 +149,12 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(exp1Res.status(), await exp1Res.text()).toBe(201);
     const exp1 = (await exp1Res.json()) as OfficeExpense;
-    const exp1Submit = await accountantApi.post(`/api/c/${company.id}/expenses/${exp1.id}/submit`);
-    expect(exp1Submit.status(), await exp1Submit.text()).toBe(200);
-    await approveDoc(((await exp1Submit.json()) as OfficeExpense).approval!.id);
     const exp1Post = await accountantApi.post(`/api/c/${company.id}/expenses/${exp1.id}/post`, {
       data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
     });
     expect(exp1Post.status(), await exp1Post.text()).toBe(200);
 
-    // 2. Approved billable TA/DA Claim: ₹4,500
+    // 2. Posted billable TA/DA Claim: ₹4,500
     const claimRes = await accountantApi.post(`/api/c/${company.id}/claims`, {
       data: {
         employeeId: employee.id,
@@ -211,9 +180,10 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(claimRes.status(), await claimRes.text()).toBe(201);
     const claim = (await claimRes.json()) as ExpenseClaim;
-    const claimSubmit = await accountantApi.post(`/api/c/${company.id}/claims/${claim.id}/submit`);
-    expect(claimSubmit.status(), await claimSubmit.text()).toBe(200);
-    await approveDoc(((await claimSubmit.json()) as ExpenseClaim).approval!.id);
+    const claimPost = await accountantApi.post(`/api/c/${company.id}/claims/${claim.id}/post`, {
+      data: { paidFromLedgerId: bankLedger.id, defaultExpenseLedgerId: travelExpense.id },
+    });
+    expect(claimPost.status(), await claimPost.text()).toBe(200);
 
     // 3. Posted billable Petty Cash expense: ₹2,000
     const fundRes = await ownerApi.post(`/api/c/${company.id}/petty-cash`, {
@@ -262,7 +232,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
       (await pcvRes.json()) as { entry: PettyCashEntry }
     ).entry;
 
-    // 4. Approved billable Supplier Bill line: ₹3,500
+    // 4. Posted billable Supplier Bill line: ₹3,500
     // Sum = ₹8,500 + ₹4,500 + ₹2,000 + ₹3,500 = ₹18,500 (Ex 8)
     const billRes = await accountantApi.post(`/api/c/${company.id}/bills`, {
       data: {
@@ -287,20 +257,21 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(billRes.status(), await billRes.text()).toBe(201);
     const bill = (await billRes.json()) as Bill;
-    const billSubmit = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`);
-    expect(billSubmit.status(), await billSubmit.text()).toBe(200);
-    await approveDoc(((await billSubmit.json()) as Bill).approval!.id);
+    const billPost = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
+      data: { payableLedgerId: payableLedger.id, taxLedgerId: null, tdsLedgerId: null },
+    });
+    expect(billPost.status(), await billPost.text()).toBe(200);
     const billLineDocNumber = `${bill.supplierInvoiceNumber} #1`;
 
     // 5. Excluded costs that MUST NOT be selectable for billing:
-    // - Draft billable expense (₹4,000): unapproved
+    // - Draft billable expense (₹4,000): unposted
     const draftExpRes = await accountantApi.post(`/api/c/${company.id}/expenses`, {
       data: {
         expenseDate: txDate,
         categoryId: category.id,
         expenseLedgerId: testingExpense.id,
         vendorName: 'Draft Lab Co',
-        description: 'Unapproved draft testing cost',
+        description: 'Unposted draft testing cost',
         amountPaise: rupees(4_000),
         taxRate: 0,
         projectId: project.id,
@@ -311,7 +282,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     expect(draftExpRes.status(), await draftExpRes.text()).toBe(201);
     const draftExp = (await draftExpRes.json()) as OfficeExpense;
 
-    // - Approved non-billable expense (₹3,000)
+    // - Posted non-billable expense (₹3,000)
     const nonBillableRes = await accountantApi.post(`/api/c/${company.id}/expenses`, {
       data: {
         expenseDate: txDate,
@@ -327,12 +298,13 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(nonBillableRes.status(), await nonBillableRes.text()).toBe(201);
     const nonBillable = (await nonBillableRes.json()) as OfficeExpense;
-    const nonBillableSub = await accountantApi.post(
-      `/api/c/${company.id}/expenses/${nonBillable.id}/submit`,
+    const nonBillablePost = await accountantApi.post(
+      `/api/c/${company.id}/expenses/${nonBillable.id}/post`,
+      { data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null } },
     );
-    await approveDoc(((await nonBillableSub.json()) as OfficeExpense).approval!.id);
+    expect(nonBillablePost.status(), await nonBillablePost.text()).toBe(200);
 
-    // - Approved pending_review expense (₹1,500)
+    // - Posted pending_review expense (₹1,500)
     const pendingRes = await accountantApi.post(`/api/c/${company.id}/expenses`, {
       data: {
         expenseDate: txDate,
@@ -349,12 +321,13 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(pendingRes.status(), await pendingRes.text()).toBe(201);
     const pendingExp = (await pendingRes.json()) as OfficeExpense;
-    const pendingSub = await accountantApi.post(
-      `/api/c/${company.id}/expenses/${pendingExp.id}/submit`,
+    const pendingPost = await accountantApi.post(
+      `/api/c/${company.id}/expenses/${pendingExp.id}/post`,
+      { data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null } },
     );
-    await approveDoc(((await pendingSub.json()) as OfficeExpense).approval!.id);
+    expect(pendingPost.status(), await pendingPost.text()).toBe(200);
 
-    // - Approved billable expense for a DIFFERENT client (₹1,000) to verify mixed-client guard
+    // - Posted billable expense for a DIFFERENT client (₹1,000) to verify mixed-client guard
     const altExpRes = await accountantApi.post(`/api/c/${company.id}/expenses`, {
       data: {
         expenseDate: txDate,
@@ -371,8 +344,10 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(altExpRes.status(), await altExpRes.text()).toBe(201);
     const altExp = (await altExpRes.json()) as OfficeExpense;
-    const altSub = await accountantApi.post(`/api/c/${company.id}/expenses/${altExp.id}/submit`);
-    await approveDoc(((await altSub.json()) as OfficeExpense).approval!.id);
+    const altPost = await accountantApi.post(`/api/c/${company.id}/expenses/${altExp.id}/post`, {
+      data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
+    });
+    expect(altPost.status(), await altPost.text()).toBe(200);
 
     // Sign in via UI as accountant, open Project page -> click "Billable costs".
     await signInUi(appPage, accountant);
@@ -472,7 +447,6 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
 
     // Navigated to generated draft invoice page.
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const invoiceId = appPage.url().split('/invoices/')[1]!;
     const invoiceHeading = await appPage.getByRole('heading', { level: 1 }).innerText();
     const invoiceNumberMatch = invoiceHeading.match(/INV-\d+/);
     expect(invoiceNumberMatch).not.toBeNull();
@@ -524,15 +498,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     await appPage.getByRole('button', { name: 'Cancel' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: invoiceNumber })).toBeVisible();
 
-    // Submit, approve, and post the exact-cost invoice.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedInvRes = await accountantApi.get(`/api/c/${company.id}/invoices/${invoiceId}`);
-    const submittedInv = (await submittedInvRes.json()) as Invoice;
-    await approveDoc(submittedInv.approval!.id);
-
-    await appPage.reload();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
+    // Post the exact-cost invoice.
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
     await postDialog.getByLabel('Client receivable account').click();
@@ -559,7 +525,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     await expect(appPage.getByRole('tab', { name: 'Ready to bill (0)' })).toBeVisible();
     await expect(
       appPage.getByRole('grid', { name: 'Ready to bill costs' }),
-    ).toContainText('No approved unbilled billable costs available');
+    ).toContainText('No unbilled billable costs available');
 
     // Billed tab lists all 4 invoiced costs as locked and links back to INV-...
     await appPage.getByRole('tab', { name: 'Billed (4)' }).click();
@@ -584,7 +550,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     await appPage.goto(`/c/${company.id}/bills/${bill.id}`);
     await expect(appPage.getByRole('link', { name: `Billed on ${invoiceNumber}` })).toBeVisible();
 
-    // Rejecting a draft exact-cost invoice releases its cost back to unbilled!
+    // Deleting a draft exact-cost invoice releases its cost back to unbilled!
     const exp5Res = await accountantApi.post(`/api/c/${company.id}/expenses`, {
       data: {
         expenseDate: txDate,
@@ -601,8 +567,10 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     });
     expect(exp5Res.status(), await exp5Res.text()).toBe(201);
     const exp5 = (await exp5Res.json()) as OfficeExpense;
-    const exp5Sub = await accountantApi.post(`/api/c/${company.id}/expenses/${exp5.id}/submit`);
-    await approveDoc(((await exp5Sub.json()) as OfficeExpense).approval!.id);
+    const exp5Post = await accountantApi.post(`/api/c/${company.id}/expenses/${exp5.id}/post`, {
+      data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
+    });
+    expect(exp5Post.status(), await exp5Post.text()).toBe(200);
 
     const tempInvRes = await accountantApi.post(
       `/api/c/${company.id}/billable-costs/exact-cost-invoice`,
@@ -619,17 +587,8 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
     expect(tempInvRes.status(), await tempInvRes.text()).toBe(201);
     const tempInv = (await tempInvRes.json()) as Invoice;
 
-    const tempSubRes = await accountantApi.post(
-      `/api/c/${company.id}/invoices/${tempInv.id}/submit`,
-    );
-    expect(tempSubRes.status(), await tempSubRes.text()).toBe(200);
-    const tempSub = (await tempSubRes.json()) as Invoice;
-
-    const rejectRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${tempSub.approval!.id}/decisions`,
-      { data: { decision: 'reject', comment: 'Wrong client billing batch' } },
-    );
-    expect(rejectRes.status(), await rejectRes.text()).toBe(200);
+    const deleteTempRes = await accountantApi.delete(`/api/c/${company.id}/invoices/${tempInv.id}`);
+    expect(deleteTempRes.status(), await deleteTempRes.text()).toBe(200);
 
     // Released cost is once again selectable in Ready to bill!
     await appPage.goto(

@@ -64,6 +64,7 @@ export async function listAudit(
 export async function listCompanyAudit(
   tx: Transaction,
   filters: {
+    companyId?: string;
     action?: AuditAction;
     entityType?: AuditEntityType;
     entityId?: string;
@@ -71,6 +72,7 @@ export async function listCompanyAudit(
   } = {},
 ): Promise<CompanyAuditEntry[]> {
   const conditions = [
+    filters.companyId ? eq(auditLog.companyId, filters.companyId) : undefined,
     filters.action ? eq(auditLog.action, filters.action) : undefined,
     filters.entityType ? eq(auditLog.entityType, filters.entityType) : undefined,
     filters.entityId ? eq(auditLog.entityId, filters.entityId) : undefined,

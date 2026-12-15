@@ -8,11 +8,15 @@ import {
   AUDIT_ACTION_LABELS,
   billToDocumentPdf,
   claimToDocumentPdf,
+  clientAccountStatementToPdf,
   DIMENSIONS,
   documentTemplateToPdfTemplate,
   EXPENSE_REPORT_STATUSES,
   EXPORTABLE_REPORT_KINDS,
+  filterAndSortPartyLedger,
   invoiceToDocumentPdf,
+  PARTY_LEDGER_SORTS,
+  partyLedgerProjectFilterLabel,
   PRINTABLE_DOCUMENT_TYPES,
   REPORT_EXPORT_FORMATS,
   resolveCashFlowDateRange,
@@ -37,6 +41,7 @@ import { loadDocumentTemplateInTx, loadPrimaryBankDetailsInTx } from '../documen
 import { listFinancialYears } from '../financial-years/years';
 import { loadInvoice } from '../invoices/routes';
 import { loadLedgerStatementInTx } from '../ledgers/routes';
+import { loadPartyInTx, loadPartyLedgerInTx } from '../parties/routes';
 import { listTdsSectionsInTx } from '../tax/tds';
 import { loadVoucher } from '../vouchers/routes';
 import { loadAgeingReportInTx } from './ageing';
@@ -71,6 +76,8 @@ const reportQuery = z.object({
   projectId: z.uuid().optional(),
   siteId: z.union([z.uuid(), z.literal(UNASSIGNED_PROJECT_SITE_FILTER)]).optional(),
   partyId: z.uuid().optional(),
+  projectName: z.string().max(300).optional(),
+  sort: z.enum(PARTY_LEDGER_SORTS).optional(),
   employeeId: z.uuid().optional(),
   categoryId: z.uuid().optional(),
   status: z.enum(EXPENSE_REPORT_STATUSES).optional(),
@@ -80,6 +87,7 @@ const documentQuery = z.object({
   type: z.enum(PRINTABLE_DOCUMENT_TYPES),
   id: z.uuid(),
   delivery: z.enum(['binary', 'base64']).default('binary'),
+  layout: z.enum(['standard', 'client_bill']).default('standard'),
 });
 
 const AUDIT_ACTIONS = Object.keys(AUDIT_ACTION_LABELS) as [AuditAction, ...AuditAction[]];
@@ -250,6 +258,45 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
             break;
           }
 
+          case 'party-ledger': {
+            if (!params.partyId) {
+              return {
+                kind: 'error',
+                status: 400,
+                body: { code: 'VALIDATION_FAILED', message: 'Choose a party to export.' },
+              };
+            }
+            const [party, ledger] = await Promise.all([
+              loadPartyInTx(tx, companyId, params.partyId),
+              loadPartyLedgerInTx(tx, params.partyId),
+            ]);
+            if (!party || !ledger) {
+              return {
+                kind: 'error',
+                status: 404,
+                body: { code: 'NOT_FOUND', message: 'Party not found.' },
+              };
+            }
+            const filteredLedger = filterAndSortPartyLedger(ledger, {
+              projectName: params.projectName,
+              sort: params.sort,
+            });
+            const projectFilterLabel = partyLedgerProjectFilterLabel(params.projectName);
+            payload = {
+              kind: 'party-ledger',
+              company,
+              party,
+              ledger: filteredLedger,
+              asAt: todayInIndia(),
+              projectFilterLabel,
+            };
+            auditEntityId = party.id;
+            summaryDetail = projectFilterLabel
+              ? `party ledger ${party.code} ${party.name} (${projectFilterLabel})`
+              : `party ledger ${party.code} ${party.name}`;
+            break;
+          }
+
           case 'ageing': {
             const asAt = params.asAt ?? todayInIndia();
             const res = await loadAgeingReportInTx(tx, {
@@ -409,7 +456,7 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
         } satisfies ApiErrorBody);
       }
 
-      const { type, id, delivery } = parsed.data;
+      const { type, id, delivery, layout } = parsed.data;
       const companyId = request.company!.id;
       const actor = request.auth!.user;
 
@@ -435,17 +482,22 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
             loadDocumentTemplateInTx(tx, companyId, 'invoice'),
             loadPrimaryBankDetailsInTx(tx),
           ]);
-          file = invoiceToDocumentPdf(
-            invoice,
-            { ...company, bankDetails },
-            {
-              party,
-              template: documentTemplateToPdfTemplate(template, {
-                inflateZlib: inflateSync,
-                deflateZlib: deflateSync,
-              }),
-            },
-          );
+          const pdfTemplate = documentTemplateToPdfTemplate(template, {
+            inflateZlib: inflateSync,
+            deflateZlib: deflateSync,
+          });
+          file =
+            layout === 'client_bill' && invoice.periodBilling
+              ? clientAccountStatementToPdf(
+                  invoice,
+                  { ...company, bankDetails },
+                  { template: pdfTemplate },
+                )
+              : invoiceToDocumentPdf(
+                  invoice,
+                  { ...company, bankDetails },
+                  { party, template: pdfTemplate },
+                );
           summary = `Exported PDF for Invoice ${invoice.invoiceNumber}`;
         } else if (type === 'bill') {
           const bill = await loadBill(tx, id);
@@ -541,6 +593,7 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
       }
       return withCompany(db, request.company!.id, (tx) =>
         listCompanyAudit(tx, {
+          companyId: request.company!.id,
           action: parsed.data.action as AuditAction | undefined,
           entityType: parsed.data.entityType as AuditEntityType | undefined,
           entityId: parsed.data.entityId,
@@ -564,6 +617,7 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
       }
       return withCompany(db, request.company!.id, (tx) =>
         listCompanyAudit(tx, {
+          companyId: request.company!.id,
           action: 'export',
           entityType: parsed.data.entityType as AuditEntityType | undefined,
           entityId: parsed.data.entityId,

@@ -48,33 +48,6 @@ async function readDownloadBytes(download: Download): Promise<Buffer> {
   return readFile(filePath!);
 }
 
-async function approveIfPending(
-  approverApi: APIRequestContext,
-  companyId: string,
-  documentType: 'bill' | 'invoice' | 'voucher',
-  documentId: string,
-) {
-  const listRes = await approverApi.get(`/api/c/${companyId}/approvals`);
-  expect(listRes.ok()).toBe(true);
-  const requests = (await listRes.json()) as Array<{
-    id: string;
-    documentType: string;
-    documentId: string;
-    status: string;
-  }>;
-  const pending = requests.find(
-    (item) =>
-      item.documentType === documentType &&
-      item.documentId === documentId &&
-      item.status === 'pending',
-  );
-  if (!pending) return;
-  const decideRes = await approverApi.post(`/api/c/${companyId}/approvals/${pending.id}/decisions`, {
-    data: { decision: 'approve', comment: '' },
-  });
-  expect(decideRes.ok()).toBe(true);
-}
-
 test.describe('F7.06 Export and print', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -109,7 +82,8 @@ test.describe('F7.06 Export and print', () => {
     cashier = createUser('exp-cashier');
     projectManager = createUser('exp-pm');
     grantCompany(accountant.email, company.code, 'accountant');
-    // Two-role model: no role lacks export, so the "denied" users have no access to the company.
+    grantCompany(cashier.email, company.code, 'cashier');
+    grantCompany(projectManager.email, company.code, 'project_manager');
 
     accountantApi = await loginApi(playwright.request, accountant);
     cashierApi = await loginApi(playwright.request, cashier);
@@ -195,7 +169,7 @@ test.describe('F7.06 Export and print', () => {
     expect(postVoucherRes.ok()).toBe(true);
     voucher = (await postVoucherRes.json()) as Voucher;
 
-    // 2. Create, submit (as Accountant), approve (as Owner), and post a supplier bill (INR 50,000 + 18% GST = INR 59,000).
+    // 2. Create and post a supplier bill (INR 50,000 + 18% GST = INR 59,000).
     const billRes = await accountantApi.post(`/api/c/${company.id}/bills`, {
       data: {
         partyId: supplierParty.id,
@@ -217,12 +191,6 @@ test.describe('F7.06 Export and print', () => {
     });
     expect(billRes.status()).toBe(201);
     const draftBill = (await billRes.json()) as Bill;
-    const submitBillRes = await accountantApi.post(`/api/c/${company.id}/bills/${draftBill.id}/submit`);
-    expect(submitBillRes.ok()).toBe(true);
-    const submittedBill = (await submitBillRes.json()) as Bill;
-    if (submittedBill.status !== 'approved') {
-      await approveIfPending(ownerApi, company.id, 'bill', draftBill.id);
-    }
     const postBillRes = await ownerApi.post(`/api/c/${company.id}/bills/${draftBill.id}/post`, {
       data: {
         payableLedgerId: payableLedger.id,
@@ -254,14 +222,6 @@ test.describe('F7.06 Export and print', () => {
     });
     expect(invoiceRes.status()).toBe(201);
     const draftInvoice = (await invoiceRes.json()) as Invoice;
-    const submitInvRes = await accountantApi.post(
-      `/api/c/${company.id}/invoices/${draftInvoice.id}/submit`,
-    );
-    expect(submitInvRes.ok()).toBe(true);
-    const submittedInvoice = (await submitInvRes.json()) as Invoice;
-    if (submittedInvoice.status !== 'approved') {
-      await approveIfPending(ownerApi, company.id, 'invoice', draftInvoice.id);
-    }
     const postInvRes = await ownerApi.post(`/api/c/${company.id}/invoices/${draftInvoice.id}/post`, {
       data: {
         receivableLedgerId: receivableLedger.id,
@@ -286,7 +246,7 @@ test.describe('F7.06 Export and print', () => {
     ]);
   });
 
-  test('downloads Excel, CSV, PDF of trial balance & documents, hides export from users without access, and audits exports', async ({
+  test('downloads Excel, CSV, PDF of trial balance & documents, hides export for cashier, and audits exports', async ({
     appPage,
     openRoute,
   }) => {
@@ -535,7 +495,7 @@ test.describe('F7.06 Export and print', () => {
     const exportAliasRes = await accountantApi.get(`/api/c/${company.id}/exports/audit`);
     expect(exportAliasRes.ok()).toBe(true);
 
-    // 5. Users without access to the company receive 403 from export APIs.
+    // 5. Verify users without accounting:export (Cashier & Project Manager) receive 403 from export APIs.
     for (const deniedApi of [cashierApi, pmApi]) {
       for (const fmt of ['xlsx', 'csv', 'pdf']) {
         const res = await deniedApi.get(
@@ -549,12 +509,38 @@ test.describe('F7.06 Export and print', () => {
       expect(docRes.status()).toBe(403);
     }
 
-    // 6. Two-role model: every company role may export; the outsider without access to this
-    //    company sees none of its reports or documents.
+    // 6. Sign out Accountant and sign in as Cashier: export and Print/PDF buttons must not appear.
     await signOutUi(appPage);
     await signInUi(appPage, cashier);
+
     await openRoute(`/c/${company.id}/trial-balance`);
-    await expect(appPage.getByText(expenseLedger.name)).toHaveCount(0);
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Trial Balance' })).toBeVisible();
+    await expect(appPage.getByText(expenseLedger.name)).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
+
+    await openRoute(`/c/${company.id}/profit-and-loss`);
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Profit & Loss' })).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Export Excel' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
+
+    await openRoute(`/c/${company.id}/vouchers/${voucher.id}`);
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: new RegExp(voucher.number!) }),
+    ).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Print / PDF' })).toHaveCount(0);
+
+    await openRoute(`/c/${company.id}/invoices/${invoice.id}`);
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Invoice ${invoice.invoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Print / PDF' })).toHaveCount(0);
+
+    await openRoute(`/c/${company.id}/bills/${bill.id}`);
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: `Bill ${bill.supplierInvoiceNumber}` }),
+    ).toBeVisible();
+    await expect(appPage.getByRole('button', { name: 'Print / PDF' })).toHaveCount(0);
   });
 });

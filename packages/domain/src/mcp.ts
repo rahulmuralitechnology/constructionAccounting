@@ -82,7 +82,7 @@ export const MCP_EXAMPLE_PROMPTS: readonly McpExamplePrompt[] = [
   {
     category: 'Payables & Receivables',
     question:
-      'Which supplier bills are overdue right now, and how much TDS and subcontractor retention is currently withheld?',
+      'Which supplier bills are overdue right now, and how much subcontractor retention is currently withheld?',
   },
   {
     category: 'Payables & Receivables',
@@ -97,22 +97,22 @@ export const MCP_EXAMPLE_PROMPTS: readonly McpExamplePrompt[] = [
   {
     category: 'Construction Projects & Budgets',
     question:
-      'List all approved billable costs not yet billed to the client and summarize current site material balances.',
+      'List all ready-to-bill costs not yet billed to the client and summarize current site material balances.',
   },
   {
     category: 'Expenses & Cash',
     question:
       'Summarize our cash & bank position across accounts and check any pending TA/DA claims, employee advances, or petty cash balances.',
   },
-  {
-    category: 'Tax & Compliance',
-    question:
-      'Summarize GST input/output and TDS deductions for the current period and tell me what needs attention before filing.',
-  },
+  // {
+  //   category: 'Tax & Compliance',
+  //   question:
+  //     'Summarize GST input/output and TDS deductions for the current period and tell me what needs attention before filing.',
+  // },
   {
     category: 'Group Consolidation',
     question:
-      'Give me an owner dashboard summary across all companies, including overdue items, pending approvals, and inter-company balances.',
+      'Give me an owner dashboard summary across all companies, including overdue items and inter-company balances.',
   },
   {
     category: 'How-To & Policy Doubts',

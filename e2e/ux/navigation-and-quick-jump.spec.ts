@@ -85,8 +85,8 @@ test.describe('F9.01 Consolidated tabbed workspaces, unified terminology and qui
       return (await res.json()) as Ledger;
     };
 
-    const apLedger = await createLedger('Trade Payables', 'liability');
     const expLedger = await createLedger('Cement Expense', 'expense');
+    const apLedger = await createLedger('Trade Payables UX', 'liability');
     const supRes = await api.post(`/api/c/${company.id}/parties`, {
       data: {
         ...EMPTY_PARTY,
@@ -135,22 +135,15 @@ test.describe('F9.01 Consolidated tabbed workspaces, unified terminology and qui
     expect(billRes.status(), await billRes.text()).toBe(201);
     const bill = (await billRes.json()) as { id: string };
 
-    const submitRes = await acctApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`);
-    expect(submitRes.status(), await submitRes.text()).toBe(200);
-    const submitted = (await submitRes.json()) as { approval?: { id: string } };
-
-    if (submitted.approval?.id) {
-      const approveRes = await api.post(
-        `/api/c/${company.id}/approvals/${submitted.approval.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approveRes.status(), await approveRes.text()).toBe(200);
-    }
-
     const postRes = await acctApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-      data: { payableLedgerId: apLedger.id, taxLedgerId: null },
+      data: {
+        payableLedgerId: apLedger.id,
+        taxLedgerId: null,
+        tdsLedgerId: null,
+      },
     });
     expect(postRes.status(), await postRes.text()).toBe(200);
+    expect(((await postRes.json()) as { status: string }).status).toBe('posted');
 
     await acctApi.dispose();
     await api.dispose();
@@ -323,19 +316,17 @@ test.describe('F9.01 Consolidated tabbed workspaces, unified terminology and qui
     const navAcct = createUser('ux-nav-acct2');
     grantCompany(navAcct.email, company.code, 'accountant');
 
-    // Accountant sees full operational navigation (Settings & Setup, Reports, Quick create, Approvals)
-    // and never sees Owner-only Group controls (Owner approvals, Users).
+    // Accountant sees full operational navigation (Settings & Setup, Reports, Quick create)
+    // and never sees Owner-only Group controls (Users).
     await signIn(appPage, navAcct);
     await openCompany(appPage, company);
     const nav = sideNav(appPage);
     await expect(nav.getByRole('button', { name: 'Settings & Setup' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Purchases' })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Approvals', exact: true })).toBeVisible();
     await expect(appPage.getByRole('button', { name: 'Quick create' })).toBeVisible();
     await nav.getByRole('button', { name: 'Reports' }).click();
     await expect(nav.getByRole('link', { name: 'Trial Balance' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Balance Sheet' })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Owner approvals' })).toHaveCount(0);
     await expect(nav.getByRole('link', { name: 'Users' })).toHaveCount(0);
 
     await appPage.getByRole('button', { name: 'Back to home' }).click();
@@ -344,7 +335,7 @@ test.describe('F9.01 Consolidated tabbed workspaces, unified terminology and qui
       appPage.getByRole('heading', { level: 1, name: 'Sign in to SAAMS Accountings' }),
     ).toBeVisible();
 
-    // Owner sees Owner approvals & Users in Group section as well.
+    // Owner sees Users & Owner dashboard in Group section as well.
     await signIn(appPage, owner);
     await openCompany(appPage, company);
     const groupBtn = nav.getByRole('button', { name: 'Group' });
@@ -352,6 +343,6 @@ test.describe('F9.01 Consolidated tabbed workspaces, unified terminology and qui
     if ((await groupBtn.getAttribute('aria-expanded')) === 'false') {
       await groupBtn.click();
     }
-    await expect(nav.getByRole('link', { name: 'Owner approvals' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Users' })).toBeVisible();
   });
 });

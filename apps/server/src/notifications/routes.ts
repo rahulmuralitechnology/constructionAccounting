@@ -5,7 +5,6 @@ import {
   billLines,
   projectBudgets,
   projects,
-  projectVariations,
   userAlertPreferences,
   uuidv7,
 } from '@ledgerworks/db';
@@ -18,7 +17,6 @@ import {
   evaluateLowPettyCashAlerts,
   evaluateOverduePayableAlerts,
   evaluateOverdueReceivableAlerts,
-  evaluatePendingApprovalAlerts,
   isAlertType,
   isProjectScoped,
   mergeAlertPreferenceUpdates,
@@ -36,13 +34,10 @@ import {
   type NotificationsResponse,
   type OverduePayableAlertInput,
   type OverdueReceivableAlertInput,
-  type PendingVariationAlertInput,
   type ProjectCostCategory,
   type UpdateAlertPreferenceInput,
   type UserAlertPreference,
-  type VariationStatus,
 } from '@ledgerworks/domain';
-import { listPendingEditRequestsInTx } from '../approvals/edit-request-store';
 import {
   accessibleCompanies,
   mapWithConcurrency,
@@ -355,8 +350,6 @@ async function evaluateCompanyAlertsInTx(
 
   const canViewAccounting = can(company.role, 'accounting', 'view');
   const canViewProjects = can(company.role, 'projects', 'view');
-  const canApproveAccounting = can(company.role, 'accounting', 'approve');
-  const canApproveProjects = can(company.role, 'projects', 'approve');
   const scoped = isProjectScoped(company.role);
 
   const overdueLimit = scoped ? 1000 : 200;
@@ -364,32 +357,12 @@ async function evaluateCompanyAlertsInTx(
     assignedProjectIds,
     invoiceInputs,
     overdueBills,
-    pendingEditRequestRows,
-    pendingVariationRows,
     activeFunds,
     activeBudgetedProjectRows,
   ] = await Promise.all([
     scoped ? assignedProjectSet(tx, userId) : Promise.resolve(null),
     canViewAccounting ? loadOverdueReceivablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
     canViewAccounting ? loadOverduePayablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
-    canApproveAccounting ? listPendingEditRequestsInTx(tx) : Promise.resolve([]),
-    canApproveProjects
-      ? tx
-        .select({
-          id: projectVariations.id,
-          projectId: projectVariations.projectId,
-          projectCode: projects.code,
-          projectName: projects.name,
-          variationNumber: projectVariations.variationNumber,
-          variationDate: projectVariations.variationDate,
-          title: projectVariations.title,
-          amountPaise: projectVariations.amountPaise,
-          status: projectVariations.status,
-        })
-        .from(projectVariations)
-        .innerJoin(projects, eq(projects.id, projectVariations.projectId))
-        .where(eq(projectVariations.status, 'pending'))
-      : Promise.resolve([]),
     canViewAccounting ? listPettyCashFundsInTx(tx, { activeOnly: true }) : Promise.resolve([]),
     canViewProjects
       ? tx
@@ -429,18 +402,6 @@ async function evaluateCompanyAlertsInTx(
     }));
   }
 
-  const variationInputs: PendingVariationAlertInput[] = pendingVariationRows.map((row) => ({
-    id: row.id,
-    projectId: row.projectId,
-    projectCode: row.projectCode,
-    projectName: row.projectName,
-    variationNumber: row.variationNumber,
-    variationDate: row.variationDate as IsoDate,
-    title: row.title,
-    amountPaise: row.amountPaise,
-    status: row.status as VariationStatus,
-  }));
-
   const alerts: AlertItem[] = [
     ...evaluateOverdueReceivableAlerts({
       company: companyCtx,
@@ -452,14 +413,6 @@ async function evaluateCompanyAlertsInTx(
       company: companyCtx,
       asAtDate,
       bills: billInputs,
-      assignedProjectIds,
-    }),
-    ...evaluatePendingApprovalAlerts({
-      company: companyCtx,
-      userId,
-      requests: [],
-      editRequests: pendingEditRequestRows,
-      variations: variationInputs,
       assignedProjectIds,
     }),
     ...evaluateLowPettyCashAlerts({

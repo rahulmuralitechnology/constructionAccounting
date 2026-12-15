@@ -42,8 +42,8 @@ export const TASK_SCENARIOS: readonly TaskScenario[] = [
     groupLabel: 'Buying & Spending (Money going out)',
     happened: 'A supplier or contractor gave us a bill',
     targetLabel: 'Purchase Bill',
-    description: 'Use this for GST/TDS invoices from material suppliers or subcontractors.',
-    keywords: ['cement', 'steel', 'material', 'subcontractor', 'gst', 'tds', 'vendor', 'invoice', 'credit'],
+    description: 'Use this for invoices from material suppliers or subcontractors.',
+    keywords: ['cement', 'steel', 'material', 'subcontractor', 'vendor', 'invoice', 'credit'],
     requiresAccountingCreate: true,
     resolvePath: (companyId) => `/c/${companyId}/bills/new`,
   },
@@ -97,7 +97,7 @@ export const TASK_SCENARIOS: readonly TaskScenario[] = [
     groupLabel: 'Clients & Billing (Money coming in)',
     happened: 'Send a bill to a client for work completed',
     targetLabel: 'Client Invoice',
-    description: 'Create a milestone, agreed-rate, cost-plus, or direct client tax invoice.',
+    description: 'Create a milestone, agreed-rate, cost-plus, or direct client invoice.',
     keywords: ['customer', 'ra bill', 'milestone', 'progress claim', 'billing'],
     requiresAccountingCreate: true,
     resolvePath: (companyId) => `/c/${companyId}/invoices/new`,
@@ -144,7 +144,7 @@ export const TASK_SCENARIOS: readonly TaskScenario[] = [
     groupLabel: 'Bank, Contacts & Direct Accounting',
     happened: 'Add a new client, supplier, contractor, or employee',
     targetLabel: 'New Contact',
-    description: 'Save contact details, GSTIN, PAN, and payment terms once to reuse everywhere.',
+    description: 'Save contact details and payment terms once to reuse everywhere.',
     keywords: ['party', 'vendor', 'customer', 'staff', 'contractor', 'employee'],
     requiresAccountingCreate: true,
     resolvePath: (companyId) => `/c/${companyId}/parties/new`,
@@ -282,7 +282,10 @@ export function TaskChooserDialog({
                           mb: 0.5,
                           border: 1,
                           borderColor: 'divider',
-                          '&:hover': { borderColor: 'primary.main', bgcolor: 'rgba(47, 43, 74, 0.03)' },
+                          '&:hover': {
+                            borderColor: 'primary.light',
+                            bgcolor: (theme) => theme.palette.pastel.lavender,
+                          },
                         }}
                       >
                         <ListItemText

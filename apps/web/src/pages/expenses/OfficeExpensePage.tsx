@@ -10,7 +10,7 @@ import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
+// import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
@@ -40,8 +40,7 @@ import {
   formatIsoDate,
   formatPaise,
   OFFICE_EXPENSE_STATUS_LABELS,
-  resolveStoredGstSplit,
-  stateName,
+  // resolveStoredGstSplit,
   type AuditEntry,
   type CompanySummary,
   type Ledger,
@@ -64,12 +63,16 @@ import {
 } from '../../components/DocumentFlowStepper';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
-import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
+// import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from './PolicyFlagsAlert';
-import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import {
+  NO_INPUT_GST_LEDGER_TEXT,
+  filterInputGstLedgers,
+  isCashOrBankLedger,
+} from '../../components/defaultLedgers';
 
 export interface OfficeExpenseData {
   company: CompanySummary;
@@ -107,13 +110,9 @@ export function OfficeExpensePage() {
   );
 
   const expensesPath = `/c/${company.id}/expenses`;
-  const canPostNow =
-    expense.status !== 'posted' &&
-    expense.status !== 'rejected' &&
-    can(company.role, 'accounting', 'post');
 
   const payee = expensePayeeLabel(expense);
-  const expenseActiveStep = expense.status === 'posted' ? 2 : 0;
+  const expenseActiveStep = expense.status === 'draft' ? 0 : 2;
   const canCancelAndFix =
     !syncStatus?.offline &&
     !isOfflinePostingBlocked &&
@@ -190,19 +189,7 @@ export function OfficeExpensePage() {
                   status={expense.status}
                   label={OFFICE_EXPENSE_STATUS_LABELS[expense.status]}
                 />
-                <Chip
-                  aria-label="Supply type"
-                  variant="outlined"
-                  label={expense.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
-                />
-                {(expense.taxPaise > 0 || expense.inputTaxEligible === false) && (
-                  <Chip
-                    aria-label="Input tax eligibility"
-                    color={expense.inputTaxEligible === false ? 'warning' : 'success'}
-                    variant={expense.inputTaxEligible === false ? 'filled' : 'outlined'}
-                    label={expense.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
-                  />
-                )}
+                {/* Supply type & ITC chips hidden — tax features disabled */}
                 <BillableStatusChip
                   status={expense.billableStatus}
                   size="medium"
@@ -217,7 +204,7 @@ export function OfficeExpensePage() {
               <PageHelpLine />
             </Box>
 
-            {canPostNow && (
+            {expense.status === 'draft' && can(company.role, 'accounting', 'post') && (
               <Button
                 variant="contained"
                 startIcon={<PostAddIcon />}
@@ -239,24 +226,17 @@ export function OfficeExpensePage() {
               </Button>
             )}
 
-            {canPostNow && (
-              <CancelDraftButton
-                companyId={company.id}
-                kind="expenses"
-                id={expense.id}
-                onError={setError}
-              />
-            )}
-            {expense.status !== 'posted' && can(company.role, 'accounting', 'edit') && (
-              <Button
-                variant="outlined"
-                startIcon={<EditIcon />}
-                disabled={isOfflineReadOnly}
-                onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
-              >
-                Edit expense
-              </Button>
-            )}
+            {expense.status === 'draft' &&
+              can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={isOfflineReadOnly}
+                  onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
+                >
+                  Edit expense
+                </Button>
+              )}
           </Stack>
         </Box>
 
@@ -283,18 +263,15 @@ export function OfficeExpensePage() {
         <DocumentFlowStepper
           steps={VOUCHER_LIFECYCLE_STEPS}
           activeStep={expenseActiveStep}
-          errorStep={expense.status === 'rejected' ? 0 : null}
           statusSummary={
             reversedBy
               ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
-              : expense.status === 'rejected'
-                ? 'Cancelled. Edit it to bring it back.'
-                : expense.status !== 'posted'
-                  ? 'Draft saved. Confirm (Post to accounts) to record it in the ledgers.'
-                  : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
+              : expense.status === 'draft'
+                ? 'Draft saved. Confirm (Post to accounts) when ready to record it in the ledgers.'
+                : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
           }
           nextAction={
-            reversedBy ? undefined : canPostNow ? (
+            reversedBy ? undefined : expense.status === 'draft' && can(company.role, 'accounting', 'post') ? (
               <Button
                 variant="contained"
                 size="small"
@@ -309,12 +286,7 @@ export function OfficeExpensePage() {
           linkedDocs={expenseLinkedDocs}
         />
 
-        {expense.inputTaxEligible === false && (
-          <Alert severity="warning" aria-label="Ineligible input tax">
-            Input tax credit (ITC) of {formatPaise(expense.taxPaise)} is marked ineligible.
-            {expense.inputTaxIneligibleReason ? ` Reason: ${expense.inputTaxIneligibleReason}` : ''}
-          </Alert>
-        )}
+        {/* Ineligible ITC alert hidden — tax features disabled */}
 
         <PolicyFlagsAlert flags={expense.policyFlags} />
 
@@ -325,28 +297,7 @@ export function OfficeExpensePage() {
             <Detail label="Expense ledger" value={expense.expenseLedgerName} />
             <Detail label="Vendor or payee" value={payee || '—'} />
             {expense.reference && <Detail label="Reference" value={expense.reference} />}
-            {expense.vendorGstin && <Detail label="Vendor GSTIN" value={expense.vendorGstin} />}
-            {expense.placeOfSupply && (
-              <Detail
-                label="Place of supply"
-                value={stateName(expense.placeOfSupply) ?? expense.placeOfSupply}
-              />
-            )}
-            <Detail
-              label="Supply type"
-              value={expense.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
-            />
-            <Detail label="Taxable value" value={formatPaise(expense.amountPaise)} />
-            <Detail
-              label="Input tax (ITC)"
-              value={
-                expense.inputTaxEligible === false
-                  ? expense.inputTaxIneligibleReason
-                    ? `Ineligible ITC — ${expense.inputTaxIneligibleReason}`
-                    : 'Ineligible ITC'
-                  : 'Eligible ITC'
-              }
-            />
+            {/* GSTIN, Supply type, Taxable value, and Input tax (ITC) details hidden — tax features disabled */}
             {expense.departmentName && <Detail label="Department" value={expense.departmentName} />}
             {expense.projectName && <Detail label="Project" value={expense.projectName} />}
             {expense.clientName && <Detail label="Client" value={expense.clientName} />}
@@ -368,9 +319,7 @@ export function OfficeExpensePage() {
             {expense.paidFromLedgerName && (
               <Detail label="Settled / payable ledger" value={expense.paidFromLedgerName} />
             )}
-            {expense.taxLedgerName && (
-              <Detail label="Input GST ledger" value={expense.taxLedgerName} />
-            )}
+            {/* Input GST ledger hidden — tax features disabled */}
             {expense.voucher && (
               <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                 <Typography variant="body2" color="text.secondary">
@@ -398,7 +347,7 @@ export function OfficeExpensePage() {
                   <TableCell>Category</TableCell>
                   <TableCell>Expense ledger</TableCell>
                   <TableCell align="right">Amount</TableCell>
-                  <TableCell align="right">GST</TableCell>
+                  {/* GST column hidden — tax features disabled */}
                   <TableCell align="right">Total</TableCell>
                 </TableRow>
               </TableHead>
@@ -408,29 +357,7 @@ export function OfficeExpensePage() {
                   <TableCell>{expense.categoryName}</TableCell>
                   <TableCell>{expense.expenseLedgerName}</TableCell>
                   <TableCell align="right">{formatPaise(expense.amountPaise)}</TableCell>
-                  <TableCell align="right">
-                    {formatPaise(expense.taxPaise)} (
-                    {formatDocumentTaxLabel(expense.taxRate, expense.taxRateBp)})
-                    {(() => {
-                      const split = resolveStoredGstSplit(
-                        expense.taxPaise,
-                        Boolean(expense.interState),
-                        expense,
-                      );
-                      return (
-                        <Typography variant="caption" color="text.secondary" component="div">
-                          {expense.interState
-                            ? `IGST ${formatPaise(split.igstPaise)}`
-                            : `CGST ${formatPaise(split.cgstPaise)} · SGST ${formatPaise(split.sgstPaise)}`}
-                        </Typography>
-                      );
-                    })()}
-                    {expense.taxCodeCode && (
-                      <Typography variant="caption" color="text.secondary" component="div">
-                        {expense.taxCodeCode}
-                      </Typography>
-                    )}
-                  </TableCell>
+                  {/* GST cell hidden — tax features disabled */}
                   <TableCell align="right" sx={{ fontWeight: 600 }}>
                     {formatPaise(expense.totalPaise)}
                   </TableCell>
@@ -517,9 +444,9 @@ function PostOfficeExpenseDialog({
   onPosted: (expense: OfficeExpense) => Promise<void>;
 }) {
   const settlementLedgers = ledgers.filter(
-    (ledger) => ledger.nature === 'asset' || ledger.nature === 'liability',
+    (ledger) => isCashOrBankLedger(ledger) || ledger.nature === 'liability',
   );
-  const assetLedgers = ledgers.filter((ledger) => ledger.nature === 'asset');
+  const inputGstLedgers = filterInputGstLedgers(ledgers);
 
   const [paidFrom, setPaidFrom] = useState<Ledger | null>(null);
   const [taxLedger, setTaxLedger] = useState<Ledger | null>(null);
@@ -587,7 +514,8 @@ function PostOfficeExpenseDialog({
           />
           {expense.taxPaise > 0 && (
             <Autocomplete
-              options={assetLedgers}
+              options={inputGstLedgers}
+              noOptionsText={NO_INPUT_GST_LEDGER_TEXT}
               value={taxLedger}
               onChange={(_, next) => setTaxLedger(next)}
               getOptionLabel={(ledger) => ledger.name}

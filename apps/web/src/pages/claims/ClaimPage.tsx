@@ -90,7 +90,12 @@ import {
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import {
+  isCashOrBankLedger,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
+import {
   ApiError,
+  ensureDefaultLedgers,
   getExpenseClaimAttachmentContent,
   postExpenseClaim,
   settleClaimWithAdvance,
@@ -110,7 +115,6 @@ import { readBase64, saveFile } from '../attachments/file-utils';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from '../expenses/PolicyFlagsAlert';
 import { claimStatusChipProps } from './claimStatusChip';
-import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface ClaimData {
@@ -121,7 +125,7 @@ export interface ClaimData {
   userId: string;
   /** Ledgers available when posting; empty unless the user may post. */
   ledgers: Ledger[];
-  /** Open employee advances available to apply against an approved claim. */
+  /** Open employee advances available to apply against a draft claim. */
   openAdvances: EmployeeAdvanceSummary[];
   template?: DocumentTemplate | null;
 }
@@ -427,39 +431,21 @@ export function ClaimPage() {
                 </>
               )}
 
-              {editable && (
-                <>
-                  {can(company.role, 'accounting', 'edit') && (
-                    <Button
-                      variant="outlined"
-                      startIcon={<EditIcon />}
-                      disabled={isOfflineReadOnly}
-                      onClick={() => navigate(`${claimsPath}/${claim.id}/edit`)}
-                    >
-                      Edit claim
-                    </Button>
-                  )}
-                  {canPostClaim(claim.status) && (
-                    <CancelDraftButton
-                      companyId={company.id}
-                      kind="claims"
-                      id={claim.id}
-                      onError={setError}
-                    />
-                  )}
-                </>
+              {editable && can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={isOfflineReadOnly}
+                  onClick={() => navigate(`${claimsPath}/${claim.id}/edit`)}
+                >
+                  Edit claim
+                </Button>
               )}
             </Stack>
           </Stack>
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
-
-        {claim.status === 'rejected' && (
-          <Alert severity="error" aria-label="Claim rejected">
-            This claim was cancelled. Edit it to bring it back.
-          </Alert>
-        )}
 
         <PolicyFlagsAlert flags={claim.policyFlags} />
 
@@ -851,7 +837,7 @@ export function ClaimPage() {
 
         <AttachmentsSection
           title="Supporting documents"
-          description="Travel approvals, boarding passes, hotel bills, and receipts kept against this claim."
+          description="Travel tickets, boarding passes, hotel bills, and receipts kept against this claim."
           tableLabel="Claim attachments"
           documents={attachments}
           canUpload={can(company.role, 'accounting', 'create') && claim.status !== 'settled'}
@@ -958,7 +944,7 @@ function PostExpenseClaimDialog({
   onPosted: (claim: ExpenseClaim) => Promise<void>;
 }) {
   const settlementLedgers = ledgers.filter(
-    (ledger) => ledger.nature === 'asset' || ledger.nature === 'liability',
+    (ledger) => isCashOrBankLedger(ledger) || ledger.nature === 'liability',
   );
   const expenseLedgers = ledgers.filter((ledger) => ledger.nature === 'expense');
   const needsDefaultExpenseLedger = claim.lines.some((line) => !line.ledgerId);
@@ -1298,13 +1284,11 @@ function SettleExpenseClaimDialog({
   const paidFromNature = claim.paidFromLedgerNature ?? 'liability';
   const requiresPayment = paidFromNature === 'liability';
   const settlementAmountPaise = claimSettlementPayablePaise(claim);
-  const cashAndBankLedgers = ledgers.filter((ledger) => ledger.nature === 'asset');
 
   const today = todayInIndia();
   const initialDate = claim.toDate > today ? claim.toDate : today;
 
   const [settlementDate, setSettlementDate] = useState<Dayjs | null>(dayjs(initialDate));
-  const [settledFrom, setSettledFrom] = useState<Ledger | null>(null);
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
   const [reference, setReference] = useState('');
   const [narration, setNarration] = useState('');
@@ -1312,6 +1296,22 @@ function SettleExpenseClaimDialog({
   const [busy, setBusy] = useState(false);
 
   async function settle() {
+    setBusy(true);
+    setErrors({});
+    let settledFrom: Ledger | null = null;
+    if (requiresPayment) {
+      try {
+        const resolved = await resolveCashOrBankLedger(ledgers, mode, () =>
+          ensureDefaultLedgers(company.id),
+        );
+        settledFrom = resolved.ledger;
+      } catch {
+        setErrors({ form: UNREACHABLE });
+        setBusy(false);
+        return;
+      }
+    }
+
     const isoDate = settlementDate?.isValid() ? settlementDate.format('YYYY-MM-DD') : '';
     const input: ExpenseClaimSettlementInput = {
       settlementDate: isoDate,
@@ -1328,12 +1328,14 @@ function SettleExpenseClaimDialog({
       settledFromNature: requiresPayment ? (settledFrom?.nature ?? null) : 'asset',
     });
     if (Object.keys(fieldErrors).length > 0) {
-      setErrors(fieldErrors);
+      setErrors({
+        ...fieldErrors,
+        ...(fieldErrors.settledFromLedgerId ? { form: fieldErrors.settledFromLedgerId } : {}),
+      });
+      setBusy(false);
       return;
     }
 
-    setBusy(true);
-    setErrors({});
     try {
       await onSettled(await settleExpenseClaim(company.id, claim.id, input));
     } catch (err) {
@@ -1380,25 +1382,6 @@ function SettleExpenseClaimDialog({
 
           {requiresPayment && (
             <>
-              <Autocomplete
-                options={cashAndBankLedgers}
-                value={settledFrom}
-                onChange={(_, next) => setSettledFrom(next)}
-                getOptionLabel={(ledger) => ledger.name}
-                isOptionEqualToValue={(a, b) => a.id === b.id}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="Paid from (cash or bank ledger)"
-                    required
-                    error={Boolean(errors.settledFromLedgerId)}
-                    helperText={
-                      errors.settledFromLedgerId ??
-                      'Select the cash or bank account reimbursing the employee.'
-                    }
-                  />
-                )}
-              />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
                   select

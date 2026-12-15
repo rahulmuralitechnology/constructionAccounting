@@ -16,11 +16,6 @@ export const CLOSE_CHECKS = [
     automatic: false,
   },
   {
-    key: 'approvals',
-    label: 'No approvals pending',
-    automatic: false,
-  },
-  {
     key: 'devices',
     label: 'All devices synced',
     automatic: false,
@@ -30,11 +25,11 @@ export const CLOSE_CHECKS = [
     label: 'Inter-company balances matched',
     automatic: false,
   },
-  {
-    key: 'tax_review',
-    label: 'GST and TDS reviewed',
-    automatic: false,
-  },
+  // {
+  //   key: 'tax_review',
+  //   label: 'GST and TDS reviewed',
+  //   automatic: false,
+  // },
 ] as const;
 
 export type CloseCheckKey = (typeof CLOSE_CHECKS)[number]['key'];
@@ -86,15 +81,7 @@ export function validateReopenReason(reason: string): string | null {
 }
 
 export function closedPeriodMessage(label: string, date: string): string {
-  return `${label} is closed, so a voucher dated ${date} cannot be posted. Ask an administrator to reopen the month or approve a late entry.`;
-}
-
-export interface LateEntry {
-  reason: string;
-  requestedBy: string;
-  requestedAt: string;
-  approvedBy: string | null;
-  approvedAt: string | null;
+  return `${label} is closed, so a voucher dated ${date} cannot be posted. Ask an administrator to reopen the month.`;
 }
 
 export const RETAINED_EARNINGS = 'Retained earnings';

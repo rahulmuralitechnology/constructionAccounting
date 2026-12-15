@@ -13,6 +13,7 @@ import {
   invoices,
   ledgers,
   parties,
+  partyCompanySettings,
   projects,
   reimbursementPaymentClaims,
   reimbursementPayments,
@@ -30,7 +31,6 @@ import {
   CLAIM_STATUS_LABELS,
   claimAdvanceSettlementNarration,
   claimAdvanceSettlementPostingLines,
-  canPostClaim,
   claimEmployeeLabel,
   claimRouteLabel,
   claimSettlementPayablePaise,
@@ -96,7 +96,6 @@ import { requirePermission, withCompany, type Transaction } from '../companies/c
 import { loadEmployeeAdvance } from '../advances/routes';
 import { listExpensePoliciesInTx } from '../expenses/policy-routes';
 import { insertReimbursementPaymentRecordInTx } from '../reimbursements/routes';
-import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import {
   decodeUpload,
   listAttachments,
@@ -512,11 +511,13 @@ const siteDimAlias = alias(dimensionValues, 'claim_site_dim');
 const clientPartyAlias = alias(parties, 'claim_client_party');
 const billedInvoiceAlias = alias(invoices, 'claim_billed_invoice');
 
+const effectiveEmployeeGradeId = sql<string | null>`case when ${partyCompanySettings.partyId} is not null then ${partyCompanySettings.gradeId} when ${parties.companyId} = ${expenseClaims.companyId} then ${parties.gradeId} else null end`;
+
 const headerColumns = {
   claim: expenseClaims,
   employeeCode: parties.code,
   employeeName: parties.name,
-  employeeGradeId: parties.gradeId,
+  employeeGradeId: effectiveEmployeeGradeId,
   employeeGradeCode: employeeGrades.code,
   employeeGradeName: employeeGrades.name,
   departmentCode: deptDimAlias.code,
@@ -775,7 +776,8 @@ export async function loadExpenseClaim(
     .select(headerColumns)
     .from(expenseClaims)
     .innerJoin(parties, eq(parties.id, expenseClaims.employeeId))
-    .leftJoin(employeeGrades, eq(employeeGrades.id, parties.gradeId))
+    .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
+    .leftJoin(employeeGrades, eq(employeeGrades.id, effectiveEmployeeGradeId))
     .leftJoin(deptDimAlias, eq(deptDimAlias.id, expenseClaims.departmentId))
     .leftJoin(projects, eq(projects.id, expenseClaims.projectId))
     .leftJoin(siteDimAlias, eq(siteDimAlias.id, expenseClaims.siteId))
@@ -807,8 +809,6 @@ export async function loadExpenseClaim(
     policyRules,
   ).flags;
   const summary = buildSummary(row, lines, advanceSettlement?.appliedPaise ?? 0, policyFlags);
-  const rawApproval = await latestRequest(tx, 'claim', row.claim.id);
-  const approval = rawApproval ? { ...rawApproval, policyFlags } : null;
   const rateAmounts =
     row.claim.method === 'rate'
       ? fixedRateAllowanceAmounts({
@@ -842,7 +842,6 @@ export async function loadExpenseClaim(
     settledAt: row.claim.settledAt ? row.claim.settledAt.toISOString() : null,
     advanceSettlement,
     reimbursementPayment,
-    approval,
     createdAt: row.claim.createdAt.toISOString(),
     updatedAt: row.claim.updatedAt.toISOString(),
   };
@@ -865,7 +864,8 @@ export async function listExpenseClaimsInTx(
     .select(headerColumns)
     .from(expenseClaims)
     .innerJoin(parties, eq(parties.id, expenseClaims.employeeId))
-    .leftJoin(employeeGrades, eq(employeeGrades.id, parties.gradeId))
+    .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
+    .leftJoin(employeeGrades, eq(employeeGrades.id, effectiveEmployeeGradeId))
     .leftJoin(deptDimAlias, eq(deptDimAlias.id, expenseClaims.departmentId))
     .leftJoin(projects, eq(projects.id, expenseClaims.projectId))
     .leftJoin(siteDimAlias, eq(siteDimAlias.id, expenseClaims.siteId))
@@ -977,6 +977,7 @@ interface ValidatedClaimPersistence {
 
 async function resolveAndValidateClaim(
   tx: Transaction,
+  companyId: string,
   input: ExpenseClaimInput,
   targetClaimId: string,
   existing?: {
@@ -1000,13 +1001,17 @@ async function resolveAndValidateClaim(
   const [employee] = await tx
     .select({
       id: parties.id,
+      companyId: parties.companyId,
       code: parties.code,
       name: parties.name,
       type: parties.type,
       gradeId: parties.gradeId,
+      hasSettings: partyCompanySettings.partyId,
+      settingsGradeId: partyCompanySettings.gradeId,
       active: parties.active,
     })
     .from(parties)
+    .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
     .where(eq(parties.id, input.employeeId));
   if (!employee) {
     throw invalid({ employeeId: 'Select an employee from this company.' });
@@ -1020,7 +1025,13 @@ async function resolveAndValidateClaim(
     throw invalid({ employeeId: msg }, msg);
   }
 
-  const grade = employee.gradeId ? await loadEmployeeGrade(tx, employee.gradeId) : null;
+  const effectiveGradeId =
+    employee.hasSettings !== null
+      ? employee.settingsGradeId
+      : employee.companyId === companyId
+        ? employee.gradeId
+        : null;
+  const grade = effectiveGradeId ? await loadEmployeeGrade(tx, effectiveGradeId) : null;
   if (
     grade &&
     !grade.active &&
@@ -1288,7 +1299,7 @@ export async function createDraftClaimInTx(
 ): Promise<ExpenseClaim> {
   const input = parseClaimInput(body);
   const id = claimId ?? uuidv7();
-  const resolved = await resolveAndValidateClaim(tx, input, id, null);
+  const resolved = await resolveAndValidateClaim(tx, companyId, input, id, null);
 
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${`expense-claim-seq:${companyId}`}))`,
@@ -1355,10 +1366,7 @@ export async function updateDraftClaimInTx(
   if (!isClaimEditable(current.status)) {
     throw new ClaimError(409, {
       code: 'CONFLICT',
-      message:
-        current.status === 'rejected'
-          ? 'This TA/DA claim was rejected and cannot be edited.'
-          : 'Only draft or returned TA/DA claims can be edited.',
+      message: 'Only draft TA/DA claims can be edited.',
     });
   }
   if (current.billedInvoiceId) {
@@ -1368,7 +1376,7 @@ export async function updateDraftClaimInTx(
     });
   }
 
-  const resolved = await resolveAndValidateClaim(tx, input, current.id, {
+  const resolved = await resolveAndValidateClaim(tx, companyId, input, current.id, {
     employeeId: current.employeeId,
     method: current.method,
     perKmRatePaise: current.perKmRatePaise,
@@ -1397,7 +1405,6 @@ export async function updateDraftClaimInTx(
       perKmRatePaise: resolved.perKmRatePaise,
       dailyAllowancePaise: resolved.dailyAllowancePaise,
       totalPaise: resolved.totalPaise,
-      ...(current.status === 'rejected' ? { status: 'draft' as const } : {}),
       updatedAt: new Date(),
     })
     .where(eq(expenseClaims.id, current.id));
@@ -1414,113 +1421,6 @@ export async function updateDraftClaimInTx(
   });
   return updated;
 }
-
-export async function submitDraftClaimInTx(
-  tx: Transaction,
-  companyId: string,
-  claimId: string,
-  actor: AuthUser,
-): Promise<ExpenseClaim> {
-  const [current] = await tx
-    .select()
-    .from(expenseClaims)
-    .where(eq(expenseClaims.id, claimId))
-    .for('update');
-  if (!current) throw new ClaimError(404, NOT_FOUND);
-  if (!isClaimEditable(current.status)) {
-    throw new ClaimError(409, {
-      code: 'CONFLICT',
-      message:
-        current.status === 'rejected'
-          ? 'This TA/DA claim was rejected and cannot be resubmitted.'
-          : 'Only draft or returned TA/DA claims can be submitted for approval.',
-    });
-  }
-
-  const claim = (await loadExpenseClaim(tx, current.id))!;
-  const closedBlock = await findClosedCostBlockInTx(tx, {
-    pairs: [{ projectId: claim.projectId, siteId: claim.siteId }],
-  });
-  if (closedBlock) {
-    throw new ClaimError(409, { code: closedBlock.code, message: closedBlock.message });
-  }
-  const policyRules = await listExpensePoliciesInTx(tx);
-  const policyEval = evaluateClaimPolicy(claim, claim.employeeGradeId, policyRules);
-  if (!policyEval.canSubmit) {
-    throw new ClaimError(400, {
-      code: 'POLICY_VIOLATION',
-      message: policyEval.blockingReasons[0]!,
-      fieldErrors: {
-        policy: policyEval.blockingReasons.join(' '),
-      },
-    });
-  }
-  const previousStatus = current.status;
-  await tx
-    .update(expenseClaims)
-    .set({ status: 'approved', updatedAt: new Date() })
-    .where(eq(expenseClaims.id, claim.id));
-  await recordAudit(tx, {
-    companyId,
-    entityType: 'claim',
-    entityId: claim.id,
-    action: 'submit',
-    actor,
-    summary: 'Marked ready to post',
-    changes: [
-      {
-        field: 'status',
-        label: 'Status',
-        before: CLAIM_STATUS_LABELS[previousStatus],
-        after: CLAIM_STATUS_LABELS.approved,
-      },
-    ],
-  });
-  return (await loadExpenseClaim(tx, claim.id))!;
-}
-
-const CLAIM_OUTCOMES = {
-  advanced: { status: null, action: 'approve' },
-  approved: { status: 'approved', action: 'approve' },
-  returned: { status: 'returned', action: 'return' },
-  rejected: { status: 'rejected', action: 'reject' },
-} as const;
-
-/** Moves an employee claim along with its approval: approved, returned for correction, or rejected. */
-export const claimApprovalEffect: ApprovalEffect = async (tx, context) => {
-  const { status, action } = CLAIM_OUTCOMES[context.outcome];
-  const [beforeRow] = await tx
-    .select({ status: expenseClaims.status })
-    .from(expenseClaims)
-    .where(eq(expenseClaims.id, context.documentId));
-  if (status) {
-    await tx
-      .update(expenseClaims)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(expenseClaims.id, context.documentId));
-  }
-  const comment = context.comment ? `: ${context.comment}` : '';
-  await recordAudit(tx, {
-    companyId: context.companyId,
-    entityType: 'claim',
-    entityId: context.documentId,
-    action,
-    actor: context.actor,
-    summary: `${context.stepName}${comment}`,
-    ...(status && beforeRow && beforeRow.status !== status
-      ? {
-          changes: [
-            {
-              field: 'status',
-              label: 'Status',
-              before: CLAIM_STATUS_LABELS[beforeRow.status],
-              after: CLAIM_STATUS_LABELS[status],
-            },
-          ],
-        }
-      : {}),
-  });
-};
 
 export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOptions) {
   const { db, companyAccess, files } = options;
@@ -1655,19 +1555,6 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
     });
   });
 
-  app.post('/c/:companyId/claims/:claimId/submit', allowed('create'), async (request, reply) => {
-    const params = claimParams.safeParse(request.params);
-    if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const companyId = request.company!.id;
-    try {
-      return await withCompany(db, companyId, (tx) =>
-        submitDraftClaimInTx(tx, companyId, params.data.claimId, request.auth!.user),
-      );
-    } catch (error) {
-      return fail(reply, error);
-    }
-  });
-
   app.post('/c/:companyId/claims/:claimId/post', allowed('post'), async (request, reply) => {
     const params = claimParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
@@ -1690,38 +1577,30 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
           .where(eq(expenseClaims.id, params.data.claimId))
           .for('update');
         if (!current) throw new ClaimError(404, NOT_FOUND);
-        if (!canPostClaim(current.status)) {
+        if (current.status !== 'draft') {
           throw new ClaimError(409, {
             code: 'CONFLICT',
-            message:
-              current.status === 'posted' || current.status === 'settled'
-                ? 'This TA/DA claim is already posted.'
-                : current.status === 'rejected'
-                  ? 'This TA/DA claim was rejected and cannot be posted.'
-                  : 'This TA/DA claim cannot be posted.',
+            message: 'This TA/DA claim is already posted.',
           });
         }
 
         const claim = (await loadExpenseClaim(tx, current.id))!;
-        if (current.status !== 'approved') {
-          const policyEval = evaluateClaimPolicy(
-            claim,
-            claim.employeeGradeId,
-            await listExpensePoliciesInTx(tx),
-          );
-          if (!policyEval.canSubmit) {
-            throw new ClaimError(400, {
-              code: 'POLICY_VIOLATION',
-              message: policyEval.blockingReasons[0]!,
-              fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
-            });
-          }
-        }
         const closedBlock = await findClosedCostBlockInTx(tx, {
           pairs: [{ projectId: claim.projectId, siteId: claim.siteId }],
         });
         if (closedBlock) {
           throw new ClaimError(409, { code: closedBlock.code, message: closedBlock.message });
+        }
+        const policyRules = await listExpensePoliciesInTx(tx);
+        const policyEval = evaluateClaimPolicy(claim, claim.employeeGradeId, policyRules);
+        if (!policyEval.canPost) {
+          throw new ClaimError(400, {
+            code: 'POLICY_VIOLATION',
+            message: policyEval.blockingReasons[0]!,
+            fieldErrors: {
+              policy: policyEval.blockingReasons.join(' '),
+            },
+          });
         }
         const uuid = z.uuid();
         const candidateIds = [paidFromLedgerId, defaultExpenseLedgerId].filter(
@@ -1798,7 +1677,7 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
             {
               field: 'status',
               label: 'Status',
-              before: CLAIM_STATUS_LABELS.approved,
+              before: CLAIM_STATUS_LABELS.draft,
               after: CLAIM_STATUS_LABELS.posted,
             },
           ],
@@ -1856,33 +1735,25 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
             throw new ClaimError(404, NOT_FOUND);
           }
 
-          if (!canPostClaim(current.status)) {
+          if (current.status !== 'draft') {
             throw new ClaimError(409, {
               code: 'CONFLICT',
-              message:
-                current.status === 'posted' || current.status === 'settled'
-                  ? 'This TA/DA claim is already posted.'
-                  : current.status === 'rejected'
-                    ? 'This TA/DA claim was rejected and cannot be settled.'
-                    : 'This TA/DA claim cannot be posted.',
+              message: 'This TA/DA claim is already posted.',
             });
           }
 
           const claim = (await loadExpenseClaim(tx, current.id))!;
-        if (current.status !== 'approved') {
-          const policyEval = evaluateClaimPolicy(
-            claim,
-            claim.employeeGradeId,
-            await listExpensePoliciesInTx(tx),
-          );
-          if (!policyEval.canSubmit) {
+          const policyRules = await listExpensePoliciesInTx(tx);
+          const policyEval = evaluateClaimPolicy(claim, claim.employeeGradeId, policyRules);
+          if (!policyEval.canPost) {
             throw new ClaimError(400, {
               code: 'POLICY_VIOLATION',
               message: policyEval.blockingReasons[0]!,
-              fieldErrors: { policy: policyEval.blockingReasons.join(' ') },
+              fieldErrors: {
+                policy: policyEval.blockingReasons.join(' '),
+              },
             });
           }
-        }
           const uuid = z.uuid();
 
           const [advanceRow] =
@@ -2045,7 +1916,7 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
               {
                 field: 'status',
                 label: 'Status',
-                before: CLAIM_STATUS_LABELS.approved,
+                before: CLAIM_STATUS_LABELS.draft,
                 after: CLAIM_STATUS_LABELS[nextStatus],
               },
             ],
@@ -2115,9 +1986,7 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
             message:
               current.status === 'settled'
                 ? 'This TA/DA claim is already settled.'
-                : current.status === 'rejected'
-                  ? 'This TA/DA claim was rejected and cannot be settled.'
-                  : 'Post the TA/DA claim before settling it.',
+                : 'Post the TA/DA claim before settling it.',
           });
         }
 

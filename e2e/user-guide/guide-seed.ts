@@ -371,16 +371,6 @@ export async function seedPostedBill(
   });
   expect(res.status(), await res.text()).toBe(201);
   const bill = (await res.json()) as Bill;
-  const subRes = await fx.acctApi.post(`/api/c/${fx.company.id}/bills/${bill.id}/submit`);
-  expect(subRes.status(), await subRes.text()).toBe(200);
-  const sub = (await subRes.json()) as Bill;
-  if (sub.approval) {
-    const appRes = await fx.ownerApi.post(
-      `/api/c/${fx.company.id}/approvals/${sub.approval.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Verified against weighbridge slip' } },
-    );
-    expect(appRes.status(), await appRes.text()).toBe(200);
-  }
   const postRes = await fx.ownerApi.post(`/api/c/${fx.company.id}/bills/${bill.id}/post`, {
     data: {
       payableLedgerId: fx.tradePayables.id,
@@ -430,16 +420,6 @@ export async function seedPostedInvoice(
   });
   expect(res.status(), await res.text()).toBe(201);
   const inv = (await res.json()) as Invoice;
-  const subRes = await fx.acctApi.post(`/api/c/${fx.company.id}/invoices/${inv.id}/submit`);
-  expect(subRes.status(), await subRes.text()).toBe(200);
-  const sub = (await subRes.json()) as Invoice;
-  if (sub.approval) {
-    const appRes = await fx.ownerApi.post(
-      `/api/c/${fx.company.id}/approvals/${sub.approval.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Engineer-certified RA measurements' } },
-    );
-    expect(appRes.status(), await appRes.text()).toBe(200);
-  }
   const postRes = await fx.ownerApi.post(`/api/c/${fx.company.id}/invoices/${inv.id}/post`, {
     data: {
       receivableLedgerId: fx.tradeReceivables.id,

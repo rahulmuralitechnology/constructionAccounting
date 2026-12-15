@@ -4,7 +4,7 @@ export const COMPANY_ROLES = [
     value: 'accountant',
     label: 'Accountant',
     description:
-      'Full operational access to assigned companies (accounting, projects, documents, and reports), except approvals.',
+      'Full operational access to assigned companies (accounting, projects, documents, and reports).',
   },
 ] as const;
 
@@ -31,8 +31,6 @@ export interface CompanyMembership {
   companyCode: string;
   companyName: string;
   role: CompanyRole;
-  /** Optional per-company posting/approval limit in paise; null when unset. */
-  approvalLimitPaise?: number | null;
 }
 
 export interface ManagedUser {
@@ -51,7 +49,6 @@ export interface InviteUserInput {
   displayName: string;
   companyId: string;
   role: CompanyRole;
-  approvalLimitPaise?: number | null;
 }
 
 export interface InvitationInfo {

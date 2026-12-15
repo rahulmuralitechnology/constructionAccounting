@@ -684,6 +684,7 @@ export function ConsolidatedReportsPage() {
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={2}
+                useFlexGap
                 sx={{ alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
               >
                 <DatePicker

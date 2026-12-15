@@ -40,9 +40,12 @@ import {
   type PayableClaim,
   type PaymentMode,
 } from '@ledgerworks/domain';
-import { ApiError, createEmployeeReimbursement } from '../../api';
+import { ApiError, createEmployeeReimbursement, ensureDefaultLedgers } from '../../api';
 import { claimStatusChipProps } from '../claims/claimStatusChip';
-import { findBankOrCashLedger, findTravelExpenseLedger } from '../../components/defaultLedgers';
+import {
+  findTravelExpenseLedger,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
@@ -58,7 +61,8 @@ export interface ReimbursementFormData {
   presetClaimId: string | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 
@@ -104,7 +108,7 @@ export function ReimbursementFormPage() {
   });
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
   const [reference, setReference] = useState('');
-  const [paidFromLedger, setPaidFromLedger] = useState<Ledger | null>(null);
+  const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(assetLedgers);
   const [payableLedger, setPayableLedger] = useState<Ledger | null>(() =>
     defaultEmployeePayableLedger(liabilityLedgers),
   );
@@ -124,30 +128,25 @@ export function ReimbursementFormPage() {
   }, [employeeClaims, selectedClaimIds]);
 
   const selectedTotalPaise = useMemo(() => payableClaimsTotal(selectedClaims), [selectedClaims]);
-  const hasApprovedSelected = selectedClaims.some((claim) => claim.status === 'approved');
+  const hasDraftSelected = selectedClaims.some((claim) => claim.status === 'draft');
   const needsDefaultExpenseLedger = selectedClaims.some(
-    (claim) => claim.status === 'approved' && claim.anyLineMissingLedger,
+    (claim) => claim.status === 'draft' && claim.anyLineMissingLedger,
   );
-  const recommendedBank = findBankOrCashLedger(assetLedgers, mode);
-  const recommendedPayable = hasApprovedSelected
+  const recommendedPayable = hasDraftSelected
     ? defaultEmployeePayableLedger(liabilityLedgers)
     : null;
   const recommendedExpense = needsDefaultExpenseLedger
     ? findTravelExpenseLedger(expenseLedgers)
     : null;
   const canApplyRecommendedAccounts = Boolean(
-    (recommendedBank && !paidFromLedger) ||
-      (recommendedPayable && !payableLedger) ||
-      (recommendedExpense && !defaultExpenseLedger),
+    (recommendedPayable && !payableLedger) || (recommendedExpense && !defaultExpenseLedger),
   );
 
   function applyRecommendedAccounts() {
-    if (recommendedBank && !paidFromLedger) setPaidFromLedger(recommendedBank);
     if (recommendedPayable && !payableLedger) setPayableLedger(recommendedPayable);
     if (recommendedExpense && !defaultExpenseLedger) setDefaultExpenseLedger(recommendedExpense);
     setErrors((prev) => ({
       ...prev,
-      paidFromLedgerId: '',
       payableLedgerId: '',
       defaultExpenseLedgerId: '',
     }));
@@ -184,14 +183,14 @@ export function ReimbursementFormPage() {
     setErrors((prev) => ({ ...prev, claimIds: '' }));
   }
 
-  function toInput(): EmployeeReimbursementInput {
+  function toInput(paidFromLedgerId = ''): EmployeeReimbursementInput {
     return {
       employeeId: employee?.id ?? '',
       paymentDate: toIso(paymentDate),
       mode,
       reference: reference.trim(),
-      paidFromLedgerId: paidFromLedger?.id ?? '',
-      payableLedgerId: hasApprovedSelected ? (payableLedger?.id ?? null) : null,
+      paidFromLedgerId,
+      payableLedgerId: hasDraftSelected ? (payableLedger?.id ?? null) : null,
       defaultExpenseLedgerId: needsDefaultExpenseLedger ? (defaultExpenseLedger?.id ?? null) : null,
       narration: narration.trim(),
       claimIds: selectedClaimIds,
@@ -200,26 +199,42 @@ export function ReimbursementFormPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = toInput();
-    const fieldErrors = validateEmployeeReimbursement(input, {
+    setSaving(true);
+    setErrors({});
+    let paidFrom: Ledger | null = null;
+    try {
+      const resolved = await resolveCashOrBankLedger(availableLedgers, mode, () =>
+        ensureDefaultLedgers(company.id),
+      );
+      paidFrom = resolved.ledger;
+      if (resolved.ledgers !== availableLedgers) {
+        setAvailableLedgers([...resolved.ledgers]);
+      }
+    } catch {
+      setErrors({ form: UNREACHABLE });
+      setSaving(false);
+      return;
+    }
+
+    const submitInput = toInput(paidFrom?.id ?? '');
+    const fieldErrors = validateEmployeeReimbursement(submitInput, {
       openClaims: employeeClaims,
-      paidFromNature: paidFromLedger?.nature,
-      payableNature: hasApprovedSelected && payableLedger ? payableLedger.nature : undefined,
+      paidFromNature: paidFrom?.nature,
+      payableNature: hasDraftSelected && payableLedger ? payableLedger.nature : undefined,
       defaultExpenseNature:
         needsDefaultExpenseLedger && defaultExpenseLedger ? defaultExpenseLedger.nature : undefined,
     });
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
-        form: 'Check the highlighted fields.',
+        form: fieldErrors.paidFromLedgerId ?? 'Check the highlighted fields.',
       });
+      setSaving(false);
       return;
     }
 
-    setSaving(true);
-    setErrors({});
     try {
-      const created = await createEmployeeReimbursement(company.id, input);
+      const created = await createEmployeeReimbursement(company.id, submitInput);
       navigate(`/c/${company.id}/reimbursements/${created.id}`, {
         replace: true,
         state: {
@@ -353,64 +368,41 @@ export function ReimbursementFormPage() {
                 />
               </Stack>
 
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <Box sx={{ flex: 1 }}>
-                  <Autocomplete
-                    options={assetLedgers}
-                    value={paidFromLedger}
-                    onChange={(_, next) => {
-                      setPaidFromLedger(next);
-                      setErrors((prev) => ({
-                        ...prev,
-                        paidFromLedgerId: '',
-                        payableLedgerId: '',
-                      }));
-                    }}
-                    getOptionLabel={(option) => option.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        label="Paid from ledger"
-                        required
-                        error={Boolean(errors.paidFromLedgerId)}
-                        helperText={errors.paidFromLedgerId || 'Cash or bank account'}
-                      />
-                    )}
-                  />
+              {(hasDraftSelected || canApplyRecommendedAccounts) && (
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                  {hasDraftSelected && (
+                    <Autocomplete
+                      options={liabilityLedgers}
+                      value={payableLedger}
+                      onChange={(_, next) => {
+                        setPayableLedger(next);
+                        setErrors((prev) => ({ ...prev, payableLedgerId: '' }));
+                      }}
+                      getOptionLabel={(option) => option.name}
+                      isOptionEqualToValue={(a, b) => a.id === b.id}
+                      sx={{ flex: 1 }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          label="Employee payable ledger"
+                          error={Boolean(errors.payableLedgerId)}
+                          helperText={
+                            errors.payableLedgerId ||
+                            'Liability ledger used to accrue draft claims before paying'
+                          }
+                        />
+                      )}
+                    />
+                  )}
                   {canApplyRecommendedAccounts && (
-                    <Box sx={{ mt: 0.75 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', pt: { md: 1 } }}>
                       <Button size="small" variant="outlined" onClick={applyRecommendedAccounts}>
                         Use recommended accounts
                       </Button>
                     </Box>
                   )}
-                </Box>
-                {hasApprovedSelected && (
-                  <Autocomplete
-                    options={liabilityLedgers}
-                    value={payableLedger}
-                    onChange={(_, next) => {
-                      setPayableLedger(next);
-                      setErrors((prev) => ({ ...prev, payableLedgerId: '' }));
-                    }}
-                    getOptionLabel={(option) => option.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    sx={{ flex: 1 }}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        label="Employee payable ledger"
-                        error={Boolean(errors.payableLedgerId)}
-                        helperText={
-                          errors.payableLedgerId ||
-                          'Liability ledger used to accrue approved claims before paying'
-                        }
-                      />
-                    )}
-                  />
-                )}
-              </Stack>
+                </Stack>
+              )}
 
               {needsDefaultExpenseLedger && (
                 <Autocomplete
@@ -430,7 +422,7 @@ export function ReimbursementFormPage() {
                       error={Boolean(errors.defaultExpenseLedgerId)}
                       helperText={
                         errors.defaultExpenseLedgerId ||
-                        'Used on approved claim lines without an assigned expense ledger'
+                        'Used on draft claim lines without an assigned expense ledger'
                       }
                     />
                   )}
@@ -462,7 +454,7 @@ export function ReimbursementFormPage() {
                 <FormStepBadge
                   step={2}
                   title="Select claims to reimburse"
-                  subtitle="Tick the approved expense claims included in this payout."
+                  subtitle="Tick the posted expense claims included in this payout."
                 />
                 <Box sx={{ textAlign: { sm: 'right' } }}>
                   <Typography variant="caption" color="text.secondary">
@@ -489,7 +481,7 @@ export function ReimbursementFormPage() {
             ) : employeeClaims.length === 0 ? (
               <Box sx={{ p: 3, pt: 1 }}>
                 <Typography color="text.secondary">
-                  {partyLabel(employee)} has no approved or posted claims awaiting reimbursement.
+                  {partyLabel(employee)} has no posted claims awaiting reimbursement.
                 </Typography>
               </Box>
             ) : (
@@ -571,7 +563,7 @@ export function ReimbursementFormPage() {
 
           <PlainMoneySummary>
             {selectedClaims.length > 0
-              ? `You are reimbursing ${formatPaise(selectedTotalPaise)} to ${employee ? partyLabel(employee) : 'the selected employee'} across ${selectedClaims.length} claim${selectedClaims.length === 1 ? '' : 's'} from ${paidFromLedger ? paidFromLedger.name : 'your chosen account'}.`
+              ? `You are reimbursing ${formatPaise(selectedTotalPaise)} to ${employee ? partyLabel(employee) : 'the selected employee'} across ${selectedClaims.length} claim${selectedClaims.length === 1 ? '' : 's'}.`
               : 'Pick an employee and tick one or more payable claims above to see a plain-English summary.'}
           </PlainMoneySummary>
 

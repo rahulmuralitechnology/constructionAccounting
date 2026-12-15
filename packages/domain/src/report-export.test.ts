@@ -16,13 +16,19 @@ import type { FinancialYear } from './financial-year';
 import type { Invoice } from './invoice';
 import type { Ledger, LedgerStatement } from './ledger';
 import type { TrialBalance } from './opening-balance';
+import { buildPartyLedger } from './party-ledger';
 import type { ProfitLoss } from './profit-loss';
 import { buildEmptyProjectReportPack, type ProjectReportPack } from './project-report';
 import {
   billToDocumentPdf,
+  buildClientBillSheetModel,
   claimToDocumentPdf,
+  clientAccountStatementToPdf,
+  clientBillSheetToXlsx,
   documentTemplateToPdfTemplate,
   invoiceToDocumentPdf,
+  periodStatementToXlsx,
+  projectPeriodSummaryToXlsx,
   sampleDocumentPdf,
   serializeReportExport,
   voucherToDocumentPdf,
@@ -394,6 +400,115 @@ describe('report-export serializers', () => {
     }
   });
 
+  it('serializes party-ledger exports (PDF, CSV, XLSX) with debit/credit totals and un-netted balances', () => {
+    const company = { code: 'ACME', legalName: 'Acme Builders Pvt Ltd' };
+    const party = {
+      id: 'pty-1',
+      code: 'SUB-01',
+      name: 'Sai RCC Contractors',
+      type: 'subcontractor' as const,
+      contactName: 'Ramesh',
+      phone: '9876543210',
+      email: 'rcc@example.com',
+      address: '42 Site Road',
+      stateCode: '29',
+      pincode: '560001',
+    };
+    const partyLedger = buildPartyLedger([
+      {
+        voucherId: 'v-1',
+        voucherNumber: 'JV/26-27/0001',
+        voucherType: 'journal',
+        voucherDate: '2026-10-01',
+        narration: 'RCC work bill for slab 3',
+        lineNo: 1,
+        ledgerName: 'Subcontractor payables',
+        ledgerNature: 'liability',
+        debitPaise: 0,
+        creditPaise: 8_000_000,
+        projectName: 'Skyline Residency',
+        workType: 'RCC Slab',
+        workers: 12,
+      },
+      {
+        voucherId: 'v-2',
+        voucherNumber: 'JV/26-27/0002',
+        voucherType: 'journal',
+        voucherDate: '2026-10-05',
+        narration: 'Cement issued to contractor',
+        lineNo: 1,
+        ledgerName: 'Material recoverable',
+        ledgerNature: 'asset',
+        debitPaise: 2_500_000,
+        creditPaise: 0,
+        projectName: 'Skyline Residency',
+        workType: null,
+        workers: null,
+      },
+    ]);
+
+    const payload = {
+      kind: 'party-ledger' as const,
+      company,
+      party,
+      ledger: partyLedger,
+      asAt: '2026-10-10',
+    };
+
+    const pdf = serializeReportExport(payload, 'pdf');
+    expect(pdf.filename).toBe('party-ledger-ACME-SUB-01.pdf');
+    const pdfText = bytesToLatin1(pdf.bytes);
+    expect(pdfText.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfText.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(pdfText).toContain('Sai RCC Contractors');
+    expect(pdfText).toContain('RCC work bill for slab 3');
+    expect(pdfText).toContain('Cement issued to contractor');
+    expect(pdfText).toContain('25,000.00');
+    expect(pdfText).toContain('80,000.00');
+    expect(pdfText).toContain('Total');
+    expect(pdfText).toContain('Payable to party');
+    expect(pdfText).toContain('Receivable from party');
+    expect(pdfText).not.toContain('55,000.00');
+
+    const csv = serializeReportExport(payload, 'csv');
+    const csvRows = parseCsv(csv.bytes);
+    const csvJoined = csvRows.map((row) => row.join(' | ')).join('\n');
+    expect(csvJoined).toContain('Sai RCC Contractors');
+    expect(csvJoined).toContain('Total |  |  |  |  |  |  | 25000.00 | 80000.00');
+    expect(csvJoined).toContain('Payable to party');
+    expect(csvJoined).toContain('Receivable from party');
+
+    const xlsx = serializeReportExport(payload, 'xlsx');
+    const wb = parseXlsx(xlsx.bytes);
+    expect(wb.sheets[0]?.name).toBe('Party Ledger');
+    const totalRow = wb.sheets[0]?.rows.find((row) => row[0] === 'Total');
+    expect(Number(totalRow?.[7])).toBe(25000);
+    expect(Number(totalRow?.[8])).toBe(80000);
+
+    const filteredPdf = serializeReportExport(
+      {
+        ...payload,
+        projectFilterLabel: 'Skyline Residency',
+      },
+      'pdf',
+    );
+    expect(filteredPdf.filename).toBe('party-ledger-ACME-SUB-01-Skyline_Residency.pdf');
+    expect(bytesToLatin1(filteredPdf.bytes)).toContain('Project filter: Skyline Residency');
+
+    const filteredCsv = serializeReportExport(
+      {
+        ...payload,
+        projectFilterLabel: 'Skyline Residency',
+      },
+      'csv',
+    );
+    expect(
+      parseCsv(filteredCsv.bytes)
+        .map((r) => r.join(' | '))
+        .join('\n'),
+    ).toContain('Project | Skyline Residency');
+  });
+
   it('builds printable document PDFs for Invoice, Bill, and Voucher', () => {
     const invoice: Invoice = {
       id: 'inv-1',
@@ -441,7 +556,6 @@ describe('report-export serializers', () => {
         },
       ],
       createdAt: '2026-10-15T00:00:00Z',
-      approval: null,
       voucher: { id: 'v-1', number: 'JV/26-27/0001' },
       receipts: [],
       creditNotes: [],
@@ -493,7 +607,6 @@ describe('report-export serializers', () => {
       companyGstin: '27AAACA1234F1Z5',
       recurringBillId: null,
       createdAt: '2026-10-12T00:00:00Z',
-      approval: null,
       voucher: { id: 'v-2', number: 'JV/26-27/0002' },
       payments: [],
       debitNotes: [],
@@ -534,8 +647,6 @@ describe('report-export serializers', () => {
       postedAt: '2026-10-18T10:00:00Z',
       reversalOf: null,
       reversedBy: null,
-      lateEntry: null,
-      approval: null,
       lines: [
         {
           lineNo: 1,
@@ -568,6 +679,62 @@ describe('report-export serializers', () => {
     expect(voucherText.startsWith('%PDF-1.4\n')).toBe(true);
     expect(voucherText).toContain('JV/26-27/0003');
     expect(voucherText).toContain('INR 2,500.00');
+
+    const receiptVoucher: Voucher = {
+      id: 'vch-rv-1',
+      type: 'receipt',
+      status: 'posted',
+      number: 'RV/26-27/0012',
+      voucherDate: '2026-12-12',
+      narration: 'On-account receipt from DR-JANEESH',
+      totalPaise: 25_000_000,
+      postedAt: '2026-12-12T10:40:00.000Z',
+      reversalOf: null,
+      reversedBy: null,
+      lines: [
+        {
+          lineNo: 1,
+          ledgerId: 'l-cash',
+          ledgerName: 'Cash in Hand',
+          debitPaise: 25_000_000,
+          creditPaise: 0,
+          dimensions: {},
+          tags: [],
+          partyId: null,
+          partyName: null,
+        },
+        {
+          lineNo: 2,
+          ledgerId: 'l-ar',
+          ledgerName: 'Trade Receivables',
+          debitPaise: 0,
+          creditPaise: 25_000_000,
+          dimensions: {},
+          tags: [],
+          partyId: 'pty-1',
+          partyName: 'DR-JANEESH · Dr. JANEESH',
+        },
+      ],
+      partyBalances: [
+        {
+          partyId: 'pty-1',
+          partyName: 'DR-JANEESH · Dr. JANEESH',
+          side: 'receivable',
+          oldBalancePaise: 50_000_000,
+          voucherDebitPaise: 0,
+          voucherCreditPaise: 25_000_000,
+          newBalancePaise: 25_000_000,
+        },
+      ],
+    };
+    const receiptPdf = voucherToDocumentPdf(receiptVoucher, company);
+    const receiptText = bytesToLatin1(receiptPdf.bytes);
+    expect(receiptText).toContain('Received from');
+    expect(receiptText).toContain('Old balance');
+    expect(receiptText).toContain('INR 5,00,000.00 Dr');
+    expect(receiptText).toContain('Received');
+    expect(receiptText).toContain('Total new balance');
+    expect(receiptText).toContain('INR 2,50,000.00 Dr');
   });
 
   it('builds Expense Claim PDF, applies saved document templates, and generates sample PDFs for all 5 types', () => {
@@ -651,7 +818,6 @@ describe('report-export serializers', () => {
       settlementReference: '',
       settledAt: null,
       advanceSettlement: null,
-      approval: null,
       createdAt: '2026-10-12T00:00:00Z',
       updatedAt: '2026-10-12T00:00:00Z',
     };
@@ -687,5 +853,519 @@ describe('report-export serializers', () => {
       expect(sampleText).toContain(`Custom ${docType}`);
       expect(sampleText).toContain(`Terms for ${docType}`);
     }
+  });
+
+  it('builds Account Statement PDF and Excel exports for project period billing invoices and summary', () => {
+    const company = {
+      code: 'SKC',
+      legalName: 'SK Construction',
+      stateCode: '32',
+    };
+    const periodInvoice: Invoice = {
+      id: 'inv-pb-1',
+      invoiceNumber: 'INV-00027',
+      partyId: 'party-client',
+      partyName: 'DR-JANEESH · Dr. Janeesh',
+      customerGstin: '',
+      companyGstin: '',
+      placeOfSupply: '32',
+      interState: false,
+      invoiceDate: '2026-12-31',
+      dueDate: '2027-01-15',
+      projectId: 'proj-1',
+      projectName: 'PR-JANEESH · Construction of Residential Building',
+      siteId: null,
+      siteName: null,
+      status: 'posted',
+      narration: 'December 2026 final account statement',
+      retentionRateBp: 0,
+      retentionReleaseDate: null,
+      retentionLedgerId: null,
+      retentionLedgerName: null,
+      subtotalPaise: 11_000_000,
+      cgstPaise: 0,
+      sgstPaise: 0,
+      igstPaise: 0,
+      taxPaise: 0,
+      totalPaise: 11_000_000,
+      retentionPaise: 0,
+      retentionReleasedPaise: 0,
+      receivedPaise: 10_000_000,
+      creditNotePaise: 0,
+      nettedPaise: 0,
+      billingMode: 'project_period',
+      billingMarkupType: 'percent',
+      billingMarkupRateBp: 1000,
+      markupPaise: 1_000_000,
+      lines: [
+        {
+          lineNo: 1,
+          description: 'Masonry work (Bill 27)',
+          ledgerId: 'l-rev',
+          ledgerName: 'Contract Billing',
+          quantityMilli: 1_000,
+          ratePaise: 10_000_000,
+          taxRate: 0,
+          amountPaise: 10_000_000,
+          taxPaise: 0,
+        },
+        {
+          lineNo: 2,
+          description: 'Profit (10%)',
+          ledgerId: 'l-rev',
+          ledgerName: 'Contract Billing',
+          quantityMilli: 1_000,
+          ratePaise: 1_000_000,
+          taxRate: 0,
+          amountPaise: 1_000_000,
+          taxPaise: 0,
+        },
+      ],
+      periodBilling: {
+        periodFrom: '2026-12-01',
+        periodTo: '2026-12-31',
+        profitMode: 'total',
+        totalProfitType: 'percent',
+        totalProfitRateBp: 1000,
+        effectiveProfitRateBp: 1000,
+        baseBilledPaise: 10_000_000,
+        profitPaise: 1_000_000,
+        amountBilledPreTaxPaise: 11_000_000,
+        amountBilledTotalPaise: 11_000_000,
+        amountNotBilledPaise: 500_000,
+        advanceAdjustedPaise: 10_000_000,
+        openingBalancePaise: 5_235_329,
+        totalAmountWithOpeningPaise: 16_235_329,
+        thisPeriodNetPaise: 1_000_000,
+        closingBalancePaise: 6_235_329,
+        netBalancePaise: 6_235_329,
+        billedItems: [
+          {
+            id: 'pi-1',
+            sequenceNo: 1,
+            status: 'billed',
+            sourceType: 'bill_line',
+            sourceId: 'bl-1',
+            entryDate: '2026-12-10',
+            carriedForward: false,
+            documentNumber: 'BILL-27-1',
+            categoryLabel: 'Supplier / Contractor bill',
+            description: 'Masonry labour & curing',
+            baseAmountPaise: 10_000_000,
+            profitRateBp: 0,
+            profitPaise: 0,
+            billedAmountPaise: 10_000_000,
+            deferralNote: '',
+          },
+        ],
+        deferredItems: [
+          {
+            id: 'pi-2',
+            sequenceNo: 2,
+            status: 'deferred',
+            sourceType: 'expense',
+            sourceId: 'ex-1',
+            entryDate: '2026-12-28',
+            carriedForward: false,
+            documentNumber: 'EXP-1',
+            categoryLabel: 'Project expense',
+            description: 'Site cleaning next cycle',
+            baseAmountPaise: 500_000,
+            profitRateBp: 0,
+            profitPaise: 0,
+            billedAmountPaise: 0,
+            deferralNote: 'Next bill',
+          },
+        ],
+        payments: [
+          {
+            id: 'pp-1',
+            receiptId: 'rc-1',
+            receiptDate: '2026-12-18',
+            voucherNumber: 'RV/26-27/0026',
+            mode: 'bank_transfer',
+            reference: 'UTR-9001',
+            appliedPaise: 10_000_000,
+            allocatedAtPosting: true,
+          },
+        ],
+      },
+      createdAt: '2026-12-31T00:00:00Z',
+      voucher: { id: 'v-27', number: 'JV/26-27/0027' },
+      receipts: [],
+      creditNotes: [],
+      retentionReleases: [],
+      nettings: [],
+    };
+
+    const pdf = invoiceToDocumentPdf(periodInvoice, company);
+    const pdfText = bytesToLatin1(pdf.bytes);
+    expect(pdfText.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfText).toContain('Account Statement');
+    expect(pdfText).toContain('Masonry labour & curing');
+    expect(pdfText).toContain('Received amount');
+    expect(pdfText).toContain('Closing balance');
+    expect(pdfText).toContain('INR 62,353.29');
+
+    const stmtXlsx = periodStatementToXlsx(periodInvoice, company);
+    expect(stmtXlsx.filename).toBe('account-statement-INV-00027.xlsx');
+    const stmtWb = parseXlsx(stmtXlsx.bytes);
+    expect(stmtWb.sheets.map((s) => s.name)).toEqual(['Account Statement', 'Billed & Deferred']);
+    const stmtFlat = stmtWb.sheets[0]!.rows.flat().join(' ');
+    expect(stmtFlat).toContain('Masonry labour & curing');
+    expect(stmtFlat).toContain('62353.29');
+    const breakdownFlat = stmtWb.sheets[1]!.rows.flat().join(' ');
+    expect(breakdownFlat).toContain('Site cleaning next cycle');
+    expect(breakdownFlat).toContain('RV/26-27/0026');
+
+    const summaryXlsx = projectPeriodSummaryToXlsx({
+      company,
+      projectCode: 'PR-JANEESH',
+      projectName: 'Construction of Residential Building',
+      clientName: 'Dr. Janeesh',
+      currentClosingBalancePaise: 6_235_329,
+      invoices: [
+        {
+          id: 'inv-pb-1',
+          invoiceNumber: 'INV-00027',
+          invoiceDate: '2026-12-31',
+          billingPeriodFrom: '2026-12-01',
+          billingPeriodTo: '2026-12-31',
+          status: 'posted',
+          profitMode: 'total',
+          totalProfitType: 'percent',
+          effectiveProfitRateBp: 1000,
+          markupPaise: 1_000_000,
+          subtotalPaise: 11_000_000,
+          taxPaise: 0,
+          totalPaise: 11_000_000,
+          amountNotBilledPaise: 500_000,
+          advanceAdjustedPaise: 10_000_000,
+          openingBalancePaise: 5_235_329,
+          totalAmountWithOpeningPaise: 16_235_329,
+          closingBalancePaise: 6_235_329,
+          netBalancePaise: 6_235_329,
+        },
+      ],
+    });
+    expect(summaryXlsx.filename).toBe('cp-summary-PR-JANEESH.xlsx');
+    const summaryWb = parseXlsx(summaryXlsx.bytes);
+    expect(summaryWb.sheets[0]!.name).toBe('C-P & Bills Summary');
+    const summaryFlat = summaryWb.sheets[0]!.rows.flat().join(' ');
+    expect(summaryFlat).toContain('INV-00027');
+    expect(summaryFlat).not.toContain('INV-00028');
+    expect(summaryFlat).toContain('Total');
+    expect(summaryFlat).toContain('100000');
+  });
+
+  it('includes Bill No., Place, Consultant, Sl. No., Qty/Unit, TOTAL Debit/Credit, cumulative totals, and appendices in Account Statement PDF and XLSX', () => {
+    const detailedPeriodInvoice: Invoice = {
+      id: 'inv-pb-full',
+      invoiceNumber: 'INV-00027',
+      partyId: 'p-client',
+      partyName: 'CL-01 · Dr. Janeesh',
+      customerGstin: '',
+      placeOfSupply: '32',
+      interState: false,
+      invoiceDate: '2026-12-31',
+      dueDate: '2027-01-15',
+      projectId: 'proj-1',
+      projectName: 'PR-JANEESH · Pokkiparamba Residential Building',
+      projectLocation: 'Pokkiparamba',
+      status: 'posted',
+      billingMode: 'project_period',
+      billingMarkupType: 'percent',
+      billingMarkupRateBp: 1000,
+      markupPaise: 1_000_000,
+      billingPeriodFrom: '2026-12-01',
+      billingPeriodTo: '2026-12-31',
+      amountNotBilledPaise: 500_000,
+      advanceAdjustedPaise: 4_000_000,
+      openingBalancePaise: 2_000_000,
+      closingBalancePaise: 9_000_000,
+      subtotalPaise: 11_000_000,
+      taxPaise: 0,
+      totalPaise: 11_000_000,
+      retentionRateBp: 0,
+      retentionPaise: 0,
+      retentionReleaseDate: null,
+      retentionReleasedPaise: 0,
+      cgstPaise: 0,
+      sgstPaise: 0,
+      igstPaise: 0,
+      receivedPaise: 4_000_000,
+      creditNotePaise: 0,
+      nettedPaise: 0,
+      companyGstin: '',
+      siteId: null,
+      siteName: null,
+      narration: 'Measurement sheets verified at Pokkiparamba site.',
+      retentionLedgerId: null,
+      retentionLedgerName: null,
+      updatedAt: '2026-12-31T00:00:00Z',
+      lines: [
+        {
+          lineNo: 1,
+          description: 'Billing period items',
+          ledgerId: 'l-inc',
+          ledgerName: 'Contract Revenue',
+          quantityMilli: 1000,
+          ratePaise: 11_000_000,
+          taxCodeId: null,
+          taxCodeCode: null,
+          taxCodeName: null,
+          taxRateBp: 0,
+          taxRate: 0,
+          amountPaise: 11_000_000,
+          taxPaise: 0,
+        },
+      ],
+      periodBilling: {
+        periodFrom: '2026-12-01',
+        periodTo: '2026-12-31',
+        periodBillNo: 27,
+        profitMode: 'total',
+        totalProfitType: 'percent',
+        totalProfitRateBp: 1000,
+        effectiveProfitRateBp: 1000,
+        baseBilledPaise: 10_000_000,
+        profitPaise: 1_000_000,
+        amountBilledPreTaxPaise: 11_000_000,
+        amountBilledTotalPaise: 11_000_000,
+        amountNotBilledPaise: 500_000,
+        advanceAdjustedPaise: 4_000_000,
+        openingBalancePaise: 2_000_000,
+        totalAmountWithOpeningPaise: 13_000_000,
+        thisPeriodNetPaise: 7_000_000,
+        closingBalancePaise: 9_000_000,
+        netBalancePaise: 9_000_000,
+        totalDebitPaise: 13_000_000,
+        totalCreditPaise: 4_000_000,
+        creditNotesPaise: 0,
+        cumulativeBilledPaise: 25_000_000,
+        cumulativeReceivedPaise: 16_000_000,
+        cumulativeNetBalancePaise: 9_000_000,
+        billedItems: [
+          {
+            id: 'pi-1',
+            sequenceNo: 1,
+            status: 'billed',
+            sourceType: 'bill_line',
+            sourceId: 'bl-1',
+            entryDate: '2026-12-10',
+            carriedForward: false,
+            documentNumber: 'BILL-27-1',
+            categoryLabel: 'Supplier / Contractor bill',
+            description: 'Masonry labour & curing',
+            quantityLabel: '7 NOS',
+            baseAmountPaise: 10_000_000,
+            profitRateBp: 0,
+            profitPaise: 0,
+            billedAmountPaise: 10_000_000,
+            deferralNote: '',
+          },
+        ],
+        deferredItems: [
+          {
+            id: 'pi-2',
+            sequenceNo: 2,
+            status: 'deferred',
+            sourceType: 'expense',
+            sourceId: 'ex-1',
+            entryDate: '2026-12-28',
+            carriedForward: false,
+            documentNumber: 'EXP-1',
+            categoryLabel: 'Project expense',
+            description: 'Steel bar bending balance',
+            quantityLabel: '330.4 KG',
+            baseAmountPaise: 500_000,
+            profitRateBp: 0,
+            profitPaise: 0,
+            billedAmountPaise: 0,
+            deferralNote: 'Moved to Bill 28',
+          },
+        ],
+        payments: [
+          {
+            id: 'pp-1',
+            receiptId: 'rc-1',
+            receiptDate: '2026-12-18',
+            voucherNumber: 'RV/26-27/0026',
+            mode: 'bank_transfer',
+            reference: 'UTR-9001',
+            appliedPaise: 4_000_000,
+            allocatedAtPosting: true,
+          },
+        ],
+        unbilledAttendance: [
+          {
+            id: 'att-u1',
+            workDate: '2026-12-21',
+            activity: 'Parapet plastering',
+            contractorName: 'Babu Masonry',
+            workers: 6,
+            hoursCenti: 800,
+            quantityLabel: '6 NOS',
+            notes: 'North wing',
+          },
+        ],
+        labourBreakdown: [
+          {
+            id: 'lb-1',
+            workDate: '2026-12-10',
+            contractorName: 'Babu Masonry',
+            activity: 'First floor masonry',
+            workers: 7,
+            hoursCenti: 700,
+            quantityLabel: '7 NOS',
+            amountPaise: 10_000_000,
+            notes: 'Main slab',
+          },
+        ],
+      },
+      createdAt: '2026-12-31T00:00:00Z',
+      voucher: { id: 'v-27', number: 'JV/26-27/0027' },
+      receipts: [],
+      creditNotes: [],
+      retentionReleases: [],
+      nettings: [],
+    };
+
+    const pdf = invoiceToDocumentPdf(detailedPeriodInvoice, company, {
+      template: { title: 'Tax Invoice', footerNote: 'Custom Footer' },
+    });
+    const pdfText = bytesToLatin1(pdf.bytes);
+    expect(pdfText).toContain('Account Statement - Bill No. 27');
+    expect(pdfText).not.toContain('Tax Invoice');
+    expect(pdfText).toContain('Chronological Running Balance');
+    expect(pdfText).toContain('Running Balance');
+    expect(pdfText).toContain('Custom Footer');
+    expect(pdfText).toContain('Pokkiparamba');
+    expect(pdfText).toContain('Acme Constructions Private Limited');
+    expect(pdfText).toContain('Qty / Unit');
+    expect(pdfText).toContain('7 NOS');
+    expect(pdfText).toContain('Cumulative billed to date');
+    expect(pdfText).toContain('Not Billed - Moved to Next Month');
+    expect(pdfText).toContain('Unbilled Site Work / Attendance Log');
+    expect(pdfText).toContain('Labour Attendance & Wage Breakdown');
+
+    const stmtXlsx = periodStatementToXlsx(detailedPeriodInvoice, company);
+    const stmtWb = parseXlsx(stmtXlsx.bytes);
+    expect(stmtWb.sheets.map((s) => s.name)).toEqual([
+      'Account Statement',
+      'Billed & Deferred',
+      'Labour Wage Log',
+    ]);
+    const stmtFlat = stmtWb.sheets[0]!.rows.flat().join(' ');
+    expect(stmtFlat).toContain('Bill No.');
+    expect(stmtFlat).toContain('Pokkiparamba');
+    expect(stmtFlat).toContain('7 NOS');
+    expect(stmtFlat).toContain('TOTAL');
+    expect(stmtFlat).toContain('Total Billed to Date');
+    expect(stmtFlat).toContain('Parapet plastering');
+    const wageFlat = stmtWb.sheets[2]!.rows.flat().join(' ');
+    expect(wageFlat).toContain('First floor masonry');
+
+    const summaryXlsx = projectPeriodSummaryToXlsx({
+      company,
+      projectCode: 'PR-JANEESH',
+      projectName: 'Pokkiparamba Residential Building',
+      projectLocation: 'Pokkiparamba',
+      clientName: 'Dr. Janeesh',
+      currentClosingBalancePaise: 9_000_000,
+      invoices: [
+        {
+          id: 'inv-pb-full',
+          invoiceNumber: 'INV-00027',
+          periodBillNo: 27,
+          invoiceDate: '2026-12-31',
+          billingPeriodFrom: '2026-12-01',
+          billingPeriodTo: '2026-12-31',
+          status: 'posted',
+          profitMode: 'total',
+          totalProfitType: 'percent',
+          effectiveProfitRateBp: 1000,
+          markupPaise: 1_000_000,
+          subtotalPaise: 11_000_000,
+          taxPaise: 0,
+          totalPaise: 11_000_000,
+          amountNotBilledPaise: 500_000,
+          advanceAdjustedPaise: 4_000_000,
+          openingBalancePaise: 2_000_000,
+          totalAmountWithOpeningPaise: 13_000_000,
+          closingBalancePaise: 9_000_000,
+          netBalancePaise: 9_000_000,
+        },
+      ],
+    });
+    const summaryFlat = parseXlsx(summaryXlsx.bytes).sheets[0]!.rows.flat().join(' ');
+    expect(summaryFlat).toContain('BILL NO : 27');
+    expect(summaryFlat).toContain('Pokkiparamba');
+
+    const billModel = buildClientBillSheetModel(detailedPeriodInvoice, company);
+    expect(billModel.billNo).toBe(27);
+    expect(billModel.title).toBe('ACCOUNT STATEMENT  BILL NO : 27');
+    expect(billModel.clientName).toBe('Dr. Janeesh');
+    expect(billModel.place).toBe('Pokkiparamba');
+    expect(billModel.consultant).toBe(company.legalName);
+    expect(billModel.projectName).toBe('Pokkiparamba Residential Building');
+    expect(billModel.rows[0]!.kind).toBe('opening');
+    expect(billModel.rows[0]!.debitPaise).toBe(2_000_000);
+    expect(billModel.rows.map((r) => r.runningBalancePaise)).toEqual([
+      2_000_000,
+      12_000_000,
+      8_000_000,
+    ]);
+    expect(billModel.cpRow).toEqual({
+      label: 'C/P 10% OF',
+      basePaise: 10_000_000,
+      profitPaise: 1_000_000,
+    });
+    expect(billModel.cpRunningBalancePaise).toBe(9_000_000);
+    expect(billModel.taxRunningBalancePaise).toBe(9_000_000);
+    expect(billModel.totalDebitPaise).toBe(13_000_000);
+    expect(billModel.totalCreditPaise).toBe(4_000_000);
+    expect(billModel.closingBalancePaise).toBe(9_000_000);
+
+    const exactXlsx = clientBillSheetToXlsx(detailedPeriodInvoice, company);
+    expect(exactXlsx.filename).toBe('BILL-NO-27-Dr_Janeesh.xlsx');
+    const exactWb = parseXlsx(exactXlsx.bytes);
+    expect(exactWb.sheets).toHaveLength(1);
+    expect(exactWb.sheets[0]!.name).toBe('BILL NO 27');
+    expect(exactWb.sheets[0]!.rows[0]![0]).toBe('ACCOUNT STATEMENT  BILL NO : 27');
+    expect(exactWb.sheets[0]!.rows[5]).toEqual([
+      'SL NO',
+      'DATE',
+      'PARTICULARS',
+      'QTY',
+      'DEBIT',
+      'CREDIT',
+    ]);
+    const exactFlat = exactWb.sheets[0]!.rows.flat().join(' ');
+    expect(exactFlat).toContain('CLIENT :');
+    expect(exactFlat).toContain('PLACE :');
+    expect(exactFlat).toContain('CONSULTANT :');
+    expect(exactFlat).toContain('PROJECT :');
+    expect(exactFlat).toContain('C/P 10% OF');
+    expect(exactFlat).toContain('TOTAL :');
+    expect(exactFlat).toContain('CLOSING BALANCE :');
+    expect(exactFlat).toContain('PAYMENT RECEIVED (BANK TRANSFER)');
+
+    const exactPdf = clientAccountStatementToPdf(detailedPeriodInvoice, company);
+    expect(exactPdf.filename).toBe('account-statement-bill-27.pdf');
+    const exactPdfText = bytesToLatin1(exactPdf.bytes);
+    expect(exactPdfText.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(exactPdfText).toContain('ACCOUNT STATEMENT  BILL NO : 27');
+    expect(exactPdfText).toContain('Chronological Running Balance');
+    expect(exactPdfText).toContain('RUNNING BALANCE');
+    expect(exactPdfText).toContain('INR 20,000.00');
+    expect(exactPdfText).toContain('INR 1,20,000.00');
+    expect(exactPdfText).toContain('INR 80,000.00');
+    expect(exactPdfText).toContain('INR 90,000.00');
+    expect(exactPdfText).toContain('Dr. Janeesh');
+    expect(exactPdfText).toContain('PAYMENT RECEIVED');
+    expect(exactPdfText).toContain('C/P 10% OF');
+    expect(exactPdfText).toContain('TOTAL :');
+    expect(exactPdfText).toContain('CLOSING BALANCE');
   });
 });

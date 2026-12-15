@@ -44,7 +44,6 @@ test.describe('F2.09 Supplier payments', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let cement: Ledger;
@@ -55,7 +54,7 @@ test.describe('F2.09 Supplier payments', () => {
   let first: Bill;
   let second: Bill;
 
-  /** A one-line bill for `amount` rupees without GST, taken through approval and posting. */
+  /** A one-line bill for `amount` rupees without GST, posted directly. */
   const postedBill = async (party: Party, invoiceNumber: string, amount: number) => {
     const created = await accountantApi.post(`/api/c/${company.id}/bills`, {
       data: {
@@ -77,16 +76,8 @@ test.describe('F2.09 Supplier payments', () => {
     });
     expect(created.status()).toBe(201);
     const bill = (await created.json()) as Bill;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
-    ).json()) as Bill;
-    const approved = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approved.status()).toBe(200);
     const posted = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-      data: { payableLedgerId: creditors.id, taxLedgerId: null },
+      data: { payableLedgerId: creditors.id, taxLedgerId: null, tdsLedgerId: null },
     });
     expect(posted.status()).toBe(200);
     return (await posted.json()) as Bill;
@@ -109,9 +100,7 @@ test.describe('F2.09 Supplier payments', () => {
     company = await createCompanyViaApi(ownerApi, 'Supplier payments');
     accountant = createUser('pay-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('pay-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -139,7 +128,6 @@ test.describe('F2.09 Supplier payments', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('Ex 15: ₹40,000 paid on a ₹90,000 bill leaves ₹50,000 payable', async ({ appPage }) => {
@@ -160,8 +148,6 @@ test.describe('F2.09 Supplier payments', () => {
       'Bank transfer',
     );
     await appPage.getByLabel('UTR / reference number').fill('HDFCN52026110312345');
-    await appPage.getByRole('combobox', { name: /^Pay from/ }).click();
-    await appPage.getByRole('option', { name: bank.name }).click();
 
     // More than is outstanding is refused before anything is saved.
     const amount = appPage.getByLabel(`Pay against ${first.supplierInvoiceNumber}`);
@@ -227,8 +213,6 @@ test.describe('F2.09 Supplier payments', () => {
 
     await appPage.getByRole('combobox', { name: /^Payment mode/ }).click();
     await appPage.getByRole('option', { name: 'Cheque', exact: true }).click();
-    await appPage.getByRole('combobox', { name: /^Pay from/ }).click();
-    await appPage.getByRole('option', { name: bank.name }).click();
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(appPage.getByText('Enter the cheque number.')).toBeVisible();
     await appPage.getByLabel(/^Cheque number/).fill('004512');

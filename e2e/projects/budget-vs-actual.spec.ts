@@ -22,7 +22,6 @@ test.describe('F5.08 — Budget versus actual', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let accountant: TestUser;
   let company: Company;
 
@@ -45,30 +44,12 @@ test.describe('F5.08 — Budget versus actual', () => {
     company = await createCompanyViaApi(ownerApi, 'Budget Versus Actual');
     accountant = createUser('f508-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f508-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/bill`, {
-      data: {
-        steps: [
-          {
-            name: 'Bill review',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok(), await wfRes.text()).toBe(true);
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('Ex 13 — ₹5,00,000 budget vs ₹5,60,000 actual shows ₹60,000 / 12% overspend with drill-down', async ({
@@ -83,9 +64,7 @@ test.describe('F5.08 — Budget versus actual', () => {
       ensureLedgerViaApi(ownerApi, company.id, `${name} ${randomDigits(4)}`, { nature });
     const materialLedger = await createLedger('Cement and Steel Purchases', 'expense');
     const labourLedger = await createLedger('Masonry Labour Wages', 'expense');
-    const payableLedger = await ensureLedgerViaApi(ownerApi, company.id, 'Trade Payables', {
-      nature: 'liability',
-    });
+    const payableLedger = await createLedger('Trade Payables', 'liability');
 
     const createParty = async (code: string, name: string, type: string) => {
       const response = await accountantApi.post(`/api/c/${company.id}/parties`, {
@@ -138,18 +117,11 @@ test.describe('F5.08 — Budget versus actual', () => {
       });
       expect(createRes.status(), await createRes.text()).toBe(201);
       const draft = (await createRes.json()) as Bill;
-      const subRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as Bill;
-      const appRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'OK' } },
-      );
-      expect(appRes.ok(), await appRes.text()).toBe(true);
       const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {
         data: { payableLedgerId: payableLedger.id, taxLedgerId: null, tdsLedgerId: null },
       });
       expect(postRes.ok(), await postRes.text()).toBe(true);
+      expect(((await postRes.json()) as Bill).status).toBe('posted');
     };
 
     await postBill(supplier, 'SBM/301', '05', 'OPC cement 53 grade', materialLedger, 300_000);

@@ -4,7 +4,6 @@ import {
   type Company,
   type DimensionValue,
   type Ledger,
-  type OfficeExpense,
   type Project,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
@@ -26,10 +25,8 @@ test.describe('F4.02 Expense category mapping', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let ledgerA: Ledger;
   let ledgerB: Ledger;
   let courierLedger: Ledger;
@@ -58,10 +55,8 @@ test.describe('F4.02 Expense category mapping', () => {
 
     accountant = createUser('catmap-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('catmap-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const createLedger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -104,47 +99,12 @@ test.describe('F4.02 Expense category mapping', () => {
 
     depotSite = await addSubSite('SITE-01', 'Depot Yard');
     await addSubSite('SITE-02', 'North Batching Plant');
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/expense`, {
-      data: {
-        steps: [
-          {
-            name: 'Admin expense approval',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok()).toBe(true);
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
-
-  async function approveSubmittedExpenseByNumber(expenseNumber: string) {
-    const listRes = await accountantApi.get(`/api/c/${company.id}/expenses`);
-    expect(listRes.ok()).toBe(true);
-    const list = (await listRes.json()) as OfficeExpense[];
-    const summary = list.find((item) => item.expenseNumber === expenseNumber)!;
-    expect(summary).toBeTruthy();
-
-    const detailRes = await accountantApi.get(`/api/c/${company.id}/expenses/${summary.id}`);
-    expect(detailRes.ok()).toBe(true);
-    const detail = (await detailRes.json()) as OfficeExpense;
-    expect(detail.approval).toBeTruthy();
-
-    const decisionRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${detail.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Verified.' } },
-    );
-    expect(decisionRes.status()).toBe(200);
-  }
 
   test('choosing a category auto-fills its mapped ledger and defaults, and changing the mapping affects new expenses only', async ({
     appPage,
@@ -185,7 +145,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(electricityRow).toContainText(metroProjectLabel);
     await expect(electricityRow).toContainText(depotSiteLabel);
 
-    // 2. Record first expense under Electricity -> verify mapped ledger & defaults auto-fill, then approve & post.
+    // 2. Record first expense under Electricity -> verify mapped ledger & defaults auto-fill, then post directly.
     await appPage.getByRole('button', { name: 'Office expenses' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Office Expenses' })).toBeVisible();
     await appPage.getByRole('button', { name: 'New office expense' }).click();
@@ -225,16 +185,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(appPage.getByLabel('Project', { exact: true })).toHaveText(metroProjectLabel);
     await expect(appPage.getByLabel('Site', { exact: true })).toHaveText(depotSiteLabel);
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
-    await approveSubmittedExpenseByNumber(firstExpenseNumber);
-
-    await openCompanySection(appPage, company, 'Office Expenses');
-    await appPage
-      .getByRole('grid', { name: 'Office expenses' })
-      .getByRole('row', { name: new RegExp(firstExpenseNumber) })
-      .click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Approved');
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
     await appPage.getByRole('button', { name: 'Post expense' }).click();
 
     const postFirstDialog = appPage.getByRole('dialog', {
@@ -337,15 +288,7 @@ test.describe('F4.02 Expense category mapping', () => {
     await expect(appPage.getByLabel('Project', { exact: true })).toHaveCount(0);
     await expect(appPage.getByLabel('Site', { exact: true })).toHaveCount(0);
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
-    await approveSubmittedExpenseByNumber(newExpenseNumber);
-
-    await openCompanySection(appPage, company, 'Office Expenses');
-    await appPage
-      .getByRole('grid', { name: 'Office expenses' })
-      .getByRole('row', { name: new RegExp(newExpenseNumber) })
-      .click();
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
     await appPage.getByRole('button', { name: 'Post expense' }).click();
 
     const postNewDialog = appPage.getByRole('dialog', {

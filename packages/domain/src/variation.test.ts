@@ -10,10 +10,7 @@ import {
   summarizeProjectVariations,
   validateProjectVariation,
   validateVariationBilling,
-  validateVariationRejection,
   validateVariationSelection,
-  variationApprovalError,
-  variationRejectionError,
   type ProjectVariation,
 } from './variation';
 
@@ -29,14 +26,7 @@ function makeVariation(overrides: Partial<ProjectVariation> = {}): ProjectVariat
     title: 'Additional basement excavation',
     description: 'Hard rock blasting and extra RCC retaining wall',
     amountPaise: rupee(150_000),
-    status: 'approved',
-    approvedBy: 'user-approver',
-    approvedByName: 'Approver',
-    approvedAt: '2026-11-19T01:00:00.000Z',
-    rejectedBy: null,
-    rejectedByName: null,
-    rejectedAt: null,
-    rejectionReason: '',
+    status: 'active',
     billedInvoiceId: null,
     billedInvoiceNumber: null,
     createdAt: '2026-11-18T00:00:00.000Z',
@@ -84,58 +74,29 @@ describe('F5.15 variations and change orders domain logic', () => {
       amountPaise: expect.any(String),
     });
 
-    expect(validateVariationRejection({ rejectionReason: 'Out of scope' })).toEqual({});
-    expect(
-      validateVariationRejection({ rejectionReason: 'x'.repeat(501) }).rejectionReason,
-    ).toBeTruthy();
-
     expect(formatVariationNumber(1)).toBe('VAR-00001');
     expect(nextVariationNumber([])).toBe('VAR-00001');
     expect(nextVariationNumber(['VAR-00001', 'VAR-00003'])).toBe('VAR-00004');
   });
 
-  it('excludes pending and rejected variations from contract value and includes approved and billed', () => {
+  it('includes active and billed variations in contract value and summary', () => {
     const base = rupee(1_000_000);
-    const pending = makeVariation({
-      id: 'v-pend',
+    const active = makeVariation({
+      id: 'v-act',
       variationNumber: 'VAR-00001',
       amountPaise: rupee(150_000),
-      status: 'pending',
-      approvedBy: null,
-      approvedAt: null,
-    });
-    const rejected = makeVariation({
-      id: 'v-rej',
-      variationNumber: 'VAR-00002',
-      amountPaise: rupee(50_000),
-      status: 'rejected',
-      approvedBy: null,
-      approvedAt: null,
-      rejectedBy: 'user-approver',
-      rejectedAt: '2026-11-19T02:00:00.000Z',
-      rejectionReason: 'Duplicate claim',
-    });
-    const approved = makeVariation({
-      id: 'v-app',
-      variationNumber: 'VAR-00003',
-      amountPaise: rupee(150_000),
-      status: 'approved',
+      status: 'active',
     });
     const billed = makeVariation({
       id: 'v-bill',
-      variationNumber: 'VAR-00004',
+      variationNumber: 'VAR-00002',
       amountPaise: rupee(75_000),
       status: 'billed',
       billedInvoiceId: 'inv-1',
       billedInvoiceNumber: 'INV-00001',
     });
 
-    // Pending and rejected alone do not adjust contract value
-    expect(computeApprovedVariationsPaise([pending, rejected])).toBe(0);
-    expect(effectiveContractValuePaise(base, [pending, rejected])).toBe(rupee(1_000_000));
-
-    // Approved + billed adjust contract value; pending + rejected remain excluded
-    const all = [pending, rejected, approved, billed];
+    const all = [active, billed];
     expect(computeApprovedVariationsPaise(all)).toBe(rupee(225_000));
     expect(effectiveContractValuePaise(base, all)).toBe(rupee(1_225_000));
 
@@ -144,13 +105,9 @@ describe('F5.15 variations and change orders domain logic', () => {
       baseContractValuePaise: rupee(1_000_000),
       approvedVariationsPaise: rupee(225_000),
       effectiveContractValuePaise: rupee(1_225_000),
-      variationCount: 4,
-      pendingCount: 1,
-      pendingPaise: rupee(150_000),
-      rejectedCount: 1,
-      rejectedPaise: rupee(50_000),
-      approvedUnbilledCount: 1,
-      approvedUnbilledPaise: rupee(150_000),
+      variationCount: 2,
+      unbilledCount: 1,
+      unbilledPaise: rupee(150_000),
       billedCount: 1,
       billedPaise: rupee(75_000),
     });
@@ -168,79 +125,45 @@ describe('F5.15 variations and change orders domain logic', () => {
     expect(prof.unbilledContractPaise).toBe(rupee(1_150_000));
   });
 
-  it('enforces approval/rejection state transitions and blocks billing of pending, rejected, billed, or no-client', () => {
-    const pending = makeVariation({
-      id: 'v-pend',
+  it('allows billing active variations and blocks billed or no-client', () => {
+    const active = makeVariation({
+      id: 'v-act',
       variationNumber: 'VAR-00001',
-      status: 'pending',
-      approvedBy: null,
-      approvedAt: null,
-    });
-    const approved = makeVariation({
-      id: 'v-app',
-      variationNumber: 'VAR-00002',
-      status: 'approved',
-    });
-    const rejected = makeVariation({
-      id: 'v-rej',
-      variationNumber: 'VAR-00003',
-      status: 'rejected',
-      approvedBy: null,
-      approvedAt: null,
-      rejectedBy: 'user-approver',
-      rejectedAt: '2026-11-19T02:00:00.000Z',
+      status: 'active',
     });
     const billed = makeVariation({
       id: 'v-bill',
-      variationNumber: 'VAR-00004',
+      variationNumber: 'VAR-00002',
       status: 'billed',
       billedInvoiceId: 'inv-1',
       billedInvoiceNumber: 'INV-00001',
     });
 
-    expect(isVariationEligibleForBilling(pending)).toBe(false);
-    expect(isVariationEligibleForBilling(rejected)).toBe(false);
     expect(isVariationEligibleForBilling(billed)).toBe(false);
-    expect(isVariationEligibleForBilling(approved)).toBe(true);
-
-    expect(variationApprovalError(pending)).toBeNull();
-    expect(variationApprovalError(approved)).toContain('already approved');
-    expect(variationApprovalError(rejected)).toContain('Rejected');
-    expect(variationApprovalError(billed)).toContain('already billed');
-
-    expect(variationRejectionError(pending)).toBeNull();
-    expect(variationRejectionError(approved)).toContain('Approved');
-    expect(variationRejectionError(rejected)).toContain('already rejected');
-    expect(variationRejectionError(billed)).toContain('Billed');
+    expect(isVariationEligibleForBilling(active)).toBe(true);
 
     const byId = new Map([
-      [pending.id, pending],
-      [approved.id, approved],
-      [rejected.id, rejected],
+      [active.id, active],
       [billed.id, billed],
     ]);
 
     expect(validateVariationSelection([], byId).fieldErrors.variationIds).toBeTruthy();
-    expect(validateVariationSelection(['v-pend'], byId).conflictMessage).toContain(
-      'pending approval',
-    );
-    expect(validateVariationSelection(['v-rej'], byId).conflictMessage).toContain('rejected');
     expect(validateVariationSelection(['v-bill'], byId).conflictMessage).toContain('INV-00001');
     expect(
-      validateVariationSelection(['v-app'], byId, { clientId: null }).fieldErrors.partyId,
+      validateVariationSelection(['v-act'], byId, { clientId: null }).fieldErrors.partyId,
     ).toContain('Assign a client');
-    expect(validateVariationSelection(['v-app'], byId, { clientId: 'client-1' })).toMatchObject({
+    expect(validateVariationSelection(['v-act'], byId, { clientId: 'client-1' })).toMatchObject({
       fieldErrors: {},
       conflictMessage: null,
     });
   });
 
-  it('computes billing preview with GST and supports unlocking after invoice rejection', () => {
+  it('computes billing preview with GST and supports unlocking when draft invoice is deleted', () => {
     const var1 = makeVariation({
       id: 'v-1',
       variationNumber: 'VAR-00001',
       amountPaise: rupee(150_000),
-      status: 'approved',
+      status: 'active',
     });
 
     const preview = buildVariationBillingPreview([var1], {
@@ -255,10 +178,10 @@ describe('F5.15 variations and change orders domain logic', () => {
     expect(preview.taxPaise).toBe(rupee(27_000));
     expect(preview.totalPaise).toBe(rupee(177_000));
 
-    // When a variation invoice is rejected, the variation returns to approved + null billedInvoiceId
+    // When a variation draft invoice is deleted, the variation returns to active + null billedInvoiceId
     const unlocked: ProjectVariation = {
       ...var1,
-      status: 'approved',
+      status: 'active',
       billedInvoiceId: null,
       billedInvoiceNumber: null,
     };

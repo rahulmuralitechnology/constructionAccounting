@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { companies, invoices, projects, projectVariations, users, uuidv7 } from '@ledgerworks/db';
+import { companies, invoices, projects, projectVariations, uuidv7 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   diffRecords,
@@ -11,9 +10,6 @@ import {
   normalizeVariationInput,
   validateProjectVariation,
   validateVariationBilling,
-  validateVariationRejection,
-  variationApprovalError,
-  variationRejectionError,
   type CompanySummary,
   type Invoice,
   type IsoDate,
@@ -25,6 +21,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { ensureDefaultIncomeLedgerInTx } from '../chart/chart';
 import {
   checkInvoiceReferences,
   INVOICE_AUDIT_FIELDS,
@@ -71,10 +68,6 @@ const variationBody = z.object({
   amountPaise: z.number().default(Number.NaN),
 });
 
-const rejectBody = z.object({
-  rejectionReason: z.string().max(1000).optional(),
-});
-
 const variationInvoiceBody = z.object({
   variationIds: z.array(z.string().max(100)).max(500).default([]),
   partyId: z.string().max(100).nullable().optional(),
@@ -89,9 +82,6 @@ const variationInvoiceBody = z.object({
   retentionReleaseDate: z.string().max(30).nullable().optional(),
 });
 
-const variationApproverAlias = alias(users, 'variation_approver');
-const variationRejecterAlias = alias(users, 'variation_rejecter');
-
 /** Loads variations and change orders for the given projects, ordered by variation number. */
 export async function loadVariationsByProjectInTx(
   tx: Transaction,
@@ -103,13 +93,9 @@ export async function loadVariationsByProjectInTx(
     .select({
       row: projectVariations,
       billedInvoiceNumber: invoices.invoiceNumber,
-      approvedByName: variationApproverAlias.displayName,
-      rejectedByName: variationRejecterAlias.displayName,
     })
     .from(projectVariations)
     .leftJoin(invoices, eq(invoices.id, projectVariations.billedInvoiceId))
-    .leftJoin(variationApproverAlias, eq(variationApproverAlias.id, projectVariations.approvedBy))
-    .leftJoin(variationRejecterAlias, eq(variationRejecterAlias.id, projectVariations.rejectedBy))
     .where(inArray(projectVariations.projectId, [...projectIds]))
     .orderBy(
       asc(projectVariations.variationNumber),
@@ -117,7 +103,7 @@ export async function loadVariationsByProjectInTx(
       asc(projectVariations.id),
     );
 
-  for (const { row, billedInvoiceNumber, approvedByName, rejectedByName } of rows) {
+  for (const { row, billedInvoiceNumber } of rows) {
     const list = result.get(row.projectId) ?? [];
     list.push({
       id: row.id,
@@ -129,13 +115,6 @@ export async function loadVariationsByProjectInTx(
       description: row.description,
       amountPaise: row.amountPaise,
       status: row.status as VariationStatus,
-      approvedBy: row.approvedBy,
-      approvedByName: approvedByName ?? null,
-      approvedAt: row.approvedAt ? row.approvedAt.toISOString() : null,
-      rejectedBy: row.rejectedBy,
-      rejectedByName: rejectedByName ?? null,
-      rejectedAt: row.rejectedAt ? row.rejectedAt.toISOString() : null,
-      rejectionReason: row.rejectionReason,
       billedInvoiceId: row.billedInvoiceId,
       billedInvoiceNumber: billedInvoiceNumber ?? null,
       createdAt: row.createdAt.toISOString(),
@@ -156,7 +135,7 @@ export async function createVariationInTx(
   if (project.status === 'closed') {
     throw new VariationError(400, {
       code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot request variations.`,
+      message: `Project ${project.code} · ${project.name} is closed and cannot add variations.`,
     });
   }
 
@@ -195,7 +174,7 @@ export async function createVariationInTx(
       title: input.title,
       description: input.description,
       amountPaise: input.amountPaise,
-      status: 'pending',
+      status: 'active',
       createdBy: actor.id,
     });
   } catch (error) {
@@ -219,117 +198,6 @@ export async function createVariationInTx(
   return detail!;
 }
 
-export async function approveVariationInTx(
-  tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
-  actor: AuthUser,
-  project: ProjectDetail,
-  variationId: string,
-): Promise<ProjectDetail> {
-  if (!UUID_RE.test(variationId)) {
-    throw new VariationError(404, { code: 'NOT_FOUND', message: 'Variation not found.' });
-  }
-
-  const [row] = await tx
-    .select()
-    .from(projectVariations)
-    .where(and(eq(projectVariations.id, variationId), eq(projectVariations.projectId, project.id)))
-    .for('update');
-  if (!row) {
-    throw new VariationError(404, { code: 'NOT_FOUND', message: 'Variation not found.' });
-  }
-
-  const problem = variationApprovalError({
-    status: row.status as VariationStatus,
-    billedInvoiceId: row.billedInvoiceId,
-  });
-  if (problem) {
-    throw new VariationError(409, { code: 'CONFLICT', message: problem });
-  }
-
-  const now = new Date();
-  await tx
-    .update(projectVariations)
-    .set({
-      status: 'approved',
-      approvedBy: actor.id,
-      approvedAt: now,
-      updatedAt: now,
-    })
-    .where(eq(projectVariations.id, row.id));
-
-  await recordAudit(tx, {
-    companyId: company.id,
-    entityType: 'project',
-    entityId: project.id,
-    action: 'approve',
-    actor,
-    summary: `Approved variation ${row.variationNumber} "${row.title}" (${formatPaise(row.amountPaise)}).`,
-  });
-
-  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
-  return detail!;
-}
-
-export async function rejectVariationInTx(
-  tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
-  actor: AuthUser,
-  project: ProjectDetail,
-  variationId: string,
-  rawBody: unknown,
-): Promise<ProjectDetail> {
-  if (!UUID_RE.test(variationId)) {
-    throw new VariationError(404, { code: 'NOT_FOUND', message: 'Variation not found.' });
-  }
-
-  const [row] = await tx
-    .select()
-    .from(projectVariations)
-    .where(and(eq(projectVariations.id, variationId), eq(projectVariations.projectId, project.id)))
-    .for('update');
-  if (!row) {
-    throw new VariationError(404, { code: 'NOT_FOUND', message: 'Variation not found.' });
-  }
-
-  const problem = variationRejectionError({
-    status: row.status as VariationStatus,
-    billedInvoiceId: row.billedInvoiceId,
-  });
-  if (problem) {
-    throw new VariationError(409, { code: 'CONFLICT', message: problem });
-  }
-
-  const parsed = rejectBody.safeParse(rawBody ?? {});
-  const rejectionReason = parsed.success ? (parsed.data.rejectionReason ?? '').trim() : '';
-  const errors = validateVariationRejection({ rejectionReason });
-  if (Object.keys(errors).length > 0) throw invalid(errors);
-
-  const now = new Date();
-  await tx
-    .update(projectVariations)
-    .set({
-      status: 'rejected',
-      rejectedBy: actor.id,
-      rejectedAt: now,
-      rejectionReason,
-      updatedAt: now,
-    })
-    .where(eq(projectVariations.id, row.id));
-
-  await recordAudit(tx, {
-    companyId: company.id,
-    entityType: 'project',
-    entityId: project.id,
-    action: 'reject',
-    actor,
-    summary: `Rejected variation ${row.variationNumber} "${row.title}" (${formatPaise(row.amountPaise)})${rejectionReason ? `: ${rejectionReason}` : ''}.`,
-  });
-
-  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
-  return detail!;
-}
-
 export async function createVariationInvoiceInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,
@@ -344,7 +212,7 @@ export async function createVariationInvoiceInTx(
   const data = parsed.data;
   const rawIds = data.variationIds.map((id) => id.trim()).filter(Boolean);
   if (rawIds.length === 0) {
-    throw invalid({ variationIds: 'Select at least one approved variation to invoice.' });
+    throw invalid({ variationIds: 'Select at least one variation to invoice.' });
   }
   if (rawIds.some((id) => !UUID_RE.test(id))) {
     throw invalid({ variationIds: 'Select valid variations.' });
@@ -380,10 +248,14 @@ export async function createVariationInvoiceInTx(
     .where(eq(companies.id, company.id));
   const interState = isInterState(companyRow?.stateCode ?? '', data.placeOfSupply.trim());
 
+  const requestedIncomeLedgerId = data.incomeLedgerId.trim();
+  const incomeLedgerId =
+    requestedIncomeLedgerId || (await ensureDefaultIncomeLedgerInTx(tx, company.id)).id;
+
   const billingInput: VariationBillingInput = {
     variationIds: rawIds,
     partyId: data.partyId ?? null,
-    incomeLedgerId: data.incomeLedgerId.trim(),
+    incomeLedgerId,
     taxRate: data.taxRate,
     invoiceDate: data.invoiceDate.trim(),
     dueDate: data.dueDate.trim(),
@@ -443,7 +315,7 @@ export async function createVariationInvoiceInTx(
       and(
         inArray(projectVariations.id, uniqueIds),
         eq(projectVariations.projectId, project.id),
-        eq(projectVariations.status, 'approved'),
+        eq(projectVariations.status, 'active'),
         isNull(projectVariations.billedInvoiceId),
       ),
     )
@@ -452,7 +324,7 @@ export async function createVariationInvoiceInTx(
   if (locked.length !== uniqueIds.length) {
     throw new VariationError(409, {
       code: 'CONFLICT',
-      message: 'One or more variations are no longer approved or were already billed.',
+      message: 'One or more variations were already billed.',
     });
   }
 
@@ -466,7 +338,7 @@ export async function createVariationInvoiceInTx(
     action: 'create',
     actor,
     changes: diffRecords(null, invoiceAuditView(created), INVOICE_AUDIT_FIELDS),
-    summary: `Variation invoice ${created.invoiceNumber} created from ${uniqueIds.length} approved ${noun} (${formatPaise(created.subtotalPaise)})`,
+    summary: `Variation invoice ${created.invoiceNumber} created from ${uniqueIds.length} ${noun} (${formatPaise(created.subtotalPaise)})`,
   });
 
   await recordAudit(tx, {
@@ -475,7 +347,7 @@ export async function createVariationInvoiceInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Billed ${uniqueIds.length} approved ${noun} on variation invoice ${created.invoiceNumber} (${formatPaise(created.subtotalPaise)}).`,
+    summary: `Billed ${uniqueIds.length} ${noun} on variation invoice ${created.invoiceNumber} (${formatPaise(created.subtotalPaise)}).`,
   });
 
   return created;

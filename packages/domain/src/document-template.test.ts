@@ -170,8 +170,8 @@ describe('document-template domain helpers', () => {
     expect(isDocumentTemplateType('bill')).toBe(false);
 
     const inv = defaultDocumentTemplate('invoice', 'co-1');
-    expect(inv.title).toBe('Tax Invoice');
-    expect(inv.fields.showGstin).toBe(true);
+    expect(inv.title).toBe('Invoice');
+    expect(inv.fields.showGstin).toBe(false);
     expect(inv.fields.showProject).toBe(true);
     expect(inv.fields.showNarration).toBe(true);
     expect(inv.fields.showDueDate).toBe(true);
@@ -197,7 +197,7 @@ describe('document-template domain helpers', () => {
       showNarration: false,
       showBankDetails: false,
     });
-    expect(merged.showGstin).toBe(true);
+    expect(merged.showGstin).toBe(false);
     expect(merged.showNarration).toBe(false);
     expect(merged.showBankDetails).toBe(false);
   });

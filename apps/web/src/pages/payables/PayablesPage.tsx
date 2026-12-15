@@ -56,7 +56,8 @@ import {
   type PaymentMode,
   type SupplierPayables,
 } from '@ledgerworks/domain';
-import { ApiError, createPayment } from '../../api';
+import { ApiError, createPayment, ensureDefaultLedgers } from '../../api';
+import { resolveCashOrBankLedger } from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
@@ -100,12 +101,7 @@ function Figure({ label, value }: { label: string; value: number }) {
 }
 
 export function PayablesPage() {
-  const {
-    company,
-    bills,
-    assetLedgers = [],
-    bankAccounts = [],
-  } = useLoaderData() as PayablesData;
+  const { company, bills, assetLedgers = [], bankAccounts = [] } = useLoaderData() as PayablesData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -118,15 +114,8 @@ export function PayablesPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [payDialogOpen, setPayDialogOpen] = useState(false);
 
-  const defaultBankLedger =
-    (bankAccounts[0]?.ledgerId
-      ? assetLedgers.find((l) => l.id === bankAccounts[0]!.ledgerId)
-      : undefined) ??
-    assetLedgers[0] ??
-    null;
-  const [paidFromLedger, setPaidFromLedger] = useState<Ledger | null>(defaultBankLedger);
-  const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
+  const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [reference, setReference] = useState('');
   const [narration, setNarration] = useState('');
   const [payError, setPayError] = useState<string | null>(null);
@@ -168,10 +157,6 @@ export function PayablesPage() {
   async function confirmPaySelected(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (selectedBills.length === 0) return;
-    if (!paidFromLedger) {
-      setPayError('Choose the bank or cash account you are paying from.');
-      return;
-    }
     const isoDate = paymentDate?.isValid() ? paymentDate.format('YYYY-MM-DD') : '';
     if (!isoDate) {
       setPayError('Choose a valid payment date.');
@@ -184,6 +169,30 @@ export function PayablesPage() {
 
     setPaying(true);
     setPayError(null);
+    let resolvedPaidFromId =
+      mode !== 'cash' && bankAccounts[0]?.ledgerId ? bankAccounts[0].ledgerId : '';
+    try {
+      if (!resolvedPaidFromId) {
+        const resolved = await resolveCashOrBankLedger(assetLedgers, mode, () =>
+          ensureDefaultLedgers(company.id),
+        );
+        resolvedPaidFromId = resolved.ledger?.id ?? '';
+      }
+    } catch {
+      setPayError(
+        'Could not reach the SAAMS Accountings server. Check your connection and try again.',
+      );
+      setPaying(false);
+      return;
+    }
+    if (!resolvedPaidFromId) {
+      setPayError(
+        'No cash or bank account is available yet. Add one in Banking or Chart of Accounts.',
+      );
+      setPaying(false);
+      return;
+    }
+
     const byParty = new Map<string, PayableBill[]>();
     for (const bill of selectedBills) {
       const list = byParty.get(bill.partyId) ?? [];
@@ -201,7 +210,7 @@ export function PayablesPage() {
           reference: reference.trim(),
           bankReference: '',
           chequeDate: null,
-          paidFromLedgerId: paidFromLedger.id,
+          paidFromLedgerId: resolvedPaidFromId,
           narration: narration.trim() || `Payment for ${partyBills.length} bill(s)`,
           allocations: partyBills.map((b) => ({
             billId: b.billId,
@@ -391,7 +400,13 @@ export function PayablesPage() {
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1.5}
-            sx={{ px: 3, pt: 2.5, pb: 1, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+            sx={{
+              px: 3,
+              pt: 2.5,
+              pb: 1,
+              justifyContent: 'space-between',
+              alignItems: { sm: 'center' },
+            }}
           >
             <Typography variant="h6" component="h2">
               Outstanding bills
@@ -399,8 +414,8 @@ export function PayablesPage() {
             {selectedBills.length > 0 && canPay && (
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                 <Typography variant="body2" color="text.secondary">
-                  {selectedBills.length} bill{selectedBills.length === 1 ? '' : 's'} selected · Total{' '}
-                  <strong>{formatPaise(selectedTotalPaise)}</strong>
+                  {selectedBills.length} bill{selectedBills.length === 1 ? '' : 's'} selected ·
+                  Total <strong>{formatPaise(selectedTotalPaise)}</strong>
                 </Typography>
                 <Button
                   variant="contained"
@@ -450,26 +465,12 @@ export function PayablesPage() {
               </Typography>
 
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <Autocomplete
-                  options={assetLedgers}
-                  value={paidFromLedger}
-                  onChange={(_, next) => setPaidFromLedger(next)}
-                  getOptionLabel={(ledger) => ledger.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
-                  renderInput={(params) => (
-                    <TextField {...params} required label="Paid from account" />
-                  )}
-                />
                 <DatePicker
                   label="Payment date"
                   value={paymentDate}
                   onChange={setPaymentDate}
                   format="DD/MM/YYYY"
                 />
-              </Stack>
-
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
                   select
                   label="Payment mode"

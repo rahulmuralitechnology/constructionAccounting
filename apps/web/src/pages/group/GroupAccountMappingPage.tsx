@@ -368,7 +368,7 @@ export function GroupAccountMappingPage() {
               </Typography>
             </Box>
 
-            <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
+            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Button
                 variant="outlined"
                 startIcon={<AddIcon />}
@@ -546,7 +546,7 @@ export function GroupAccountMappingPage() {
             rows={filteredRows}
             columns={columns}
             autoHeight
-            rowHeight={68}
+            rowHeight={78}
             disableVirtualization
             disableRowSelectionOnClick
             hideFooter={filteredRows.length <= 25}
@@ -568,7 +568,8 @@ export function GroupAccountMappingPage() {
               '& .MuiDataGrid-cell': {
                 display: 'flex',
                 alignItems: 'center',
-                py: 0.75,
+                pt: 1.5,
+                pb: 0.75,
               },
               '& .highlighted-unmapped': {
                 bgcolor: 'action.selected',

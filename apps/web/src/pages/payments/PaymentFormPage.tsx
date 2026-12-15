@@ -22,6 +22,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
+  formatHoursCenti,
   formatIsoDate,
   formatPaise,
   partyLabel,
@@ -39,11 +40,20 @@ import {
   type PaymentMode,
   validateDocumentUpload,
 } from '@ledgerworks/domain';
-import { ApiError, createPayment, listOpenBills, uploadPaymentAttachment } from '../../api';
+import {
+  ApiError,
+  createPayment,
+  ensureDefaultLedgers,
+  listOpenBills,
+  uploadPaymentAttachment,
+} from '../../api';
 import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
-import { findBankOrCashLedger } from '../../components/defaultLedgers';
+import {
+  findBankOrCashLedger,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
@@ -57,7 +67,8 @@ export interface PaymentFormData {
   preset: { supplier: Party; openBills: OpenBill[]; billId: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
@@ -77,17 +88,19 @@ export function PaymentFormPage() {
   const [reference, setReference] = useState('');
   const [chequeDate, setChequeDate] = useState<Dayjs | null>(null);
   const [bankReference, setBankReference] = useState('');
-  const [paidFrom, setPaidFrom] = useState<Ledger | null>(null);
+  const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(ledgers);
   const [narration, setNarration] = useState('');
   const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingBills, setLoadingBills] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const autoPaidFrom = findBankOrCashLedger(availableLedgers, mode);
+
   const duplicateCheck = useDuplicateChequeCheck({
     companyId: company.id,
     mode,
-    ledgerId: paidFrom?.id ?? '',
+    ledgerId: autoPaidFrom?.id ?? '',
     chequeNumber: reference,
     direction: 'issued',
   });
@@ -107,7 +120,7 @@ export function PaymentFormPage() {
     }
   }
 
-  function toInput(): PaymentInput {
+  function toInput(paidFromLedgerId = autoPaidFrom?.id ?? ''): PaymentInput {
     const chequeDateIso =
       mode === 'cheque' && chequeDate
         ? chequeDate.isValid()
@@ -121,7 +134,7 @@ export function PaymentFormPage() {
       reference: reference.trim(),
       bankReference: mode === 'cheque' ? bankReference.trim() : '',
       chequeDate: chequeDateIso,
-      paidFromLedgerId: paidFrom?.id ?? '',
+      paidFromLedgerId,
       narration: narration.trim(),
       allocations: openBills.map((bill) => ({
         billId: bill.billId,
@@ -135,12 +148,32 @@ export function PaymentFormPage() {
     (allocation) => allocation.amountPaise > 0,
   ).length;
   const total = paymentTotal(input.allocations.filter((allocation) => allocation.amountPaise > 0));
-  const recommendedPayFrom = findBankOrCashLedger(ledgers, mode);
+  const totalLabours = openBills.reduce((sum, bill) => sum + (bill.totalLabours ?? 0), 0);
+  const totalHoursCenti = openBills.reduce((sum, bill) => sum + (bill.totalHoursCenti ?? 0), 0);
+  const totalBillPaise = openBills.reduce((sum, bill) => sum + bill.totalPaise, 0);
+  const totalPaidPaise = openBills.reduce((sum, bill) => sum + (bill.paidPaise ?? 0), 0);
+  const totalOutstandingPaise = openBills.reduce((sum, bill) => sum + bill.outstandingPaise, 0);
   const modeLabel = PAYMENT_MODES.find((option) => option.value === mode)?.label ?? mode;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fieldErrors = validatePayment(input, openBills);
+    setErrors({});
+    setSaving(true);
+    let submitInput: PaymentInput;
+    try {
+      const resolved = await resolveCashOrBankLedger(availableLedgers, mode, () =>
+        ensureDefaultLedgers(company.id),
+      );
+      if (resolved.ledgers !== availableLedgers) {
+        setAvailableLedgers([...resolved.ledgers]);
+      }
+      submitInput = toInput(resolved.ledger?.id ?? '');
+    } catch {
+      setErrors({ form: UNREACHABLE });
+      setSaving(false);
+      return;
+    }
+    const fieldErrors = validatePayment(submitInput, openBills);
     for (const file of pendingEvidence) {
       const fileProblems = validateDocumentUpload({
         category: 'receipt',
@@ -155,8 +188,12 @@ export function PaymentFormPage() {
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
-        form: fieldErrors.allocations ?? 'Check the highlighted fields.',
+        form:
+          fieldErrors.allocations ??
+          fieldErrors.paidFromLedgerId ??
+          'Check the highlighted fields.',
       });
+      setSaving(false);
       return;
     }
     const okToProceed = await duplicateCheck.verifyBeforeSubmit();
@@ -164,12 +201,11 @@ export function PaymentFormPage() {
       setErrors({
         form: 'Duplicate cheque number detected. Tick the confirmation box or enter a different cheque number.',
       });
+      setSaving(false);
       return;
     }
-    setSaving(true);
-    setErrors({});
     try {
-      const payment = await createPayment(company.id, input);
+      const payment = await createPayment(company.id, submitInput);
       for (const file of pendingEvidence) {
         await uploadPaymentAttachment(company.id, payment.id, {
           category: 'receipt',
@@ -216,7 +252,7 @@ export function PaymentFormPage() {
               <FormStepBadge
                 step={1}
                 title="Who & how you paid"
-                subtitle="Pick the supplier, payment date, and the bank or cash account you paid from."
+                subtitle="Pick the supplier, payment date, and how you paid."
               />
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
@@ -280,37 +316,8 @@ export function PaymentFormPage() {
                   onChange={(event) => setReference(event.target.value)}
                   error={Boolean(errors.reference)}
                   helperText={errors.reference ?? PLAIN_HELP.reference}
-                  sx={{ minWidth: { xs: 0, sm: 220 } }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
                 />
-                <Box sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 240 } }}>
-                  <Autocomplete
-                    options={ledgers}
-                    value={paidFrom}
-                    onChange={(_, next) => setPaidFrom(next)}
-                    getOptionLabel={(ledger) => ledger.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        label="Pay from"
-                        required
-                        error={Boolean(errors.paidFromLedgerId)}
-                        helperText={errors.paidFromLedgerId ?? 'The cash or bank ledger paid from'}
-                      />
-                    )}
-                  />
-                  {recommendedPayFrom && !paidFrom && (
-                    <Box sx={{ mt: 0.75 }}>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => setPaidFrom(recommendedPayFrom)}
-                      >
-                        Use recommended account
-                      </Button>
-                    </Box>
-                  )}
-                </Box>
               </Stack>
               {mode === 'cheque' && (
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -393,15 +400,17 @@ export function PaymentFormPage() {
               )}
             </Stack>
             <TableContainer>
-              <Table aria-label="Bill allocation" sx={{ minWidth: 680 }}>
+              <Table aria-label="Bill allocation" sx={{ minWidth: 880 }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell>Invoice no.</TableCell>
+                    <TableCell>Project</TableCell>
                     <TableCell>Invoice date</TableCell>
-                    <TableCell>Due date</TableCell>
+                    <TableCell align="right">Labours</TableCell>
+                    <TableCell align="right">Total OT hrs</TableCell>
                     <TableCell align="right">Bill total</TableCell>
+                    <TableCell align="right">Total paid</TableCell>
                     <TableCell align="right">Outstanding</TableCell>
-                    <TableCell align="right" sx={{ width: 220 }}>
+                    <TableCell align="right" sx={{ width: 200 }}>
                       Pay now (₹)
                     </TableCell>
                     <TableCell aria-label="Actions" />
@@ -410,7 +419,7 @@ export function PaymentFormPage() {
                 <TableBody>
                   {openBills.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={7}>
+                      <TableCell colSpan={9}>
                         <Typography color="text.secondary">
                           {!supplier
                             ? 'Choose a supplier to see their unpaid bills.'
@@ -425,10 +434,18 @@ export function PaymentFormPage() {
                     const error = errors[`allocations.${index}.amountPaise`];
                     return (
                       <TableRow key={bill.billId}>
-                        <TableCell>{bill.supplierInvoiceNumber}</TableCell>
+                        <TableCell>{bill.projectName || bill.supplierInvoiceNumber}</TableCell>
                         <TableCell>{formatIsoDate(bill.invoiceDate)}</TableCell>
-                        <TableCell>{formatIsoDate(bill.dueDate)}</TableCell>
+                        <TableCell align="right">
+                          {bill.totalLabours != null ? bill.totalLabours : '—'}
+                        </TableCell>
+                        <TableCell align="right">
+                          {bill.totalHoursCenti != null
+                            ? `${formatHoursCenti(bill.totalHoursCenti)} hrs`
+                            : '—'}
+                        </TableCell>
                         <TableCell align="right">{formatPaise(bill.totalPaise)}</TableCell>
+                        <TableCell align="right">{formatPaise(bill.paidPaise ?? 0)}</TableCell>
                         <TableCell align="right">{formatPaise(bill.outstandingPaise)}</TableCell>
                         <TableCell align="right">
                           <TextField
@@ -465,19 +482,60 @@ export function PaymentFormPage() {
                   })}
                 </TableBody>
                 <TableFooter>
-                  <TableRow>
-                    <TableCell colSpan={5} align="right">
-                      <Typography variant="subtitle1" component="span">
-                        Payment total
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Typography variant="subtitle1" component="span" aria-label="Payment total">
-                        {formatPaise(total)}
-                      </Typography>
-                    </TableCell>
-                    <TableCell />
-                  </TableRow>
+                  {openBills.length > 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={2}>
+                        <Typography variant="subtitle1" component="span">
+                          Totals
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle2" component="span">
+                          {totalLabours > 0 ? totalLabours : '—'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle2" component="span">
+                          {totalHoursCenti > 0 ? `${formatHoursCenti(totalHoursCenti)} hrs` : '—'}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle2" component="span">
+                          {formatPaise(totalBillPaise)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle2" component="span">
+                          {formatPaise(totalPaidPaise)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle2" component="span">
+                          {formatPaise(totalOutstandingPaise)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle1" component="span" aria-label="Payment total">
+                          {formatPaise(total)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                  ) : (
+                    <TableRow>
+                      <TableCell colSpan={7} align="right">
+                        <Typography variant="subtitle1" component="span">
+                          Payment total
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">
+                        <Typography variant="subtitle1" component="span" aria-label="Payment total">
+                          {formatPaise(total)}
+                        </Typography>
+                      </TableCell>
+                      <TableCell />
+                    </TableRow>
+                  )}
                 </TableFooter>
               </Table>
             </TableContainer>
@@ -491,7 +549,7 @@ export function PaymentFormPage() {
             }
           >
             {total > 0
-              ? `You are paying ${formatPaise(total)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${paidFrom ? paidFrom.name : 'your chosen account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
+              ? `You are paying ${formatPaise(total)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
               : 'Pick a supplier and click Pay in full (or type an amount) on any open bill above to see a plain-English summary.'}
           </PlainMoneySummary>
 

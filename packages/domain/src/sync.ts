@@ -10,7 +10,6 @@ import {
   evaluateLowPettyCashAlerts,
   evaluateOverduePayableAlerts,
   evaluateOverdueReceivableAlerts,
-  evaluatePendingApprovalAlerts,
   normalizeUserAlertPreferences,
   type AlertItem,
   type BudgetOverrunProjectInput,
@@ -30,12 +29,6 @@ import {
   type AgeingInvoiceInput,
   type AgeingReport,
 } from './ageing';
-import {
-  approvalBlocker,
-  approvalDocumentLabel,
-  type ApprovalRequest,
-  type ApprovalWorkflow,
-} from './approval';
 import type { AuditEntityType, AuditEntry } from './audit';
 import { buildBalanceSheet, type BalanceSheet } from './balance-sheet';
 import {
@@ -104,12 +97,10 @@ import {
   type IsoDate,
   type ReportRange,
 } from './financial-year';
-import { calculateMilestoneAmountPaise } from './milestone';
 import {
   buildOwnerDashboard,
   type OwnerDashboardCompanyOption,
   type OwnerDashboardCompanySnapshot,
-  type OwnerDashboardPendingAction,
   type OwnerDashboardProjectSummary,
   type OwnerDashboardResponse,
 } from './owner-dashboard';
@@ -143,7 +134,7 @@ import {
 import type { OpeningBalances, TrialBalance, TrialBalanceRow } from './opening-balance';
 import { partyLabel, type Party } from './party';
 import type { DocumentCategory, StoredDocument } from './party-document';
-import { buildPartyLedger, type PartyLedger } from './party-ledger';
+import { buildPartyLedger, partySide, type PartyAccountSide, type PartyLedger } from './party-ledger';
 import type { PayableBill } from './payables';
 import type { OpenBill, Payment, PaymentSummary } from './payment';
 import type { PeriodClose } from './period-close';
@@ -192,10 +183,12 @@ import {
 } from './reimbursement';
 import {
   canRolePostOffline,
+  isVoucherBefore,
   isVoucherDirectlyInProjectScope,
   voucherTotals,
   type NumberingRule,
   type Voucher,
+  type VoucherPartyBalance,
   type VoucherSummary,
 } from './voucher';
 import type { CompanyRole } from './users';
@@ -203,7 +196,7 @@ import type { CompanyRole } from './users';
 export interface SyncStatus {
   /** True when the desktop app cannot reach any configured LedgerWorks server. */
   offline: boolean;
-  /** True when an approved device has downloaded data and can sign in offline. */
+  /** True when an active device has downloaded data and can sign in offline. */
   offlineReady: boolean;
   /** True while a sync download or outbox push is running. */
   syncing: boolean;
@@ -292,15 +285,12 @@ export function attachmentRetryDelayMs(attempts: number): number {
 export const SYNC_COMMAND_TYPES = [
   'bill.create',
   'bill.update',
-  'bill.submit',
   'voucher.create',
   'voucher.update',
   'voucher.delete',
   'voucher.post',
-  'voucher.submit',
   'invoice.create',
   'invoice.update',
-  'invoice.submit',
   'party.create',
   'party.update',
   'expense_category.create',
@@ -311,10 +301,8 @@ export const SYNC_COMMAND_TYPES = [
   'employee_grade.update',
   'expense.create',
   'expense.update',
-  'expense.submit',
   'claim.create',
   'claim.update',
-  'claim.submit',
   'attendance.create',
 ] as const;
 
@@ -331,19 +319,14 @@ export function syncCommandPermission(type: SyncCommandType): {
 } {
   switch (type) {
     case 'bill.create':
-    case 'bill.submit':
     case 'voucher.create':
-    case 'voucher.submit':
     case 'invoice.create':
-    case 'invoice.submit':
     case 'party.create':
     case 'expense_category.create':
     case 'expense_policy.create':
     case 'employee_grade.create':
     case 'expense.create':
-    case 'expense.submit':
     case 'claim.create':
-    case 'claim.submit':
       return { area: 'accounting', action: 'create' };
     case 'attendance.create':
       return { area: 'projects', action: 'edit' };
@@ -387,8 +370,8 @@ export interface OutboxCommand {
 /**
  * Counts distinct unsynced posted entries per company from queued outbox commands.
  * Creating and posting a voucher offline enqueues both `voucher.create` and `voucher.post`
- * for the same `entityId`, which counts as 1 unsynced posted entry; unposted drafts and
- * approval submissions (`voucher.create`, `voucher.submit`, `bill.*`, `invoice.*`, `party.*`)
+ * for the same `entityId`, which counts as 1 unsynced posted entry; unposted drafts
+ * (`voucher.create`, `bill.*`, `invoice.*`, `party.*`)
  * do not affect posted accounting reports and are excluded.
  */
 export function countUnsyncedPostedByCompany(
@@ -496,9 +479,7 @@ export interface SyncIssue {
   availableFixes: SyncIssueFixAction[];
   /** True when the entity was originally created offline in the rejected batch. */
   createdOffline: boolean;
-  /** True when the offline batch also submitted the draft for approval. */
-  submitAfterSave: boolean;
-  /** Original input/command data needed to re-date or overwrite and resubmit. */
+  /** Original input/command data needed to re-date or overwrite and retry. */
   payload: unknown;
   /** Brief human-readable summary of the user's offline version (for conflicts). */
   offlineSummary: string | null;
@@ -537,7 +518,6 @@ export function classifySyncRejection(options: {
   ) {
     const canRedate =
       commandType === 'voucher.post' ||
-      commandType === 'voucher.submit' ||
       commandType === 'voucher.create' ||
       commandType === 'voucher.update';
     return {
@@ -556,12 +536,7 @@ export function classifySyncRejection(options: {
         commandType === 'expense_policy.update' ||
         commandType === 'employee_grade.update' ||
         commandType === 'expense.update' ||
-        commandType === 'claim.update' ||
-        commandType === 'bill.submit' ||
-        commandType === 'voucher.submit' ||
-        commandType === 'invoice.submit' ||
-        commandType === 'expense.submit' ||
-        commandType === 'claim.submit');
+        commandType === 'claim.update');
     return {
       category: 'draft_conflict',
       availableFixes: canOverwrite ? ['overwrite', 'discard'] : ['discard'],
@@ -659,8 +634,6 @@ export interface SyncCompanyData {
   reimbursementPayments: EmployeeReimbursement[];
   pettyCashFunds: PettyCashFund[];
   pettyCashAttachments: Record<string, StoredDocument[]>;
-  approvalWorkflows: ApprovalWorkflow[];
-  approvalRequests: ApprovalRequest[];
   auditEntries: SyncedAuditRecord[];
 }
 
@@ -699,7 +672,6 @@ export const SYNC_ENTITY_COLLECTIONS = [
   'employeeAdvances',
   'reimbursementPayments',
   'pettyCashFunds',
-  'approvalRequests',
   'auditEntries',
 ] as const;
 
@@ -719,7 +691,6 @@ export interface SyncCompanyMeta {
   expenseAttachments: Record<string, StoredDocument[]>;
   claimAttachments: Record<string, StoredDocument[]>;
   pettyCashAttachments: Record<string, StoredDocument[]>;
-  approvalWorkflows: ApprovalWorkflow[];
 }
 
 export interface SyncCompanyMembershipUpdate {
@@ -952,25 +923,6 @@ export function scopeCompanyDataToProjects(data: SyncCompanyData): SyncCompanyDa
     ),
   );
 
-  const approvalRequests = data.approvalRequests.filter((request) => {
-    switch (request.documentType) {
-      case 'bill':
-        return inScopeBillIds.has(request.documentId);
-      case 'invoice':
-        return inScopeInvoiceIds.has(request.documentId);
-      case 'netting':
-        return inScopeNettingIds.has(request.documentId);
-      case 'journal':
-        return inScopeVoucherIds.has(request.documentId);
-      case 'payment':
-        return inScopePaymentIds.has(request.documentId);
-      case 'expense':
-        return inScopeExpenseIds.has(request.documentId);
-      case 'claim':
-        return inScopeClaimIds.has(request.documentId);
-    }
-  });
-
   const auditEntries = data.auditEntries.filter((record) => {
     switch (record.entityType) {
       case 'project':
@@ -1012,7 +964,6 @@ export function scopeCompanyDataToProjects(data: SyncCompanyData): SyncCompanyDa
       case 'intercompany':
         return false;
       case 'accounting_period':
-      case 'approval_workflow':
       case 'company':
       case 'dimension_value':
       case 'employee_grade':
@@ -1060,7 +1011,6 @@ export function scopeCompanyDataToProjects(data: SyncCompanyData): SyncCompanyDa
     reimbursementPayments,
     pettyCashFunds,
     pettyCashAttachments,
-    approvalRequests,
     auditEntries,
   };
 }
@@ -1380,10 +1330,130 @@ export function buildOfflinePartyLedger(
   if (!data.parties.some((party) => party.id === partyId)) return null;
   const natureById = new Map(data.ledgers.map((ledger) => [ledger.id, ledger.nature]));
   const nameById = new Map(data.ledgers.map((ledger) => [ledger.id, ledger.name]));
+  const projectNameById = new Map(data.projects.map((project) => [project.id, project.name]));
+  const invoiceProjectById = new Map(
+    data.invoices
+      .filter((invoice): invoice is typeof invoice & { projectId: string } =>
+        Boolean(invoice.projectId),
+      )
+      .map((invoice) => [invoice.id, invoice.projectId]),
+  );
+
+  const addUniqueText = (map: Map<string, string[]>, key: string, raw: string | null | undefined) => {
+    const value = (raw ?? '').trim();
+    if (!value) return;
+    const list = map.get(key) ?? [];
+    const lower = value.toLowerCase();
+    if (!list.some((item) => item.toLowerCase() === lower)) {
+      list.push(value);
+      map.set(key, list);
+    }
+  };
+
+  const projectNamesByBill = new Map<string, Set<string>>();
+  const activitiesByBill = new Map<string, string[]>();
+  const workersByBill = new Map<string, number>();
+
+  const addBillProject = (billId: string, name: string | undefined) => {
+    if (!name) return;
+    const set = projectNamesByBill.get(billId) ?? new Set<string>();
+    set.add(name);
+    projectNamesByBill.set(billId, set);
+  };
+
+  for (const project of data.projects) {
+    for (const entry of project.attendance ?? []) {
+      if (!entry.billedBillId) continue;
+      addBillProject(entry.billedBillId, project.name);
+      addUniqueText(activitiesByBill, entry.billedBillId, entry.activity);
+      workersByBill.set(entry.billedBillId, (workersByBill.get(entry.billedBillId) ?? 0) + entry.workers);
+    }
+  }
+  for (const bill of data.bills) {
+    for (const line of bill.lines) {
+      if (line.projectId) {
+        addBillProject(bill.id, projectNameById.get(line.projectId));
+      }
+    }
+  }
+
+  const projectNamesByVoucher = new Map<string, Set<string>>();
+  const workTypesByVoucher = new Map<string, string[]>();
+  const workersByVoucher = new Map<string, number>();
+
+  const addVoucherProject = (voucherId: string | undefined | null, name: string | undefined) => {
+    if (!voucherId || !name) return;
+    const set = projectNamesByVoucher.get(voucherId) ?? new Set<string>();
+    set.add(name);
+    projectNamesByVoucher.set(voucherId, set);
+  };
+  const linkVoucherToBill = (voucherId: string | undefined | null, billId: string | null, includeWorkers: boolean) => {
+    if (!voucherId || !billId) return;
+    for (const name of projectNamesByBill.get(billId) ?? []) {
+      addVoucherProject(voucherId, name);
+    }
+    for (const activity of activitiesByBill.get(billId) ?? []) {
+      addUniqueText(workTypesByVoucher, voucherId, activity);
+    }
+    if (includeWorkers) {
+      const count = workersByBill.get(billId);
+      if (count != null) {
+        workersByVoucher.set(voucherId, (workersByVoucher.get(voucherId) ?? 0) + count);
+      }
+    }
+  };
+
+  for (const voucher of data.vouchers) {
+    if (voucher.status !== 'posted') continue;
+    for (const line of voucher.lines) {
+      if (line.dimensions.project) {
+        addVoucherProject(voucher.id, projectNameById.get(line.dimensions.project));
+      }
+    }
+  }
+  for (const bill of data.bills) {
+    linkVoucherToBill(bill.voucher?.id, bill.id, true);
+  }
+  for (const payment of data.payments) {
+    for (const allocation of payment.allocations) {
+      linkVoucherToBill(payment.voucher?.id, allocation.billId, false);
+    }
+  }
+  for (const invoice of data.invoices) {
+    if (invoice.projectId) {
+      addVoucherProject(invoice.voucher?.id, projectNameById.get(invoice.projectId));
+    }
+  }
+  for (const receipt of data.receipts) {
+    if (receipt.projectId) {
+      addVoucherProject(receipt.voucher?.id, projectNameById.get(receipt.projectId));
+    }
+    for (const allocation of receipt.allocations) {
+      const invProjectId = invoiceProjectById.get(allocation.invoiceId);
+      if (invProjectId) {
+        addVoucherProject(receipt.voucher?.id, projectNameById.get(invProjectId));
+      }
+    }
+  }
+  for (const netting of data.nettings) {
+    linkVoucherToBill(netting.voucher?.id, netting.payable.billId, false);
+    if (netting.receivable.invoiceId) {
+      const invProjectId = invoiceProjectById.get(netting.receivable.invoiceId);
+      if (invProjectId) {
+        addVoucherProject(netting.voucher?.id, projectNameById.get(invProjectId));
+      }
+    }
+  }
+
   const lines = data.vouchers
     .filter((voucher) => voucher.status === 'posted')
-    .flatMap((voucher) =>
-      voucher.lines
+    .flatMap((voucher) => {
+      const projectSet = projectNamesByVoucher.get(voucher.id);
+      const workTypes = workTypesByVoucher.get(voucher.id);
+      const projectName = projectSet && projectSet.size > 0 ? [...projectSet].join(', ') : null;
+      const workType = workTypes && workTypes.length > 0 ? workTypes.join(', ') : null;
+      const workers = workersByVoucher.get(voucher.id) ?? null;
+      return voucher.lines
         .filter((line) => line.partyId === partyId)
         .map((line) => ({
           voucherId: voucher.id,
@@ -1396,8 +1466,11 @@ export function buildOfflinePartyLedger(
           ledgerNature: natureById.get(line.ledgerId) ?? ('asset' as LedgerNature),
           debitPaise: line.debitPaise,
           creditPaise: line.creditPaise,
-        })),
-    );
+          projectName,
+          workType,
+          workers,
+        }));
+    });
   return buildPartyLedger(lines);
 }
 
@@ -1414,6 +1487,82 @@ export function buildOfflineVoucherSummaries(data: SyncCompanyData): VoucherSumm
       narration: voucher.narration,
       totalPaise: voucherTotals(voucher.lines).debit,
     }));
+}
+
+/**
+ * Computes Old balance -> Received/Paid -> Total new balance snapshots for party lines on
+ * offline receipt and payment vouchers using cached posted vouchers prior to `voucher`.
+ */
+export function attachOfflineVoucherPartyBalances(
+  data: SyncCompanyData,
+  voucher: Voucher,
+): Voucher {
+  if (voucher.type !== 'receipt' && voucher.type !== 'payment') return voucher;
+  const ledgerNatureById = new Map(data.ledgers.map((ledger) => [ledger.id, ledger.nature]));
+  const partyNameById = new Map(data.parties.map((party) => [party.id, partyLabel(party)]));
+  const grouped = new Map<
+    string,
+    {
+      partyId: string;
+      partyName: string;
+      side: PartyAccountSide;
+      voucherDebitPaise: number;
+      voucherCreditPaise: number;
+    }
+  >();
+
+  for (const line of voucher.lines) {
+    if (!line.partyId) continue;
+    const nature = ledgerNatureById.get(line.ledgerId);
+    if (!nature) continue;
+    const side = partySide(nature);
+    if (side !== 'receivable' && side !== 'payable') continue;
+    const key = `${line.partyId}:${side}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.voucherDebitPaise += line.debitPaise;
+      existing.voucherCreditPaise += line.creditPaise;
+    } else {
+      grouped.set(key, {
+        partyId: line.partyId,
+        partyName: line.partyName ?? partyNameById.get(line.partyId) ?? line.partyId,
+        side,
+        voucherDebitPaise: line.debitPaise,
+        voucherCreditPaise: line.creditPaise,
+      });
+    }
+  }
+
+  if (grouped.size === 0) return voucher;
+
+  const oldBalanceByKey = new Map<string, number>();
+  for (const candidate of data.vouchers) {
+    if (!isVoucherBefore(candidate, voucher)) continue;
+    for (const line of candidate.lines) {
+      if (!line.partyId) continue;
+      const nature = ledgerNatureById.get(line.ledgerId);
+      if (!nature) continue;
+      const side = partySide(nature);
+      const key = `${line.partyId}:${side}`;
+      if (!grouped.has(key)) continue;
+      oldBalanceByKey.set(key, (oldBalanceByKey.get(key) ?? 0) + line.debitPaise - line.creditPaise);
+    }
+  }
+
+  const partyBalances: VoucherPartyBalance[] = [...grouped.entries()].map(([key, item]) => {
+    const oldBalancePaise = oldBalanceByKey.get(key) ?? 0;
+    return {
+      partyId: item.partyId,
+      partyName: item.partyName,
+      side: item.side,
+      oldBalancePaise,
+      voucherDebitPaise: item.voucherDebitPaise,
+      voucherCreditPaise: item.voucherCreditPaise,
+      newBalancePaise: oldBalancePaise + item.voucherDebitPaise - item.voucherCreditPaise,
+    };
+  });
+
+  return { ...voucher, partyBalances };
 }
 
 export function buildOfflineBillSummaries(data: SyncCompanyData): BillSummary[] {
@@ -1476,6 +1625,25 @@ export function buildOfflinePayables(data: SyncCompanyData): PayableBill[] {
 
 export function buildOfflineOpenBills(data: SyncCompanyData, partyId: string): OpenBill[] {
   const voucherById = new Map(data.vouchers.map((voucher) => [voucher.id, voucher]));
+  const projectNameById = new Map(data.projects.map((project) => [project.id, project.name]));
+  const attendanceByBillId = new Map<
+    string,
+    { workers: number; hoursCenti: number; projectNames: Set<string> }
+  >();
+  for (const project of data.projects) {
+    for (const entry of project.attendance ?? []) {
+      if (!entry.billedBillId) continue;
+      const current = attendanceByBillId.get(entry.billedBillId) ?? {
+        workers: 0,
+        hoursCenti: 0,
+        projectNames: new Set<string>(),
+      };
+      current.workers += entry.workers;
+      current.hoursCenti += entry.hoursCenti;
+      if (project.name) current.projectNames.add(project.name);
+      attendanceByBillId.set(entry.billedBillId, current);
+    }
+  }
   return data.bills
     .filter((bill) => bill.status === 'posted' && bill.partyId === partyId)
     .sort(
@@ -1486,6 +1654,13 @@ export function buildOfflineOpenBills(data: SyncCompanyData, partyId: string): O
       const payableLine = voucher?.lines.find(
         (line) => line.creditPaise > 0 && line.partyId === bill.partyId,
       );
+      const attendance = attendanceByBillId.get(bill.id);
+      const projectNames = new Set<string>(attendance?.projectNames ?? []);
+      for (const line of bill.lines) {
+        if (!line.projectId) continue;
+        const name = projectNameById.get(line.projectId);
+        if (name) projectNames.add(name);
+      }
       return {
         billId: bill.id,
         partyId: bill.partyId,
@@ -1493,8 +1668,12 @@ export function buildOfflineOpenBills(data: SyncCompanyData, partyId: string): O
         invoiceDate: bill.invoiceDate,
         dueDate: bill.dueDate,
         totalPaise: bill.totalPaise,
+        paidPaise: bill.paidPaise,
         outstandingPaise: billOutstanding(bill),
         payableLedgerId: payableLine?.ledgerId ?? '',
+        projectName: projectNames.size > 0 ? [...projectNames].join(', ') : null,
+        totalLabours: attendance ? attendance.workers : null,
+        totalHoursCenti: attendance ? attendance.hoursCenti : null,
       };
     })
     .filter((bill) => bill.outstandingPaise > 0);
@@ -1893,41 +2072,6 @@ export function buildOfflineAgeingReport(
   };
 }
 
-export function buildOfflineApprovalInbox(
-  data: SyncCompanyData,
-  userId: string,
-): ApprovalRequest[] {
-  const user = { id: userId, role: data.summary.role };
-  const policies = data.expensePolicies ?? [];
-  const claimMap = new Map(data.expenseClaims.map((claim) => [claim.id, claim]));
-  const expenseMap = new Map(data.officeExpenses.map((expense) => [expense.id, expense]));
-  return data.approvalRequests
-    .filter(
-      (candidate) => candidate.status === 'pending' && approvalBlocker(candidate, user) === null,
-    )
-    .map((candidate) => {
-      if (candidate.documentType === 'claim') {
-        const claim = claimMap.get(candidate.documentId);
-        if (claim) {
-          const flags =
-            claim.policyFlags ?? evaluateClaimPolicy(claim, claim.employeeGradeId, policies).flags;
-          return { ...candidate, policyFlags: flags };
-        }
-      } else if (candidate.documentType === 'expense') {
-        const expense = expenseMap.get(candidate.documentId);
-        if (expense) {
-          const attachmentCount =
-            expense.attachmentCount ?? data.expenseAttachments[expense.id]?.length ?? 0;
-          const flags =
-            expense.policyFlags ??
-            evaluateOfficeExpensePolicy(expense, policies, attachmentCount).flags;
-          return { ...candidate, policyFlags: flags };
-        }
-      }
-      return candidate;
-    });
-}
-
 export function buildOfflineProjects(data: SyncCompanyData, userId: string): Project[] {
   const visible = isProjectScoped(data.summary.role)
     ? data.projects.filter((project) => project.members.some((member) => member.userId === userId))
@@ -2178,7 +2322,7 @@ export function buildOfflinePayableClaims(
       purpose: claim.purpose,
       origin: claim.origin,
       destination: claim.destination,
-      status: claim.status as 'approved' | 'posted',
+      status: claim.status as 'draft' | 'posted',
       totalPaise: claim.totalPaise,
       advanceAppliedPaise: claim.advanceAppliedPaise ?? 0,
       payablePaise: claimSettlementPayablePaise(claim),
@@ -2896,45 +3040,6 @@ export function buildOfflineOwnerDashboard(
       }
     }
 
-    const pendingApprovals = data.approvalRequests.filter((req) => req.status === 'pending');
-    const pendingVariations = data.projects.flatMap((project) =>
-      (project.variations ?? [])
-        .filter((variation) => variation.status === 'pending')
-        .map((variation) => ({ project, variation })),
-    );
-    const pendingMilestones = data.projects.flatMap((project) =>
-      (project.milestones ?? [])
-        .filter((milestone) => milestone.status === 'claim_submitted')
-        .map((milestone) => ({ project, milestone })),
-    );
-
-    const pendingActions: OwnerDashboardPendingAction[] = [
-      ...pendingApprovals.map((req) => ({
-        id: req.id,
-        kind: 'approval' as const,
-        title: req.title,
-        subtitle: `${approvalDocumentLabel(req.documentType)} · Submitted by ${req.submittedByName}`,
-        amountPaise: req.amountPaise,
-        path: `/c/${data.summary.id}/approvals`,
-      })),
-      ...pendingVariations.map(({ project, variation }) => ({
-        id: variation.id,
-        kind: 'variation' as const,
-        title: `${variation.variationNumber} — ${variation.title}`,
-        subtitle: `Variation · ${project.code} — ${project.name}`,
-        amountPaise: variation.amountPaise,
-        path: `/c/${data.summary.id}/projects/${project.id}`,
-      })),
-      ...pendingMilestones.map(({ project, milestone }) => ({
-        id: milestone.id,
-        kind: 'milestone' as const,
-        title: `Milestone ${milestone.sequenceNo} — ${milestone.title}`,
-        subtitle: `Claim submitted · ${project.code} — ${project.name}`,
-        amountPaise: calculateMilestoneAmountPaise(project.contractValuePaise, milestone.percentageBp),
-        path: `/c/${data.summary.id}/projects/${project.id}`,
-      })),
-    ];
-
     return {
       companyId: data.summary.id,
       companyCode: data.summary.code,
@@ -2956,10 +3061,6 @@ export function buildOfflineOwnerDashboard(
       projectBilledRevenuePaise,
       projectDirectCostsPaise,
       projectAllocatedOverheadsPaise,
-      pendingApprovalsCount: pendingApprovals.length,
-      pendingVariationsCount: pendingVariations.length,
-      pendingMilestonesCount: pendingMilestones.length,
-      pendingActions,
       projects: projectSummaries,
     };
   });
@@ -2970,8 +3071,6 @@ export function buildOfflineOwnerDashboard(
       companiesList,
       selectedCompanyIds: targetData.map((data) => data.summary.id),
       companySnapshots,
-      pendingIntercompanyCount: 0,
-      pendingIntercompany: [],
       asAtDate,
       fromDate,
       toDate,
@@ -3208,25 +3307,6 @@ export function buildOfflineAlerts(
             bill.retentionReleasedPaise ??
             (bill.retentionReleases ?? []).reduce((sum, rel) => sum + rel.amountPaise, 0),
         })),
-        assignedProjectIds,
-      }),
-      ...evaluatePendingApprovalAlerts({
-        company,
-        userId,
-        requests: data.approvalRequests,
-        variations: data.projects.flatMap((project) =>
-          (project.variations ?? []).map((variation) => ({
-            id: variation.id,
-            projectId: project.id,
-            projectCode: project.code,
-            projectName: project.name,
-            variationNumber: variation.variationNumber,
-            variationDate: variation.variationDate,
-            title: variation.title,
-            amountPaise: variation.amountPaise,
-            status: variation.status,
-          })),
-        ),
         assignedProjectIds,
       }),
       ...evaluateLowPettyCashAlerts({

@@ -63,7 +63,7 @@ test.describe('F1.03 Voucher numbering', () => {
     ownerApi = await apiAs(playwright, owner);
     company = await createCompanyViaApi(ownerApi, 'Numbering');
     admin = createUser('num-admin');
-    grantCompany(admin.email, company.code);
+    grantCompany(admin.email, company.code, 'company_admin');
     const accountant = createUser('num-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     accountantApi = await apiAs(playwright, accountant);
@@ -99,9 +99,8 @@ test.describe('F1.03 Voucher numbering', () => {
       select id from v`);
   }
 
-  /** Numbering is about posting, not roles: the Owner posts drafts directly. */
   async function post(voucherId: string) {
-    return ownerApi.post(`/api/c/${company.id}/vouchers/${voucherId}/post`);
+    return accountantApi.post(`/api/c/${company.id}/vouchers/${voucherId}/post`);
   }
 
   async function postOk(voucherId: string) {

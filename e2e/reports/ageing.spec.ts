@@ -102,19 +102,18 @@ test.describe('F2.17 AP and AR ageing reports', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let otherCompany: Company;
   let accountant: TestUser;
   let towerA: Project;
   let bridgeB: Project;
   let materials: Ledger;
-  let creditors: Ledger;
-  let tdsPayable: Ledger;
   let bank: Ledger;
   let revenue: Ledger;
   let salesReturns: Ledger;
   let debtors: Ledger;
+  let payable: Ledger;
+  let tdsPayable: Ledger;
   let retentionAsset: Ledger;
   let steelSupplier: Party;
   let plumbingContractor: Party;
@@ -155,9 +154,7 @@ test.describe('F2.17 AP and AR ageing reports', () => {
     accountant = createUser('ageing-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     grantCompany(accountant.email, otherCompany.code, 'accountant');
-    const approver = createUser('ageing-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     // Ensure invoice dates up to 110 days before today fall inside an open financial year.
     const years = (await (
@@ -191,15 +188,15 @@ test.describe('F2.17 AP and AR ageing reports', () => {
       expect(response.status()).toBe(201);
       return (await response.json()) as Ledger;
     };
-    [materials, creditors, tdsPayable, bank, revenue, salesReturns, debtors, retentionAsset] =
+    [materials, bank, revenue, salesReturns, debtors, payable, tdsPayable, retentionAsset] =
       await Promise.all([
         createLedger('Site materials', 'expense'),
-        createLedger('Sundry creditors', 'liability'),
-        createLedger('TDS 194C payable', 'liability'),
         createLedger('SBI current account', 'asset'),
         createLedger('Contract revenue', 'income'),
         createLedger('Billing adjustments', 'income'),
         createLedger('Sundry debtors', 'asset'),
+        createLedger('Trade payables', 'liability'),
+        createLedger('TDS payable', 'liability'),
         createLedger('Retention receivable', 'asset'),
       ]);
 
@@ -247,23 +244,17 @@ test.describe('F2.17 AP and AR ageing reports', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const draft = (await created.json()) as Bill;
-      const submitted = (await (
-        await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/submit`)
-      ).json()) as Bill;
-      const approved = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status()).toBe(200);
-      const posted = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {
+      const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {
         data: {
-          payableLedgerId: creditors.id,
+          payableLedgerId: payable.id,
           taxLedgerId: null,
-          tdsLedgerId: input.tdsSection ? tdsPayable.id : null,
+          tdsLedgerId: input.tdsRateBp ? tdsPayable.id : null,
         },
       });
-      expect(posted.status(), await posted.text()).toBe(200);
-      return (await posted.json()) as Bill;
+      expect(postRes.status(), await postRes.text()).toBe(200);
+      const loaded = (await postRes.json()) as Bill;
+      expect(loaded.status).toBe('posted');
+      return loaded;
     };
 
     // AP sample bills across all five ageing buckets:
@@ -349,7 +340,7 @@ test.describe('F2.17 AP and AR ageing reports', () => {
         narration: '',
         lines: [
           {
-            description: 'Unapproved delivery',
+            description: 'Draft delivery',
             ledgerId: materials.id,
             quantityMilli: 1000,
             ratePaise: 99_000 * 100,
@@ -394,14 +385,6 @@ test.describe('F2.17 AP and AR ageing reports', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const draft = (await created.json()) as Invoice;
-      const submitted = (await (
-        await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/submit`)
-      ).json()) as Invoice;
-      const approved = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status()).toBe(200);
       const posted = await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/post`, {
         data: {
           receivableLedgerId: debtors.id,
@@ -516,7 +499,6 @@ test.describe('F2.17 AP and AR ageing reports', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('sample bills and invoices land in the right ageing buckets by party', async ({

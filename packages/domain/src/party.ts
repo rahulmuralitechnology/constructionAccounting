@@ -26,6 +26,12 @@ export const partyTypeLabel = (type: PartyType) =>
 export const isPartyType = (value: unknown): value is PartyType =>
   PARTY_TYPES.some((option) => option.value === value);
 
+/** Only Client contacts (`customer`) are scoped to a single company; all other contact types are shared across companies. */
+export const isCompanyScopedPartyType = (type: PartyType): boolean => type === 'customer';
+
+/** Non-client contacts (`supplier`, `subcontractor`, `labour_contractor`, `employee`, `other`) are accessible across all companies. */
+export const isSharedPartyType = (type: PartyType): boolean => type !== 'customer';
+
 /** Editable party fields. Optional text fields are empty strings when not provided. */
 export interface PartyInput {
   code: string;

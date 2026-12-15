@@ -81,7 +81,6 @@ function makeVoucher(overrides: Partial<Voucher> & { id: string }): Voucher {
     postedAt: overrides.postedAt ?? '2026-06-15T10:00:00Z',
     reversalOf: overrides.reversalOf ?? null,
     reversedBy: overrides.reversedBy ?? null,
-    lateEntry: overrides.lateEntry ?? null,
     lines: overrides.lines ?? [],
   };
 }
@@ -479,7 +478,7 @@ describe('collectProjectCosts & buildProjectCostSummary', () => {
           vendorName: 'Pending Vendor',
           payeeLabel: 'Pending Vendor',
           description: 'Not posted yet',
-          status: 'approved',
+          status: 'draft',
           amountPaise: 800_000,
           projectId: 'proj-1',
           siteId: 'site-1',
@@ -517,8 +516,8 @@ describe('collectProjectCosts & buildProjectCostSummary', () => {
           },
         },
         {
-          // Submitted (unposted) claim must be excluded
-          id: 'clm-submitted',
+          // Draft (unposted) claim must be excluded
+          id: 'clm-draft',
           claimNumber: 'CLM-002',
           employeeId: 'p-emp',
           employeeCode: 'EMP-01',
@@ -531,7 +530,7 @@ describe('collectProjectCosts & buildProjectCostSummary', () => {
           projectId: 'proj-1',
           siteId: 'site-1',
           totalPaise: 400_000,
-          status: 'submitted',
+          status: 'draft',
           voucher: null,
           settlementVoucher: null,
         },

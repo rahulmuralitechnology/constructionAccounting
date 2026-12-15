@@ -4,16 +4,12 @@ import {
   todayInIndia,
   type BankAccount,
   type Company,
-  type ExpenseCategory,
   type Ledger,
   type Party,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-
-const ONE_PX_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 async function signIn(page: Page, user: TestUser) {
   await expect(
@@ -46,7 +42,7 @@ async function loginApi(
   return api;
 }
 
-test.describe('F9.06 Fast Approvals drawer and plain-English report summaries', () => {
+test.describe('Plain-English report summaries', () => {
   test.describe.configure({ mode: 'serial', timeout: 60_000 });
   test.use({ actionTimeout: 6_000 });
 
@@ -54,18 +50,13 @@ test.describe('F9.06 Fast Approvals drawer and plain-English report summaries', 
   let accountant: TestUser;
   let company: Company;
   let project: { id: string; code: string; name: string };
-  let cleanBillNo: string;
-  let highBillNo: string;
-  let cleanExpNo: string;
-  let missingAttExpNo: string;
-  let flaggedExpNo: string;
 
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('ux-f906-owner', { owner: true });
     accountant = createUser('ux-f906-acct');
 
     const ownerApi = await loginApi(playwright, owner);
-    company = await createCompanyViaApi(ownerApi, 'FastApprovals');
+    company = await createCompanyViaApi(ownerApi, 'ReportSummaries');
     grantCompany(accountant.email, company.code, 'accountant');
 
     const acctApi = await loginApi(playwright, accountant);
@@ -103,13 +94,15 @@ test.describe('F9.06 Fast Approvals drawer and plain-English report summaries', 
     const contractBilling = ledgers.find((l) => l.name === 'Contract Billing')!;
     const apLedger = ledgers.find((l) => l.name === 'Trade Payables')!;
     const arLedger = ledgers.find((l) => l.name === 'Trade Receivables')!;
-    const assetGstLedger =
-      ledgers.find((l) => l.nature === 'asset' && /GST|ITC/i.test(l.name)) ??
-      ledgers.find((l) => l.nature === 'asset')!;
-    const liabilityGstLedger =
-      ledgers.find((l) => l.nature === 'liability' && /GST/i.test(l.name)) ?? apLedger;
+    const inputGstLedger =
+      ledgers.find((l) => l.name === 'Input GST (Claimable)') ??
+      ledgers.find((l) => l.nature === 'asset' && /GST/i.test(l.name))!;
+    const outputGstLedger =
+      ledgers.find((l) => l.name === 'Output GST Payable') ??
+      ledgers.find((l) => l.nature === 'liability' && /GST/i.test(l.name))!;
     const tdsLedger =
-      ledgers.find((l) => l.nature === 'liability' && /TDS/i.test(l.name)) ?? apLedger;
+      ledgers.find((l) => l.name === 'TDS Payable') ??
+      ledgers.find((l) => l.nature === 'liability' && /TDS/i.test(l.name))!;
 
     const bankRes = await acctApi.post(`/api/c/${company.id}/bank-accounts`, {
       data: {
@@ -164,16 +157,8 @@ test.describe('F9.06 Fast Approvals drawer and plain-English report summaries', 
     });
     expect(reportInvRes.status(), await reportInvRes.text()).toBe(201);
     const reportInv = (await reportInvRes.json()) as { id: string };
-    const subRepInv = (await (
-      await acctApi.post(`/api/c/${company.id}/invoices/${reportInv.id}/submit`)
-    ).json()) as { approval?: { id: string } };
-    if (subRepInv.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${subRepInv.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
     const postRepInv = await acctApi.post(`/api/c/${company.id}/invoices/${reportInv.id}/post`, {
-      data: { receivableLedgerId: arLedger.id, taxLedgerId: liabilityGstLedger.id },
+      data: { receivableLedgerId: arLedger.id, taxLedgerId: outputGstLedger.id },
     });
     expect(postRepInv.status(), await postRepInv.text()).toBe(200);
 
@@ -203,296 +188,17 @@ test.describe('F9.06 Fast Approvals drawer and plain-English report summaries', 
     });
     expect(reportBillRes.status(), await reportBillRes.text()).toBe(201);
     const reportBill = (await reportBillRes.json()) as { id: string };
-    const subRepBill = (await (
-      await acctApi.post(`/api/c/${company.id}/bills/${reportBill.id}/submit`)
-    ).json()) as { approval?: { id: string } };
-    if (subRepBill.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${subRepBill.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
     const postRepBill = await acctApi.post(`/api/c/${company.id}/bills/${reportBill.id}/post`, {
       data: {
         payableLedgerId: apLedger.id,
-        taxLedgerId: assetGstLedger.id,
+        taxLedgerId: inputGstLedger.id,
         tdsLedgerId: tdsLedger.id,
       },
     });
     expect(postRepBill.status(), await postRepBill.text()).toBe(200);
 
-    // Configure an office expense policy rule (limit ₹2,000) so we can seed a policy-flagged item
-    const catsRes = await acctApi.get(`/api/c/${company.id}/expense-categories`);
-    const cats = (await catsRes.json()) as ExpenseCategory[];
-    const category = cats[0]!;
-    const polRes = await ownerApi.post(`/api/c/${company.id}/expense-policies`, {
-      data: {
-        scopeType: 'expense_category',
-        categoryId: category.id,
-        limitPaise: 2_000_00,
-        receiptRequired: false,
-        receiptThresholdPaise: 0,
-      },
-    });
-    expect(polRes.status(), await polRes.text()).toBe(201);
-
-    // Seed 5 pending approval items submitted by accountant:
-    // 1. Clean Bill (₹6,000, with attachment) -> Bulk ready
-    cleanBillNo = `CLN-B-${randomDigits(4)}`;
-    const b1 = (await (
-      await acctApi.post(`/api/c/${company.id}/bills`, {
-        data: {
-          partyId: supplier.id,
-          supplierInvoiceNumber: cleanBillNo,
-          invoiceDate: today,
-          dueDate: today,
-          placeOfSupply: '27',
-          supplierGstin: '',
-          inputTaxEligible: true,
-          narration: 'Binding wire',
-          lines: [
-            {
-              description: 'Binding wire coils',
-              ledgerId: materialExp.id,
-              quantityMilli: 1000,
-              ratePaise: 6_000_00,
-              taxRate: 0,
-            },
-          ],
-        },
-      })
-    ).json()) as { id: string };
-    await acctApi.post(`/api/c/${company.id}/bills/${b1.id}/attachments`, {
-      data: {
-        category: 'invoice',
-        fileName: 'clean-bill.png',
-        contentType: 'image/png',
-        dataBase64: ONE_PX_PNG_BASE64,
-      },
-    });
-    await acctApi.post(`/api/c/${company.id}/bills/${b1.id}/submit`);
-
-    // 2. Clean Office Expense (₹1,500, with attachment, below ₹2,000 policy limit) -> Bulk ready
-    const e1 = (await (
-      await acctApi.post(`/api/c/${company.id}/expenses`, {
-        data: {
-          categoryId: category.id,
-          expenseLedgerId: category.defaultLedgerId,
-          expenseDate: today,
-          description: 'Clean site stationery',
-          amountPaise: 1_500_00,
-          taxRate: 0,
-          taxCodeId: null,
-          partyId: null,
-          vendorName: 'Stationery Mart',
-          vendorGstin: '',
-          placeOfSupply: '27',
-          inputTaxEligible: true,
-          inputTaxIneligibleReason: '',
-          reference: 'EXP-CLN',
-          departmentId: null,
-          projectId: null,
-          siteId: null,
-          costCategory: null,
-          billableStatus: 'non_billable',
-          clientId: null,
-          narration: '',
-        },
-      })
-    ).json()) as { id: string; expenseNumber: string };
-    cleanExpNo = e1.expenseNumber;
-    await acctApi.post(`/api/c/${company.id}/expenses/${e1.id}/attachments`, {
-      data: {
-        category: 'receipt',
-        fileName: 'clean-exp.png',
-        contentType: 'image/png',
-        dataBase64: ONE_PX_PNG_BASE64,
-      },
-    });
-    await acctApi.post(`/api/c/${company.id}/expenses/${e1.id}/submit`);
-
-    // 3. Missing-attachment Office Expense (₹1,000, NO attachment) -> Blocked from bulk
-    const e2 = (await (
-      await acctApi.post(`/api/c/${company.id}/expenses`, {
-        data: {
-          categoryId: category.id,
-          expenseLedgerId: category.defaultLedgerId,
-          expenseDate: today,
-          description: 'Courier missing bill',
-          amountPaise: 1_000_00,
-          taxRate: 0,
-          taxCodeId: null,
-          partyId: null,
-          vendorName: 'Quick Courier',
-          vendorGstin: '',
-          placeOfSupply: '27',
-          inputTaxEligible: true,
-          inputTaxIneligibleReason: '',
-          reference: 'EXP-NOATT',
-          departmentId: null,
-          projectId: null,
-          siteId: null,
-          costCategory: null,
-          billableStatus: 'non_billable',
-          clientId: null,
-          narration: '',
-        },
-      })
-    ).json()) as { id: string; expenseNumber: string };
-    missingAttExpNo = e2.expenseNumber;
-    await acctApi.post(`/api/c/${company.id}/expenses/${e2.id}/submit`);
-
-    // 4. Policy-flagged Office Expense (₹4,500 > ₹2,000 policy limit, with attachment) -> Blocked from bulk
-    const e3 = (await (
-      await acctApi.post(`/api/c/${company.id}/expenses`, {
-        data: {
-          categoryId: category.id,
-          expenseLedgerId: category.defaultLedgerId,
-          expenseDate: today,
-          description: 'Over-limit printer purchase',
-          amountPaise: 4_500_00,
-          taxRate: 0,
-          taxCodeId: null,
-          partyId: null,
-          vendorName: 'Office World',
-          vendorGstin: '',
-          placeOfSupply: '27',
-          inputTaxEligible: true,
-          inputTaxIneligibleReason: '',
-          reference: 'EXP-FLAG',
-          departmentId: null,
-          projectId: null,
-          siteId: null,
-          costCategory: null,
-          billableStatus: 'non_billable',
-          clientId: null,
-          narration: '',
-        },
-      })
-    ).json()) as { id: string; expenseNumber: string };
-    flaggedExpNo = e3.expenseNumber;
-    await acctApi.post(`/api/c/${company.id}/expenses/${e3.id}/attachments`, {
-      data: {
-        category: 'receipt',
-        fileName: 'flagged-exp.png',
-        contentType: 'image/png',
-        dataBase64: ONE_PX_PNG_BASE64,
-      },
-    });
-    await acctApi.post(`/api/c/${company.id}/expenses/${e3.id}/submit`);
-
-    // 5. Above-threshold Bill (₹40,000 > ₹25,000 bulk limit, with attachment) -> Blocked from bulk
-    highBillNo = `HIGH-B-${randomDigits(4)}`;
-    const b2 = (await (
-      await acctApi.post(`/api/c/${company.id}/bills`, {
-        data: {
-          partyId: supplier.id,
-          supplierInvoiceNumber: highBillNo,
-          invoiceDate: today,
-          dueDate: today,
-          placeOfSupply: '27',
-          supplierGstin: '',
-          inputTaxEligible: true,
-          narration: 'High-value rebar shipment',
-          lines: [
-            {
-              description: 'Structural steel beam',
-              ledgerId: materialExp.id,
-              quantityMilli: 1000,
-              ratePaise: 40_000_00,
-              taxRate: 0,
-            },
-          ],
-        },
-      })
-    ).json()) as { id: string };
-    await acctApi.post(`/api/c/${company.id}/bills/${b2.id}/attachments`, {
-      data: {
-        category: 'invoice',
-        fileName: 'high-bill-invoice.png',
-        contentType: 'image/png',
-        dataBase64: ONE_PX_PNG_BASE64,
-      },
-    });
-    await acctApi.post(`/api/c/${company.id}/bills/${b2.id}/submit`);
-
     await acctApi.dispose();
     await ownerApi.dispose();
-  });
-
-  test('approver filters inbox, uses guarded Bulk Approve for clean items, and inspects/decides/advances in review drawer', async ({
-    appPage,
-    openRoute,
-  }) => {
-    await signIn(appPage, owner);
-    await openRoute(`/c/${company.id}/approvals`);
-
-    const inboxGrid = appPage.getByRole('grid', { name: 'Approval inbox' });
-    await expect(inboxGrid).toContainText(cleanBillNo);
-    await expect(inboxGrid).toContainText(highBillNo);
-    await expect(inboxGrid).toContainText(cleanExpNo);
-    await expect(inboxGrid).toContainText(missingAttExpNo);
-    await expect(inboxGrid).toContainText(flaggedExpNo);
-
-    // Filter chips work accurately
-    const filters = appPage.getByLabel('Document type filters');
-    await filters.getByRole('button', { name: /^Supplier bills \(/ }).click();
-    await expect(inboxGrid).toContainText(cleanBillNo);
-    await expect(inboxGrid).not.toContainText(cleanExpNo);
-    await filters.getByRole('button', { name: /^All \(/ }).click();
-    await expect(inboxGrid).toContainText(cleanExpNo);
-
-    // Verify Bulk Approve guardrails: clean low-value items with attachments enabled; others disabled
-    await expect(
-      inboxGrid.getByRole('checkbox', { name: new RegExp(cleanBillNo) }),
-    ).toBeEnabled();
-    await expect(
-      inboxGrid.getByRole('checkbox', { name: new RegExp(cleanExpNo) }),
-    ).toBeEnabled();
-    await expect(
-      inboxGrid.getByRole('checkbox', { name: new RegExp(missingAttExpNo) }),
-    ).toBeDisabled();
-    await expect(
-      inboxGrid.getByRole('checkbox', { name: new RegExp(flaggedExpNo) }),
-    ).toBeDisabled();
-    await expect(
-      inboxGrid.getByRole('checkbox', { name: new RegExp(highBillNo) }),
-    ).toBeDisabled();
-
-    // Bulk approve the 2 clean items
-    await inboxGrid.getByRole('checkbox', { name: new RegExp(cleanBillNo) }).check();
-    await inboxGrid.getByRole('checkbox', { name: new RegExp(cleanExpNo) }).check();
-    await appPage.getByRole('button', { name: 'Bulk Approve Selected (2)' }).click();
-    const bulkDialog = appPage.getByRole('dialog', { name: /Bulk approve 2 items/ });
-    await expect(bulkDialog).toBeVisible();
-    await bulkDialog.getByRole('button', { name: 'Confirm & Bulk Approve' }).click();
-    await expect(bulkDialog).toHaveCount(0);
-    await expect(inboxGrid).not.toContainText(cleanBillNo);
-    await expect(inboxGrid).not.toContainText(cleanExpNo);
-
-    // Click high-value bill to open Review Drawer, inspect line + attachment preview, approve inline -> auto-advances
-    await inboxGrid.getByRole('row', { name: new RegExp(highBillNo) }).click();
-    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
-    await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText(highBillNo);
-    await expect(drawer).toContainText('Structural steel beam');
-    await expect(drawer).toContainText('high-bill-invoice.png');
-
-    // Inline attachment preview
-    await drawer.getByRole('button', { name: 'Preview' }).click();
-    const previewDialog = appPage.getByRole('dialog', { name: 'high-bill-invoice.png' });
-    await expect(previewDialog).toBeVisible();
-    await previewDialog.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(previewDialog).toHaveCount(0);
-
-    // Approve inside drawer -> auto-advances to next pending item
-    await drawer.getByRole('button', { name: 'Approve' }).click();
-    await expect(drawer).not.toContainText(highBillNo);
-    await expect(drawer).toBeVisible();
-
-    // Return next pending item with comment inside drawer
-    await drawer.getByLabel('Review comment').fill('Please verify policy / missing receipt.');
-    await drawer.getByRole('button', { name: 'Return for correction' }).click();
-    await expect(appPage.getByText(/Returned .* for correction/)).toBeVisible();
   });
 
   test('reports keep statutory CA names with 1-line explanations and accurate plain-English summary strips', async ({

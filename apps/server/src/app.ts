@@ -7,25 +7,21 @@ import { registerCompanyRoutes } from './companies/routes';
 import { registerDeviceRoutes } from './devices/routes';
 import { registerDimensionRoutes } from './dimensions/routes';
 import { registerAdvanceRoutes } from './advances/routes';
-import { registerApprovalRoutes } from './approvals/routes';
-import { registerCancelRoutes } from './approvals/cancel';
-import { registerEditRequestRoutes } from './approvals/edit-requests';
 import { registerBankAccountRoutes } from './banking/accounts';
 import { registerBankReconciliationRoutes } from './banking/reconciliation';
 import { registerCashPositionRoutes } from './banking/cash-position';
 import { registerChequeRegisterRoutes } from './banking/cheques';
 import { registerAccountTransferRoutes } from './banking/transfers';
 import { registerBillableCostRoutes } from './billable-costs/routes';
-import { billApprovalEffect, registerBillRoutes } from './bills/routes';
-import { claimApprovalEffect, registerClaimRoutes } from './claims/routes';
-import { expenseApprovalEffect, registerExpenseRoutes } from './expenses/routes';
+import { registerBillRoutes } from './bills/routes';
+import { registerClaimRoutes } from './claims/routes';
+import { registerExpenseRoutes } from './expenses/routes';
 import { registerExpensePolicyRoutes } from './expenses/policy-routes';
-import { invoiceApprovalEffect, registerInvoiceRoutes } from './invoices/routes';
-import { nettingApprovalEffect, registerNettingRoutes } from './netting/routes';
+import { registerInvoiceRoutes } from './invoices/routes';
+import { registerNettingRoutes } from './netting/routes';
 import { registerPaymentRoutes } from './payments/routes';
 import { registerPettyCashRoutes } from './petty-cash/routes';
 import { registerReceiptRoutes } from './receipts/routes';
-import { registerClientBillRoutes } from './client-bills/routes';
 import { registerRecurringBillRoutes } from './recurring-bills/routes';
 import { registerReimbursementRoutes } from './reimbursements/routes';
 import { registerChartRoutes } from './chart/routes';
@@ -43,16 +39,16 @@ import { registerExpenseReportRoutes } from './reports/expense-reports';
 import { registerExportRoutes } from './reports/exports';
 import { registerProfitLossRoutes } from './reports/profit-loss';
 import { registerProjectReportRoutes } from './reports/project-reports';
-import { registerTaxReportRoutes } from './reports/tax-reports';
+// import { registerTaxReportRoutes } from './reports/tax-reports';
 import { registerReportRoutes } from './reports/trial-balance';
 import { registerDocumentTemplateRoutes } from './documents/templates';
 import { registerGroupAccountMappingRoutes } from './group/account-mapping';
 import { registerConsolidationRoutes } from './group/consolidation';
 import { registerIntercompanyRoutes } from './group/intercompany';
 import { registerOwnerDashboardRoutes } from './group/owner-dashboard';
-import { registerTaxSignoffRoutes } from './tax/signoff';
-import { registerTaxCodeRoutes } from './tax/tax-codes';
-import { registerTdsRoutes } from './tax/tds';
+// import { registerTaxSignoffRoutes } from './tax/signoff';
+// import { registerTaxCodeRoutes } from './tax/tax-codes';
+// import { registerTdsRoutes } from './tax/tds';
 import { registerVoucherRoutes } from './vouchers/routes';
 import { registerProjectRoutes } from './projects/routes';
 import { registerBulkImportRoutes } from './import/bulk-import';
@@ -158,9 +154,10 @@ export function buildApp({
       registerChequeRegisterRoutes(scope, { db: auth.db, companyAccess });
       registerChartRoutes(scope, { db: auth.db, companyAccess });
       registerFinancialYearRoutes(scope, { db: auth.db, companyAccess });
-      registerTaxCodeRoutes(scope, { db: auth.db, companyAccess });
-      registerTdsRoutes(scope, { db: auth.db, companyAccess });
-      registerTaxSignoffRoutes(scope, { db: auth.db, companyAccess });
+      // Tax routes hidden while tax is disabled
+      // registerTaxCodeRoutes(scope, { db: auth.db, companyAccess });
+      // registerTdsRoutes(scope, { db: auth.db, companyAccess });
+      // registerTaxSignoffRoutes(scope, { db: auth.db, companyAccess });
       registerVoucherRoutes(scope, { db: auth.db, companyAccess });
       registerOpeningBalanceRoutes(scope, { db: auth.db, companyAccess });
       registerDimensionRoutes(scope, { db: auth.db, companyAccess });
@@ -172,7 +169,7 @@ export function buildApp({
       registerAgeingRoutes(scope, { db: auth.db, companyAccess });
       registerExpenseReportRoutes(scope, { db: auth.db, companyAccess });
       registerProjectReportRoutes(scope, { db: auth.db, companyAccess });
-      registerTaxReportRoutes(scope, { db: auth.db, companyAccess });
+      // registerTaxReportRoutes(scope, { db: auth.db, companyAccess });
       registerExportRoutes(scope, { db: auth.db, companyAccess });
       registerDocumentTemplateRoutes(scope, { db: auth.db, companyAccess });
       registerProjectRoutes(scope, { db: auth.db, companyAccess });
@@ -183,9 +180,8 @@ export function buildApp({
       registerBillRoutes(scope, { db: auth.db, companyAccess, files });
       registerPaymentRoutes(scope, { db: auth.db, companyAccess, files });
       registerRecurringBillRoutes(scope, { db: auth.db, companyAccess });
-      registerInvoiceRoutes(scope, { db: auth.db, companyAccess, files });
+      registerInvoiceRoutes(scope, { db: auth.db, companyAccess, files, mailer: auth.mailer });
       registerReceiptRoutes(scope, { db: auth.db, companyAccess, files });
-      registerClientBillRoutes(scope, { db: auth.db, companyAccess });
       registerNettingRoutes(scope, { db: auth.db, companyAccess });
       registerExpenseRoutes(scope, { db: auth.db, companyAccess, files });
       registerExpensePolicyRoutes(scope, { db: auth.db, companyAccess });
@@ -194,19 +190,6 @@ export function buildApp({
       registerReimbursementRoutes(scope, { db: auth.db, companyAccess });
       registerPettyCashRoutes(scope, { db: auth.db, companyAccess, files });
       registerBillableCostRoutes(scope, { db: auth.db, companyAccess });
-      registerApprovalRoutes(scope, { db: auth.db, requireSession });
-      registerCancelRoutes(scope, {
-        db: auth.db,
-        companyAccess,
-        effects: {
-          bills: billApprovalEffect,
-          invoices: invoiceApprovalEffect,
-          netting: nettingApprovalEffect,
-          expenses: expenseApprovalEffect,
-          claims: claimApprovalEffect,
-        },
-      });
-      registerEditRequestRoutes(scope, { db: auth.db, companyAccess });
       registerDeviceRoutes(scope, { db: auth.db, requireSession });
       registerGroupAccountMappingRoutes(scope, { db: auth.db, requireSession });
       registerConsolidationRoutes(scope, { db: auth.db, requireSession });

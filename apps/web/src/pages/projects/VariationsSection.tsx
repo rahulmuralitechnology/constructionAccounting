@@ -20,7 +20,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
-import MenuItem from '@mui/material/MenuItem';
+// import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
@@ -49,8 +49,7 @@ import {
   dueDateFor,
   formatIsoDate,
   formatPaise,
-  GST_RATES,
-  INDIAN_STATES,
+  // GST_RATES,
   invoiceTotals,
   isInterState,
   isVariationEligibleForBilling,
@@ -63,7 +62,6 @@ import {
   todayInIndia,
   validateProjectVariation,
   validateVariationBilling,
-  validateVariationRejection,
   VARIATION_STATUS_LABELS,
   type Invoice,
   type IsoDate,
@@ -76,10 +74,8 @@ import {
 } from '@ledgerworks/domain';
 import {
   ApiError,
-  approveProjectVariation,
+  createProjectVariation,
   createVariationInvoice,
-  rejectProjectVariation,
-  requestProjectVariation,
 } from '../../api';
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
 
@@ -149,7 +145,7 @@ function SummaryMetric({
   );
 }
 
-function RequestVariationDialog({
+function CreateVariationDialog({
   open,
   companyId,
   project,
@@ -202,8 +198,8 @@ function RequestVariationDialog({
     setSaving(true);
     setErrors({});
     try {
-      await requestProjectVariation(companyId, project.id, input);
-      onSaved(`Requested variation "${input.title.trim()}".`);
+      await createProjectVariation(companyId, project.id, input);
+      onSaved(`Added variation "${input.title.trim()}".`);
     } catch (caught) {
       setErrors(
         caught instanceof ApiError
@@ -223,7 +219,7 @@ function RequestVariationDialog({
       aria-labelledby="request-variation-dialog-title"
     >
       <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
-        <DialogTitle id="request-variation-dialog-title">Request variation</DialogTitle>
+        <DialogTitle id="request-variation-dialog-title">Add variation</DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
             {errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -259,7 +255,7 @@ function RequestVariationDialog({
               onChange={(e) => setAmountText(e.target.value)}
               slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
               error={Boolean(errors.amountPaise)}
-              helperText={errors.amountPaise ?? 'Pre-tax change order value'}
+              helperText={errors.amountPaise ?? 'Change order value'}
             />
             <TextField
               label="Description"
@@ -278,126 +274,7 @@ function RequestVariationDialog({
             Cancel
           </Button>
           <Button type="submit" variant="contained" disabled={saving}>
-            Submit variation request
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
-  );
-}
-
-function RejectVariationDialog({
-  open,
-  companyId,
-  projectId,
-  variation,
-  onClose,
-  onRejected,
-}: {
-  open: boolean;
-  companyId: string;
-  projectId: string;
-  variation: ProjectVariation | null;
-  onClose: () => void;
-  onRejected: (message: string) => void;
-}) {
-  const [rejectionReason, setRejectionReason] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setRejectionReason('');
-    setErrors({});
-    setSaving(false);
-  }, [open, variation]);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!variation) return;
-    const clientErrors = validateVariationRejection({ rejectionReason });
-    if (Object.keys(clientErrors).length > 0) {
-      setErrors(clientErrors);
-      return;
-    }
-
-    setSaving(true);
-    setErrors({});
-    try {
-      await rejectProjectVariation(companyId, projectId, variation.id, {
-        rejectionReason: rejectionReason.trim(),
-      });
-      onRejected(`Rejected variation ${variation.variationNumber}.`);
-    } catch (caught) {
-      setErrors(
-        caught instanceof ApiError
-          ? { ...caught.fieldErrors, form: caught.message }
-          : { form: UNREACHABLE_MESSAGE },
-      );
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onClose={() => !saving && onClose()}
-      fullWidth
-      maxWidth="sm"
-      aria-labelledby="reject-variation-dialog-title"
-    >
-      <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
-        <DialogTitle id="reject-variation-dialog-title">Reject variation</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            {errors.form && <Alert severity="error">{errors.form}</Alert>}
-            {variation && (
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={1.5}
-                  sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-                >
-                  <Box>
-                    <Typography variant="subtitle2">
-                      {variation.variationNumber} · {variation.title}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {formatIsoDate(variation.variationDate)}
-                    </Typography>
-                  </Box>
-                  <Typography
-                    variant="subtitle1"
-                    fontWeight={700}
-                    sx={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {formatPaise(variation.amountPaise)}
-                  </Typography>
-                </Stack>
-              </Paper>
-            )}
-            <TextField
-              label="Rejection reason"
-              fullWidth
-              multiline
-              minRows={2}
-              autoFocus
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              error={Boolean(errors.rejectionReason)}
-              helperText={
-                errors.rejectionReason ??
-                'Optional reason for excluding this variation from the contract'
-              }
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="contained" color="error" disabled={saving}>
-            Confirm reject
+            Add variation
           </Button>
         </DialogActions>
       </Box>
@@ -432,13 +309,12 @@ function VariationBillingDialog({
   );
   const [customer, setCustomer] = useState<Party | null>(null);
   const [incomeLedger, setIncomeLedger] = useState<Ledger | null>(null);
-  const [taxRate, setTaxRate] = useState<number>(18);
+  const taxRate = 0;
   const [invoiceDate, setInvoiceDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [dueDate, setDueDate] = useState<Dayjs | null>(
     dayjs(dueDateFor(todayInIndia(), DEFAULT_TERMS_DAYS)),
   );
   const [dueEdited, setDueEdited] = useState(false);
-  const [placeOfSupply, setPlaceOfSupply] = useState(companyStateCode || INDIAN_STATES[0].code);
   const [narration, setNarration] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -451,11 +327,9 @@ function VariationBillingDialog({
     const terms = resolvedCustomer?.paymentTermsDays ?? DEFAULT_TERMS_DAYS;
     setCustomer(resolvedCustomer);
     setIncomeLedger(incomeLedgers.length === 1 ? incomeLedgers[0]! : null);
-    setTaxRate(18);
     setInvoiceDate(dayjs(today));
     setDueDate(dayjs(dueDateFor(today, terms)));
     setDueEdited(false);
-    setPlaceOfSupply(resolvedCustomer?.stateCode || companyStateCode || INDIAN_STATES[0].code);
     setNarration('');
     setErrors({});
     setSubmitError(null);
@@ -463,15 +337,16 @@ function VariationBillingDialog({
   }, [open, projectClient, incomeLedgers, companyStateCode]);
 
   const effectiveCustomer = projectClient ?? customer;
+  const placeOfSupply = effectiveCustomer?.stateCode || companyStateCode || '';
   const interState = isInterState(companyStateCode, placeOfSupply);
   const preview = useMemo(
     () =>
       buildVariationBillingPreview(selectedVariations, {
         incomeLedgerId: incomeLedger?.id ?? null,
-        taxRate,
-        interState,
+        taxRate: 0,
+        interState: false,
       }),
-    [selectedVariations, incomeLedger?.id, taxRate, interState],
+    [selectedVariations, incomeLedger?.id],
   );
   const previewTotals = useMemo(
     () =>
@@ -479,11 +354,11 @@ function VariationBillingDialog({
         preview.lines.map((line) => ({
           quantityMilli: QUANTITY_SCALE,
           ratePaise: line.amountPaise,
-          taxRate: line.taxRate,
+          taxRate: 0,
         })),
-        interState,
+        false,
       ),
-    [preview.lines, interState],
+    [preview.lines],
   );
 
   function handleInvoiceDateChange(next: Dayjs | null) {
@@ -511,7 +386,11 @@ function VariationBillingDialog({
 
     const validation = validateVariationBilling(
       selectedVariations,
-      payload,
+      {
+        ...payload,
+        incomeLedgerId:
+          payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
+      },
       { id: project.id, clientId: project.clientId },
       { interState },
     );
@@ -558,13 +437,14 @@ function VariationBillingDialog({
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Approved variations are billed at their approved change-order amount pre-tax, with GST
-              calculated separately. Selected variations are locked to the resulting invoice.
+              Variations are billed at their change-order amount. Selected
+              variations are locked to the resulting invoice.
             </Typography>
 
             {incomeLedgers.length === 0 && (
-              <Alert severity="warning">
-                Create an active income ledger under Chart of accounts before billing.
+              <Alert severity="info">
+                No income account yet — default &quot;Contract Billing&quot; will be created
+                automatically.
               </Alert>
             )}
             {submitError && <Alert severity="error">{submitError}</Alert>}
@@ -592,13 +472,13 @@ function VariationBillingDialog({
                 </Stack>
                 <Stack spacing={0.5} sx={{ alignItems: { sm: 'flex-end' } }}>
                   <Typography variant="caption" color="text.secondary">
-                    Pre-tax variation value
+                    Variation value
                   </Typography>
                   <Typography
                     variant="h6"
                     fontWeight={700}
                     color="primary.main"
-                    aria-label="Pre-tax variation value"
+                    aria-label="Variation value"
                     sx={{ fontVariantNumeric: 'tabular-nums' }}
                   >
                     {formatPaise(preview.subtotalPaise)}
@@ -615,7 +495,6 @@ function VariationBillingDialog({
                     value={customer}
                     onChange={(_, next) => {
                       setCustomer(next);
-                      if (next?.stateCode) setPlaceOfSupply(next.stateCode);
                       if (!dueEdited && next && invoiceDate?.isValid()) {
                         setDueDate(
                           dayjs(
@@ -642,7 +521,7 @@ function VariationBillingDialog({
                 </Grid>
               )}
 
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12 }}>
                 <Autocomplete
                   options={incomeLedgers}
                   value={incomeLedger}
@@ -653,49 +532,20 @@ function VariationBillingDialog({
                     <TextField
                       {...params}
                       label="Income ledger"
-                      required
+                      required={incomeLedgers.length > 0}
                       error={Boolean(errors.incomeLedgerId)}
-                      helperText={errors.incomeLedgerId}
+                      helperText={
+                        errors.incomeLedgerId ??
+                        (incomeLedgers.length === 0
+                          ? 'Default "Contract Billing" will be created automatically'
+                          : undefined)
+                      }
                     />
                   )}
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="Place of supply"
-                  value={placeOfSupply}
-                  onChange={(e) => setPlaceOfSupply(e.target.value)}
-                  error={Boolean(errors.placeOfSupply)}
-                  helperText={errors.placeOfSupply}
-                  fullWidth
-                >
-                  {INDIAN_STATES.map((state) => (
-                    <MenuItem key={state.code} value={state.code}>
-                      {state.code} · {state.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="GST rate"
-                  value={String(taxRate)}
-                  onChange={(e) => setTaxRate(Number(e.target.value))}
-                  error={Boolean(errors.taxRate)}
-                  helperText={errors.taxRate ?? 'Calculated separately'}
-                  fullWidth
-                >
-                  {GST_RATES.map((rate) => (
-                    <MenuItem key={rate} value={String(rate)}>
-                      {rate}%
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+              {/* GST rate field hidden — tax features disabled */}
 
               <Grid size={{ xs: 12, sm: 4 }}>
                 <DatePicker
@@ -754,8 +604,8 @@ function VariationBillingDialog({
                     <TableCell>Number</TableCell>
                     <TableCell>Date</TableCell>
                     <TableCell>Variation</TableCell>
-                    <TableCell align="right">Pre-tax amount</TableCell>
-                    <TableCell align="right">GST</TableCell>
+                    <TableCell align="right">Amount</TableCell>
+                    {/* GST column hidden — tax features disabled */}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -767,31 +617,25 @@ function VariationBillingDialog({
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                         {formatPaise(line.amountPaise)}
                       </TableCell>
-                      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {`${formatPaise(line.taxPaise)} (${line.taxRate}%)`}
-                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
                 <TableFooter>
                   <TableRow>
                     <TableCell colSpan={3} align="right">
-                      <Typography variant="subtitle2">Pre-tax invoice subtotal</Typography>
+                      <Typography variant="subtitle2">Invoice subtotal</Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="subtitle2" aria-label="Pre-tax invoice subtotal">
+                      <Typography variant="subtitle2" aria-label="Invoice subtotal">
                         {formatPaise(preview.subtotalPaise)}
                       </Typography>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Typography variant="subtitle2">{formatPaise(preview.taxPaise)}</Typography>
                     </TableCell>
                   </TableRow>
                 </TableFooter>
               </Table>
             </TableContainer>
 
-            <InvoiceTotals totals={previewTotals} interState={interState} />
+            <InvoiceTotals totals={previewTotals} interState={false} />
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -801,7 +645,7 @@ function VariationBillingDialog({
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || selectedVariations.length === 0 || incomeLedgers.length === 0}
+            disabled={saving || selectedVariations.length === 0}
           >
             {saving ? 'Creating invoice...' : 'Create invoice'}
           </Button>
@@ -818,7 +662,6 @@ export function VariationsSection({
   incomeLedgers,
   companyStateCode,
   canEdit,
-  canApprove,
   canBill,
   onUpdated,
 }: {
@@ -828,7 +671,6 @@ export function VariationsSection({
   incomeLedgers: Ledger[];
   companyStateCode: string;
   canEdit: boolean;
-  canApprove: boolean;
   canBill: boolean;
   onUpdated: () => void;
 }) {
@@ -839,11 +681,9 @@ export function VariationsSection({
     [project.contractValuePaise, variations],
   );
 
-  const [requestDialogOpen, setRequestDialogOpen] = useState(false);
-  const [rejectingVariation, setRejectingVariation] = useState<ProjectVariation | null>(null);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [billingDialogOpen, setBillingDialogOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [busyVariationId, setBusyVariationId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const apiRef = useGridApiRef();
 
@@ -873,19 +713,6 @@ export function VariationsSection({
       return;
     }
     setSelectedIds(eligibleVariations.map((v) => v.id).filter((id) => !model.ids.has(id)));
-  }
-
-  async function handleApprove(variation: ProjectVariation) {
-    setBusyVariationId(variation.id);
-    try {
-      await approveProjectVariation(companyId, project.id, variation.id);
-      setToast(`Approved variation ${variation.variationNumber}.`);
-      onUpdated();
-    } catch (caught) {
-      setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
-    } finally {
-      setBusyVariationId(null);
-    }
   }
 
   const isOpen = project.status !== 'closed';
@@ -941,66 +768,12 @@ export function VariationsSection({
         ) : (
           <Chip
             size="small"
-            color={
-              row.status === 'approved'
-                ? 'success'
-                : row.status === 'rejected'
-                  ? 'error'
-                  : 'warning'
-            }
-            variant={row.status === 'approved' ? 'filled' : 'outlined'}
+            color="success"
+            variant="outlined"
             label={VARIATION_STATUS_LABELS[row.status]}
-            title={
-              row.status === 'rejected' && row.rejectionReason ? row.rejectionReason : undefined
-            }
           />
         ),
     },
-    ...(canApprove
-      ? ([
-        {
-          field: 'actions',
-          headerName: 'Actions',
-          width: 185,
-          sortable: false,
-          filterable: false,
-          renderCell: ({ row }) => (
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-              {row.status === 'pending' && (
-                <>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="success"
-                    disabled={busyVariationId !== null}
-                    aria-label={`Approve ${row.variationNumber}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleApprove(row);
-                    }}
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    color="error"
-                    disabled={busyVariationId !== null}
-                    aria-label={`Reject ${row.variationNumber}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setRejectingVariation(row);
-                    }}
-                  >
-                    Reject
-                  </Button>
-                </>
-              )}
-            </Stack>
-          ),
-        },
-      ] satisfies GridColDef<ProjectVariation>[])
-      : []),
   ];
 
   return (
@@ -1026,8 +799,8 @@ export function VariationsSection({
             Variations &amp; change orders
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Variation requests require approval before adjusting effective contract value and
-            becoming eligible for client invoicing.
+            Record scope changes and change orders to adjust effective contract value and invoice
+            the client.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -1036,9 +809,9 @@ export function VariationsSection({
               variant="outlined"
               size="small"
               startIcon={<AddIcon />}
-              onClick={() => setRequestDialogOpen(true)}
+              onClick={() => setCreateDialogOpen(true)}
             >
-              Request variation
+              Add variation
             </Button>
           )}
           {canBill && (
@@ -1077,9 +850,9 @@ export function VariationsSection({
           </Grid>
           <Grid size={{ xs: 6, sm: 4, md: 2.4 }}>
             <SummaryMetric
-              label="Approved variations"
+              label="Total variations"
               value={formatPaise(summary.approvedVariationsPaise)}
-              ariaLabel="Approved variations total"
+              ariaLabel="Total variations"
             />
           </Grid>
           <Grid size={{ xs: 6, sm: 4, md: 2.4 }}>
@@ -1092,10 +865,10 @@ export function VariationsSection({
           </Grid>
           <Grid size={{ xs: 6, sm: 6, md: 2.4 }}>
             <SummaryMetric
-              label="Approved unbilled"
-              value={formatPaise(summary.approvedUnbilledPaise)}
-              ariaLabel="Approved unbilled variations"
-              emphasis={summary.approvedUnbilledPaise > 0}
+              label="Unbilled variations"
+              value={formatPaise(summary.unbilledPaise)}
+              ariaLabel="Unbilled variations"
+              emphasis={summary.unbilledPaise > 0}
             />
           </Grid>
           <Grid size={{ xs: 6, sm: 6, md: 2.4 }}>
@@ -1124,13 +897,13 @@ export function VariationsSection({
           >
             {selectedVariations.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                Select approved variations to generate a variation invoice.
+                Select unbilled variations to generate a variation invoice.
               </Typography>
             ) : (
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="body2">
                   {selectedVariations.length}{' '}
-                  {selectedVariations.length === 1 ? 'variation' : 'variations'} selected · Pre-tax{' '}
+                  {selectedVariations.length === 1 ? 'variation' : 'variations'} selected · Subtotal{' '}
                   <Typography
                     component="span"
                     variant="body2"
@@ -1162,32 +935,19 @@ export function VariationsSection({
             onRowSelectionModelChange={handleSelectionModelChange}
             slots={{ rowCheckbox: VariationRowCheckbox }}
             hideFooter={variations.length <= 50}
-            localeText={{ noRowsLabel: 'No variations or change orders requested yet.' }}
+            localeText={{ noRowsLabel: 'No variations or change orders recorded yet.' }}
             sx={{ border: 0 }}
           />
         </VariationsContext.Provider>
       </Box>
 
-      <RequestVariationDialog
-        open={requestDialogOpen}
+      <CreateVariationDialog
+        open={createDialogOpen}
         companyId={companyId}
         project={project}
-        onClose={() => setRequestDialogOpen(false)}
+        onClose={() => setCreateDialogOpen(false)}
         onSaved={(message) => {
-          setRequestDialogOpen(false);
-          setToast(message);
-          onUpdated();
-        }}
-      />
-
-      <RejectVariationDialog
-        open={Boolean(rejectingVariation)}
-        companyId={companyId}
-        projectId={project.id}
-        variation={rejectingVariation}
-        onClose={() => setRejectingVariation(null)}
-        onRejected={(message) => {
-          setRejectingVariation(null);
+          setCreateDialogOpen(false);
           setToast(message);
           onUpdated();
         }}

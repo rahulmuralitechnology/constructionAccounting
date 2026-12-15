@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
+// import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -105,24 +105,7 @@ const columns: GridColDef<OfficeExpenseSummary>[] = [
     width: 135,
     renderCell: ({ row }) => <BillableStatusChip status={row.billableStatus} />,
   },
-  {
-    field: 'inputTaxEligible',
-    headerName: 'Claimable GST (ITC)',
-    width: 155,
-    renderCell: ({ row }) =>
-      row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
-        <Typography variant="body2" color="text.secondary">
-          —
-        </Typography>
-      ) : (
-        <Chip
-          size="small"
-          color={row.inputTaxEligible === false ? 'warning' : 'success'}
-          variant={row.inputTaxEligible === false ? 'filled' : 'outlined'}
-          label={row.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
-        />
-      ),
-  },
+  // Claimable GST (ITC) column hidden — tax features disabled
   {
     field: 'status',
     headerName: 'Status',

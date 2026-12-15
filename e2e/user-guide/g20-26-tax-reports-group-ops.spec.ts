@@ -142,7 +142,7 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
       await openGuideRoute(page, `/c/${fx.company.id}/period-close`);
       await guide.highlightRegion(page.getByRole('main'), {
         label: 'Month-End Close Checklist',
-        why: 'Ensures draft bills, bank reconciliation, and approvals are complete before locking a month.',
+        why: 'Ensures draft vouchers and bank reconciliation are complete before locking a month.',
         narration:
           'Period Close ensures drafts are cleared and bank statements reconciled before locking a closed month.',
       });
@@ -374,7 +374,7 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
 
       await guide.section(
         'Step 1 · Group Command Screens for Multi-Company Owners',
-        'When managing Kaveri InfraBuild alongside sister SPVs like Sahyadri Civilcon, Owner Group screens unify cash, approvals, and consolidated books.',
+        'When managing Kaveri InfraBuild alongside sister SPVs like Sahyadri Civilcon, Owner Group screens unify cash and consolidated books.',
       );
 
       const groupTours = [
@@ -476,8 +476,8 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
       await openGuideRoute(page, `/c/${fx.company.id}/notifications`);
       await guide.highlightRegion(page.getByRole('main'), {
         label: 'Notifications & Alerts',
-        why: 'Surfaces overdue client bills, pending approvals, and recurring reminders.',
-        narration: 'Notifications gathers all pending approvals and overdue alerts in one inbox.',
+        why: 'Surfaces overdue client bills, low petty cash, and recurring reminders.',
+        narration: 'Notifications gathers all overdue alerts and recurring reminders in one inbox.',
       });
 
       await guide.section(

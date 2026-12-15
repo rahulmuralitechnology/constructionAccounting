@@ -9,12 +9,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
   await openCompanySection(page, company, 'All Accounts');
@@ -30,10 +25,8 @@ test.describe('F4.01 Office expense management', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let electricityLedger: Ledger;
   let courierLedger: Ledger;
   let bankLedger: Ledger;
@@ -59,10 +52,8 @@ test.describe('F4.01 Office expense management', () => {
 
     accountant = createUser('exp-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('exp-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const createLedger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -77,30 +68,14 @@ test.describe('F4.01 Office expense management', () => {
     bankLedger = await createLedger('HDFC office account', 'asset');
     payableLedger = await createLedger('Accrued office expenses', 'liability');
     inputGstLedger = await createLedger('Input GST receivable', 'asset');
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/expense`, {
-      data: {
-        steps: [
-          {
-            name: 'Admin expense approval',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok()).toBe(true);
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
-  test('built-in categories are available and an office expense is created, approved and posted to its expense ledger', async ({
+  test('built-in categories are available and an office expense is created and posted directly to its expense ledger', async ({
     appPage,
   }) => {
     await signInUi(appPage, accountant);
@@ -151,7 +126,7 @@ test.describe('F4.01 Office expense management', () => {
     const expenseNumber = expenseTitle.replace('Office expense ', '').trim();
 
     await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
-    await expect(appPage.getByRole('button', { name: 'Post expense' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Post expense' })).toBeVisible();
 
     // Draft does not touch the expense ledger.
     await openLedger(appPage, company, electricityLedger);
@@ -160,54 +135,14 @@ test.describe('F4.01 Office expense management', () => {
       'No posted entries in this period.',
     );
 
-    // Submit the draft for approval.
+    // Return to the draft expense and post it directly.
     await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(expenseNumber) })
       .click();
     await expect(heading).toBeVisible();
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
-    await expect(
-      appPage.getByRole('region', { name: 'Approval' }).getByLabel('Approval status'),
-    ).toHaveText('Pending Approval');
-    await signOutUi(appPage);
-
-    // Approver opens the expense from the Approvals inbox and approves it.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(expenseNumber) });
-    await expect(inboxRow).toContainText('Expenses');
-    await expect(inboxRow).toContainText('Step 1 of 1 · Admin expense approval');
-    await expect(inboxRow).toContainText(accountant.displayName);
-    await openApprovalDocumentFromInbox(appPage, new RegExp(expenseNumber), expenseNumber);
-
-    await expect(heading).toBeVisible();
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await approvalRegion.getByRole('button', { name: 'Approve' }).click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve expense' });
-    await approveDialog.getByLabel('Comment').fill('Meter reading and tariff verified.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(appPage.getByText('Approved.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Approved');
-    await expect(approvalRegion.getByLabel('Approval status')).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    // Accountant verifies the ledger is still untouched before posting, then posts the expense.
-    await signInUi(appPage, accountant);
-    await openLedger(appPage, company, electricityLedger);
-    await expect(appPage.getByLabel('Closing balance')).toHaveText(formatPaise(0));
-
-    await openCompanySection(appPage, company, 'Office Expenses');
-    await appPage
-      .getByRole('grid', { name: 'Office expenses' })
-      .getByRole('row', { name: new RegExp(expenseNumber) })
-      .click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Approved');
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
     await appPage.getByRole('button', { name: 'Post expense' }).click();
 
     const postDialog = appPage.getByRole('dialog', {
@@ -246,7 +181,7 @@ test.describe('F4.01 Office expense management', () => {
     await expect(appPage.getByLabel('Closing balance')).toHaveText(`${formatPaise(1_003_000)} Cr`);
   });
 
-  test('custom categories can be created and unapproved or rejected expenses cannot be posted', async ({
+  test('custom categories can be created and a posted expense cannot be edited or posted again', async ({
     appPage,
   }) => {
     await signInUi(appPage, accountant);
@@ -287,47 +222,42 @@ test.describe('F4.01 Office expense management', () => {
     const created = summaries.find((item) => item.description === description)!;
     expect(created).toBeTruthy();
 
-    // Unapproved (Draft) expense cannot be posted via API (409).
-    const draftPost = await accountantApi.post(`/api/c/${company.id}/expenses/${created.id}/post`, {
+    // Draft does not touch the ledger yet.
+    await openLedger(appPage, company, courierLedger);
+    await expect(appPage.getByLabel('Closing balance')).toHaveText(formatPaise(0));
+
+    // Post expense via API to accrued payable ledger and verify it cannot be posted again or edited.
+    const postRes = await accountantApi.post(`/api/c/${company.id}/expenses/${created.id}/post`, {
       data: { paidFromLedgerId: payableLedger.id, taxLedgerId: null },
     });
-    expect(draftPost.status()).toBe(409);
+    expect(postRes.status()).toBe(200);
 
-    // Submit and verify Submitted still cannot be posted (409).
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
+    const repostRes = await accountantApi.post(`/api/c/${company.id}/expenses/${created.id}/post`, {
+      data: { paidFromLedgerId: payableLedger.id, taxLedgerId: null },
+    });
+    expect(repostRes.status()).toBe(409);
 
-    const submittedDetail = (await (
-      await accountantApi.get(`/api/c/${company.id}/expenses/${created.id}`)
-    ).json()) as OfficeExpense;
-    const submittedPost = await accountantApi.post(
-      `/api/c/${company.id}/expenses/${created.id}/post`,
-      { data: { paidFromLedgerId: payableLedger.id, taxLedgerId: null } },
-    );
-    expect(submittedPost.status()).toBe(409);
-
-    // Reject via approver and verify Rejected cannot be posted and never touches the ledger.
-    const rejectRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedDetail.approval!.id}/decisions`,
-      { data: { decision: 'reject', comment: 'Personal shipment, not company business.' } },
-    );
-    expect(rejectRes.status()).toBe(200);
-
-    const rejectedPost = await accountantApi.post(
-      `/api/c/${company.id}/expenses/${created.id}/post`,
-      { data: { paidFromLedgerId: payableLedger.id, taxLedgerId: null } },
-    );
-    expect(rejectedPost.status()).toBe(409);
+    const editPostedRes = await accountantApi.put(`/api/c/${company.id}/expenses/${created.id}`, {
+      data: {
+        expenseDate: created.expenseDate,
+        categoryId: created.categoryId,
+        expenseLedgerId: courierLedger.id,
+        description: 'Attempted edit after post',
+        amountPaise: 125_000,
+      },
+    });
+    expect(editPostedRes.status()).toBe(409);
 
     await openCompanySection(appPage, company, 'Office Expenses');
     await appPage
       .getByRole('grid', { name: 'Office expenses' })
       .getByRole('row', { name: new RegExp(created.expenseNumber) })
       .click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Rejected');
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
     await expect(appPage.getByRole('button', { name: 'Post expense' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Edit expense' })).toHaveCount(0);
 
     await openLedger(appPage, company, courierLedger);
-    await expect(appPage.getByLabel('Closing balance')).toHaveText(formatPaise(0));
+    await expect(appPage.getByLabel('Closing balance')).toHaveText(`${formatPaise(125_000)} Dr`);
   });
 });

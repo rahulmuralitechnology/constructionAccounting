@@ -1,9 +1,8 @@
-import type { ApprovalRequest, ApprovalWorkflow } from './approval';
 import type { LedgerGroup } from './chart';
 import type { LineDimensions, LineTag } from './dimension';
 import type { IsoDate } from './financial-year';
 import type { Ledger } from './ledger';
-import type { LateEntry } from './period-close';
+import type { PartyAccountSide } from './party-ledger';
 import { forbiddenMessage } from './permissions';
 import type { CompanyRole } from './users';
 
@@ -55,7 +54,7 @@ export function formatVoucherNumber(
 }
 
 /**
- * Formats an offline voucher number using the approved device's unique prefix and the company's
+ * Formats an offline voucher number using the active device's unique prefix and the company's
  * voucher numbering rule (e.g. `D01-JV/26-27/0001`). Embeds both the device prefix and the
  * voucher-type/year prefix so offline numbers never collide with server numbers, other devices,
  * or other voucher types on the same device.
@@ -96,13 +95,10 @@ export function validateNumberingRule(input: NumberingRuleInput) {
   return errors;
 }
 
-export type VoucherStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'posted';
+export type VoucherStatus = 'draft' | 'posted';
 
 export const VOUCHER_STATUS_LABELS: Record<VoucherStatus, string> = {
   draft: 'Draft',
-  submitted: 'Draft',
-  approved: 'Ready to post',
-  rejected: 'Cancelled',
   posted: 'Posted',
 };
 
@@ -148,6 +144,20 @@ export interface VoucherLink {
   number: string | null;
 }
 
+/** Running balance snapshot for a party affected by a receipt or payment voucher. */
+export interface VoucherPartyBalance {
+  partyId: string;
+  /** `code · name` of the party. */
+  partyName: string;
+  side: PartyAccountSide;
+  /** Balance before this voucher (`debit - credit` paise: positive = Dr, negative = Cr). */
+  oldBalancePaise: number;
+  voucherDebitPaise: number;
+  voucherCreditPaise: number;
+  /** Balance after this voucher (`oldBalancePaise + voucherDebitPaise - voucherCreditPaise`). */
+  newBalancePaise: number;
+}
+
 export interface Voucher extends VoucherSummary {
   lines: VoucherLine[];
   postedAt: string | null;
@@ -156,10 +166,117 @@ export interface Voucher extends VoucherSummary {
   reversalOf: VoucherLink | null;
   /** The voucher that reverses this one. */
   reversedBy: VoucherLink | null;
-  /** A request to post into a closed month. */
-  lateEntry: LateEntry | null;
-  /** Latest approval request when the voucher has been queued/submitted for approval. */
-  approval?: ApprovalRequest | null;
+  /** Party old/movement/new balance summary for receipt and payment vouchers. */
+  partyBalances?: VoucherPartyBalance[];
+}
+
+export interface VoucherBalanceSummaryLine {
+  label: string;
+  value: string;
+  bold?: boolean;
+}
+
+/**
+ * True when `candidate` is a posted voucher that chronologically precedes `target`
+ * by posting timestamp first (`postedAt`), then `voucherDate`, `number`, and `id`
+ * (used for computing a party's old balance immediately prior to `target`).
+ */
+export function isVoucherBefore(
+  candidate: Pick<Voucher, 'id' | 'status' | 'voucherDate' | 'postedAt' | 'number'>,
+  target: Pick<Voucher, 'id' | 'status' | 'voucherDate' | 'postedAt' | 'number'>,
+): boolean {
+  if (candidate.status !== 'posted' || candidate.id === target.id) return false;
+  if (target.status !== 'posted') {
+    return true;
+  }
+  const cPosted = candidate.postedAt ?? '';
+  const tPosted = target.postedAt ?? '';
+  if (cPosted !== tPosted) {
+    if (!cPosted) return true;
+    if (!tPosted) return false;
+    const cTime = Date.parse(cPosted);
+    const tTime = Date.parse(tPosted);
+    if (!Number.isNaN(cTime) && !Number.isNaN(tTime) && cTime !== tTime) {
+      return cTime < tTime;
+    }
+    return cPosted < tPosted;
+  }
+  if (candidate.voucherDate !== target.voucherDate) {
+    return candidate.voucherDate < target.voucherDate;
+  }
+  const cNumber = candidate.number ?? '';
+  const tNumber = target.number ?? '';
+  if (cNumber !== tNumber) return cNumber < tNumber;
+  return candidate.id < target.id;
+}
+
+/** Label describing the voucher's movement on a party balance (e.g. Received, Paid). */
+export function voucherPartyBalanceMovementLabel(
+  voucherType: VoucherType,
+  balance: Pick<VoucherPartyBalance, 'voucherDebitPaise' | 'voucherCreditPaise'>,
+  isReversal?: boolean,
+): string {
+  if (voucherType === 'receipt') {
+    if (balance.voucherCreditPaise >= balance.voucherDebitPaise) return 'Received';
+    return isReversal ? 'Reversed (Receipt)' : 'Debited';
+  }
+  if (voucherType === 'payment') {
+    if (balance.voucherDebitPaise >= balance.voucherCreditPaise) return 'Paid';
+    return isReversal ? 'Reversed (Payment)' : 'Credited';
+  }
+  return balance.voucherCreditPaise >= balance.voucherDebitPaise ? 'Credited' : 'Debited';
+}
+
+/** Builds Old balance → Received/Paid → Total new balance summary lines for display and PDF export. */
+export function buildVoucherPartyBalanceSummaryLines(
+  voucher: Pick<Voucher, 'type' | 'reversalOf' | 'partyBalances'>,
+  formatAmount: (paise: number) => string,
+  formatSignedBalance: (paise: number) => string,
+): VoucherBalanceSummaryLine[] {
+  const balances = voucher.partyBalances ?? [];
+  if (balances.length === 0) return [];
+  const partyCounts = new Map<string, number>();
+  for (const b of balances) {
+    partyCounts.set(b.partyId, (partyCounts.get(b.partyId) ?? 0) + 1);
+  }
+  const isReversal = Boolean(voucher.reversalOf);
+  return balances.flatMap((b) => {
+    const suffix =
+      balances.length === 1
+        ? ''
+        : (partyCounts.get(b.partyId) ?? 0) > 1
+          ? ` (${b.partyName} — ${b.side === 'receivable' ? 'Receivable' : 'Payable'})`
+          : ` (${b.partyName})`;
+    const moveLabel = voucherPartyBalanceMovementLabel(voucher.type, b, isReversal);
+    const movementAmount = Math.abs(b.voucherDebitPaise - b.voucherCreditPaise);
+    return [
+      { label: `Old balance${suffix}`, value: formatSignedBalance(b.oldBalancePaise) },
+      { label: `${moveLabel}${suffix}`, value: formatAmount(movementAmount) },
+      {
+        label: `Total new balance${suffix}`,
+        value: formatSignedBalance(b.newBalancePaise),
+        bold: true,
+      },
+    ];
+  });
+}
+
+/** Returns the party header (`Received from` / `Paid to`) when a receipt/payment affects a single party. */
+export function voucherPartyHeader(
+  voucher: Pick<Voucher, 'type' | 'partyBalances'>,
+): { label: string; name: string } | null {
+  if (voucher.type !== 'receipt' && voucher.type !== 'payment') return null;
+  const balances = voucher.partyBalances ?? [];
+  const uniqueParties = new Map<string, string>();
+  for (const b of balances) {
+    uniqueParties.set(b.partyId, b.partyName);
+  }
+  if (uniqueParties.size !== 1) return null;
+  const [name] = uniqueParties.values();
+  return {
+    label: voucher.type === 'receipt' ? 'Received from' : 'Paid to',
+    name: name!,
+  };
 }
 
 export interface ReversalInput {
@@ -299,7 +416,7 @@ export function isPettyCashVoucher(
 }
 
 /**
- * Roles that may post vouchers while offline on an approved device:
+ * Roles that may post vouchers while offline on an active device:
  * Owner (`null`) and Accountant.
  */
 export function canRolePostOffline(role: CompanyRole | null): boolean {
@@ -325,90 +442,6 @@ export function checkOfflineVoucherRolePermission(
     return null;
   }
   return forbiddenMessage(role, 'accounting', 'post');
-}
-
-export interface OfflineApprovalLimit {
-  /** Highest voucher total (in paise) that may be posted immediately offline without escalation. */
-  maxPostablePaise: number;
-  /** Threshold amount (in paise) shown in UI explanations (e.g. ₹50,000.00). */
-  displayLimitPaise: number;
-}
-
-/**
- * Resolves the effective offline posting cap for a user in a company from:
- * 1. Explicit per-company member `approvalLimitPaise` (if set), and
- * 2. Configured approval workflow amount thresholds (`minAmountPaise`) requiring another role.
- *
- * Group Owner (`role === null`) is uncapped (`null`).
- */
-export function resolveOfflineApprovalLimit(options: {
-  role: CompanyRole | null;
-  memberApprovalLimitPaise?: number | null;
-  workflows?: readonly Pick<ApprovalWorkflow, 'documentType' | 'configured' | 'steps'>[];
-  voucherType: VoucherType;
-}): OfflineApprovalLimit | null {
-  const { role, memberApprovalLimitPaise, workflows = [], voucherType } = options;
-  if (role === null) return null;
-
-  let limit: OfflineApprovalLimit | null = null;
-
-  if (
-    typeof memberApprovalLimitPaise === 'number' &&
-    Number.isFinite(memberApprovalLimitPaise) &&
-    memberApprovalLimitPaise >= 0
-  ) {
-    limit = {
-      maxPostablePaise: memberApprovalLimitPaise,
-      displayLimitPaise: memberApprovalLimitPaise,
-    };
-  }
-
-  const paymentWorkflow =
-    voucherType === 'payment'
-      ? workflows.find((workflow) => workflow.documentType === 'payment' && workflow.configured)
-      : undefined;
-  const activeWorkflow =
-    paymentWorkflow ??
-    workflows.find((workflow) => workflow.documentType === 'journal' && workflow.configured);
-
-  if (activeWorkflow) {
-    for (const step of activeWorkflow.steps) {
-      if (typeof step.minAmountPaise === 'number') {
-        const candidate: OfflineApprovalLimit = {
-          maxPostablePaise: Math.max(0, step.minAmountPaise - 1),
-          displayLimitPaise: step.minAmountPaise,
-        };
-        if (!limit || candidate.maxPostablePaise < limit.maxPostablePaise) {
-          limit = candidate;
-        }
-      }
-    }
-  }
-
-  return limit;
-}
-
-/** True when `amountPaise` exceeds the user's effective offline approval/posting limit. */
-export function exceedsOfflineApprovalLimit(options: {
-  role: CompanyRole | null;
-  memberApprovalLimitPaise?: number | null;
-  workflows?: readonly Pick<ApprovalWorkflow, 'documentType' | 'configured' | 'steps'>[];
-  voucherType: VoucherType;
-  amountPaise: number;
-}): boolean {
-  const limit = resolveOfflineApprovalLimit(options);
-  if (!limit) return false;
-  return options.amountPaise > limit.maxPostablePaise;
-}
-
-/** Concise title shown in the Approvals inbox when a voucher is queued for approval. */
-export function voucherApprovalTitle(
-  voucher: Pick<VoucherInput, 'type' | 'voucherDate' | 'narration'>,
-): string {
-  const narration = voucher.narration.trim();
-  const base = `${voucherTypeLabel(voucher.type)} voucher (${voucher.voucherDate})`;
-  const full = narration ? `${base} — ${narration}` : base;
-  return full.length > 240 ? `${full.slice(0, 237)}...` : full;
 }
 
 /** True when a voucher directly tags at least one assigned project and no unassigned projects. */

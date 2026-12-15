@@ -16,6 +16,7 @@ import {
   isDeviceWipeRequired,
   normalizeNumberPrefix,
   normalizeOfflineTimeLimits,
+  suggestNumberPrefix,
   validateNumberPrefix,
   validateOfflineTimeLimits,
   type DeviceCheckResponse,
@@ -37,7 +38,12 @@ const deviceHeaders = z.object({
   [DEVICE_PLATFORM_HEADER]: z.string().min(1).max(50).optional(),
 });
 const idParams = z.object({ id: z.uuid() });
-const approveBody = z.object({ numberPrefix: z.string().max(20) });
+const enableBody = z.object({ numberPrefix: z.string().max(20).optional() });
+
+async function allocateUniquePrefix(db: Database): Promise<string> {
+  const rows = await db.select({ numberPrefix: devices.numberPrefix }).from(devices);
+  return suggestNumberPrefix(rows.map((row) => row.numberPrefix));
+}
 
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Device not found.' };
 const DEVICE_DEREGISTERED: ApiErrorBody = {
@@ -199,8 +205,9 @@ export function registerDeviceRoutes(app: FastifyInstance, options: DeviceRouteO
   });
 
   /**
-   * Called by the desktop app after sign-in. A new installation is recorded as waiting for
-   * approval; a known one only refreshes its name and last-seen time.
+   * Called by the desktop app after sign-in. A new installation is registered immediately as
+   * active with an auto-allocated unique offline number prefix; a known one updates its name and
+   * last-seen time (and upgrades any legacy pending row).
    */
   app.post('/devices/register', { preHandler: requireSession }, async (request, reply) => {
     const headers = deviceHeaders.safeParse(request.headers);
@@ -227,12 +234,57 @@ export function registerDeviceRoutes(app: FastifyInstance, options: DeviceRouteO
       return sendError(reply, 403, DEVICE_DEREGISTERED);
     }
     if (existing) {
-      await db.update(devices).set({ name, platform, lastSeenAt: now }).where(eq(devices.id, id));
+      if (existing.status === 'pending') {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const numberPrefix = existing.numberPrefix ?? (await allocateUniquePrefix(db));
+          try {
+            await db
+              .update(devices)
+              .set({
+                name,
+                platform,
+                lastSeenAt: now,
+                status: 'approved',
+                numberPrefix,
+                approvedBy: existing.approvedBy ?? request.auth!.user.id,
+                approvedAt: existing.approvedAt ?? now,
+              })
+              .where(eq(devices.id, id));
+            break;
+          } catch (error) {
+            if ((error as { cause?: { code?: string } }).cause?.code !== '23505' || attempt === 4) {
+              throw error;
+            }
+          }
+        }
+      } else {
+        await db.update(devices).set({ name, platform, lastSeenAt: now }).where(eq(devices.id, id));
+      }
     } else {
-      await db
-        .insert(devices)
-        .values({ id, tokenHash, name, platform, requestedBy: request.auth!.user.id })
-        .onConflictDoNothing();
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const numberPrefix = await allocateUniquePrefix(db);
+        try {
+          await db
+            .insert(devices)
+            .values({
+              id,
+              tokenHash,
+              name,
+              platform,
+              status: 'approved',
+              numberPrefix,
+              requestedBy: request.auth!.user.id,
+              approvedBy: request.auth!.user.id,
+              approvedAt: now,
+            })
+            .onConflictDoNothing({ target: devices.id });
+          break;
+        } catch (error) {
+          if ((error as { cause?: { code?: string } }).cause?.code !== '23505' || attempt === 4) {
+            throw error;
+          }
+        }
+      }
     }
     const [device] = await loadDevices([id]);
     return reply.code(existing ? 200 : 201).send(device);
@@ -277,21 +329,43 @@ export function registerDeviceRoutes(app: FastifyInstance, options: DeviceRouteO
     return loadOfflineTimeLimits(db);
   });
 
-  app.post('/devices/:id/approve', deviceAdminOnly, async (request, reply) => {
+  app.post('/devices/:id/enable', deviceAdminOnly, async (request, reply) => {
     const params = idParams.safeParse(request.params);
     if (!params.success) return sendError(reply, 404, NOT_FOUND);
-    const body = approveBody.safeParse(request.body);
-    const numberPrefix = normalizeNumberPrefix(body.success ? body.data.numberPrefix : '');
-    const problem = validateNumberPrefix(numberPrefix);
-    if (problem) {
-      return sendError(reply, 400, {
-        code: 'VALIDATION_FAILED',
-        message: problem,
-        fieldErrors: { numberPrefix: problem },
+    const body = enableBody.safeParse(request.body ?? {});
+    const requestedPrefix =
+      body.success && body.data.numberPrefix !== undefined
+        ? normalizeNumberPrefix(body.data.numberPrefix)
+        : null;
+    if (requestedPrefix !== null) {
+      const problem = validateNumberPrefix(requestedPrefix);
+      if (problem) {
+        return sendError(reply, 400, {
+          code: 'VALIDATION_FAILED',
+          message: problem,
+          fieldErrors: { numberPrefix: problem },
+        });
+      }
+    }
+
+    const [existing] = await db.select().from(devices).where(eq(devices.id, params.data.id));
+    if (!existing) return sendError(reply, 404, NOT_FOUND);
+    if (existing.status === 'deregistered') {
+      return sendError(reply, 409, {
+        code: 'CONFLICT',
+        message: 'This device has been de-registered and must re-register after wiping.',
       });
     }
+    if (existing.status === 'approved') {
+      return sendError(reply, 409, {
+        code: 'CONFLICT',
+        message: 'This device is already active.',
+      });
+    }
+
+    const numberPrefix = requestedPrefix ?? existing.numberPrefix ?? (await allocateUniquePrefix(db));
     try {
-      const [updated] = await db
+      await db
         .update(devices)
         .set({
           status: 'approved',
@@ -300,19 +374,7 @@ export function registerDeviceRoutes(app: FastifyInstance, options: DeviceRouteO
           approvedAt: new Date(),
           revokedAt: null,
         })
-        .where(and(eq(devices.id, params.data.id), inArray(devices.status, ['pending', 'revoked'])))
-        .returning({ id: devices.id });
-      if (!updated) {
-        const [exists] = await loadDevices([params.data.id]);
-        if (!exists) return sendError(reply, 404, NOT_FOUND);
-        return sendError(reply, 409, {
-          code: 'CONFLICT',
-          message:
-            exists.status === 'deregistered'
-              ? 'This device has been de-registered and must re-register after wiping.'
-              : 'This device is already approved.',
-        });
-      }
+        .where(eq(devices.id, params.data.id));
     } catch (error) {
       if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
       const message = 'Another device already uses this prefix.';

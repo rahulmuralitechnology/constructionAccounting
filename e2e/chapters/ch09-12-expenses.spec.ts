@@ -73,7 +73,7 @@ test.describe('Chapters 09-12: Expenses, Petty Cash, TA/DA Claims, Advances & Re
       await rec.step(
         'edge',
         'Soft-warning over-limit Office Expense with Plain-English Summary & Posting',
-        'Attaching evidence lets an over-limit Electricity expense save, approve, and post cleanly while logging the policy alert.',
+        'Attaching evidence lets an over-limit Electricity expense save and post cleanly while logging the policy alert.',
         async () => {
           await page.getByRole('combobox', { name: /^Category/ }).click();
           await page.getByRole('option', { name: 'Electricity', exact: true }).click();
@@ -310,10 +310,12 @@ test.describe('Chapters 09-12: Expenses, Petty Cash, TA/DA Claims, Advances & Re
     await fx.ownerApi.post(`/api/c/${fx.company.id}/ledgers`, {
       data: { name: 'Employee Advances', nature: 'asset' },
     });
-    await fx.ownerApi.post(`/api/c/${fx.company.id}/ledgers`, {
+    const reimbPayableRes = await fx.ownerApi.post(`/api/c/${fx.company.id}/ledgers`, {
       data: { name: 'Employee Reimbursements Payable', nature: 'liability' },
     });
-    // Seed an approved claim so Reimbursements shows a payable item
+    expect(reimbPayableRes.status()).toBe(201);
+    const reimbPayable = (await reimbPayableRes.json()) as { id: string };
+    // Seed a posted claim so Reimbursements shows a payable item
     const claimRes = await fx.acctApi.post(`/api/c/${fx.company.id}/claims`, {
       data: {
         employeeId: fx.employee.id,
@@ -342,15 +344,11 @@ test.describe('Chapters 09-12: Expenses, Petty Cash, TA/DA Claims, Advances & Re
       },
     });
     expect(claimRes.status()).toBe(201);
-    const claim = (await claimRes.json()) as { id: string; claimNumber: string; approval?: { id: string } };
-    const subClaim = (await (
-      await fx.acctApi.post(`/api/c/${fx.company.id}/claims/${claim.id}/submit`)
-    ).json()) as { approval?: { id: string } };
-    if (subClaim.approval) {
-      await fx.ownerApi.post(`/api/c/${fx.company.id}/approvals/${subClaim.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: 'Approved' },
-      });
-    }
+    const claim = (await claimRes.json()) as { id: string; claimNumber: string };
+    const postClaimRes = await fx.acctApi.post(`/api/c/${fx.company.id}/claims/${claim.id}/post`, {
+      data: { paidFromLedgerId: reimbPayable.id, defaultExpenseLedgerId: null },
+    });
+    expect(postClaimRes.status(), await postClaimRes.text()).toBe(200);
 
     const rec = await startChapterRecording(playwright, {
       id: 'ch12-advances-reimbursements',
@@ -415,7 +413,7 @@ test.describe('Chapters 09-12: Expenses, Petty Cash, TA/DA Claims, Advances & Re
 
       await rec.step(
         'edge',
-        'Pay approved-but-unposted claim via Pay employee reimbursement in one step',
+        'Pay posted claim via Pay employee reimbursement in one step',
         'Opening Reimbursements and clicking Use recommended accounts auto-fills bank, payable, and travel ledgers cleanly.',
         async () => {
           await openRoute(page, `/c/${fx.company.id}/reimbursements/new`);
