@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attachOfflineVoucherPartyBalances,
   attachmentRetryDelayMs,
   buildOfflineAgeingReport,
   buildOfflineBillSummaries,
   buildOfflineInvoiceSummaries,
   buildOfflineLedgers,
   buildOfflineLedgerStatement,
+  buildOfflineOpenBills,
   buildOfflinePartyLedger,
   buildOfflinePayables,
   buildOfflineProjectProfitability,
@@ -294,7 +296,6 @@ function sampleCompanyData(): SyncCompanyData {
         postedAt: '2026-11-05T10:00:00.000Z',
         reversalOf: null,
         reversedBy: null,
-        lateEntry: null,
         lines: [
           {
             lineNo: 1,
@@ -338,7 +339,6 @@ function sampleCompanyData(): SyncCompanyData {
         postedAt: '2026-11-10T11:00:00.000Z',
         reversalOf: null,
         reversedBy: null,
-        lateEntry: null,
         lines: [
           {
             lineNo: 1,
@@ -375,7 +375,6 @@ function sampleCompanyData(): SyncCompanyData {
         postedAt: null,
         reversalOf: null,
         reversedBy: null,
-        lateEntry: null,
         lines: [
           {
             lineNo: 1,
@@ -423,7 +422,6 @@ function sampleCompanyData(): SyncCompanyData {
         tdsRateBp: 0,
         recurringBillId: null,
         createdAt: '2026-11-05T10:00:00.000Z',
-        approval: null,
         voucher: { id: 'vch-bill', number: 'PUR/26-27/0001' },
         payments: [],
         debitNotes: [],
@@ -480,7 +478,6 @@ function sampleCompanyData(): SyncCompanyData {
         creditNotePaise: 0,
         nettedPaise: 0,
         createdAt: '2026-11-10T11:00:00.000Z',
-        approval: null,
         voucher: { id: 'vch-inv', number: 'SAL/26-27/0001' },
         receipts: [],
         creditNotes: [],
@@ -516,8 +513,6 @@ function sampleCompanyData(): SyncCompanyData {
     reimbursementPayments: [],
     pettyCashFunds: [],
     pettyCashAttachments: {},
-    approvalWorkflows: [],
-    approvalRequests: [],
     auditEntries: [],
   };
 }
@@ -672,7 +667,7 @@ describe('offline domain query projections', () => {
     expect(syncCommandPermission('bill.create')).toEqual({ area: 'accounting', action: 'create' });
     expect(syncCommandPermission('bill.update')).toEqual({ area: 'accounting', action: 'edit' });
     expect(syncCommandPermission('voucher.post')).toEqual({ area: 'accounting', action: 'post' });
-    expect(syncCommandPermission('voucher.submit')).toEqual({
+    expect(syncCommandPermission('voucher.create')).toEqual({
       area: 'accounting',
       action: 'create',
     });
@@ -686,7 +681,7 @@ describe('offline domain query projections', () => {
   it('classifies sync rejections into actionable Sync issues inbox categories and fix actions', () => {
     expect(syncCommandEntityType('voucher.post')).toBe('voucher');
     expect(syncCommandEntityType('bill.update')).toBe('bill');
-    expect(syncCommandEntityType('invoice.submit')).toBe('invoice');
+    expect(syncCommandEntityType('invoice.update')).toBe('invoice');
     expect(syncCommandEntityType('party.update')).toBe('party');
 
     expect(
@@ -696,7 +691,7 @@ describe('offline domain query projections', () => {
       availableFixes: ['redate', 'discard'],
     });
     expect(
-      classifySyncRejection({ errorCode: 'YEAR_CLOSED', commandType: 'voucher.submit' }),
+      classifySyncRejection({ errorCode: 'YEAR_CLOSED', commandType: 'voucher.create' }),
     ).toEqual({
       category: 'closed_period',
       availableFixes: ['redate', 'discard'],
@@ -743,12 +738,11 @@ describe('offline domain query projections', () => {
     expect(formatUnsyncedReportMessage(0)).toBeNull();
     expect(formatUnsyncedReportMessage(-1)).toBeNull();
 
-    // Unposted drafts and submissions do not affect posted accounting reports.
+    // Unposted drafts do not affect posted accounting reports.
     expect(
       countUnsyncedPostedByCompany([
         { companyId: 'comp-a', commandType: 'voucher.create', entityId: 'vch-draft' },
         { companyId: 'comp-a', commandType: 'voucher.update', entityId: 'vch-draft' },
-        { companyId: 'comp-a', commandType: 'voucher.submit', entityId: 'vch-sub' },
         { companyId: 'comp-a', commandType: 'bill.create', entityId: 'bill-draft' },
         { companyId: 'comp-a', commandType: 'invoice.create', entityId: 'inv-draft' },
       ]),
@@ -867,65 +861,20 @@ describe('offline domain query projections', () => {
     expect(buildOfflineProjectProfitability(data, 'missing', 'user-1').kind).toBe('not-found');
   });
 
-  it('includes approved and billed variations in offline profitability while excluding pending and rejected', () => {
+  it('includes active variations in offline profitability', () => {
     const data = sampleCompanyData();
     data.projects[0]!.contractValuePaise = 2_000_000;
     data.projects[0]!.variations = [
       {
-        id: 'var-pend',
+        id: 'var-act',
         companyId: 'comp-1',
         projectId: 'proj-1',
         variationNumber: 'VAR-00001',
-        variationDate: '2026-11-10',
-        title: 'Pending extra room',
-        description: '',
-        amountPaise: 300_000,
-        status: 'pending',
-        approvedBy: null,
-        approvedAt: null,
-        rejectedBy: null,
-        rejectedAt: null,
-        rejectionReason: '',
-        billedInvoiceId: null,
-        billedInvoiceNumber: null,
-        createdAt: '2026-11-10T00:00:00.000Z',
-        updatedAt: '2026-11-10T00:00:00.000Z',
-      },
-      {
-        id: 'var-rej',
-        companyId: 'comp-1',
-        projectId: 'proj-1',
-        variationNumber: 'VAR-00002',
-        variationDate: '2026-11-11',
-        title: 'Rejected change',
-        description: '',
-        amountPaise: 200_000,
-        status: 'rejected',
-        approvedBy: null,
-        approvedAt: null,
-        rejectedBy: 'user-1',
-        rejectedAt: '2026-11-11T05:00:00.000Z',
-        rejectionReason: 'Out of scope',
-        billedInvoiceId: null,
-        billedInvoiceNumber: null,
-        createdAt: '2026-11-11T00:00:00.000Z',
-        updatedAt: '2026-11-11T05:00:00.000Z',
-      },
-      {
-        id: 'var-app',
-        companyId: 'comp-1',
-        projectId: 'proj-1',
-        variationNumber: 'VAR-00003',
         variationDate: '2026-11-12',
-        title: 'Approved footing upgrade',
+        title: 'Active footing upgrade',
         description: '',
         amountPaise: 500_000,
-        status: 'approved',
-        approvedBy: 'user-1',
-        approvedAt: '2026-11-12T05:00:00.000Z',
-        rejectedBy: null,
-        rejectedAt: null,
-        rejectionReason: '',
+        status: 'active',
         billedInvoiceId: null,
         billedInvoiceNumber: null,
         createdAt: '2026-11-12T00:00:00.000Z',
@@ -941,5 +890,297 @@ describe('offline domain query projections', () => {
     expect(result.report.effectiveContractValuePaise).toBe(2_500_000);
     // inv-1 is 900_000 posted -> unbilled = 2_500_000 - 900_000 = 1_600_000
     expect(result.report.unbilledContractPaise).toBe(1_600_000);
+  });
+
+  it('buildOfflineOpenBills populates projectName, paidPaise, totalLabours, and totalHoursCenti', () => {
+    const data = sampleCompanyData();
+    data.bills[0]!.paidPaise = 125_000;
+    data.projects[0]!.attendance = [
+      {
+        id: 'att-1',
+        projectId: 'proj-1',
+        siteId: 'site-1',
+        siteCode: 'SITE-A',
+        siteName: 'North Wing',
+        contractorId: 'pty-sup',
+        contractorCode: 'SUP-01',
+        contractorName: 'Kaveri Ready Mix Concrete',
+        workDate: '2026-11-04',
+        activity: 'Polishing',
+        workers: 5,
+        hoursCenti: 4000,
+        notes: '',
+        createdAt: '2026-11-04T10:00:00.000Z',
+        billedBillId: 'bill-1',
+      },
+      {
+        id: 'att-2',
+        projectId: 'proj-1',
+        siteId: 'site-1',
+        siteCode: 'SITE-A',
+        siteName: 'North Wing',
+        contractorId: 'pty-sup',
+        contractorCode: 'SUP-01',
+        contractorName: 'Kaveri Ready Mix Concrete',
+        workDate: '2026-11-05',
+        activity: 'Polishing',
+        workers: 3,
+        hoursCenti: 2400,
+        notes: '',
+        createdAt: '2026-11-05T10:00:00.000Z',
+        billedBillId: 'bill-1',
+      },
+    ];
+
+    const open = buildOfflineOpenBills(data, 'pty-sup');
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({
+      billId: 'bill-1',
+      projectName: data.projects[0]!.name,
+      paidPaise: 125_000,
+      totalLabours: 8,
+      totalHoursCenti: 6400,
+      totalPaise: 500_000,
+      outstandingPaise: 375_000,
+    });
+  });
+
+  it('buildOfflinePartyLedger populates projectName, workType, and workers for bills and avoids worker double-counting on payments', () => {
+    const data = sampleCompanyData();
+    data.projects[0]!.attendance = [
+      {
+        id: 'att-1',
+        projectId: 'proj-1',
+        siteId: 'site-1',
+        siteCode: 'SITE-A',
+        siteName: 'North Wing',
+        contractorId: 'pty-sup',
+        contractorCode: 'SUP-01',
+        contractorName: 'Kaveri Ready Mix Concrete',
+        workDate: '2026-11-04',
+        activity: 'Polishing',
+        workers: 5,
+        hoursCenti: 4000,
+        notes: '',
+        createdAt: '2026-11-04T10:00:00.000Z',
+        billedBillId: 'bill-1',
+      },
+      {
+        id: 'att-2',
+        projectId: 'proj-1',
+        siteId: 'site-1',
+        siteCode: 'SITE-A',
+        siteName: 'North Wing',
+        contractorId: 'pty-sup',
+        contractorCode: 'SUP-01',
+        contractorName: 'Kaveri Ready Mix Concrete',
+        workDate: '2026-11-05',
+        activity: 'polishing',
+        workers: 3,
+        hoursCenti: 2400,
+        notes: '',
+        createdAt: '2026-11-05T10:00:00.000Z',
+        billedBillId: 'bill-1',
+      },
+    ];
+    data.vouchers.push({
+      id: 'vch-pay',
+      type: 'payment',
+      status: 'posted',
+      number: 'PV/26-27/0001',
+      voucherDate: '2026-11-12',
+      narration: 'Part payment against bill',
+      totalPaise: 200_000,
+      postedAt: '2026-11-12T10:00:00.000Z',
+      reversalOf: null,
+      reversedBy: null,
+      lines: [
+        {
+          lineNo: 1,
+          ledgerId: 'led-ap',
+          ledgerName: 'Trade Payables',
+          debitPaise: 200_000,
+          creditPaise: 0,
+          dimensions: {},
+          tags: [],
+          partyId: 'pty-sup',
+          partyName: 'SUP-01 — Kaveri Ready Mix Concrete',
+        },
+        {
+          lineNo: 2,
+          ledgerId: 'led-ar',
+          ledgerName: 'Bank',
+          debitPaise: 0,
+          creditPaise: 200_000,
+          dimensions: {},
+          tags: [],
+          partyId: null,
+          partyName: null,
+        },
+      ],
+    });
+    data.payments.push({
+      id: 'pay-1',
+      partyId: 'pty-sup',
+      partyName: 'SUP-01 — Kaveri Ready Mix Concrete',
+      paymentDate: '2026-11-12',
+      mode: 'bank_transfer',
+      reference: 'UTR-1',
+      amountPaise: 200_000,
+      paidFromLedgerId: 'led-ar',
+      paidFromLedgerName: 'Bank',
+      narration: 'Part payment against bill',
+      voucher: { id: 'vch-pay', number: 'PV/26-27/0001' },
+      allocations: [
+        {
+          billId: 'bill-1',
+          supplierInvoiceNumber: 'KRMC/2026/108',
+          invoiceDate: '2026-11-05',
+          billTotalPaise: 500_000,
+          amountPaise: 200_000,
+        },
+      ],
+      createdAt: '2026-11-12T10:00:00.000Z',
+    });
+
+    const ledger = buildOfflinePartyLedger(data, 'pty-sup');
+    expect(ledger?.entries).toHaveLength(2);
+    expect(ledger?.entries[0]).toMatchObject({
+      voucherId: 'vch-bill',
+      projectName: 'Metro Viaduct Package 4',
+      workType: 'Polishing',
+      workers: 8,
+      creditPaise: 500_000,
+    });
+    expect(ledger?.entries[1]).toMatchObject({
+      voucherId: 'vch-pay',
+      projectName: 'Metro Viaduct Package 4',
+      workType: 'Polishing',
+      workers: null,
+      debitPaise: 200_000,
+    });
+  });
+
+  it('attachOfflineVoucherPartyBalances computes prior old balance, received/paid, and new balance', () => {
+    const data = sampleCompanyData();
+    const receipt1 = {
+      id: 'vch-rv-1',
+      type: 'receipt' as const,
+      status: 'posted' as const,
+      number: 'RV/26-27/0001',
+      voucherDate: '2026-11-12',
+      narration: 'First receipt from client',
+      totalPaise: 200_000,
+      postedAt: '2026-11-12T10:00:00.000Z',
+      reversalOf: null,
+      reversedBy: null,
+      lines: [
+        {
+          lineNo: 1,
+          ledgerId: 'led-cash',
+          ledgerName: 'Cash-in-Hand',
+          debitPaise: 200_000,
+          creditPaise: 0,
+          dimensions: {},
+          tags: [],
+          partyId: null,
+          partyName: null,
+        },
+        {
+          lineNo: 2,
+          ledgerId: 'led-ar',
+          ledgerName: 'Trade Receivables',
+          debitPaise: 0,
+          creditPaise: 200_000,
+          dimensions: {},
+          tags: [],
+          partyId: 'pty-cust',
+          partyName: 'C001 · Alpha Builders',
+        },
+      ],
+    };
+    const laterReceipt = {
+      ...receipt1,
+      id: 'vch-rv-2',
+      number: 'RV/26-27/0002',
+      voucherDate: '2026-11-15',
+      postedAt: '2026-11-15T10:00:00.000Z',
+      totalPaise: 100_000,
+      lines: [
+        { ...receipt1.lines[0]!, debitPaise: 100_000 },
+        { ...receipt1.lines[1]!, creditPaise: 100_000 },
+      ],
+    };
+    const draftReceipt = {
+      ...receipt1,
+      id: 'vch-rv-draft',
+      status: 'draft' as const,
+      number: null,
+      voucherDate: '2026-11-11',
+      postedAt: null,
+    };
+    const monthEndBill = {
+      id: 'vch-inv-nov',
+      type: 'journal' as const,
+      status: 'posted' as const,
+      number: 'JV/26-27/0534',
+      voucherDate: '2026-11-30',
+      narration: 'Month-end period bill posted earlier',
+      totalPaise: 50_000,
+      postedAt: '2026-11-11T10:00:00.000Z',
+      reversalOf: null,
+      reversedBy: null,
+      lines: [
+        {
+          lineNo: 1,
+          ledgerId: 'led-ar',
+          ledgerName: 'Trade Receivables',
+          debitPaise: 50_000,
+          creditPaise: 0,
+          dimensions: {},
+          tags: [],
+          partyId: 'pty-cust',
+          partyName: 'C001 · Alpha Builders',
+        },
+        {
+          lineNo: 2,
+          ledgerId: 'led-cash',
+          ledgerName: 'Cash-in-Hand',
+          debitPaise: 0,
+          creditPaise: 50_000,
+          dimensions: {},
+          tags: [],
+          partyId: null,
+          partyName: null,
+        },
+      ],
+    };
+    data.vouchers.push(monthEndBill, receipt1, laterReceipt, draftReceipt);
+
+    const enriched = attachOfflineVoucherPartyBalances(data, receipt1);
+    expect(enriched.partyBalances).toEqual([
+      {
+        partyId: 'pty-cust',
+        partyName: 'C001 · Alpha Builders',
+        side: 'receivable',
+        oldBalancePaise: 950_000,
+        voucherDebitPaise: 0,
+        voucherCreditPaise: 200_000,
+        newBalancePaise: 750_000,
+      },
+    ]);
+
+    const enrichedLater = attachOfflineVoucherPartyBalances(data, laterReceipt);
+    expect(enrichedLater.partyBalances).toEqual([
+      {
+        partyId: 'pty-cust',
+        partyName: 'C001 · Alpha Builders',
+        side: 'receivable',
+        oldBalancePaise: 750_000,
+        voucherDebitPaise: 0,
+        voucherCreditPaise: 100_000,
+        newBalancePaise: 650_000,
+      },
+    ]);
   });
 });

@@ -4,14 +4,13 @@ import {
   buildFixedRateClaimLines,
   canPostClaim,
   canSettleClaim,
-  canSubmitClaim,
   CLAIM_STATUS_LABELS,
   claimAdvanceSettlementNarration,
   claimAdvanceSettlementPostingLines,
-  claimApprovalTitle,
   claimLifecycleSteps,
   claimRouteLabel,
   claimSettlementPayablePaise,
+  claimSummaryTitle,
   claimTotals,
   expenseClaimPostingLines,
   expenseClaimSettlementLines,
@@ -138,10 +137,10 @@ describe('claim domain helpers', () => {
     expect(missingFields.lines).toBeDefined();
   });
 
-  it('formats route and approval titles and builds balanced posting lines', () => {
+  it('formats route and summary titles and builds balanced posting lines', () => {
     expect(claimRouteLabel({ origin: 'Mumbai', destination: 'Pune' })).toBe('Mumbai → Pune');
     expect(
-      claimApprovalTitle({
+      claimSummaryTitle({
         claimNumber: 'CLM-00001',
         employeeName: 'Rajesh Kumar',
         purpose: 'Site inspection at Pune',
@@ -151,10 +150,8 @@ describe('claim domain helpers', () => {
     ).toBe('CLM-00001 — Rajesh Kumar: Site inspection at Pune (Mumbai → Pune)');
 
     expect(isClaimEditable('draft')).toBe(true);
-    expect(isClaimEditable('returned')).toBe(true);
-    expect(isClaimEditable('rejected')).toBe(true);
-    expect(isClaimEditable('submitted')).toBe(true);
-    expect(isClaimEditable('approved')).toBe(true);
+    expect(isClaimEditable('posted')).toBe(false);
+    expect(isClaimEditable('settled')).toBe(false);
 
     expect(expenseClaimVoucherType('asset')).toBe('payment');
     expect(expenseClaimVoucherType('liability')).toBe('journal');
@@ -385,43 +382,32 @@ describe('claim domain helpers', () => {
     expect(validFixedRateClaim).toEqual({});
   });
 
-  it('tracks all 7 claim statuses, lifecycle steps, action guards, and settlement voucher lines (F4.06)', () => {
+  it('tracks claim statuses, lifecycle steps, action guards, and settlement voucher lines (F4.06)', () => {
     expect(CLAIM_STATUS_LABELS).toEqual({
       draft: 'Draft',
-      submitted: 'Draft',
-      returned: 'Returned for correction',
-      approved: 'Ready to post',
-      rejected: 'Cancelled',
       posted: 'Posted',
       settled: 'Settled',
     });
 
-    // Editable & submittable in draft, returned, or rejected (to allow correction & resubmission).
-    for (const status of ['draft', 'returned', 'rejected'] as const) {
-      expect(isClaimEditable(status)).toBe(true);
-      expect(canSubmitClaim(status)).toBe(true);
-      expect(canPostClaim(status)).toBe(status !== 'rejected');
-      expect(canSettleClaim(status)).toBe(false);
-    }
-    for (const status of ['settled'] as const) {
-      expect(isClaimEditable(status)).toBe(false);
-      expect(canSubmitClaim(status)).toBe(false);
-      expect(canPostClaim(status)).toBe(false);
-      expect(canSettleClaim(status)).toBe(false);
-    }
-    expect(canPostClaim('approved')).toBe(true);
-    expect(canSettleClaim('approved')).toBe(false);
+    expect(isClaimEditable('draft')).toBe(true);
+    expect(canPostClaim('draft')).toBe(true);
+    expect(canSettleClaim('draft')).toBe(false);
+
+    expect(isClaimEditable('posted')).toBe(false);
     expect(canPostClaim('posted')).toBe(false);
     expect(canSettleClaim('posted')).toBe(true);
 
-    // Lifecycle progression across returned, rejected, posted, and settled states.
-    expect(claimLifecycleSteps('returned').activeStep).toBe(0);
-    const rejectedLifecycle = claimLifecycleSteps('rejected');
-    expect(rejectedLifecycle.steps[0]).toMatchObject({ label: 'Cancelled', error: true });
+    expect(isClaimEditable('settled')).toBe(false);
+    expect(canPostClaim('settled')).toBe(false);
+    expect(canSettleClaim('settled')).toBe(false);
+
+    const draftLifecycle = claimLifecycleSteps('draft');
+    expect(draftLifecycle.activeStep).toBe(0);
+    expect(draftLifecycle.steps[0]).toMatchObject({ label: 'Draft', active: true });
 
     const settledLifecycle = claimLifecycleSteps('settled');
     expect(settledLifecycle.activeStep).toBe(3);
-    expect(settledLifecycle.steps.every((s) => s.completed && !s.error)).toBe(true);
+    expect(settledLifecycle.steps.every((s) => s.completed)).toBe(true);
 
     // Settlement validation for liability-posted claims vs direct asset-posted claims.
     const missingBankErrors = validateExpenseClaimSettlement(

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_PARTY, formatPartyField, normalizePartyInput, validateParty } from './party';
+import {
+  EMPTY_PARTY,
+  formatPartyField,
+  isCompanyScopedPartyType,
+  isSharedPartyType,
+  normalizePartyInput,
+  PARTY_TYPES,
+  validateParty,
+} from './party';
 
 const valid = { ...EMPTY_PARTY, code: 'SUP-001', name: 'Shree Cement' };
 
@@ -42,5 +50,19 @@ describe('formatPartyField', () => {
     expect(formatPartyField('paymentTermsDays', 0)).toBe('Due immediately');
     expect(formatPartyField('paymentTermsDays', 30)).toBe('30 days');
     expect(formatPartyField('type', 'labour_contractor')).toBe('Labour contractor');
+  });
+});
+
+describe('party visibility scope helpers', () => {
+  it('marks only customer (Client) as company-scoped and all other types as shared', () => {
+    for (const option of PARTY_TYPES) {
+      if (option.value === 'customer') {
+        expect(isCompanyScopedPartyType(option.value)).toBe(true);
+        expect(isSharedPartyType(option.value)).toBe(false);
+      } else {
+        expect(isCompanyScopedPartyType(option.value)).toBe(false);
+        expect(isSharedPartyType(option.value)).toBe(true);
+      }
+    }
   });
 });

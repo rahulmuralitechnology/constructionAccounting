@@ -2,7 +2,6 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
-import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
@@ -49,7 +48,8 @@ import {
   type Ledger,
   type PaymentMode,
 } from '@ledgerworks/domain';
-import { ApiError, createReceipt, listOpenInvoices } from '../../api';
+import { ApiError, createReceipt, ensureDefaultLedgers, listOpenInvoices } from '../../api';
+import { resolveCashOrBankLedger } from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { DocumentStatusChip } from '../../components/StatusChip';
@@ -80,14 +80,15 @@ const columns: GridColDef<InvoiceSummary>[] = [
     width: 130,
     valueFormatter: (value: string) => formatIsoDate(value),
   },
-  {
-    field: 'subtotalPaise',
-    headerName: 'Amount',
-    width: 140,
-    type: 'number',
-    valueFormatter: money,
-  },
-  { field: 'taxPaise', headerName: 'GST', width: 130, type: 'number', valueFormatter: money },
+  // Tax columns hidden — tax features disabled
+  // {
+  //   field: 'subtotalPaise',
+  //   headerName: 'Amount',
+  //   width: 140,
+  //   type: 'number',
+  //   valueFormatter: money,
+  // },
+  // { field: 'taxPaise', headerName: 'GST', width: 130, type: 'number', valueFormatter: money },
   { field: 'totalPaise', headerName: 'Total', width: 150, type: 'number', valueFormatter: money },
   {
     field: 'outstandingPaise',
@@ -108,12 +109,12 @@ const columns: GridColDef<InvoiceSummary>[] = [
       />
     ),
   },
-  {
-    field: 'interState',
-    headerName: 'GST type',
-    width: 115,
-    valueGetter: (_value, row) => (row.interState ? 'IGST' : 'CGST/SGST'),
-  },
+  // {
+  //   field: 'interState',
+  //   headerName: 'GST type',
+  //   width: 115,
+  //   valueGetter: (_value, row) => (row.interState ? 'IGST' : 'CGST/SGST'),
+  // },
 ];
 
 export function InvoicesPage() {
@@ -139,23 +140,14 @@ export function InvoicesPage() {
 
   const receivableInvoices = useMemo(
     () =>
-      invoices.filter(
-        (invoice) => invoice.status === 'posted' && invoiceOutstanding(invoice) > 0,
-      ),
+      invoices.filter((invoice) => invoice.status === 'posted' && invoiceOutstanding(invoice) > 0),
     [invoices],
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [receiveDialogOpen, setReceiveDialogOpen] = useState(false);
 
-  const defaultBankLedger =
-    (bankAccounts[0]?.ledgerId
-      ? assetLedgers.find((l) => l.id === bankAccounts[0]!.ledgerId)
-      : undefined) ??
-    assetLedgers[0] ??
-    null;
-  const [receivedIntoLedger, setReceivedIntoLedger] = useState<Ledger | null>(defaultBankLedger);
-  const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(today));
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
+  const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(today));
   const [reference, setReference] = useState('');
   const [narration, setNarration] = useState('');
   const [receiveError, setReceiveError] = useState<string | null>(null);
@@ -185,10 +177,6 @@ export function InvoicesPage() {
   async function confirmReceiveSelected(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (selectedInvoices.length === 0) return;
-    if (!receivedIntoLedger) {
-      setReceiveError('Choose the bank or cash account receiving the money.');
-      return;
-    }
     const isoDate = receiptDate?.isValid() ? receiptDate.format('YYYY-MM-DD') : '';
     if (!isoDate) {
       setReceiveError('Choose a valid receipt date.');
@@ -201,6 +189,30 @@ export function InvoicesPage() {
 
     setReceiving(true);
     setReceiveError(null);
+    let resolvedReceivedIntoId =
+      mode !== 'cash' && bankAccounts[0]?.ledgerId ? bankAccounts[0].ledgerId : '';
+    try {
+      if (!resolvedReceivedIntoId) {
+        const resolved = await resolveCashOrBankLedger(assetLedgers, mode, () =>
+          ensureDefaultLedgers(company.id),
+        );
+        resolvedReceivedIntoId = resolved.ledger?.id ?? '';
+      }
+    } catch {
+      setReceiveError(
+        'Could not reach the SAAMS Accountings server. Check your connection and try again.',
+      );
+      setReceiving(false);
+      return;
+    }
+    if (!resolvedReceivedIntoId) {
+      setReceiveError(
+        'No cash or bank account is available yet. Add one in Banking or Chart of Accounts.',
+      );
+      setReceiving(false);
+      return;
+    }
+
     const byParty = new Map<string, InvoiceSummary[]>();
     for (const inv of selectedInvoices) {
       const list = byParty.get(inv.partyId) ?? [];
@@ -221,7 +233,7 @@ export function InvoicesPage() {
           reference: reference.trim(),
           bankReference: '',
           chequeDate: null,
-          receivedIntoLedgerId: receivedIntoLedger.id,
+          receivedIntoLedgerId: resolvedReceivedIntoId,
           receivableLedgerId,
           narration: narration.trim() || `Money received for ${partyInvoices.length} invoice(s)`,
           amountPaise,
@@ -318,11 +330,18 @@ export function InvoicesPage() {
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
               spacing={1.5}
-              sx={{ px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider', justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+              sx={{
+                px: 2.5,
+                py: 1.5,
+                borderBottom: 1,
+                borderColor: 'divider',
+                justifyContent: 'space-between',
+                alignItems: { sm: 'center' },
+              }}
             >
               <Typography variant="body2" color="text.secondary">
-                {selectedInvoices.length} invoice{selectedInvoices.length === 1 ? '' : 's'} selected ·
-                Total <strong>{formatPaise(selectedTotalPaise)}</strong>
+                {selectedInvoices.length} invoice{selectedInvoices.length === 1 ? '' : 's'} selected
+                · Total <strong>{formatPaise(selectedTotalPaise)}</strong>
               </Typography>
               <Button
                 variant="contained"
@@ -344,9 +363,7 @@ export function InvoicesPage() {
             autoHeight
             disableVirtualization
             checkboxSelection={canCreate}
-            isRowSelectable={({ row }) =>
-              row.status === 'posted' && invoiceOutstanding(row) > 0
-            }
+            isRowSelectable={({ row }) => row.status === 'posted' && invoiceOutstanding(row) > 0}
             disableRowSelectionOnClick
             onRowSelectionModelChange={handleSelectionChange}
             hideFooter={invoices.length <= 25}
@@ -355,9 +372,13 @@ export function InvoicesPage() {
               noRowsOverlay: () => (
                 <EmptyStateCard
                   title="No invoices yet."
-                  description="Create tax invoices to bill clients for construction milestones, agreed rates, or project costs."
+                  description="Create invoices to bill clients for construction milestones, agreed rates, or project costs."
                   example="e.g. a client milestone RA bill or cost-plus invoice"
-                  actionLabel={can(company.role, 'accounting', 'create') ? 'Create your first client invoice' : undefined}
+                  actionLabel={
+                    can(company.role, 'accounting', 'create')
+                      ? 'Create your first client invoice'
+                      : undefined
+                  }
                   actionDisabled={isOfflineReadOnly}
                   onAction={() => navigate(`/c/${company.id}/invoices/new`)}
                   helpTo={`/help?companyId=${company.id}&guide=pm-client-billing`}
@@ -390,26 +411,12 @@ export function InvoicesPage() {
               </Typography>
 
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-                <Autocomplete
-                  options={assetLedgers}
-                  value={receivedIntoLedger}
-                  onChange={(_, next) => setReceivedIntoLedger(next)}
-                  getOptionLabel={(ledger) => ledger.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
-                  renderInput={(params) => (
-                    <TextField {...params} required label="Received into account" />
-                  )}
-                />
                 <DatePicker
                   label="Receipt date"
                   value={receiptDate}
                   onChange={setReceiptDate}
                   format="DD/MM/YYYY"
                 />
-              </Stack>
-
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
                   select
                   label="Receipt mode"

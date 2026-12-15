@@ -18,6 +18,7 @@ import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
+import TableFooter from '@mui/material/TableFooter';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
@@ -43,6 +44,14 @@ export interface PrintDocumentSummaryLine {
   bold?: boolean;
 }
 
+export interface PrintDocumentExtraSection {
+  title: string;
+  subtitle?: string;
+  columns: readonly PrintDocumentColumn[];
+  rows: readonly (readonly string[])[];
+  footerNote?: string;
+}
+
 export interface PrintDocumentDialogProps {
   company: CompanySummary;
   documentType: PrintableDocumentType;
@@ -65,7 +74,11 @@ export interface PrintDocumentDialogProps {
   metadata?: readonly { label: string; value: string }[];
   columns: readonly PrintDocumentColumn[];
   rows: readonly (readonly string[])[];
+  tableFooterRows?: readonly (readonly string[])[];
+  tableTitle?: string;
+  preserveDocumentTitle?: boolean;
   summaryLines: readonly PrintDocumentSummaryLine[];
+  extraSections?: readonly PrintDocumentExtraSection[];
   template?: DocumentTemplate | null;
   onExported?: () => void | Promise<void>;
 }
@@ -104,7 +117,11 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
     metadata = [],
     columns,
     rows,
+    tableFooterRows = [],
+    tableTitle,
+    preserveDocumentTitle = false,
     summaryLines,
+    extraSections = [],
     template: initialTemplate = null,
     onExported,
   } = props;
@@ -141,8 +158,8 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
 
   const effectiveTemplate = liveTemplate ?? initialTemplate;
   const fields = effectiveTemplate?.fields;
-  const showGstin = fields?.showGstin ?? true;
-  const showPan = fields?.showPan ?? true;
+  const showGstin = false;
+  const showPan = false;
   const showPlaceOfSupply = fields?.showPlaceOfSupply ?? true;
   const showProject = fields?.showProject ?? true;
   const showSite = fields?.showSite ?? true;
@@ -152,12 +169,22 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
   const showBankDetails = fields?.showBankDetails ?? true;
 
   const displayTitle =
-    effectiveTemplate && (documentType !== 'voucher' || effectiveTemplate.configured)
+    !preserveDocumentTitle &&
+    effectiveTemplate &&
+    (documentType !== 'voucher' || effectiveTemplate.configured)
       ? effectiveTemplate.title || documentTitle
       : documentTitle;
 
   const filteredMetadata = metadata.filter((item) => {
-    if (!showPlaceOfSupply && (item.label === 'Place of supply' || item.label === 'Supply type')) {
+    if (
+      item.label === 'Place of supply' ||
+      item.label === 'Supply type' ||
+      item.label === 'Input tax (ITC)' ||
+      item.label === 'TDS'
+    ) {
+      return false;
+    }
+    if (!showPlaceOfSupply && item.label === 'Supply type') {
       return false;
     }
     if (!showSite && item.label === 'Site') {
@@ -346,6 +373,12 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
                   </Typography>
                 )}
 
+                {tableTitle && (
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: -1.5 }}>
+                    {tableTitle}
+                  </Typography>
+                )}
+
                 <TableContainer component={Paper} variant="outlined">
                   <Table size="small" aria-label={`${displayTitle} print lines`}>
                     <TableHead>
@@ -376,12 +409,35 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
                         </TableRow>
                       ))}
                     </TableBody>
+                    {tableFooterRows.length > 0 && (
+                      <TableFooter>
+                        {tableFooterRows.map((cells, rIdx) => (
+                          <TableRow key={rIdx} sx={{ bgcolor: 'action.hover' }}>
+                            {columns.map((col, cIdx) => (
+                              <TableCell
+                                key={col.header}
+                                align={col.align ?? 'left'}
+                                sx={{
+                                  fontWeight: 700,
+                                  color: 'text.primary',
+                                  ...(col.align === 'right'
+                                    ? { fontVariantNumeric: 'tabular-nums' }
+                                    : {}),
+                                }}
+                              >
+                                {cells[cIdx] ?? ''}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        ))}
+                      </TableFooter>
+                    )}
                   </Table>
                 </TableContainer>
 
                 {summaryLines.length > 0 && (
                   <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: 340 }}>
+                    <TableContainer component={Paper} variant="outlined" sx={{ maxWidth: 420 }}>
                       <Table size="small" aria-label={`${displayTitle} print totals`}>
                         <TableBody>
                           {summaryLines.map((line) => (
@@ -427,9 +483,61 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
                     <Typography variant="caption" color="text.secondary" display="block">
                       Narration
                     </Typography>
-                    <Typography variant="body2">{narration}</Typography>
+                    <Typography variant="body2" sx={{ whiteSpace: 'pre-line' }}>
+                      {narration}
+                    </Typography>
                   </Box>
                 )}
+
+                {extraSections.map((section) => (
+                  <Box key={section.title}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                      {section.title}
+                    </Typography>
+                    {section.subtitle && (
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+                        {section.subtitle}
+                      </Typography>
+                    )}
+                    <TableContainer component={Paper} variant="outlined">
+                      <Table size="small" aria-label={section.title}>
+                        <TableHead>
+                          <TableRow sx={{ bgcolor: 'action.hover' }}>
+                            {section.columns.map((col) => (
+                              <TableCell key={col.header} align={col.align ?? 'left'}>
+                                {col.header}
+                              </TableCell>
+                            ))}
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {section.rows.map((cells, rIdx) => (
+                            <TableRow key={rIdx}>
+                              {section.columns.map((col, cIdx) => (
+                                <TableCell
+                                  key={col.header}
+                                  align={col.align ?? 'left'}
+                                  sx={
+                                    col.align === 'right'
+                                      ? { fontVariantNumeric: 'tabular-nums' }
+                                      : undefined
+                                  }
+                                >
+                                  {cells[cIdx] ?? ''}
+                                </TableCell>
+                              ))}
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                    {section.footerNote && (
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                        {section.footerNote}
+                      </Typography>
+                    )}
+                  </Box>
+                ))}
 
                 {effectiveTemplate?.termsAndConditions?.trim() && (
                   <Box>

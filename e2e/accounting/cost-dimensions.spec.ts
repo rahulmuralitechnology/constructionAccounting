@@ -9,7 +9,6 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { postVoucherFormWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import {
@@ -80,7 +79,7 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     ownerApi = await login(createUser('dim-owner', { owner: true }));
     company = await createCompanyViaApi(ownerApi, 'Dimensions');
     admin = createUser('dim-admin');
-    grantCompany(admin.email, company.code);
+    grantCompany(admin.email, company.code, 'company_admin');
     accountant = createUser('dim-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
     accountantApi = await login(accountant);
@@ -132,8 +131,8 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     await choose(appPage, 'Project for line 1', new RegExp(`^${project.code}`));
     await choose(appPage, 'Cost code for line 1', new RegExp(`^${costCode}`));
     await fillLine(appPage, 2, cash, 'Credit', '12000');
-    await postVoucherFormWithApproval(appPage, ownerApi, company.id);
-    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
 
     const wageLine = appPage
       .getByRole('table', { name: 'Voucher lines' })
@@ -199,13 +198,11 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     await newVoucher(appPage, company, 'Payment');
     await fillLine(appPage, 1, wages, 'Debit', '5000');
     await fillLine(appPage, 2, cash, 'Credit', '5000');
-    // Drafts may be saved without the tag, but submitting for approval runs the posting checks.
-    await appPage.getByRole('button', { name: 'Save draft' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
-    await appPage.getByRole('button', { name: 'Submit for approval' }).first().click();
+    await appPage.getByRole('button', { name: 'Post voucher' }).click();
     const reason = `Line 1 (${wages.name}) needs a project before the voucher can be posted.`;
     await expect(appPage.getByRole('alert').filter({ hasText: reason })).toBeVisible();
-    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Draft');
+    await expect(appPage.getByText(`${wages.name} requires a project.`)).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
 
     // The server enforces the rule too; drafts may still be saved without the tag.
     const draft = await accountantApi.post(`/api/c/${company.id}/vouchers`, {
@@ -221,19 +218,14 @@ test.describe('F1.07 Cost allocation dimensions', () => {
     });
     expect(draft.status()).toBe(201);
     const { id } = (await draft.json()) as Voucher;
-    const refused = await accountantApi.post(`/api/c/${company.id}/vouchers/${id}/submit`);
+    const refused = await accountantApi.post(`/api/c/${company.id}/vouchers/${id}/post`);
     expect(refused.status()).toBe(422);
     expect(await refused.json()).toMatchObject({ code: 'DIMENSION_REQUIRED', message: reason });
 
-    // With the project chosen, it is submitted, approved by the Owner and posted.
-    await appPage.getByRole('button', { name: 'Edit draft' }).first().click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Edit draft voucher' }),
-    ).toBeVisible();
-    const manualToggle = appPage.getByRole('button', { name: 'Switch to Debit / Credit view' });
-    if (await manualToggle.isVisible()) await manualToggle.click();
+    // With the project chosen, it posts.
     await choose(appPage, 'Project for line 1', new RegExp(`^${project.code}`));
-    await postVoucherFormWithApproval(appPage, ownerApi, company.id);
+    await appPage.getByRole('button', { name: 'Post voucher' }).click();
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     await expect(
       appPage
         .getByRole('table', { name: 'Voucher lines' })

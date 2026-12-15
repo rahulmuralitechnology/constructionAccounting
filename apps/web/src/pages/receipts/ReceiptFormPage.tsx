@@ -36,16 +36,25 @@ import {
   type Ledger,
   type OpenInvoice,
   type Party,
-  type Project,
   type PaymentMode,
   type ReceiptInput,
   validateDocumentUpload,
 } from '@ledgerworks/domain';
-import { ApiError, createReceipt, listOpenInvoices, uploadReceiptAttachment } from '../../api';
+import {
+  ApiError,
+  createReceipt,
+  ensureDefaultLedgers,
+  listOpenInvoices,
+  uploadReceiptAttachment,
+} from '../../api';
 import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
-import { findBankOrCashLedger, findReceivableLedger } from '../../components/defaultLedgers';
+import {
+  findBankOrCashLedger,
+  resolveCashOrBankLedger,
+  resolveReceivableLedger,
+} from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
@@ -55,29 +64,19 @@ export interface ReceiptFormData {
   customers: Party[];
   /** Asset ledgers: cash/bank accounts and customer receivable ledgers. */
   ledgers: Ledger[];
-  /** Open projects money can be received against. */
-  projects?: Project[];
-  /** Project pre-selected when opening from a project or client page. */
-  presetProjectId?: string | null;
   /** Customer and invoice pre-selected when opening from an invoice page. */
   preset: { customer: Party; openInvoices: OpenInvoice[]; invoiceId: string | null } | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
 const rupees = (paise: number) => (paise / 100).toFixed(2);
 
 export function ReceiptFormPage() {
-  const {
-    company,
-    customers,
-    ledgers,
-    preset,
-    projects = [],
-    presetProjectId = null,
-  } = useLoaderData() as ReceiptFormData;
+  const { company, customers, ledgers, preset } = useLoaderData() as ReceiptFormData;
   const navigate = useNavigate();
   const [customer, setCustomer] = useState<Party | null>(preset?.customer ?? null);
   const [openInvoices, setOpenInvoices] = useState<OpenInvoice[]>(preset?.openInvoices ?? []);
@@ -94,36 +93,25 @@ export function ReceiptFormPage() {
   const [reference, setReference] = useState('');
   const [chequeDate, setChequeDate] = useState<Dayjs | null>(null);
   const [bankReference, setBankReference] = useState('');
-  const [receivedInto, setReceivedInto] = useState<Ledger | null>(null);
-  const [receivableLedger, setReceivableLedger] = useState<Ledger | null>(() => {
-    const defaultId = preset?.openInvoices[0]?.receivableLedgerId;
-    return defaultId ? (ledgers.find((ledger) => ledger.id === defaultId) ?? null) : null;
-  });
+  const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(ledgers);
   const [narration, setNarration] = useState('');
-  const [project, setProject] = useState<Project | null>(
-    () => projects.find((candidate) => candidate.id === presetProjectId) ?? null,
-  );
-  const projectOptions = projects.filter(
-    (candidate) => !customer || !candidate.clientId || candidate.clientId === customer.id,
-  );
   const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const autoReceivedInto = findBankOrCashLedger(availableLedgers, mode);
+
   const duplicateCheck = useDuplicateChequeCheck({
     companyId: company.id,
     mode,
-    ledgerId: receivedInto?.id ?? '',
+    ledgerId: autoReceivedInto?.id ?? '',
     chequeNumber: reference,
     direction: 'received',
   });
 
   async function chooseCustomer(next: Party | null) {
     setCustomer(next);
-    setProject((current) =>
-      current && next && current.clientId && current.clientId !== next.id ? null : current,
-    );
     setAmounts({});
     setOpenInvoices([]);
     if (!next) return;
@@ -131,10 +119,6 @@ export function ReceiptFormPage() {
     try {
       const loaded = await listOpenInvoices(company.id, next.id);
       setOpenInvoices(loaded);
-      if (loaded[0]?.receivableLedgerId) {
-        const matched = ledgers.find((ledger) => ledger.id === loaded[0]!.receivableLedgerId);
-        if (matched) setReceivableLedger((current) => current ?? matched);
-      }
     } catch {
       setErrors({ form: UNREACHABLE });
     } finally {
@@ -154,19 +138,11 @@ export function ReceiptFormPage() {
       : Number.NaN
     : allocatedPaise;
   const unallocatedPaise = receiptUnallocated(effectiveAmountPaise, allocatedPaise);
-  const needsReceivableLedger = unallocatedPaise > 0 || allocatedPaise === 0;
-  const recommendedBank = findBankOrCashLedger(ledgers, mode);
-  const recommendedReceivable = findReceivableLedger(ledgers);
-  const canApplyRecommendedAccounts = Boolean(
-    (recommendedBank && !receivedInto) || (recommendedReceivable && !receivableLedger),
-  );
 
-  function applyRecommendedAccounts() {
-    if (recommendedBank && !receivedInto) setReceivedInto(recommendedBank);
-    if (recommendedReceivable && !receivableLedger) setReceivableLedger(recommendedReceivable);
-  }
-
-  function toInput(): ReceiptInput {
+  function toInput(
+    receivedIntoLedgerId = autoReceivedInto?.id ?? '',
+    receivableLedgerId: string | null = null,
+  ): ReceiptInput {
     const chequeDateIso =
       mode === 'cheque' && chequeDate
         ? chequeDate.isValid()
@@ -175,14 +151,13 @@ export function ReceiptFormPage() {
         : null;
     return {
       partyId: customer?.id ?? '',
-      projectId: project?.id ?? null,
       receiptDate: toIso(receiptDate),
       mode,
       reference: reference.trim(),
       bankReference: mode === 'cheque' ? bankReference.trim() : '',
       chequeDate: chequeDateIso,
-      receivedIntoLedgerId: receivedInto?.id ?? '',
-      receivableLedgerId: receivableLedger?.id ?? null,
+      receivedIntoLedgerId,
+      receivableLedgerId,
       narration: narration.trim(),
       amountPaise: effectiveAmountPaise,
       allocations,
@@ -191,8 +166,28 @@ export function ReceiptFormPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = toInput();
-    const fieldErrors = validateReceipt(input, openInvoices);
+    setErrors({});
+    setSaving(true);
+    let submitInput: ReceiptInput;
+    try {
+      const bankRes = await resolveCashOrBankLedger(availableLedgers, mode, () =>
+        ensureDefaultLedgers(company.id),
+      );
+      const recvRes = await resolveReceivableLedger(
+        bankRes.ledgers,
+        openInvoices[0]?.receivableLedgerId,
+        () => ensureDefaultLedgers(company.id),
+      );
+      if (recvRes.ledgers !== availableLedgers) {
+        setAvailableLedgers([...recvRes.ledgers]);
+      }
+      submitInput = toInput(bankRes.ledger?.id ?? '', recvRes.ledger?.id ?? null);
+    } catch {
+      setErrors({ form: UNREACHABLE });
+      setSaving(false);
+      return;
+    }
+    const fieldErrors = validateReceipt(submitInput, openInvoices);
     for (const file of pendingEvidence) {
       const fileProblems = validateDocumentUpload({
         category: 'receipt',
@@ -207,8 +202,14 @@ export function ReceiptFormPage() {
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
-        form: fieldErrors.allocations ?? fieldErrors.amountPaise ?? 'Check the highlighted fields.',
+        form:
+          fieldErrors.allocations ??
+          fieldErrors.amountPaise ??
+          fieldErrors.receivedIntoLedgerId ??
+          fieldErrors.receivableLedgerId ??
+          'Check the highlighted fields.',
       });
+      setSaving(false);
       return;
     }
     const okToProceed = await duplicateCheck.verifyBeforeSubmit();
@@ -216,12 +217,11 @@ export function ReceiptFormPage() {
       setErrors({
         form: 'Duplicate cheque number detected. Tick the confirmation box or enter a different cheque number.',
       });
+      setSaving(false);
       return;
     }
-    setSaving(true);
-    setErrors({});
     try {
-      const receipt = await createReceipt(company.id, input);
+      const receipt = await createReceipt(company.id, submitInput);
       for (const file of pendingEvidence) {
         await uploadReceiptAttachment(company.id, receipt.id, {
           category: 'receipt',
@@ -267,8 +267,8 @@ export function ReceiptFormPage() {
             <Stack spacing={2.5}>
               <FormStepBadge
                 step={1}
-                title="Who paid you & where the money went"
-                subtitle="Pick the client, receipt date, and the bank or cash account that received the money."
+                title="Who paid you & how you received it"
+                subtitle="Pick the client, receipt date, and how you received the money."
               />
               <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                 <Autocomplete
@@ -285,30 +285,6 @@ export function ReceiptFormPage() {
                       required
                       error={Boolean(errors.partyId)}
                       helperText={errors.partyId ?? PLAIN_HELP.client}
-                    />
-                  )}
-                />
-                <Autocomplete
-                  options={projectOptions}
-                  value={project}
-                  onChange={(_, next) => {
-                    setProject(next);
-                    if (next?.clientId && !customer) {
-                      const owner = customers.find((party) => party.id === next.clientId);
-                      if (owner) void chooseCustomer(owner);
-                    }
-                  }}
-                  getOptionLabel={(option) => `${option.code} · ${option.name}`}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 240 } }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Project"
-                      error={Boolean(errors.projectId)}
-                      helperText={
-                        errors.projectId ?? 'Which project this money is for (shown on its bill).'
-                      }
                     />
                   )}
                 />
@@ -371,35 +347,8 @@ export function ReceiptFormPage() {
                   onChange={(event) => setReference(event.target.value)}
                   error={Boolean(errors.reference)}
                   helperText={errors.reference ?? PLAIN_HELP.reference}
-                  sx={{ minWidth: { xs: 0, sm: 210 } }}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 210 } }}
                 />
-                <Box sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 230 } }}>
-                  <Autocomplete
-                    options={ledgers}
-                    value={receivedInto}
-                    onChange={(_, next) => setReceivedInto(next)}
-                    getOptionLabel={(ledger) => ledger.name}
-                    isOptionEqualToValue={(a, b) => a.id === b.id}
-                    renderInput={(params) => (
-                      <TextField
-                        {...params}
-                        label="Receive into"
-                        required
-                        error={Boolean(errors.receivedIntoLedgerId)}
-                        helperText={
-                          errors.receivedIntoLedgerId ?? 'The cash or bank ledger received into'
-                        }
-                      />
-                    )}
-                  />
-                  {canApplyRecommendedAccounts && (
-                    <Box sx={{ mt: 0.75 }}>
-                      <Button size="small" variant="outlined" onClick={applyRecommendedAccounts}>
-                        Use recommended accounts
-                      </Button>
-                    </Box>
-                  )}
-                </Box>
               </Stack>
               {mode === 'cheque' && (
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -433,36 +382,14 @@ export function ReceiptFormPage() {
                 onConfirmChange={duplicateCheck.setConfirmed}
                 error={duplicateCheck.duplicateError}
               />
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                <Autocomplete
-                  options={ledgers}
-                  value={receivableLedger}
-                  onChange={(_, next) => setReceivableLedger(next)}
-                  getOptionLabel={(ledger) => ledger.name}
-                  isOptionEqualToValue={(a, b) => a.id === b.id}
-                  sx={{ minWidth: { xs: 0, sm: 280 }, flexGrow: 1 }}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Receivable ledger"
-                      required={needsReceivableLedger}
-                      error={Boolean(errors.receivableLedgerId)}
-                      helperText={
-                        errors.receivableLedgerId ??
-                        'Used automatically if the client paid extra or in advance (kept on account for future invoices).'
-                      }
-                    />
-                  )}
-                />
-                <TextField
-                  label="Narration"
-                  value={narration}
-                  onChange={(event) => setNarration(event.target.value)}
-                  error={Boolean(errors.narration)}
-                  helperText={errors.narration ?? 'Leave blank to name the invoices settled.'}
-                  sx={{ flexGrow: 2 }}
-                />
-              </Stack>
+              <TextField
+                label="Narration"
+                value={narration}
+                onChange={(event) => setNarration(event.target.value)}
+                error={Boolean(errors.narration)}
+                helperText={errors.narration ?? 'Leave blank to name the invoices settled.'}
+                fullWidth
+              />
             </Stack>
           </Paper>
 
@@ -640,7 +567,7 @@ export function ReceiptFormPage() {
             }
           >
             {Number.isSafeInteger(effectiveAmountPaise) && effectiveAmountPaise > 0
-              ? `You received ${formatPaise(effectiveAmountPaise)} from ${customer ? partyLabel(customer) : 'the selected client'} into ${receivedInto ? receivedInto.name : 'your chosen account'}.`
+              ? `You received ${formatPaise(effectiveAmountPaise)} from ${customer ? partyLabel(customer) : 'the selected client'} into ${autoReceivedInto ? autoReceivedInto.name : 'your cash or bank account'}.`
               : 'Pick a client and click Receive in full (or enter Amount received) to see a plain-English summary.'}
           </PlainMoneySummary>
 

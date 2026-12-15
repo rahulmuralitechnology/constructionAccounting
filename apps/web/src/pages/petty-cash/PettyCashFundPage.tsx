@@ -18,30 +18,41 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import {
+  NO_CASH_BANK_LEDGER_TEXT,
+  filterCashAndBankLedgers,
+} from '../../components/defaultLedgers';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import CalculateIcon from '@mui/icons-material/Calculate';
 import EditIcon from '@mui/icons-material/Edit';
 import PostAddIcon from '@mui/icons-material/PostAdd';
+import ReplyIcon from '@mui/icons-material/Reply';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import {
   applyPettyCashVoucherCategoryDefaults,
   BILLABLE_STATUS_OPTIONS,
   canManagePettyCashFund,
   canRecordPettyCash,
   computePettyCashCountDifference,
+  defaultTravelExpenseLedger,
   DOCUMENT_EXTENSIONS,
   formatIsoDate,
   formatPaise,
@@ -51,6 +62,7 @@ import {
   paymentReferenceLabel,
   PETTY_CASH_ENTRY_TYPE_LABELS,
   PETTY_CASH_RECONCILIATION_STATUS_LABELS,
+  PETTY_CASH_SPEND_KIND_LABELS,
   pettyCashCustodianLabel,
   PROJECT_COST_CATEGORIES,
   rupeesToPaise,
@@ -58,8 +70,10 @@ import {
   todayInIndia,
   validateDocumentUpload,
   validatePettyCashFund,
+  validatePettyCashHandover,
   validatePettyCashReconciliation,
   validatePettyCashReplenishment,
+  validatePettyCashReturn,
   validatePettyCashVoucher,
   type AuditEntry,
   type BillableStatus,
@@ -73,11 +87,14 @@ import {
   type PettyCashFund,
   type PettyCashFundInput,
   type PettyCashFundSummary,
+  type PettyCashHandoverInput,
   type PettyCashReconciliation,
   type ProjectCostCategory,
   type PettyCashReconciliationInput,
   type PettyCashReconciliationStatus,
   type PettyCashReplenishmentInput,
+  type PettyCashReturnInput,
+  type PettyCashSpendKind,
   type PettyCashVoucherInput,
   type Project,
   type StoredDocument,
@@ -86,8 +103,10 @@ import { RecordHistory } from '@ledgerworks/ui';
 import {
   ApiError,
   getPettyCashVoucherAttachmentContent,
+  recordPettyCashHandover,
   recordPettyCashReconciliation,
   recordPettyCashReplenishment,
+  recordPettyCashReturn,
   recordPettyCashVoucher,
   updatePettyCashFund,
   uploadPettyCashVoucherAttachment,
@@ -113,7 +132,8 @@ export interface PettyCashFundData {
   sites: DimensionValue[];
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function formatSignedPaise(amountPaise: number): string {
   if (amountPaise === 0) return formatPaise(0);
@@ -201,6 +221,8 @@ export function PettyCashFundPage() {
   const [tab, setTab] = useState<'transactions' | 'reconciliations'>('transactions');
   const [replenishing, setReplenishing] = useState(false);
   const [recordingVoucher, setRecordingVoucher] = useState(false);
+  const [returningCash, setReturningCash] = useState(false);
+  const [handingOver, setHandingOver] = useState(false);
   const [reconciling, setReconciling] = useState(false);
   const [editingFund, setEditingFund] = useState(false);
   const [receiptEntry, setReceiptEntry] = useState<PettyCashEntry | null>(null);
@@ -211,6 +233,10 @@ export function PettyCashFundPage() {
   const canManage = canManagePettyCashFund(company.role);
   const canRecord = canRecordPettyCash(company.role);
   const postingDisabled = Boolean(syncStatus?.offline) || isOfflinePostingBlocked;
+  const otherActiveFunds = useMemo(
+    () => allFunds.filter((f) => f.id !== fund.id && f.active),
+    [allFunds, fund.id],
+  );
 
   const assetLedgers = useMemo(() => ledgers.filter((l) => l.nature === 'asset'), [ledgers]);
   const expenseLedgers = useMemo(() => ledgers.filter((l) => l.nature === 'expense'), [ledgers]);
@@ -235,23 +261,61 @@ export function PettyCashFundPage() {
       field: 'entryType',
       headerName: 'Type',
       width: 155,
-      renderCell: ({ row }) => (
-        <Chip
-          size="small"
-          color={row.entryType === 'expense' ? 'default' : 'primary'}
-          variant={row.entryType === 'expense' ? 'outlined' : 'filled'}
-          label={PETTY_CASH_ENTRY_TYPE_LABELS[row.entryType]}
-        />
-      ),
+      renderCell: ({ row }) => {
+        if (row.entryType === 'expense') {
+          const isTa = row.spendKind === 'self_ta';
+          return (
+            <Chip
+              size="small"
+              color={isTa ? 'secondary' : 'default'}
+              variant="outlined"
+              label={
+                isTa
+                  ? PETTY_CASH_SPEND_KIND_LABELS.self_ta
+                  : PETTY_CASH_SPEND_KIND_LABELS.site_expense
+              }
+            />
+          );
+        }
+        const chipColor =
+          row.entryType === 'return' || row.entryType === 'transfer_out'
+            ? 'warning'
+            : row.entryType === 'transfer_in'
+              ? 'success'
+              : 'primary';
+        const chipVariant =
+          row.entryType === 'float' || row.entryType === 'replenishment' ? 'filled' : 'outlined';
+        return (
+          <Chip
+            size="small"
+            color={chipColor}
+            variant={chipVariant}
+            label={PETTY_CASH_ENTRY_TYPE_LABELS[row.entryType]}
+          />
+        );
+      },
     },
     {
       field: 'accountSummary',
       headerName: 'Category / Source',
-      width: 210,
-      valueGetter: (_value, row) =>
-        row.entryType === 'expense'
-          ? `${row.categoryName ?? ''}${row.expenseLedgerName ? ` · ${row.expenseLedgerName}` : ''}`
-          : `${row.sourceLedgerName ?? ''}${row.mode ? ` (${paymentModeLabel(row.mode)})` : ''}`,
+      width: 225,
+      valueGetter: (_value, row) => {
+        if (row.entryType === 'expense') {
+          const catLabel =
+            row.categoryName ?? (row.spendKind === 'self_ta' ? 'Self TA' : '');
+          return `${catLabel}${row.expenseLedgerName ? ` · ${row.expenseLedgerName}` : ''}`;
+        }
+        if (row.entryType === 'return') {
+          return `To ${row.sourceLedgerName ?? ''}${row.mode ? ` (${paymentModeLabel(row.mode)})` : ''}`;
+        }
+        if (row.entryType === 'transfer_out') {
+          return `To ${row.counterpartyFundName ?? 'other fund'}`;
+        }
+        if (row.entryType === 'transfer_in') {
+          return `From ${row.counterpartyFundName ?? 'other fund'}`;
+        }
+        return `${row.sourceLedgerName ?? ''}${row.mode ? ` (${paymentModeLabel(row.mode)})` : ''}`;
+      },
     },
     {
       field: 'description',
@@ -333,7 +397,12 @@ export function PettyCashFundPage() {
       headerName: 'Cash in',
       width: 135,
       type: 'number',
-      valueGetter: (_value, row) => (row.entryType === 'expense' ? null : row.amountPaise),
+      valueGetter: (_value, row) =>
+        row.entryType === 'float' ||
+        row.entryType === 'replenishment' ||
+        row.entryType === 'transfer_in'
+          ? row.amountPaise
+          : null,
       valueFormatter: (value: number | null) => (value === null ? '—' : formatPaise(value)),
     },
     {
@@ -341,7 +410,12 @@ export function PettyCashFundPage() {
       headerName: 'Cash out',
       width: 135,
       type: 'number',
-      valueGetter: (_value, row) => (row.entryType === 'expense' ? row.amountPaise : null),
+      valueGetter: (_value, row) =>
+        row.entryType === 'expense' ||
+        row.entryType === 'return' ||
+        row.entryType === 'transfer_out'
+          ? row.amountPaise
+          : null,
       valueFormatter: (value: number | null) => (value === null ? '—' : formatPaise(value)),
     },
   ];
@@ -460,6 +534,9 @@ export function PettyCashFundPage() {
                   variant={fund.active ? 'filled' : 'outlined'}
                   label={fund.active ? 'Active' : 'Inactive'}
                 />
+                {fund.allowOverspend && (
+                  <Chip size="small" color="info" variant="outlined" label="Overspend allowed" />
+                )}
               </Stack>
               <PageHelpLine />
             </Box>
@@ -495,6 +572,24 @@ export function PettyCashFundPage() {
                   </Button>
                   <Button
                     variant="outlined"
+                    startIcon={<ReplyIcon />}
+                    disabled={postingDisabled || fund.expectedBalancePaise <= 0}
+                    onClick={() => setReturningCash(true)}
+                  >
+                    Return cash
+                  </Button>
+                  {otherActiveFunds.length > 0 && (
+                    <Button
+                      variant="outlined"
+                      startIcon={<SwapHorizIcon />}
+                      disabled={postingDisabled}
+                      onClick={() => setHandingOver(true)}
+                    >
+                      Handover cash
+                    </Button>
+                  )}
+                  <Button
+                    variant="outlined"
                     startIcon={<CalculateIcon />}
                     disabled={postingDisabled}
                     onClick={() => setReconciling(true)}
@@ -506,6 +601,13 @@ export function PettyCashFundPage() {
             </Stack>
           </Stack>
         </Box>
+
+        {fund.expectedBalancePaise < 0 && (
+          <Alert severity="error" aria-label="Due to holder banner">
+            Due to {fund.custodianName}: {formatPaise(Math.abs(fund.expectedBalancePaise))} (spent
+            out of pocket; top up to clear)
+          </Alert>
+        )}
 
         <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
           <Grid container spacing={2.5}>
@@ -547,6 +649,25 @@ export function PettyCashFundPage() {
                 ? `${formatIsoDate(fund.lastReconciledDate)} (${formatPaise(fund.lastCountedPaise ?? 0)} counted)`
                 : 'Not reconciled yet'}
             </Detail>
+            <Detail label="Site expenses">
+              {formatPaise(fund.totalSiteExpensesPaise ?? fund.totalVouchersPaise)}
+            </Detail>
+            <Detail label="Self TA">{formatPaise(fund.totalSelfTaPaise ?? 0)}</Detail>
+            {(fund.totalReturnsPaise ?? 0) > 0 && (
+              <Detail label="Cash returned">{formatPaise(fund.totalReturnsPaise ?? 0)}</Detail>
+            )}
+            {((fund.totalTransfersInPaise ?? 0) > 0 || (fund.totalTransfersOutPaise ?? 0) > 0) && (
+              <Detail label="Handovers">
+                {`+${formatPaise(fund.totalTransfersInPaise ?? 0)} / −${formatPaise(fund.totalTransfersOutPaise ?? 0)}`}
+              </Detail>
+            )}
+            {(fund.dueToHolderPaise ?? 0) > 0 && (
+              <Detail label="Due to holder">
+                <Typography component="span" color="error.main" sx={{ fontWeight: 600 }}>
+                  {formatPaise(fund.dueToHolderPaise ?? 0)}
+                </Typography>
+              </Detail>
+            )}
             {fund.projectName && <Detail label="Default project">{fund.projectName}</Detail>}
             {fund.siteName && <Detail label="Default site">{fund.siteName}</Detail>}
             {fund.departmentName && (
@@ -651,6 +772,34 @@ export function PettyCashFundPage() {
         />
       )}
 
+      {returningCash && (
+        <ReturnPettyCashDialog
+          companyId={company.id}
+          fund={fund}
+          assetLedgers={assetLedgers}
+          onClose={() => setReturningCash(false)}
+          onSaved={async (message) => {
+            setReturningCash(false);
+            await revalidator.revalidate();
+            setNotice(message);
+          }}
+        />
+      )}
+
+      {handingOver && (
+        <HandoverPettyCashDialog
+          companyId={company.id}
+          fund={fund}
+          otherActiveFunds={otherActiveFunds}
+          onClose={() => setHandingOver(false)}
+          onSaved={async (message) => {
+            setHandingOver(false);
+            await revalidator.revalidate();
+            setNotice(message);
+          }}
+        />
+      )}
+
       {editingFund && (
         <EditPettyCashFundDialog
           companyId={company.id}
@@ -738,7 +887,7 @@ function ReplenishPettyCashDialog({
     (e) => e.entryType === 'float' || e.entryType === 'replenishment',
   );
   const sourceLedgers = useMemo(
-    () => assetLedgers.filter((l) => l.id !== fund.ledgerId),
+    () => filterCashAndBankLedgers(assetLedgers).filter((l) => l.id !== fund.ledgerId),
     [assetLedgers, fund.ledgerId],
   );
 
@@ -875,6 +1024,7 @@ function ReplenishPettyCashDialog({
 
           <Autocomplete
             options={sourceLedgers}
+            noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
             value={sourceLedger}
             onChange={(_event, next) => setSourceLedger(next)}
             getOptionLabel={(option) => option.name}
@@ -965,6 +1115,7 @@ function NewPettyCashVoucherDialog({
   onSaved: (notice: string) => Promise<void>;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [spendKind, setSpendKind] = useState<PettyCashSpendKind>('site_expense');
   const [entryDate, setEntryDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [category, setCategory] = useState<ExpenseCategory | null>(null);
   const [expenseLedgerId, setExpenseLedgerId] = useState<string>('');
@@ -1001,6 +1152,32 @@ function NewPettyCashVoucherDialog({
     [clients, clientId],
   );
 
+  const parsedAmountPreview = useMemo(() => {
+    if (!amountText.trim()) return 0;
+    const val = rupeesToPaise(amountText);
+    return Number.isInteger(val) && val > 0 ? val : 0;
+  }, [amountText]);
+  const projectedBalancePaise = fund.expectedBalancePaise - parsedAmountPreview;
+
+  function handleSpendKindChange(nextKind: PettyCashSpendKind) {
+    setSpendKind(nextKind);
+    setErrors((curr) => ({ ...curr, spendKind: '', categoryId: '', expenseLedgerId: '' }));
+    if (nextKind === 'self_ta') {
+      if (!expenseLedgerId) {
+        const travelLedger = defaultTravelExpenseLedger(expenseLedgers);
+        if (travelLedger) setExpenseLedgerId(travelLedger.id);
+      }
+      if (!payeeName.trim()) {
+        setPayeeName(fund.custodianName);
+      }
+      if (!costCategory && projectId) {
+        setCostCategory('travel');
+      }
+    } else if (payeeName.trim() === fund.custodianName) {
+      setPayeeName('');
+    }
+  }
+
   function handleCategoryChange(next: ExpenseCategory | null) {
     const updated = applyPettyCashVoucherCategoryDefaults(
       next,
@@ -1024,7 +1201,8 @@ function NewPettyCashVoucherDialog({
     const parsedAmount = amountText.trim() ? rupeesToPaise(amountText) : 0;
     const input: PettyCashVoucherInput = {
       entryDate: entryDate?.isValid() ? entryDate.format('YYYY-MM-DD') : '',
-      categoryId: category?.id ?? '',
+      spendKind,
+      categoryId: category?.id ?? null,
       expenseLedgerId,
       amountPaise: parsedAmount,
       payeeName: payeeName.trim(),
@@ -1045,6 +1223,7 @@ function NewPettyCashVoucherDialog({
       categoryActive: category?.active,
       expenseLedger: selectedLedger ?? undefined,
       availableBalancePaise: fund.expectedBalancePaise,
+      allowOverspend: Boolean(fund.allowOverspend),
     });
 
     if (receiptFile) {
@@ -1100,9 +1279,29 @@ function NewPettyCashVoucherDialog({
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <DialogContentText>
             Record a petty cash disbursement from {fund.name} (available:{' '}
-            {formatPaise(fund.expectedBalancePaise)}). Choosing a category automatically fills its
-            mapped expense ledger and default cost tags.
+            {formatPaise(fund.expectedBalancePaise)}). Choose Site expense or Self TA.
           </DialogContentText>
+
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            color="primary"
+            aria-label="Spend type"
+            value={spendKind}
+            onChange={(_event, next: PettyCashSpendKind | null) => {
+              if (next) handleSpendKindChange(next);
+            }}
+          >
+            <ToggleButton value="site_expense">Site expense</ToggleButton>
+            <ToggleButton value="self_ta">Self TA</ToggleButton>
+          </ToggleButtonGroup>
+
+          {fund.allowOverspend && parsedAmountPreview > 0 && projectedBalancePaise < 0 && (
+            <Alert severity="info">
+              This spend exceeds cash in hand. Resulting due to {fund.custodianName}:{' '}
+              {formatPaise(Math.abs(projectedBalancePaise))}.
+            </Alert>
+          )}
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <DatePicker
@@ -1144,9 +1343,12 @@ function NewPettyCashVoucherDialog({
                 <TextField
                   {...params}
                   label="Expense category"
-                  required
+                  required={spendKind !== 'self_ta'}
                   error={Boolean(errors.categoryId)}
-                  helperText={errors.categoryId}
+                  helperText={
+                    errors.categoryId ??
+                    (spendKind === 'self_ta' ? 'Optional for Self TA' : undefined)
+                  }
                 />
               )}
             />
@@ -1650,6 +1852,7 @@ function EditPettyCashFundDialog({
     () => employees.find((e) => e.id === fund.custodianId) ?? null,
   );
   const [floatText, setFloatText] = useState(formatRupeeInput(fund.authorizedFloatPaise));
+  const [allowOverspend, setAllowOverspend] = useState(Boolean(fund.allowOverspend));
   const [department, setDepartment] = useState<DimensionValue | null>(
     () => departments.find((d) => d.id === fund.departmentId) ?? null,
   );
@@ -1675,6 +1878,7 @@ function EditPettyCashFundDialog({
       custodianId: custodian?.id ?? '',
       ledgerId: fund.ledgerId,
       authorizedFloatPaise: parsedFloat,
+      allowOverspend,
       departmentId: department?.id ?? null,
       projectId: project?.id ?? null,
       siteId: site?.id ?? null,
@@ -1685,7 +1889,6 @@ function EditPettyCashFundDialog({
       custodian: custodian ?? undefined,
       ledger: fundLedger ?? { id: fund.ledgerId, nature: 'asset' },
       existingNames: otherFunds.map((f) => f.name),
-      existingLedgerIds: otherFunds.map((f) => f.ledgerId),
     });
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
@@ -1699,6 +1902,7 @@ function EditPettyCashFundDialog({
         name: candidate.name,
         custodianId: candidate.custodianId,
         authorizedFloatPaise: candidate.authorizedFloatPaise,
+        allowOverspend: candidate.allowOverspend,
         departmentId: candidate.departmentId,
         projectId: candidate.projectId,
         siteId: candidate.siteId,
@@ -1774,6 +1978,16 @@ function EditPettyCashFundDialog({
             </TextField>
           </Stack>
 
+          <FormControlLabel
+            control={
+              <Switch
+                checked={allowOverspend}
+                onChange={(event) => setAllowOverspend(event.target.checked)}
+              />
+            }
+            label="Allow overspend (track due to holder)"
+          />
+
           {(projects.length > 0 || sites.length > 0 || departments.length > 0) && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               {projects.length > 0 && (
@@ -1819,6 +2033,383 @@ function EditPettyCashFundDialog({
         </Button>
         <Button variant="contained" onClick={() => void handleSave()} disabled={busy}>
           Save changes
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function ReturnPettyCashDialog({
+  companyId,
+  fund,
+  assetLedgers,
+  onClose,
+  onSaved,
+}: {
+  companyId: string;
+  fund: PettyCashFund;
+  assetLedgers: Ledger[];
+  onClose: () => void;
+  onSaved: (notice: string) => Promise<void>;
+}) {
+  const destinationLedgers = useMemo(
+    () => filterCashAndBankLedgers(assetLedgers).filter((l) => l.id !== fund.ledgerId),
+    [assetLedgers, fund.ledgerId],
+  );
+
+  const [entryDate, setEntryDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [amountText, setAmountText] = useState('');
+  const [mode, setMode] = useState<PaymentMode>('cash');
+  const [reference, setReference] = useState('');
+  const [destinationLedger, setDestinationLedger] = useState<Ledger | null>(null);
+  const [narration, setNarration] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  async function handleSave() {
+    const parsedAmount = amountText.trim() ? rupeesToPaise(amountText) : 0;
+    const input: PettyCashReturnInput = {
+      entryDate: entryDate?.isValid() ? entryDate.format('YYYY-MM-DD') : '',
+      amountPaise: parsedAmount,
+      mode,
+      reference: reference.trim(),
+      destinationLedgerId: destinationLedger?.id ?? '',
+      narration: narration.trim(),
+    };
+
+    const fieldErrors = validatePettyCashReturn(input, {
+      fundLedgerId: fund.ledgerId,
+      fundActive: fund.active,
+      destinationLedger: destinationLedger ?? undefined,
+      availableBalancePaise: fund.expectedBalancePaise,
+    });
+    if (Object.keys(fieldErrors).length > 0) {
+      setErrors(fieldErrors);
+      return;
+    }
+
+    setBusy(true);
+    setErrors({});
+    try {
+      await recordPettyCashReturn(companyId, fund.id, input);
+      await onSaved(`Returned ${formatPaise(parsedAmount)} to ${destinationLedger!.name}.`);
+    } catch (err) {
+      setErrors(
+        err instanceof ApiError ? { ...err.fieldErrors, form: err.message } : { form: UNREACHABLE },
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      aria-labelledby="return-petty-cash-title"
+      fullWidth
+      maxWidth="sm"
+    >
+      <DialogTitle id="return-petty-cash-title">Return cash to company</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2.5} sx={{ pt: 1 }}>
+          {errors.form && <Alert severity="error">{errors.form}</Alert>}
+          <DialogContentText>
+            Record unspent cash returned by {fund.custodianName} back into a company cash or bank
+            ledger (available: {formatPaise(fund.expectedBalancePaise)}).
+          </DialogContentText>
+
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{ alignItems: { sm: 'flex-start' } }}
+          >
+            <DatePicker
+              label="Return date"
+              value={entryDate}
+              onChange={setEntryDate}
+              format="DD/MM/YYYY"
+              slotProps={{
+                textField: {
+                  required: true,
+                  error: Boolean(errors.entryDate),
+                  helperText: errors.entryDate,
+                  sx: { flex: 1 },
+                },
+              }}
+            />
+
+            <TextField
+              label="Amount (₹)"
+              required
+              value={amountText}
+              onChange={(event) => setAmountText(event.target.value)}
+              error={Boolean(errors.amountPaise)}
+              helperText={
+                errors.amountPaise ?? `Available balance: ${formatPaise(fund.expectedBalancePaise)}`
+              }
+              sx={{ flex: 1 }}
+            />
+            {fund.expectedBalancePaise > 0 && (
+              <Button
+                variant="text"
+                size="small"
+                onClick={() => setAmountText(formatRupeeInput(fund.expectedBalancePaise))}
+                sx={{ mt: { sm: 1 } }}
+              >
+                Return full balance
+              </Button>
+            )}
+          </Stack>
+
+          <Autocomplete
+            options={destinationLedgers}
+            noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
+            value={destinationLedger}
+            onChange={(_event, next) => setDestinationLedger(next)}
+            getOptionLabel={(option) => option.name}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Deposited to (cash or bank ledger)"
+                required
+                error={Boolean(errors.destinationLedgerId)}
+                helperText={errors.destinationLedgerId}
+              />
+            )}
+          />
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              select
+              label="Payment mode"
+              value={mode}
+              onChange={(event) => setMode(event.target.value as PaymentMode)}
+              error={Boolean(errors.mode)}
+              helperText={errors.mode}
+              sx={{ minWidth: { sm: 185 } }}
+            >
+              {PAYMENT_MODES.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              label={paymentReferenceLabel(mode)}
+              required={mode === 'cheque'}
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+              error={Boolean(errors.reference)}
+              helperText={errors.reference}
+              sx={{ flex: 1 }}
+            />
+          </Stack>
+
+          <TextField
+            label="Narration"
+            multiline
+            minRows={2}
+            value={narration}
+            onChange={(event) => setNarration(event.target.value)}
+            error={Boolean(errors.narration)}
+            helperText={errors.narration}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={() => void handleSave()} disabled={busy}>
+          Record cash return
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+function HandoverPettyCashDialog({
+  companyId,
+  fund,
+  otherActiveFunds,
+  onClose,
+  onSaved,
+}: {
+  companyId: string;
+  fund: PettyCashFund;
+  otherActiveFunds: PettyCashFundSummary[];
+  onClose: () => void;
+  onSaved: (notice: string) => Promise<void>;
+}) {
+  const [entryDate, setEntryDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [targetFund, setTargetFund] = useState<PettyCashFundSummary | null>(null);
+  const [amountText, setAmountText] = useState('');
+  const [mode, setMode] = useState<PaymentMode>('cash');
+  const [reference, setReference] = useState('');
+  const [narration, setNarration] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  const parsedAmountPreview = useMemo(() => {
+    if (!amountText.trim()) return 0;
+    const val = rupeesToPaise(amountText);
+    return Number.isInteger(val) && val > 0 ? val : 0;
+  }, [amountText]);
+  const projectedBalancePaise = fund.expectedBalancePaise - parsedAmountPreview;
+
+  async function handleSave() {
+    const parsedAmount = amountText.trim() ? rupeesToPaise(amountText) : 0;
+    const input: PettyCashHandoverInput = {
+      entryDate: entryDate?.isValid() ? entryDate.format('YYYY-MM-DD') : '',
+      targetFundId: targetFund?.id ?? '',
+      amountPaise: parsedAmount,
+      mode,
+      reference: reference.trim(),
+      narration: narration.trim(),
+    };
+
+    const fieldErrors = validatePettyCashHandover(input, {
+      sourceFundId: fund.id,
+      sourceFundActive: fund.active,
+      targetFundActive: targetFund?.active,
+      allowOverspend: Boolean(fund.allowOverspend),
+      availableBalancePaise: fund.expectedBalancePaise,
+    });
+    if (Object.keys(fieldErrors).length > 0) {
+      setErrors(fieldErrors);
+      return;
+    }
+
+    setBusy(true);
+    setErrors({});
+    try {
+      await recordPettyCashHandover(companyId, fund.id, input);
+      await onSaved(`Handed over ${formatPaise(parsedAmount)} to ${targetFund!.name}.`);
+    } catch (err) {
+      setErrors(
+        err instanceof ApiError ? { ...err.fieldErrors, form: err.message } : { form: UNREACHABLE },
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={busy ? undefined : onClose}
+      aria-labelledby="handover-petty-cash-title"
+      fullWidth
+      maxWidth="sm"
+    >
+      <DialogTitle id="handover-petty-cash-title">Handover cash to another holder</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2.5} sx={{ pt: 1 }}>
+          {errors.form && <Alert severity="error">{errors.form}</Alert>}
+          <DialogContentText>
+            Transfer cash from {fund.name} ({fund.custodianName}) to another active petty cash
+            holder (available: {formatPaise(fund.expectedBalancePaise)}).
+          </DialogContentText>
+
+          {fund.allowOverspend && parsedAmountPreview > 0 && projectedBalancePaise < 0 && (
+            <Alert severity="info">
+              This handover exceeds cash in hand. Resulting due to {fund.custodianName}:{' '}
+              {formatPaise(Math.abs(projectedBalancePaise))}.
+            </Alert>
+          )}
+
+          <Autocomplete
+            options={otherActiveFunds}
+            value={targetFund}
+            onChange={(_event, next) => setTargetFund(next)}
+            getOptionLabel={(option) => `${option.name} (${pettyCashCustodianLabel(option)})`}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label="Handover to"
+                required
+                error={Boolean(errors.targetFundId)}
+                helperText={errors.targetFundId}
+              />
+            )}
+          />
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <DatePicker
+              label="Handover date"
+              value={entryDate}
+              onChange={setEntryDate}
+              format="DD/MM/YYYY"
+              slotProps={{
+                textField: {
+                  required: true,
+                  error: Boolean(errors.entryDate),
+                  helperText: errors.entryDate,
+                  sx: { flex: 1 },
+                },
+              }}
+            />
+
+            <TextField
+              label="Amount (₹)"
+              required
+              value={amountText}
+              onChange={(event) => setAmountText(event.target.value)}
+              error={Boolean(errors.amountPaise)}
+              helperText={
+                errors.amountPaise ?? `Available cash: ${formatPaise(fund.expectedBalancePaise)}`
+              }
+              sx={{ flex: 1 }}
+            />
+          </Stack>
+
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              select
+              label="Mode"
+              value={mode}
+              onChange={(event) => setMode(event.target.value as PaymentMode)}
+              error={Boolean(errors.mode)}
+              helperText={errors.mode}
+              sx={{ minWidth: { sm: 185 } }}
+            >
+              {PAYMENT_MODES.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              label={paymentReferenceLabel(mode)}
+              required={mode === 'cheque'}
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+              error={Boolean(errors.reference)}
+              helperText={errors.reference}
+              sx={{ flex: 1 }}
+            />
+          </Stack>
+
+          <TextField
+            label="Narration"
+            multiline
+            minRows={2}
+            value={narration}
+            onChange={(event) => setNarration(event.target.value)}
+            error={Boolean(errors.narration)}
+            helperText={errors.narration}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+        <Button onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={() => void handleSave()} disabled={busy}>
+          Record handover
         </Button>
       </DialogActions>
     </Dialog>

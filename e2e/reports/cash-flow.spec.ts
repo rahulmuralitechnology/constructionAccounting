@@ -129,7 +129,6 @@ test.describe('F7.05 Cash flow report', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let owner: TestUser;
   let accountant: TestUser;
@@ -144,7 +143,6 @@ test.describe('F7.05 Cash flow report', () => {
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('cf-owner', { owner: true });
     accountant = createUser('cf-acct');
-    const approver = createUser('cf-appr', { owner: true });
 
     ownerApi = await loginApi(playwright, owner);
     companyA = await createCompanyViaApi(ownerApi, 'CashFlow Alpha');
@@ -153,7 +151,6 @@ test.describe('F7.05 Cash flow report', () => {
     grantCompany(accountant.email, companyA.code, 'accountant');
 
     accountantApi = await loginApi(playwright, accountant);
-    approverApi = await loginApi(playwright, approver);
 
     const yearsARes = await ownerApi.get(`/api/c/${companyA.id}/financial-years`);
     expect(yearsARes.ok()).toBe(true);
@@ -239,14 +236,6 @@ test.describe('F7.05 Cash flow report', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const inv = (await created.json()) as Invoice;
-      const submitted = (await (
-        await ownerApi.post(`/api/c/${companyId}/invoices/${inv.id}/submit`)
-      ).json()) as Invoice;
-      const approved = await approverApi.post(
-        `/api/c/${companyId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status(), await approved.text()).toBe(200);
       const posted = await ownerApi.post(`/api/c/${companyId}/invoices/${inv.id}/post`, {
         data: { receivableLedgerId, taxLedgerId: null },
       });
@@ -282,19 +271,13 @@ test.describe('F7.05 Cash flow report', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const bill = (await created.json()) as Bill;
-      const submitted = (await (
-        await ownerApi.post(`/api/c/${companyId}/bills/${bill.id}/submit`)
-      ).json()) as Bill;
-      const approved = await approverApi.post(
-        `/api/c/${companyId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status(), await approved.text()).toBe(200);
       const posted = await ownerApi.post(`/api/c/${companyId}/bills/${bill.id}/post`, {
-        data: { payableLedgerId, taxLedgerId: null },
+        data: { payableLedgerId, taxLedgerId: null, tdsLedgerId: null },
       });
       expect(posted.status(), await posted.text()).toBe(200);
-      return (await posted.json()) as Bill;
+      const loaded = (await posted.json()) as Bill;
+      expect(loaded.status).toBe('posted');
+      return loaded;
     };
 
     const postJournal = async (
@@ -423,7 +406,6 @@ test.describe('F7.05 Cash flow report', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('non-owner cannot access consolidated cash flow, and Company A cash flow reconciles net movement to cash position', async ({

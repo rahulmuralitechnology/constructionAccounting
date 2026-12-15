@@ -1,13 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
-import { and, asc, between, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, between, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   companies,
   creditNotes,
-  intercompanyTransactions,
   invoices,
   ledgers,
-  projectMilestones,
   projects,
   voucherLines,
   vouchers,
@@ -17,7 +15,6 @@ import {
   buildCompanyCashPosition,
   buildOwnerDashboard,
   buildProjectProfitability,
-  calculateMilestoneAmountPaise,
   computeApprovedVariationsPaise,
   currentPeriod,
   financialYearDates,
@@ -26,13 +23,10 @@ import {
   type IsoDate,
   type OwnerDashboardCompanyOption,
   type OwnerDashboardCompanySnapshot,
-  type OwnerDashboardPendingAction,
-  type OwnerDashboardPendingIntercompanyItem,
   type OwnerDashboardProjectSummary,
   type OwnerDashboardResponse,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { listPendingEditRequestsInTx } from '../approvals/edit-request-store';
 import { listBankAccountsInTx } from '../banking/accounts';
 import { mapCompaniesWithConcurrency, withCompany, type Transaction } from '../companies/context';
 import { listFinancialYears } from '../financial-years/years';
@@ -260,7 +254,6 @@ export function registerOwnerDashboardRoutes(
         .from(companies)
         .orderBy(asc(companies.legalName));
 
-      const allById = new Map(allCompanies.map((company) => [company.id, company]));
       const activeCompanies: OwnerDashboardCompanyOption[] = allCompanies.filter(
         (company) => company.status === 'active',
       );
@@ -316,57 +309,12 @@ export function registerOwnerDashboardRoutes(
 
       const selectedIds = targetCompanies.map((company) => company.id);
 
-      const pendingIcRows =
-        selectedIds.length > 0
-          ? await db
-              .select({
-                id: intercompanyTransactions.id,
-                documentNumber: intercompanyTransactions.documentNumber,
-                txnDate: intercompanyTransactions.txnDate,
-                txnType: intercompanyTransactions.txnType,
-                sourceCompanyId: intercompanyTransactions.sourceCompanyId,
-                targetCompanyId: intercompanyTransactions.targetCompanyId,
-                totalAmountPaise: intercompanyTransactions.totalAmountPaise,
-              })
-              .from(intercompanyTransactions)
-              .where(
-                and(
-                  eq(intercompanyTransactions.status, 'submitted'),
-                  or(
-                    inArray(intercompanyTransactions.sourceCompanyId, selectedIds),
-                    inArray(intercompanyTransactions.targetCompanyId, selectedIds),
-                  ),
-                ),
-              )
-              .orderBy(desc(intercompanyTransactions.txnDate), desc(intercompanyTransactions.createdAt))
-          : [];
-
-      const pendingIntercompany: OwnerDashboardPendingIntercompanyItem[] = pendingIcRows.map(
-        (row) => {
-          const src = allById.get(row.sourceCompanyId);
-          const tgt = allById.get(row.targetCompanyId);
-          return {
-            id: row.id,
-            documentNumber: row.documentNumber,
-            txnDate: row.txnDate,
-            txnType: row.txnType,
-            sourceCompanyId: row.sourceCompanyId,
-            sourceCompanyCode: src?.code ?? '',
-            sourceCompanyName: src?.legalName ?? 'Unknown company',
-            targetCompanyId: row.targetCompanyId,
-            targetCompanyCode: tgt?.code ?? '',
-            targetCompanyName: tgt?.legalName ?? 'Unknown company',
-            totalAmountPaise: row.totalAmountPaise,
-          };
-        },
-      );
-
       const companySnapshots: OwnerDashboardCompanySnapshot[] = await mapCompaniesWithConcurrency(
         db,
         targetCompanies,
         8,
         async (tx, company) => {
-          const [accounts, ageingTotals, pnlRows, projectRows, pendingApprovalItems] =
+          const [accounts, ageingTotals, pnlRows, projectRows] =
             await Promise.all([
               listBankAccountsInTx(tx, { asAtDate }),
               loadOwnerDashboardAgeingTotalsInTx(tx, asAtDate),
@@ -397,7 +345,6 @@ export function registerOwnerDashboardRoutes(
                 })
                 .from(projects)
                 .orderBy(asc(projects.code)),
-              listPendingEditRequestsInTx(tx),
             ]);
 
           const cashPosition = buildCompanyCashPosition({ company, accounts, asAtDate });
@@ -422,21 +369,8 @@ export function registerOwnerDashboardRoutes(
           let projectDirectCostsPaise = 0;
           let projectAllocatedOverheadsPaise = 0;
 
-          const pendingActions: OwnerDashboardPendingAction[] = pendingApprovalItems.map((req) => ({
-            id: req.id,
-            kind: 'approval' as const,
-            title: req.documentTitle,
-            subtitle: `Client bill edit · Requested by ${req.requestedByName}`,
-            amountPaise: req.originalSnapshot.amountPaise,
-            path: `/c/${company.id}/approvals`,
-          }));
-
-          let pendingVariationsCount = 0;
-          let pendingMilestonesCount = 0;
-
           if (projectRows.length > 0) {
             const projectIds = projectRows.map((p) => p.id);
-            const projectById = new Map(projectRows.map((project) => [project.id, project]));
 
             const [
               costEntriesByProject,
@@ -444,7 +378,6 @@ export function registerOwnerDashboardRoutes(
               variationsByProject,
               postedInvoiceRows,
               creditNoteRows,
-              pendingMilestoneRows,
             ] = await Promise.all([
               loadProjectCategoryEntriesByProjectInTx(tx, projectIds),
               loadOverheadsByProjectInTx(tx, projectIds),
@@ -468,17 +401,6 @@ export function registerOwnerDashboardRoutes(
                 .from(creditNotes)
                 .innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId))
                 .where(and(eq(invoices.status, 'posted'), inArray(invoices.projectId, projectIds))),
-              tx
-                .select({
-                  id: projectMilestones.id,
-                  projectId: projectMilestones.projectId,
-                  sequenceNo: projectMilestones.sequenceNo,
-                  title: projectMilestones.title,
-                  percentageBp: projectMilestones.percentageBp,
-                })
-                .from(projectMilestones)
-                .where(eq(projectMilestones.status, 'claim_submitted'))
-                .orderBy(desc(projectMilestones.claimSubmittedAt)),
             ]);
 
             const invoicesByProject = new Map<
@@ -503,22 +425,10 @@ export function registerOwnerDashboardRoutes(
               creditNotesByProject.set(note.projectId, list);
             }
 
-            const pendingVariations: {
-              id: string;
-              projectId: string;
-              variationNumber: string;
-              title: string;
-              amountPaise: number;
-              createdAt: string;
-            }[] = [];
-
             for (const project of projectRows) {
               if (project.status === 'active') activeProjectCount += 1;
               const overheads = overheadsByProject.get(project.id) ?? [];
               const variations = variationsByProject.get(project.id) ?? [];
-              for (const v of variations) {
-                if (v.status === 'pending') pendingVariations.push(v);
-              }
               const approvedVariationsPaise = computeApprovedVariationsPaise(variations);
               const directCostPaise = (costEntriesByProject.get(project.id) ?? []).reduce(
                 (sum, entry) => sum + entry.amountPaise,
@@ -553,37 +463,6 @@ export function registerOwnerDashboardRoutes(
                 marginPercent: profitability.marginPercent,
               });
             }
-
-            pendingVariations.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-            pendingVariationsCount = pendingVariations.length;
-            pendingMilestonesCount = pendingMilestoneRows.length;
-
-            for (const row of pendingVariations) {
-              const proj = projectById.get(row.projectId);
-              pendingActions.push({
-                id: row.id,
-                kind: 'variation' as const,
-                title: `${row.variationNumber} — ${row.title}`,
-                subtitle: proj ? `Variation · ${proj.code} — ${proj.name}` : 'Project variation',
-                amountPaise: row.amountPaise,
-                path: `/c/${company.id}/projects/${row.projectId}`,
-              });
-            }
-            for (const row of pendingMilestoneRows) {
-              const proj = projectById.get(row.projectId);
-              pendingActions.push({
-                id: row.id,
-                kind: 'milestone' as const,
-                title: `Milestone ${row.sequenceNo} — ${row.title}`,
-                subtitle: proj
-                  ? `Claim submitted · ${proj.code} — ${proj.name}`
-                  : 'Milestone claim submitted',
-                amountPaise: proj
-                  ? calculateMilestoneAmountPaise(proj.contractValuePaise, row.percentageBp)
-                  : null,
-                path: `/c/${company.id}/projects/${row.projectId}`,
-              });
-            }
           }
 
           return {
@@ -613,10 +492,6 @@ export function registerOwnerDashboardRoutes(
             projectBilledRevenuePaise,
             projectDirectCostsPaise,
             projectAllocatedOverheadsPaise,
-            pendingApprovalsCount: pendingApprovalItems.length,
-            pendingVariationsCount,
-            pendingMilestonesCount,
-            pendingActions,
             projects: projectSummaries,
           } satisfies OwnerDashboardCompanySnapshot;
         },
@@ -626,8 +501,6 @@ export function registerOwnerDashboardRoutes(
         companiesList: activeCompanies,
         selectedCompanyIds: selectedIds,
         companySnapshots,
-        pendingIntercompanyCount: pendingIntercompany.length,
-        pendingIntercompany,
         asAtDate,
         fromDate,
         toDate,

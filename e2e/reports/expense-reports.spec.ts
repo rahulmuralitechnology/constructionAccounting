@@ -91,7 +91,6 @@ test.describe('F4.13 Expense and advance reports', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let accountant: TestUser;
 
   let companyA: Company;
@@ -145,30 +144,8 @@ test.describe('F4.13 Expense and advance reports', () => {
     accountant = createUser('exprpt-accountant');
     grantCompany(accountant.email, companyA.code, 'accountant');
     grantCompany(accountant.email, companyB.code, 'accountant');
-    const approver = createUser('exprpt-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
-
-    // Configure single-step approval workflows in both companies.
-    for (const co of [companyA, companyB]) {
-      for (const moduleName of ['expense', 'claim'] as const) {
-        const wfRes = await ownerApi.put(`/api/c/${co.id}/approval-workflows/${moduleName}`, {
-          data: {
-            steps: [
-              {
-                name: `${moduleName} review`,
-                approverRole: 'owner',
-                minAmountPaise: null,
-                maxAmountPaise: null,
-                projectId: null,
-              },
-            ],
-          },
-        });
-        expect(wfRes.ok(), await wfRes.text()).toBe(true);
-      }
-    }
 
     // Load open financial year and pick April (period1) and May (period2) of Company A.
     const yearsA = (await (
@@ -271,7 +248,7 @@ test.describe('F4.13 Expense and advance reports', () => {
     emp1 = await createEmployee(companyA.id, 'EMP-E01', 'Priya Nair', grade.id);
     emp2 = await createEmployee(companyA.id, 'EMP-E02', 'Arjun Deshmukh', grade.id);
 
-    // --- 1. Office expenses (Company A): ₹10,000 posted + ₹2,500 draft + ₹4,000 approved = ₹16,500 ---
+    // --- 1. Office expenses (Company A): ₹10,000 posted + ₹2,500 draft + ₹4,000 posted = ₹16,500 ---
     const createExpense = async (input: {
       expenseDate: string;
       categoryId: string;
@@ -296,17 +273,6 @@ test.describe('F4.13 Expense and advance reports', () => {
       return (await res.json()) as OfficeExpense;
     };
 
-    const submitAndApproveExpense = async (coId: string, expenseId: string) => {
-      const subRes = await accountantApi.post(`/api/c/${coId}/expenses/${expenseId}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as OfficeExpense;
-      const appRes = await approverApi.post(
-        `/api/c/${coId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved for report verification' } },
-      );
-      expect(appRes.ok(), await appRes.text()).toBe(true);
-    };
-
     const exp1Draft = await createExpense({
       expenseDate: `${ym1}-10`,
       categoryId: electricityCat.id,
@@ -319,7 +285,6 @@ test.describe('F4.13 Expense and advance reports', () => {
       projectId: proj1.id,
       siteId: site1.id,
     });
-    await submitAndApproveExpense(companyA.id, exp1Draft.id);
     const exp1PostRes = await accountantApi.post(`/api/c/${companyA.id}/expenses/${exp1Draft.id}/post`, {
       data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
     });
@@ -351,10 +316,11 @@ test.describe('F4.13 Expense and advance reports', () => {
       projectId: proj1.id,
       siteId: site2.id,
     });
-    await submitAndApproveExpense(companyA.id, exp3Draft.id);
-    exp3 = (await (
-      await accountantApi.get(`/api/c/${companyA.id}/expenses/${exp3Draft.id}`)
-    ).json()) as OfficeExpense;
+    const exp3PostRes = await accountantApi.post(`/api/c/${companyA.id}/expenses/${exp3Draft.id}/post`, {
+      data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
+    });
+    expect(exp3PostRes.ok(), await exp3PostRes.text()).toBe(true);
+    exp3 = (await exp3PostRes.json()) as OfficeExpense;
 
     // --- 2. Employee advances (Company A): ₹5,000 (settled) + ₹8,000 (open) = ₹13,000 issued, ₹8,000 outstanding ---
     const adv1Res = await accountantApi.post(`/api/c/${companyA.id}/employee-advances`, {
@@ -392,17 +358,6 @@ test.describe('F4.13 Expense and advance reports', () => {
     adv2 = (await adv2Res.json()) as EmployeeAdvance;
 
     // --- 3. TA/DA claims & Reimbursements (Company A) ---
-    const submitAndApproveClaim = async (claimId: string) => {
-      const subRes = await accountantApi.post(`/api/c/${companyA.id}/claims/${claimId}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as ExpenseClaim;
-      const appRes = await approverApi.post(
-        `/api/c/${companyA.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Travel claim verified' } },
-      );
-      expect(appRes.ok(), await appRes.text()).toBe(true);
-    };
-
     // clm1: emp1, rate claim (300km @ ₹10 + 4d @ ₹500 = ₹5,000), Period 1, proj1/site1, settled against adv1.
     const clm1Res = await accountantApi.post(`/api/c/${companyA.id}/claims`, {
       data: {
@@ -423,7 +378,6 @@ test.describe('F4.13 Expense and advance reports', () => {
     });
     expect(clm1Res.status(), await clm1Res.text()).toBe(201);
     const clm1Draft = (await clm1Res.json()) as ExpenseClaim;
-    await submitAndApproveClaim(clm1Draft.id);
     const settleAdvRes = await accountantApi.post(
       `/api/c/${companyA.id}/claims/${clm1Draft.id}/settle-advance`,
       { data: { advanceId: adv1.id } },
@@ -431,7 +385,7 @@ test.describe('F4.13 Expense and advance reports', () => {
     expect(settleAdvRes.ok(), await settleAdvRes.text()).toBe(true);
     clm1 = (await settleAdvRes.json()) as ExpenseClaim;
 
-    // clm2: emp1, actual claim ₹3,200, Period 1, proj1/site1, approved & paid via RMB-00001 on ym1-25.
+    // clm2: emp1, actual claim ₹3,200, Period 1, proj1/site1, paid via RMB-00001 on ym1-25.
     const clm2Res = await accountantApi.post(`/api/c/${companyA.id}/claims`, {
       data: {
         employeeId: emp1.id,
@@ -456,7 +410,6 @@ test.describe('F4.13 Expense and advance reports', () => {
     });
     expect(clm2Res.status(), await clm2Res.text()).toBe(201);
     const clm2Draft = (await clm2Res.json()) as ExpenseClaim;
-    await submitAndApproveClaim(clm2Draft.id);
     const rmb1Res = await accountantApi.post(`/api/c/${companyA.id}/reimbursements`, {
       data: {
         employeeId: emp1.id,
@@ -474,7 +427,7 @@ test.describe('F4.13 Expense and advance reports', () => {
       await accountantApi.get(`/api/c/${companyA.id}/claims/${clm2Draft.id}`)
     ).json()) as ExpenseClaim;
 
-    // clm3: emp2, actual claim ₹4,500, Period 2, proj2/site2, approved & posted to payableLedger (open payable!).
+    // clm3: emp2, actual claim ₹4,500, Period 2, proj2/site2, posted to payableLedger (open payable!).
     const clm3Res = await accountantApi.post(`/api/c/${companyA.id}/claims`, {
       data: {
         employeeId: emp2.id,
@@ -499,7 +452,6 @@ test.describe('F4.13 Expense and advance reports', () => {
     });
     expect(clm3Res.status(), await clm3Res.text()).toBe(201);
     const clm3Draft = (await clm3Res.json()) as ExpenseClaim;
-    await submitAndApproveClaim(clm3Draft.id);
     const clm3PostRes = await accountantApi.post(
       `/api/c/${companyA.id}/claims/${clm3Draft.id}/post`,
       { data: { paidFromLedgerId: payableLedger.id } },
@@ -667,7 +619,6 @@ test.describe('F4.13 Expense and advance reports', () => {
     });
     expect(expBDraftRes.status(), await expBDraftRes.text()).toBe(201);
     const expBDraft = (await expBDraftRes.json()) as OfficeExpense;
-    await submitAndApproveExpense(companyB.id, expBDraft.id);
     const expBPostRes = await accountantApi.post(
       `/api/c/${companyB.id}/expenses/${expBDraft.id}/post`,
       { data: { paidFromLedgerId: bankLedgerB.id, taxLedgerId: null } },
@@ -734,7 +685,6 @@ test.describe('F4.13 Expense and advance reports', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('report totals and stream registers match sample data across employee, category, project, site, period, status and company filters', async ({
@@ -879,18 +829,15 @@ test.describe('F4.13 Expense and advance reports', () => {
 
     await appPage.getByRole('button', { name: 'Clear filters' }).click();
 
-    // 6. Status filter: Posted, Settled, Draft, Approved, Outstanding.
+    // 6. Status filter: Posted, Settled, Draft, Outstanding.
     await choose(appPage, 'Status', 'Posted');
-    await expectSummaryTotals(appPage, [10_000, 4_500, 0, 0, 0, 0, 1_950]);
+    await expectSummaryTotals(appPage, [14_000, 4_500, 0, 0, 0, 0, 1_950]);
 
     await choose(appPage, 'Status', 'Settled');
     await expectSummaryTotals(appPage, [0, 8_200, 5_000, 0, 3_200, 0, 0]);
 
     await choose(appPage, 'Status', 'Draft');
     await expectSummaryTotals(appPage, [2_500, 1_500, 0, 0, 0, 0, 0]);
-
-    await choose(appPage, 'Status', 'Approved');
-    await expectSummaryTotals(appPage, [4_000, 0, 0, 0, 0, 0, 0]);
 
     await choose(appPage, 'Status', 'Outstanding');
     await expectSummaryTotals(appPage, [0, 0, 8_000, 8_000, 0, 4_500, 0]);

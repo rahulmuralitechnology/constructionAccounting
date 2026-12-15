@@ -219,8 +219,8 @@ export function NettingFormPage() {
             </Typography>
             <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Links an open payable and an open receivable for the same party. Post it
-              before posting.
+              Links an open payable and an open receivable for the same party. Post once ready to
+              record the settlement.
             </Typography>
           </Box>
 

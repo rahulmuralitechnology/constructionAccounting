@@ -20,8 +20,11 @@ export function FormStepBadge({ step, title, subtitle, optional }: FormStepBadge
           width: 28,
           height: 28,
           borderRadius: '50%',
-          bgcolor: 'primary.main',
-          color: 'primary.contrastText',
+          bgcolor: (theme) => theme.palette.pastel.lavender,
+          color: 'primary.dark',
+          border: 1,
+          borderColor: (theme) => theme.palette.pastel.lavenderBorder,
+          boxShadow: (theme) => theme.palette.pastel.shadowBadge,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -33,7 +36,7 @@ export function FormStepBadge({ step, title, subtitle, optional }: FormStepBadge
         {step}
       </Box>
       <Box>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
             {title}
           </Typography>

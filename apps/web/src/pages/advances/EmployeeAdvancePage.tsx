@@ -8,7 +8,6 @@ import {
 } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
-import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -56,6 +55,11 @@ import {
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, recordEmployeeAdvanceReturn } from '../../api';
+import { ensureDefaultLedgers } from '../../api';
+import {
+  isCashOrBankLedger,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import {
   ADVANCE_LIFECYCLE_STEPS,
@@ -74,7 +78,8 @@ export interface EmployeeAdvanceData {
   assetLedgers: Ledger[];
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -156,7 +161,12 @@ export function EmployeeAdvancePage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   Advance {advance.advanceNumber}
                 </Typography>
@@ -379,7 +389,6 @@ function RecordAdvanceReturnDialog({
   onClose: () => void;
   onRecorded: (advance: EmployeeAdvance) => Promise<void>;
 }) {
-  const cashAndBankLedgers = assetLedgers.filter((ledger) => ledger.id !== advance.advanceLedgerId);
   const today = todayInIndia();
   const initialDate = advance.advanceDate > today ? advance.advanceDate : today;
   const initialAmount =
@@ -391,21 +400,48 @@ function RecordAdvanceReturnDialog({
   const [amountText, setAmountText] = useState(initialAmount);
   const [mode, setMode] = useState<PaymentMode>(advance.mode);
   const [reference, setReference] = useState('');
-  const [depositedTo, setDepositedTo] = useState<Ledger | null>(
-    () => cashAndBankLedgers.find((ledger) => ledger.id === advance.paidFromLedgerId) ?? null,
-  );
   const [narration, setNarration] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   async function saveReturn() {
+    setBusy(true);
+    setErrors({});
+    let targetLedger: Ledger | null = null;
+    try {
+      const preferred =
+        mode === advance.mode
+          ? (assetLedgers.find(
+              (ledger) =>
+                ledger.id === advance.paidFromLedgerId &&
+                ledger.id !== advance.advanceLedgerId &&
+                isCashOrBankLedger(ledger),
+            ) ?? null)
+          : null;
+      if (preferred) {
+        targetLedger = preferred;
+      } else {
+        const resolved = await resolveCashOrBankLedger(
+          assetLedgers,
+          mode,
+          () => ensureDefaultLedgers(company.id),
+          advance.advanceLedgerId,
+        );
+        targetLedger = resolved.ledger;
+      }
+    } catch {
+      setErrors({ form: UNREACHABLE });
+      setBusy(false);
+      return;
+    }
+
     const parsedAmount = amountText.trim() ? (rupeesToPaise(amountText) ?? Number.NaN) : 0;
     const input: AdvanceReturnInput = {
       returnDate: returnDate?.isValid() ? returnDate.format('YYYY-MM-DD') : '',
       amountPaise: parsedAmount,
       mode,
       reference: reference.trim(),
-      depositedToLedgerId: depositedTo?.id ?? '',
+      depositedToLedgerId: targetLedger?.id ?? '',
       narration: narration.trim(),
     };
 
@@ -413,15 +449,17 @@ function RecordAdvanceReturnDialog({
       maxReturnPaise: advance.outstandingPaise,
       advanceDate: advance.advanceDate,
       advanceLedgerId: advance.advanceLedgerId,
-      depositedToNature: depositedTo?.nature ?? undefined,
+      depositedToNature: targetLedger?.nature ?? undefined,
     });
     if (Object.keys(fieldErrors).length > 0) {
-      setErrors(fieldErrors);
+      setErrors({
+        ...fieldErrors,
+        ...(fieldErrors.depositedToLedgerId ? { form: fieldErrors.depositedToLedgerId } : {}),
+      });
+      setBusy(false);
       return;
     }
 
-    setBusy(true);
-    setErrors({});
     try {
       await onRecorded(await recordEmployeeAdvanceReturn(company.id, advance.id, input));
     } catch (err) {
@@ -476,26 +514,6 @@ function RecordAdvanceReturnDialog({
               sx={{ flexGrow: 1 }}
             />
           </Stack>
-
-          <Autocomplete
-            options={cashAndBankLedgers}
-            value={depositedTo}
-            onChange={(_, next) => setDepositedTo(next)}
-            getOptionLabel={(ledger) => ledger.name}
-            isOptionEqualToValue={(a, b) => a.id === b.id}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Deposited to (cash or bank ledger)"
-                required
-                error={Boolean(errors.depositedToLedgerId)}
-                helperText={
-                  errors.depositedToLedgerId ??
-                  'Select the cash or bank account receiving the returned advance.'
-                }
-              />
-            )}
-          />
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField

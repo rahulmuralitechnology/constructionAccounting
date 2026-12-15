@@ -17,7 +17,7 @@ export function PartyDocuments({
   return (
     <AttachmentsSection
       title="Documents"
-      description="Contracts, tax certificates and bank details for this party."
+      description="Contracts and bank details for this party."
       tableLabel="Party documents"
       documents={documents}
       canUpload={canUpload}

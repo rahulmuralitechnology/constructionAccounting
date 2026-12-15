@@ -144,7 +144,6 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         'Log contractor gang counts and hours every evening so labour actuals stay accurate.',
       );
 
-      await page.getByRole('tab', { name: 'Labour', exact: true }).click();
       const att = page.getByRole('region', { name: 'Labour attendance' });
       await guide.explainAndSelect(
         att.getByRole('combobox', { name: 'Contractor row 1' }),
@@ -169,7 +168,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         narration: 'Enter 14 workers.',
       });
 
-      await guide.explainAndFill(att.getByLabel('Hours row 1', { exact: true }), '112', {
+      await guide.explainAndFill(att.getByLabel('Hours row 1'), '112', {
         label: 'Total man-hours',
         why: 'Drives labour cost comparison against budget.',
         narration: 'Enter 112 total hours and save attendance.',
@@ -189,7 +188,6 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         'Track cement bags arriving at the site gate (GRN) and issuing out to work blocks.',
       );
 
-      await page.getByRole('tab', { name: 'Materials', exact: true }).click();
       const mat = page.getByRole('region', { name: 'Materials' });
       await guide.explainAndClick(mat.getByRole('button', { name: '+ Quick add material' }), {
         label: '+ Quick add material',
@@ -237,7 +235,7 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
       });
       await guide.explainAndFill(mat.getByLabel('Receipt rate row 1'), '410', {
         label: 'Unit rate (₹)',
-        why: 'Values the material at ₹410 per bag.',
+        why: 'Values inventory cleanly at ₹410 per bag.',
         narration: 'Enter four hundred ten rupees per bag.',
       });
       await guide.explainAndFill(mat.getByLabel('GRN reference row 1'), 'GRN-BKC-089', {
@@ -251,22 +249,56 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         {
           label: 'Supplier',
           valueDisplay: fx.supplier.name,
-          why: 'Links the material to supplier deliveries.',
+          why: 'Links stock intake to supplier deliveries.',
           narration: 'Select Ultratech Agencies as the supplier and save receipts.',
         },
       );
       await guide.explainAndClick(mat.getByRole('button', { name: 'Save receipts' }), {
         label: 'Save receipts',
-        why: 'Charges 250 bags to the project as material cost.',
-        narration: 'Click Save receipts. The 250 bags are now project material cost.',
+        why: 'Adds 250 bags into live Site Stock balance.',
+        narration: 'Click Save receipts. Live site stock now shows 250 bags.',
       });
 
       await guide.section(
-        'Step 3 · Log Equipment Hire',
-        'Record JCB excavator hours.',
+        'Step 3 · Issue Material to Site & Log Equipment Hire',
+        'Issue 60 cement bags for column casting and record JCB excavator hours.',
       );
 
-      await page.getByRole('tab', { name: 'Equipment', exact: true }).click();
+      await guide.explainAndClick(mat.getByRole('tab', { name: 'Issue to site' }), {
+        label: 'Issue to site tab',
+        why: 'Switches from Receiving to Site Consumption tracking.',
+        narration: 'Switch to Issue to site to draw 60 bags from store.',
+      });
+      await guide.explainAndSelect(
+        mat.getByRole('combobox', { name: 'Issue material row 1' }),
+        page.getByRole('option', { name: /OPC 53 Cement 50kg Bag/ }),
+        {
+          label: 'Material to issue',
+          valueDisplay: 'OPC 53 Cement 50kg Bag',
+          why: 'Verifies sufficient available stock before charging cost.',
+          narration: 'Pick OPC 53 Cement.',
+        },
+      );
+      await guide.explainAndFill(mat.getByLabel('Issue qty row 1'), '60', {
+        label: 'Issue quantity',
+        why: 'Deducts 60 bags leaving 190 bags remaining.',
+        narration: 'Enter 60 bags issued.',
+      });
+      await guide.explainAndFill(
+        mat.getByLabel('Issue activity row 1'),
+        'Ground Floor Columns C1-C12',
+        {
+          label: 'Consumption activity',
+          why: 'Records exact structural work consuming the cement.',
+          narration: 'Enter Ground Floor Columns and click Save issues.',
+        },
+      );
+      await guide.explainAndClick(mat.getByRole('button', { name: 'Save issues' }), {
+        label: 'Save issues',
+        why: 'Updates stock balance to 190 bags and charges material cost to project.',
+        narration: 'Click Save issues.',
+      });
+
       const eq = page.getByRole('region', { name: 'Equipment hire' });
       await guide.explainAndFill(eq.getByLabel('Equipment row 1'), 'JCB 3DX Backhoe Loader', {
         label: 'Equipment / Machinery',
@@ -337,11 +369,11 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         'Break your project contract into clear billing stages—like Excavation, Plinth, and Terrace—so you never miss a progress invoice.',
       );
 
-      const mSec = page.getByRole('region', { name: 'Milestones & progress claims' });
+      const mSec = page.getByRole('region', { name: 'Milestones' });
       await guide.explainAndClick(mSec.getByRole('button', { name: 'Add milestone' }), {
         label: 'Add milestone',
         why: 'Defines a percentage tranche of contract value ready to invoice on completion.',
-        narration: 'Click Add milestone under Milestones & progress claims.',
+        narration: 'Click Add milestone under Milestones.',
       });
 
       const mDlg = page.getByRole('dialog', { name: 'Add milestone' });
@@ -377,25 +409,25 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
       );
 
       const vSec = page.getByRole('region', { name: 'Variations & change orders' });
-      await guide.explainAndClick(vSec.getByRole('button', { name: 'Request variation' }), {
-        label: 'Request variation',
+      await guide.explainAndClick(vSec.getByRole('button', { name: 'Add variation' }), {
+        label: 'Add variation',
         why: 'Documents scope additions without overwriting the base tender value.',
-        narration: 'Click Request variation.',
+        narration: 'Click Add variation.',
       });
 
-      const vDlg = page.getByRole('dialog', { name: 'Request variation' });
+      const vDlg = page.getByRole('dialog', { name: 'Add variation' });
       await guide.explainAndFill(
         vDlg.getByLabel(/^Title/),
         'Extra Podium Crystalline Waterproofing',
         {
           label: 'Variation title',
-          why: 'Clear extra-work heading for Owner and Client approval.',
+          why: 'Clear extra-work heading for Owner and Client records.',
           narration: 'Enter the extra work title.',
         },
       );
       await guide.explainAndFill(vDlg.getByLabel(/^Amount \(₹\)/), '250000', {
         label: 'Variation amount (₹)',
-        why: 'Adds two lakh fifty thousand rupees to adjusted contract value once approved.',
+        why: 'Adds two lakh fifty thousand rupees to adjusted contract value.',
         narration: 'Enter two lakh fifty thousand rupees.',
       });
       await guide.explainAndFill(
@@ -404,13 +436,13 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         {
           label: 'Client instruction reference',
           why: 'Captures email/instruction reference proving client sign-off.',
-          narration: 'Enter the client change-order instruction reference and submit.',
+          narration: 'Enter the client change-order instruction reference and save.',
         },
       );
-      await guide.explainAndClick(vDlg.getByRole('button', { name: 'Submit variation request' }), {
-        label: 'Submit variation request',
+      await guide.explainAndClick(vDlg.getByRole('button', { name: 'Add variation' }), {
+        label: 'Add variation',
         why: 'Logs the change order cleanly in the project Variations register.',
-        narration: 'Click Submit variation request.',
+        narration: 'Click Add variation.',
       });
       await expect(vDlg).toBeHidden();
 

@@ -78,7 +78,7 @@ export interface PolicyFlag {
 
 export interface PolicyEvaluation {
   flags: PolicyFlag[];
-  canSubmit: boolean;
+  canPost: boolean;
   blockingReasons: string[];
 }
 
@@ -373,7 +373,7 @@ export function evaluateClaimPolicy(
   rules: readonly ExpensePolicyRule[],
 ): PolicyEvaluation {
   if (claim.method !== 'actual' || rules.length === 0) {
-    return { flags: [], canSubmit: true, blockingReasons: [] };
+    return { flags: [], canPost: true, blockingReasons: [] };
   }
 
   const flags: PolicyFlag[] = [];
@@ -425,7 +425,7 @@ export function evaluateClaimPolicy(
 
   return {
     flags,
-    canSubmit: blockingReasons.length === 0,
+    canPost: blockingReasons.length === 0,
     blockingReasons,
   };
 }
@@ -458,12 +458,12 @@ export function evaluateOfficeExpensePolicy(
   attachmentCount: number,
 ): PolicyEvaluation {
   if (rules.length === 0 || !expense.categoryId || expense.amountPaise <= 0) {
-    return { flags: [], canSubmit: true, blockingReasons: [] };
+    return { flags: [], canPost: true, blockingReasons: [] };
   }
 
   const rule = findApplicableExpenseCategoryPolicy(rules, expense.categoryId);
   if (!rule) {
-    return { flags: [], canSubmit: true, blockingReasons: [] };
+    return { flags: [], canPost: true, blockingReasons: [] };
   }
 
   const categoryLabel =
@@ -500,7 +500,7 @@ export function evaluateOfficeExpensePolicy(
 
   return {
     flags,
-    canSubmit: blockingReasons.length === 0,
+    canPost: blockingReasons.length === 0,
     blockingReasons,
   };
 }

@@ -238,9 +238,9 @@ export function ClaimsPage() {
                 ) : (
                   <EmptyStateCard
                     title="No TA/DA claims recorded yet."
-                    description="Record travel and site expenses paid by staff from their own pocket so they can be approved and reimbursed."
+                    description="Record travel and site expenses paid by staff from their own pocket so they can be confirmed and reimbursed."
                     example="e.g. site visit taxi fare, hotel receipt, or daily travel allowance"
-                    actionLabel={canCreate ? 'Submit your first claim' : undefined}
+                    actionLabel={canCreate ? 'Add your first claim' : undefined}
                     actionDisabled={isOfflineReadOnly}
                     onAction={() => navigate(`/c/${company.id}/claims/new`)}
                     helpTo={`/help?companyId=${company.id}&guide=claims-guide`}

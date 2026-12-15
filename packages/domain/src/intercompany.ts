@@ -21,13 +21,10 @@ export const isIntercompanyType = (value: unknown): value is IntercompanyType =>
 export const intercompanyTypeLabel = (type: IntercompanyType): string =>
   INTERCOMPANY_TYPES.find((option) => option.value === type)?.label ?? type;
 
-export type IntercompanyStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'posted';
+export type IntercompanyStatus = 'draft' | 'posted';
 
 export const INTERCOMPANY_STATUS_LABELS: Record<IntercompanyStatus, string> = {
   draft: 'Draft',
-  submitted: 'Submitted',
-  approved: 'Approved',
-  rejected: 'Rejected',
   posted: 'Posted',
 };
 
@@ -103,13 +100,6 @@ export interface IntercompanyTransaction extends Omit<
   sourceIntercompanyLedger: IntercompanyLedgerDetail;
   targetPrimaryLedger: IntercompanyLedgerDetail;
   targetIntercompanyLedger: IntercompanyLedgerDetail;
-  rejectionReason: string;
-  submittedBy: string | null;
-  submittedByName: string | null;
-  submittedAt: string | null;
-  approvedBy: string | null;
-  approvedByName: string | null;
-  approvedAt: string | null;
   postedAt: string | null;
   createdBy: string;
   createdByName: string;
@@ -145,48 +135,10 @@ export const canEditIntercompany = (
   targetRole: CompanyRole | null,
 ): boolean => can(sourceRole, 'accounting', 'edit') && can(targetRole, 'accounting', 'edit');
 
-export const canSubmitIntercompany = (
-  sourceRole: CompanyRole | null,
-  targetRole: CompanyRole | null,
-): boolean =>
-  (can(sourceRole, 'accounting', 'create') || can(sourceRole, 'accounting', 'edit')) &&
-  (can(targetRole, 'accounting', 'create') || can(targetRole, 'accounting', 'edit'));
-
-export const canApproveIntercompany = (
+export const canPostIntercompany = (
   sourceRole: CompanyRole | null,
   targetRole: CompanyRole | null,
 ): boolean => can(sourceRole, 'accounting', 'post') && can(targetRole, 'accounting', 'post');
-
-export function intercompanyApprovalBlocker(input: {
-  status: IntercompanyStatus;
-  sourceRole: CompanyRole | null | undefined;
-  targetRole: CompanyRole | null | undefined;
-  submittedById: string | null;
-  actorId: string;
-  isOwner: boolean;
-}): { code: 'FORBIDDEN' | 'CONFLICT'; message: string } | null {
-  if (input.status !== 'submitted' && input.status !== 'draft') {
-    return {
-      code: 'CONFLICT',
-      message:
-        input.status === 'posted'
-          ? 'This inter-company transaction is already posted.'
-          : 'This inter-company transaction cannot be posted.',
-    };
-  }
-  if (
-    input.sourceRole === undefined ||
-    input.targetRole === undefined ||
-    (!input.isOwner && !canApproveIntercompany(input.sourceRole, input.targetRole))
-  ) {
-    return {
-      code: 'FORBIDDEN',
-      message:
-        'You need approval permission in both companies (or be the group owner) to approve or reject inter-company transactions.',
-    };
-  }
-  return null;
-}
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -396,13 +348,6 @@ export function validateIntercompanyLedgerNatures(input: {
   }
 
   return errors;
-}
-
-export function validateRejectionReason(reason: string): string | null {
-  const trimmed = reason.trim();
-  if (!trimmed) return 'Enter a reason for rejecting this inter-company transaction.';
-  if (trimmed.length > 500) return 'Use at most 500 characters.';
-  return null;
 }
 
 export interface IntercompanyPostingInput {

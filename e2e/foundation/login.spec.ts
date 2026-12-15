@@ -169,10 +169,9 @@ test.describe('F0.03 Secure login and session controls', () => {
         const bridge = (window as { ledgerworks?: { server?: object } }).ledgerworks ?? {};
         return { bridge: Object.keys(bridge), server: Object.keys(bridge.server ?? {}) };
       });
-      // `app` is about/update actions; none of the bridge exposes the session.
       expect(bridgeKeys).toEqual({
-        bridge: ['request', 'server', 'app'],
-        server: ['connection', 'reconnect', 'addresses', 'saveAddresses', 'onConnectionChange'],
+        bridge: ['request', 'server'],
+        server: ['connection', 'reconnect', 'addresses', 'saveAddresses'],
       });
       expect((await appPage.context().cookies()).some((c) => c.name === SESSION_COOKIE)).toBe(
         false,

@@ -46,33 +46,6 @@ async function readDownloadBytes(download: Download): Promise<Buffer> {
   return readFile(filePath!);
 }
 
-async function approveIfPending(
-  approverApi: APIRequestContext,
-  companyId: string,
-  documentType: 'invoice',
-  documentId: string,
-) {
-  const listRes = await approverApi.get(`/api/c/${companyId}/approvals`);
-  expect(listRes.ok()).toBe(true);
-  const requests = (await listRes.json()) as Array<{
-    id: string;
-    documentType: string;
-    documentId: string;
-    status: string;
-  }>;
-  const pending = requests.find(
-    (item) =>
-      item.documentType === documentType &&
-      item.documentId === documentId &&
-      item.status === 'pending',
-  );
-  if (!pending) return;
-  const decideRes = await approverApi.post(`/api/c/${companyId}/approvals/${pending.id}/decisions`, {
-    data: { decision: 'approve', comment: '' },
-  });
-  expect(decideRes.ok()).toBe(true);
-}
-
 function buildValidLogoPng(width = 48, height = 24): Buffer {
   const stride = width * 4;
   const raw = new Uint8Array(height * (1 + stride));
@@ -133,7 +106,7 @@ test.describe('F7.07 Document templates', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let auditorApi: APIRequestContext;
+  let outsiderApi: APIRequestContext;
 
   let accountant: TestUser;
   let company: Company;
@@ -150,12 +123,11 @@ test.describe('F7.07 Document templates', () => {
     company = await createCompanyViaApi(ownerApi, 'Template Infra');
 
     accountant = createUser('tpl-accountant');
-    const auditor = createUser('tpl-auditor');
+    const outsider = createUser('tpl-outsider');
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(auditor.email, company.code, 'accountant');
 
     accountantApi = await loginApi(playwright.request, accountant);
-    auditorApi = await loginApi(playwright.request, auditor);
+    outsiderApi = await loginApi(playwright.request, outsider);
 
     const createLedger = async (name: string, nature: string) => {
       const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -243,15 +215,6 @@ test.describe('F7.07 Document templates', () => {
     expect(invRes.status()).toBe(201);
     const draftInvoice = (await invRes.json()) as Invoice;
 
-    const submitRes = await accountantApi.post(
-      `/api/c/${company.id}/invoices/${draftInvoice.id}/submit`,
-    );
-    expect(submitRes.ok()).toBe(true);
-    const submitted = (await submitRes.json()) as Invoice;
-    if (submitted.status !== 'approved') {
-      await approveIfPending(ownerApi, company.id, 'invoice', draftInvoice.id);
-    }
-
     const postRes = await ownerApi.post(`/api/c/${company.id}/invoices/${draftInvoice.id}/post`, {
       data: {
         receivableLedgerId: receivableLedger.id,
@@ -264,7 +227,7 @@ test.describe('F7.07 Document templates', () => {
   });
 
   test.afterAll(async () => {
-    await Promise.all([ownerApi?.dispose(), accountantApi?.dispose(), auditorApi?.dispose()]);
+    await Promise.all([ownerApi?.dispose(), accountantApi?.dispose(), outsiderApi?.dispose()]);
   });
 
   test('configures all 5 templates, persists uploaded logo and terms, and reflects them in printed invoice PDF', async ({
@@ -375,8 +338,8 @@ test.describe('F7.07 Document templates', () => {
     expect(poSampleText).toContain('PURCHASE ORDER - SAHYADRI');
     expect(poSampleText).toContain('Deliveries require signed weighbridge slip at gate.');
 
-    // Verify all 5 templates are returned cleanly via API to another accountant.
-    const listRes = await auditorApi.get(`/api/c/${company.id}/document-templates`);
+    // Verify all 5 templates are returned cleanly via API and an ungranted user cannot mutate templates.
+    const listRes = await accountantApi.get(`/api/c/${company.id}/document-templates`);
     expect(listRes.ok()).toBe(true);
     const listBody = (await listRes.json()) as DocumentTemplate[];
     expect(listBody.map((t) => t.documentType)).toEqual([
@@ -386,6 +349,10 @@ test.describe('F7.07 Document templates', () => {
       'voucher',
       'expense_claim',
     ]);
+    const deniedPut = await outsiderApi.put(`/api/c/${company.id}/document-templates/invoice`, {
+      data: { title: 'Tampered', headerNote: '', termsAndConditions: '', footerNote: '' },
+    });
+    expect(deniedPut.status()).toBe(403);
 
     // 5. Return to posted Invoice and verify Print Preview + downloaded PDF reflect logo, terms, and hidden narration.
     await openRoute(`/c/${company.id}/invoices/${invoice.id}`);

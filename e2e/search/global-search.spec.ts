@@ -14,7 +14,6 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
@@ -113,7 +112,7 @@ test.describe('F7.09 Global search', () => {
     // User U is Accountant in Company A ONLY (NO access to Company B)
     grantCompany(accountant.email, companyA.code, 'accountant');
     // Project Manager in Company A ONLY, assigned to Project 1 ONLY
-    grantCompany(projectManager.email, companyA.code, 'accountant');
+    grantCompany(projectManager.email, companyA.code, 'project_manager');
 
     accountantApi = await loginApi(playwright, accountant);
 
@@ -245,16 +244,6 @@ test.describe('F7.09 Global search', () => {
     });
     expect(inv1DraftRes.status(), await inv1DraftRes.text()).toBe(201);
     const inv1Draft = (await inv1DraftRes.json()) as Invoice;
-    const inv1SubRes = await accountantApi.post(`/api/c/${companyA.id}/invoices/${inv1Draft.id}/submit`);
-    expect(inv1SubRes.status(), await inv1SubRes.text()).toBe(200);
-    const inv1Sub = (await inv1SubRes.json()) as Invoice;
-    expect(
-      (
-        await ownerApi.post(`/api/c/${companyA.id}/approvals/${inv1Sub.approval!.id}/decisions`, {
-          data: { decision: 'approve', comment: 'Approved' },
-        })
-      ).status(),
-    ).toBe(200);
     const inv1PostRes = await accountantApi.post(`/api/c/${companyA.id}/invoices/${inv1Draft.id}/post`, {
       data: { receivableLedgerId: arLedgerA.id, taxLedgerId: null },
     });
@@ -309,21 +298,15 @@ test.describe('F7.09 Global search', () => {
     });
     expect(billDraftRes.status(), await billDraftRes.text()).toBe(201);
     const billDraft = (await billDraftRes.json()) as Bill;
-    const billSubRes = await accountantApi.post(`/api/c/${companyA.id}/bills/${billDraft.id}/submit`);
-    expect(billSubRes.status(), await billSubRes.text()).toBe(200);
-    const billSub = (await billSubRes.json()) as Bill;
-    expect(
-      (
-        await ownerApi.post(`/api/c/${companyA.id}/approvals/${billSub.approval!.id}/decisions`, {
-          data: { decision: 'approve', comment: 'Approved' },
-        })
-      ).status(),
-    ).toBe(200);
-    const billPostRes = await accountantApi.post(`/api/c/${companyA.id}/bills/${billDraft.id}/post`, {
-      data: { payableLedgerId: apLedgerA.id, taxLedgerId: null, tdsLedgerId: null },
-    });
+    const billPostRes = await accountantApi.post(
+      `/api/c/${companyA.id}/bills/${billDraft.id}/post`,
+      {
+        data: { payableLedgerId: apLedgerA.id, taxLedgerId: null, tdsLedgerId: null },
+      },
+    );
     expect(billPostRes.status(), await billPostRes.text()).toBe(200);
     billA = (await billPostRes.json()) as Bill;
+    expect(billA.status).toBe('posted');
 
     // Voucher in Company A on Project 1
     const vchDraftRes = await accountantApi.post(`/api/c/${companyA.id}/vouchers`, {
@@ -350,7 +333,9 @@ test.describe('F7.09 Global search', () => {
     });
     expect(vchDraftRes.status(), await vchDraftRes.text()).toBe(201);
     const vchDraft = (await vchDraftRes.json()) as Voucher;
-    const vchPostRes = await postVoucherWithApproval(accountantApi, ownerApi, companyA.id, vchDraft.id);
+    const vchPostRes = await accountantApi.post(
+      `/api/c/${companyA.id}/vouchers/${vchDraft.id}/post`,
+    );
     expect(vchPostRes.status(), await vchPostRes.text()).toBe(200);
     voucherA = (await vchPostRes.json()) as Voucher;
 
@@ -369,7 +354,7 @@ test.describe('F7.09 Global search', () => {
         data: {
           ...EMPTY_PARTY,
           code: 'CUS-SECB',
-          name: 'Sahyadri Secret Vendor',
+          name: 'Sahyadri Secret Client B',
           type: 'customer',
         },
       })
@@ -437,16 +422,6 @@ test.describe('F7.09 Global search', () => {
         },
       })
     ).json()) as Invoice;
-    const invBSubRes = await betaApi.post(`/api/c/${companyB.id}/invoices/${invBDraft.id}/submit`);
-    expect(invBSubRes.status(), await invBSubRes.text()).toBe(200);
-    const invBSub = (await invBSubRes.json()) as Invoice;
-    expect(
-      (
-        await ownerApi.post(`/api/c/${companyB.id}/approvals/${invBSub.approval!.id}/decisions`, {
-          data: { decision: 'approve', comment: 'Approved' },
-        })
-      ).status(),
-    ).toBe(200);
     expect(
       (
         await betaApi.post(`/api/c/${companyB.id}/invoices/${invBDraft.id}/post`, {
@@ -525,7 +500,7 @@ test.describe('F7.09 Global search', () => {
     await expect(resultsList).toContainText('Apex Builders');
     await expect(resultsList).toContainText(companyA.code);
     await expect(resultsList).not.toContainText(companyB.code);
-    await expect(resultsList).not.toContainText('Sahyadri Secret Vendor');
+    await expect(resultsList).not.toContainText('Sahyadri Secret Client B');
 
     await resultsList.getByRole('button').first().click();
     await expect(dialog).toBeHidden();
@@ -540,7 +515,7 @@ test.describe('F7.09 Global search', () => {
     await searchInput.fill('Apex Builders');
     await expect(resultsList).toContainText('CUS-APEX · Apex Builders');
     await expect(resultsList).toContainText(invoiceA1.invoiceNumber);
-    await expect(resultsList).not.toContainText('Sahyadri Secret Vendor');
+    await expect(resultsList).not.toContainText('Sahyadri Secret Client B');
     await expect(resultsList).not.toContainText(companyB.code);
 
     // Search by keyword matching BOTH Company A and Company B ("Sahyadri")
@@ -553,13 +528,12 @@ test.describe('F7.09 Global search', () => {
     await expect(resultsList).toContainText('PRJ-1 · Skybridge Tower Sahyadri');
     await expect(resultsList).toContainText('SITE-NW · North Pier Sahyadri');
 
-    // ZERO Company B records ever appear
-    await expect(resultsList).not.toContainText('Sahyadri Secret Vendor');
-    await expect(resultsList).not.toContainText('Sahyadri Secret Employee');
+    // ZERO Company B transactions, projects, sites, or Clients ever appear (non-client contacts are shared)
+    await expect(resultsList).not.toContainText('Sahyadri Secret Client B');
     await expect(resultsList).not.toContainText('PRJ-SECRET-B');
     await expect(resultsList).not.toContainText('SITE-SECRET-B');
     await expect(resultsList).not.toContainText('BILL-SECRET-B');
-    await expect(resultsList).not.toContainText('Sahyadri Secret B');
+    await expect(resultsList).not.toContainText('INV-SECRET-B');
 
     // Category filter chip narrows to Bills only
     await dialog.getByRole('group', { name: 'Filter by entity type' }).getByRole('button', { name: 'Bills' }).click();
@@ -567,8 +541,8 @@ test.describe('F7.09 Global search', () => {
     await expect(resultsList).not.toContainText('PRJ-1 · Skybridge Tower Sahyadri');
     await dialog.getByRole('group', { name: 'Filter by entity type' }).getByRole('button', { name: 'All' }).click();
 
-    // Searching exclusively for Company B strings finds nothing
-    await searchInput.fill('Sahyadri Secret Vendor');
+    // Searching exclusively for Company B Client or Company B invoice finds nothing
+    await searchInput.fill('Sahyadri Secret Client B');
     await expect(dialog.getByText(/No matching records found/)).toBeVisible();
 
     await searchInput.fill('INV-SECRET-B');
@@ -581,8 +555,7 @@ test.describe('F7.09 Global search', () => {
     await expect(appPage).toHaveURL(new RegExp(`/c/${companyA.id}/parties/${employeeA.id}`));
     await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
 
-    // 3. Two-role model: access is per company, not per project. The former project manager is an
-    //    accountant of company A and sees all of A's projects, but never company B's records.
+    // 3. Project Manager (scoped to Project 1 only) sees Project 1 and NEVER unassigned Project 2 or Project 2 invoice
     const pmContext = await playwright.chromium.launch({ headless });
     try {
       const pmPage = await pmContext.newPage({ baseURL: DEPLOY_URL, ignoreHTTPSErrors: true });
@@ -595,11 +568,15 @@ test.describe('F7.09 Global search', () => {
 
       await pmInput.fill('PRJ-');
       await expect(pmResults).toContainText('PRJ-1 · Skybridge Tower Sahyadri');
-      await expect(pmResults).toContainText('PRJ-2');
+      await expect(pmResults).not.toContainText('PRJ-2');
+      await expect(pmResults).not.toContainText('Secret Metro Wing');
       await expect(pmResults).not.toContainText('PRJ-SECRET-B');
 
+      await pmInput.fill('PRJ-2');
+      await expect(pmDialog.getByText(/No matching records found/)).toBeVisible();
+
       await pmInput.fill(invoiceA2Unassigned.invoiceNumber);
-      await expect(pmResults).toContainText(invoiceA2Unassigned.invoiceNumber);
+      await expect(pmDialog.getByText(/No matching records found/)).toBeVisible();
 
       await pmInput.fill(invoiceA1.invoiceNumber);
       await expect(pmResults).toContainText(invoiceA1.invoiceNumber);
@@ -607,7 +584,7 @@ test.describe('F7.09 Global search', () => {
       await pmInput.fill('North Pier');
       await expect(pmResults).toContainText('SITE-NW · North Pier Sahyadri');
 
-      await pmInput.fill('PRJ-SECRET-B');
+      await pmInput.fill('Unassigned South Pier');
       await expect(pmDialog.getByText(/No matching records found/)).toBeVisible();
     } finally {
       await pmContext.close();
@@ -638,7 +615,7 @@ test.describe('F7.09 Global search', () => {
       await searchInput.fill(invoiceA1.invoiceNumber);
       await expect(resultsList).toContainText(invoiceA1.invoiceNumber);
       await expect(resultsList).toContainText('Apex Builders');
-      await expect(resultsList).not.toContainText('Sahyadri Secret Vendor');
+      await expect(resultsList).not.toContainText('Sahyadri Secret Client B');
 
       await resultsList.getByRole('button').first().click();
       await expect(dialog).toBeHidden();
@@ -650,7 +627,7 @@ test.describe('F7.09 Global search', () => {
       await searchInput.fill('Sahyadri');
       await expect(resultsList).toContainText(billA.supplierInvoiceNumber);
       await expect(resultsList).toContainText('PRJ-1 · Skybridge Tower Sahyadri');
-      await expect(resultsList).not.toContainText('Sahyadri Secret Vendor');
+      await expect(resultsList).not.toContainText('Sahyadri Secret Client B');
       await expect(resultsList).not.toContainText('PRJ-SECRET-B');
     } finally {
       await desktop.close();
@@ -683,8 +660,8 @@ test.describe('F7.09 Global search', () => {
       await expect(resultsList).toContainText('PRJ-1 · Skybridge Tower Sahyadri');
       await expect(resultsList).toContainText('SITE-NW · North Pier Sahyadri');
 
-      // Non-permitted Company B records NEVER appear offline
-      await expect(resultsList).not.toContainText('Sahyadri Secret Vendor');
+      // Non-permitted Company B records & Company B Clients NEVER appear offline
+      await expect(resultsList).not.toContainText('Sahyadri Secret Client B');
       await expect(resultsList).not.toContainText('BILL-SECRET-B');
       await expect(resultsList).not.toContainText('PRJ-SECRET-B');
       await expect(resultsList).not.toContainText('SITE-SECRET-B');

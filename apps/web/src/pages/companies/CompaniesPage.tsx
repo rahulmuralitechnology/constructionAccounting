@@ -19,7 +19,7 @@ import { PageHelpLine } from '../../components/PageHelpLine';
 const columns: GridColDef<Company>[] = [
   { field: 'code', headerName: 'Code', width: 110 },
   { field: 'legalName', headerName: 'Legal name', flex: 2, minWidth: 220 },
-  { field: 'gstin', headerName: 'GSTIN', width: 180 },
+  // { field: 'gstin', headerName: 'GSTIN', width: 180 },
   {
     field: 'location',
     headerName: 'Location',
@@ -84,7 +84,7 @@ export function CompaniesPage() {
               </Typography>
               <PageHelpLine />
               <Typography color="text.secondary">
-                Each company keeps its own books, tax registrations and financial year.
+                Each company keeps its own books, registration details and financial year.
               </Typography>
             </Box>
             <Button
@@ -107,7 +107,7 @@ export function CompaniesPage() {
               type="search"
               size="small"
               label="Search companies"
-              placeholder="Code, name, GSTIN or city"
+              placeholder="Code, name or city"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               sx={{ minWidth: { sm: 320 } }}

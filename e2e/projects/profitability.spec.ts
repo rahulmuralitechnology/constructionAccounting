@@ -26,7 +26,6 @@ test.describe('F5.09 — Project profitability', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let pmApi: APIRequestContext;
   let pm: TestUser;
   let pmId: string;
@@ -52,12 +51,10 @@ test.describe('F5.09 — Project profitability', () => {
 
     const accountant = createUser('f509-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f509-approver', { owner: true });
     pm = createUser('f509-pm');
-    grantCompany(pm.email, company.code, 'accountant');
+    grantCompany(pm.email, company.code, 'project_manager');
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
     pmApi = await login(pm);
 
     const sessionRes = await pmApi.get('/api/auth/session');
@@ -68,7 +65,6 @@ test.describe('F5.09 — Project profitability', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
     await pmApi.dispose();
   });
 
@@ -87,9 +83,9 @@ test.describe('F5.09 — Project profitability', () => {
     const revenueLedger = await createLedger('Contract Revenue', 'income');
     const salesReturnsLedger = await createLedger('Sales Returns & Allowances', 'income');
     const debtorsLedger = await createLedger('Trade Receivables', 'asset');
+    const payableLedger = await createLedger('Trade Payables', 'liability');
     const inputGstLedger = await createLedger('Input GST Credit', 'asset');
     const outputGstLedger = await createLedger('Output GST Payable', 'liability');
-    const payableLedger = await createLedger('Trade Payables', 'liability');
     const materialLedger = await createLedger('Cement and Steel Purchases', 'expense');
     const labourLedger = await createLedger('Masonry Labour Wages', 'expense');
 
@@ -154,14 +150,6 @@ test.describe('F5.09 — Project profitability', () => {
       expect(createRes.status(), await createRes.text()).toBe(201);
       const draft = (await createRes.json()) as Bill;
       if (!post) return draft;
-      const subRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as Bill;
-      const appRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved' } },
-      );
-      expect(appRes.ok(), await appRes.text()).toBe(true);
       const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {
         data: {
           payableLedgerId: payableLedger.id,
@@ -170,7 +158,9 @@ test.describe('F5.09 — Project profitability', () => {
         },
       });
       expect(postRes.ok(), await postRes.text()).toBe(true);
-      return (await postRes.json()) as Bill;
+      const loaded = (await postRes.json()) as Bill;
+      expect(loaded.status).toBe('posted');
+      return loaded;
     };
 
     // Material bill: ₹1,80,000 pre-tax + 18% GST -> ₹1,80,000 direct cost.
@@ -252,14 +242,6 @@ test.describe('F5.09 — Project profitability', () => {
       expect(createRes.status(), await createRes.text()).toBe(201);
       const draft = (await createRes.json()) as Invoice;
       if (!post) return draft;
-      const subRes = await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as Invoice;
-      const appRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved' } },
-      );
-      expect(appRes.ok(), await appRes.text()).toBe(true);
       const postRes = await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/post`, {
         data: {
           receivableLedgerId: debtorsLedger.id,

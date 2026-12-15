@@ -12,12 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -111,7 +106,6 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
   let cashLedger: Ledger;
   let bankLedger: Ledger;
@@ -142,7 +136,6 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
 
     accountant = createUser('adv-settle-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('adv-settle-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -228,7 +221,7 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await expect(appPage.getByLabel('Advance status')).toHaveText('Outstanding');
     await expect(appPage.getByLabel('Outstanding advance')).toHaveText(formatPaise(500_000));
 
-    // Create & submit ₹4,200 TA/DA claim for Employee 1 (₹900 taxi + ₹3,300 hotel = ₹4,200)
+    // Create ₹4,200 TA/DA claim for Employee 1 (₹900 taxi + ₹3,300 hotel = ₹4,200)
     await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage.getByRole('button', { name: 'New travel claim' }).click();
     await expect(
@@ -279,35 +272,7 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
       appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00001' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Claim total')).toHaveText(formatPaise(420_000));
-
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await signOutUi(appPage);
-
-    // Approver approves CLM-00001 through the Approvals UI
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    await openApprovalDocumentFromInbox(appPage, /CLM-00001/, 'CLM-00001');
-    await appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('button', { name: 'Approve' })
-      .click();
-    const approveDialog1 = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog1.getByRole('button', { name: 'Approve' }).click();
-    await expect(approveDialog1).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    // Accountant opens CLM-00001 and links it to ADV-00001
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await appPage
-      .getByRole('grid', { name: 'TA/DA claims' })
-      .getByRole('row', { name: /CLM-00001/ })
-      .click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00001' }),
-    ).toBeVisible();
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
     await expect(appPage.getByLabel('Open advance available')).toContainText('ADV-00001');
     await expect(appPage.getByLabel('Open advance available')).toContainText(formatPaise(500_000));
 
@@ -430,7 +395,7 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
     await expect(appPage.getByLabel('Advance status')).toHaveText('Outstanding');
     await expect(appPage.getByLabel('Outstanding advance')).toHaveText(formatPaise(500_000));
 
-    // Create & submit ₹5,700 TA/DA claim for Employee 2 (₹1,500 taxi + ₹4,200 hotel = ₹5,700)
+    // Create ₹5,700 TA/DA claim for Employee 2 (₹1,500 taxi + ₹4,200 hotel = ₹5,700)
     await openCompanySection(appPage, company, 'Travel & Site Claims');
     await appPage.getByRole('button', { name: 'New travel claim' }).click();
     await expect(
@@ -481,35 +446,9 @@ test.describe('F4.08 — Advance settlement (Ex 3)', () => {
       appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00002' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Claim total')).toHaveText(formatPaise(570_000));
-
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Submitted');
-    await signOutUi(appPage);
-
-    // Approver approves CLM-00002 through the Approvals UI
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    await openApprovalDocumentFromInbox(appPage, /CLM-00002/, 'CLM-00002');
-    await appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('button', { name: 'Approve' })
-      .click();
-    const approveDialog2 = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog2.getByRole('button', { name: 'Approve' }).click();
-    await expect(approveDialog2).toHaveCount(0);
-    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Approved');
-    await signOutUi(appPage);
+    await expect(appPage.getByLabel('Claim status', { exact: true })).toHaveText('Draft');
 
     // Accountant links CLM-00002 (₹5,700) against ADV-00002 (₹5,000) -> ₹700.00 payable
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Travel & Site Claims');
-    await appPage
-      .getByRole('grid', { name: 'TA/DA claims' })
-      .getByRole('row', { name: /CLM-00002/ })
-      .click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Travel & site claim CLM-00002' }),
-    ).toBeVisible();
 
     await appPage.getByRole('button', { name: 'Settle against advance' }).click();
     const advDialog2 = appPage.getByRole('dialog', {

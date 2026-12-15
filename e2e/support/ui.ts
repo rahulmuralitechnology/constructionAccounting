@@ -125,7 +125,6 @@ const SECTION_ROUTES: Record<
 > = {
   Overview: { group: 'Workspace', link: 'Overview', heading: 'Overview' },
   Projects: { group: 'Workspace', link: 'Projects', heading: 'Projects' },
-  Approvals: { group: 'Workspace', link: 'Approvals', heading: 'Approvals' },
   Contacts: { group: 'Workspace', link: 'Contacts', heading: 'Contacts' },
   Parties: { group: 'Workspace', link: 'Contacts', heading: 'Contacts' },
   'Purchase Bills': {
@@ -223,6 +222,11 @@ const SECTION_ROUTES: Record<
     link: 'Sales',
     tab: 'Adjust Mutual Balances',
     heading: 'Adjust Mutual Balances',
+  },
+  'Receivable & Payable': {
+    group: 'Daily Operations',
+    link: 'Receivable & Payable',
+    heading: 'Receivable & Payable',
   },
   'Office Expenses': {
     group: 'Daily Operations',
@@ -371,12 +375,6 @@ const SECTION_ROUTES: Record<
     tab: 'Numbering',
     heading: 'Voucher numbering',
   },
-  'Approval workflows': {
-    group: 'Settings & Setup',
-    link: 'Numbering & Workflows',
-    tab: 'Approval Workflows',
-    heading: 'Approval workflows',
-  },
   'Document templates': {
     group: 'Settings & Setup',
     link: 'Numbering & Workflows',
@@ -501,18 +499,4 @@ export async function expandAccordion(
   await expect(button).toHaveAttribute('aria-expanded', 'true');
   const accordion = button.locator('xpath=ancestor::div[contains(@class, "MuiAccordion-root")][1]');
   await expect(accordion.locator('.MuiCollapse-entered').first()).toBeVisible();
-}
-
-/** Opens the Approval review drawer for an inbox row (avoiding column 0 checkbox) and navigates to the full document page. */
-export async function openApprovalDocumentFromInbox(
-  page: Page,
-  rowMatcher: RegExp,
-  clickText: string | RegExp,
-): Promise<void> {
-  const row = page.getByRole('grid', { name: 'Approval inbox' }).getByRole('row', { name: rowMatcher });
-  await row.getByText(clickText).first().click();
-  const drawer = page.getByRole('region', { name: 'Approval review drawer' });
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole('link', { name: 'Open full document page' }).click();
-  await expect(drawer).toHaveCount(0);
 }

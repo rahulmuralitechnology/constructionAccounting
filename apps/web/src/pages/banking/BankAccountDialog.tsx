@@ -21,8 +21,13 @@ import {
   type Ledger,
 } from '@ledgerworks/domain';
 import { ApiError, createBankAccount, updateBankAccount } from '../../api';
+import {
+  NO_CASH_BANK_LEDGER_TEXT,
+  filterCashAndBankLedgers,
+} from '../../components/defaultLedgers';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function BankAccountDialog({
   companyId,
@@ -38,6 +43,7 @@ export function BankAccountDialog({
   onSaved: (saved: BankAccount) => void;
 }) {
   const isEdit = Boolean(account);
+  const cashAndBankLedgers = filterCashAndBankLedgers(availableAssetLedgers);
   const [accountType, setAccountType] = useState<BankAccountType>(account?.accountType ?? 'bank');
   const [name, setName] = useState(account?.name ?? '');
   const [ledgerMode, setLedgerMode] = useState<'create' | 'link'>('create');
@@ -121,7 +127,9 @@ export function BankAccountDialog({
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <Box component="form" onSubmit={handleSubmit} noValidate>
-        <DialogTitle>{isEdit ? 'Edit cash or bank account' : 'New cash or bank account'}</DialogTitle>
+        <DialogTitle>
+          {isEdit ? 'Edit cash or bank account' : 'New cash or bank account'}
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -177,15 +185,16 @@ export function BankAccountDialog({
                   fullWidth
                 >
                   <MenuItem value="create">Create new asset ledger automatically</MenuItem>
-                  <MenuItem value="link" disabled={availableAssetLedgers.length === 0}>
+                  <MenuItem value="link" disabled={cashAndBankLedgers.length === 0}>
                     Link existing asset ledger
-                    {availableAssetLedgers.length === 0 ? ' (none available)' : ''}
+                    {cashAndBankLedgers.length === 0 ? ' (none available)' : ''}
                   </MenuItem>
                 </TextField>
 
                 {ledgerMode === 'link' && (
                   <Autocomplete
-                    options={availableAssetLedgers}
+                    options={cashAndBankLedgers}
+                    noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
                     value={selectedLedger}
                     onChange={(_, value) => setSelectedLedger(value)}
                     getOptionLabel={(option) => option.name}

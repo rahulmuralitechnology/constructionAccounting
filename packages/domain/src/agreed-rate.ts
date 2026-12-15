@@ -13,7 +13,7 @@ import { MAX_PROJECT_PAISE, type ProjectSite, type ProjectStatus } from './proje
  *
  * Projects maintain contract rate schedules (item/activity, unit, rate in paise, optional default
  * income ledger and GST rate). Work entries record quantities, days or hours against a schedule;
- * once approved (and marked billable), they can be selected into an `agreed_rate` client invoice
+ * once marked billable, they can be selected into an `agreed_rate` client invoice
  * where pre-tax amount = quantityMilli × ratePaise / 1000, rounded to integer paise, with GST
  * calculated separately.
  */
@@ -27,14 +27,6 @@ export const AGREED_RATE_UNIT_SUGGESTIONS = [
   'Rmt',
   'MT',
 ] as const;
-
-export const WORK_ENTRY_STATUSES = ['draft', 'approved'] as const;
-export type WorkEntryStatus = (typeof WORK_ENTRY_STATUSES)[number];
-
-export const WORK_ENTRY_STATUS_LABELS: Record<WorkEntryStatus, string> = {
-  draft: 'Draft',
-  approved: 'Approved',
-};
 
 export interface ProjectRateSchedule {
   id: string;
@@ -79,11 +71,9 @@ export interface ProjectWorkEntry {
   quantityMilli: number;
   /** Pre-tax amount in integer paise: round(quantityMilli × ratePaise / 1000). */
   amountPaise: number;
-  status: WorkEntryStatus;
   isBillable: boolean;
   billedInvoiceId: string | null;
   billedInvoiceNumber: string | null;
-  approvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -155,12 +145,11 @@ export function agreedRateAmountPaise(quantityMilli: number, ratePaise: number):
   return Math.round((quantityMilli * ratePaise) / QUANTITY_SCALE);
 }
 
-/** True only when a work entry is approved, billable, unbilled, and has positive quantity & rate. */
+/** True only when a work entry is billable, unbilled, and has positive quantity & rate. */
 export function isWorkEntryEligibleForBilling(
-  entry: Pick<ProjectWorkEntry, 'status' | 'isBillable' | 'billedInvoiceId' | 'quantityMilli' | 'ratePaise'>,
+  entry: Pick<ProjectWorkEntry, 'isBillable' | 'billedInvoiceId' | 'quantityMilli' | 'ratePaise'>,
 ): boolean {
   return (
-    entry.status === 'approved' &&
     entry.isBillable === true &&
     !entry.billedInvoiceId &&
     entry.quantityMilli > 0 &&
@@ -262,14 +251,6 @@ export function validateWorkEntry(
   return errors;
 }
 
-export function workEntryApprovalError(
-  entry: Pick<ProjectWorkEntry, 'status' | 'billedInvoiceId'>,
-): string | null {
-  if (entry.billedInvoiceId) return 'This work entry is already billed.';
-  if (entry.status === 'approved') return 'This work entry is already approved.';
-  return null;
-}
-
 export function formatAgreedRateLineDescription(
   entry: Pick<ProjectWorkEntry, 'itemName' | 'unit' | 'description' | 'siteCode'>,
 ): string {
@@ -309,7 +290,7 @@ export function validateAgreedRateSelection(
   let conflictMessage: string | null = null;
 
   if (workEntryIds.length === 0) {
-    fieldErrors.workEntryIds = 'Select at least one approved work entry to invoice.';
+    fieldErrors.workEntryIds = 'Select at least one work entry to invoice.';
     return { fieldErrors, conflictMessage, selectedEntries: [], singleSiteId: null };
   }
 
@@ -337,11 +318,6 @@ export function validateAgreedRateSelection(
   for (const entry of selectedEntries) {
     if (entry.billedInvoiceId) {
       conflictMessage = `${entry.itemName} has already been billed on ${entry.billedInvoiceNumber ?? 'a client invoice'} and cannot be billed again.`;
-      fieldErrors.workEntryIds = conflictMessage;
-      break;
-    }
-    if (entry.status !== 'approved') {
-      conflictMessage = `${entry.itemName} is in draft and must be approved before billing.`;
       fieldErrors.workEntryIds = conflictMessage;
       break;
     }

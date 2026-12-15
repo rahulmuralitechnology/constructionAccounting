@@ -24,7 +24,6 @@ interface WorkflowStep {
 
 export interface DailyWorkflowGuideProps {
   company: CompanySummary;
-  pendingApprovalsCount: number;
   hasContacts: boolean;
   hasProjects: boolean;
   onOpenTaskChooser: () => void;
@@ -34,7 +33,6 @@ export interface DailyWorkflowGuideProps {
 
 export function DailyWorkflowGuide({
   company,
-  pendingApprovalsCount,
   hasContacts,
   hasProjects,
   onOpenTaskChooser,
@@ -57,10 +55,9 @@ export function DailyWorkflowGuide({
         },
         {
           step: 2,
-          title: 'Review Edit Requests',
-          description: 'Allow or refuse changes to data already on a client bill.',
-          badge: pendingApprovalsCount > 0 ? `${pendingApprovalsCount} waiting` : undefined,
-          onClick: () => navigate('/owner-approvals'),
+          title: 'Track Cash & Dues',
+          description: 'Review payables, receivables, and party ledgers.',
+          onClick: () => navigate(`${base}/receivable-payable`),
         },
         {
           step: 3,
@@ -91,9 +88,9 @@ export function DailyWorkflowGuide({
         },
         {
           step: 3,
-          title: 'Bill the Client',
-          description: 'Generate the month’s client bill from the project page.',
-          onClick: () => navigate(`${base}/projects`),
+          title: 'Confirm & Check Reports',
+          description: 'Confirm drafts directly into accounts and review ledgers.',
+          onClick: () => navigate(`${base}/trial-balance`),
         },
         {
           step: 4,
@@ -122,8 +119,8 @@ export function DailyWorkflowGuide({
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {isOwnerView
-                ? 'Your 4-step Owner routine: monitor cash, review edit requests, and check project profits.'
-                : 'Your 4-step Accountant routine: add contacts, record daily work, send to Owner, and settle payments.'}
+                ? 'Your 4-step Owner routine: monitor cash, check dues, and track project profits.'
+                : 'Your 4-step Accountant routine: add contacts, record daily work, confirm entries, and settle payments.'}
             </Typography>
           </Box>
           <IconButton
@@ -158,8 +155,15 @@ export function DailyWorkflowGuide({
                               width: 24,
                               height: 24,
                               borderRadius: '50%',
-                              bgcolor: item.done ? 'success.main' : 'primary.main',
-                              color: 'primary.contrastText',
+                              bgcolor: (theme) =>
+                                item.done ? theme.palette.pastel.mint : theme.palette.pastel.lavender,
+                              color: item.done ? 'success.dark' : 'primary.dark',
+                              border: 1,
+                              borderColor: (theme) =>
+                                item.done
+                                  ? theme.palette.pastel.mintBorder
+                                  : theme.palette.pastel.lavenderBorder,
+                              boxShadow: (theme) => theme.palette.pastel.shadowBadge,
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',

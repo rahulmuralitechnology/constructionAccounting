@@ -24,7 +24,6 @@ import {
   formatPaise,
   formatQuantity,
   parseQuantity,
-  equipmentHireAmountPaise,
   rupeesToPaise,
   todayInIndia,
   type BillSummary,
@@ -36,7 +35,6 @@ import {
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import { ApiError, recordEquipmentHire, toggleEquipmentHireBillable } from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
-import { WorkEntryEditDialog, type WorkEntryEdit } from './WorkEntryEditDialog';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -58,16 +56,6 @@ interface EquipmentGridRow {
   rate: string;
   duration: string;
   isBillable: boolean;
-}
-
-/** Quantity × rate for a grid row, or null until both are valid. */
-function hireRowAmount(row: EquipmentGridRow): number | null {
-  const durationMilli = parseQuantity(row.duration);
-  const ratePaise = rupeesToPaise(row.rate);
-  if (!Number.isFinite(durationMilli) || !Number.isFinite(ratePaise) || durationMilli <= 0) {
-    return null;
-  }
-  return equipmentHireAmountPaise(durationMilli, ratePaise);
 }
 
 let nextEquipRowSeq = 1;
@@ -125,7 +113,6 @@ export function EquipmentHireSection({
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
-  const [editing, setEditing] = useState<WorkEntryEdit | null>(null);
   const hires = project.equipmentHires ?? [];
   const open = canRecord && project.status !== 'closed';
   const totalPaise = hires.reduce((sum, h) => sum + h.amountPaise, 0);
@@ -276,63 +263,6 @@ export function EquipmentHireSection({
     }
   }
 
-  function editHire(row: EquipmentHire) {
-    setEditing({
-      title: 'Edit equipment hire',
-      path: 'equipment-hires',
-      id: row.id,
-      fields: [
-        { key: 'startDate', label: 'Date', value: row.startDate, type: 'date' },
-        {
-          key: 'siteId',
-          label: 'Site',
-          value: row.siteId,
-          options: project.sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
-        },
-        { key: 'equipment', label: 'Equipment', value: row.equipment },
-        {
-          key: 'supplierId',
-          label: 'Supplier',
-          value: row.supplierId ?? '',
-          options: [
-            { value: '', label: 'None' },
-            ...(row.supplierId && !suppliers.some((p) => p.id === row.supplierId)
-              ? [{ value: row.supplierId, label: row.supplierName ?? 'Current supplier' }]
-              : []),
-            ...suppliers.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` })),
-          ],
-        },
-        {
-          key: 'rateBasis',
-          label: 'Basis',
-          value: row.rateBasis,
-          options: Object.entries(EQUIPMENT_RATE_BASIS_LABELS).map(([value, label]) => ({
-            value,
-            label,
-          })),
-        },
-        { key: 'rate', label: 'Rate', value: (row.ratePaise / 100).toFixed(2) },
-        {
-          key: 'duration',
-          label: 'Qty (hrs / days / trips)',
-          value: String(row.durationMilli / 1000),
-        },
-      ],
-      toInput: (v) => ({
-        siteId: v.siteId,
-        equipment: v.equipment?.trim(),
-        supplierId: v.supplierId || null,
-        billId: null,
-        rateBasis: v.rateBasis,
-        ratePaise: rupeesToPaise(v.rate ?? ''),
-        durationMilli: parseQuantity(v.duration ?? ''),
-        startDate: v.startDate,
-        endDate: v.startDate === row.startDate ? row.endDate : null,
-        isBillable: Boolean(row.isBillable),
-      }),
-    });
-  }
-
   async function handleToggleBillable(row: EquipmentHire) {
     setTogglingId(row.id);
     try {
@@ -365,9 +295,7 @@ export function EquipmentHireSection({
                 onChange={(e) => updateRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{
-                  select: { SelectDisplayProps: { 'aria-label': `Hire site row ${rowIndex + 1}` } },
-                }}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Hire site row ${rowIndex + 1}` } } }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -435,10 +363,10 @@ export function EquipmentHireSection({
           fullWidth
           value={row.rateBasis}
           disabled={savingBatch}
-          onChange={(e) => updateRow(rowIndex, { rateBasis: e.target.value as EquipmentRateBasis })}
-          slotProps={{
-            select: { SelectDisplayProps: { 'aria-label': `Basis row ${rowIndex + 1}` } },
-          }}
+          onChange={(e) =>
+            updateRow(rowIndex, { rateBasis: e.target.value as EquipmentRateBasis })
+          }
+          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Basis row ${rowIndex + 1}` } } }}
         >
           {(Object.keys(EQUIPMENT_RATE_BASIS_LABELS) as EquipmentRateBasis[]).map((b) => (
             <MenuItem key={b} value={b}>
@@ -472,7 +400,7 @@ export function EquipmentHireSection({
     },
     {
       key: 'duration',
-      label: 'Qty (hrs / days / trips)',
+      label: 'Hrs / Days',
       width: 110,
       align: 'right',
       required: true,
@@ -482,7 +410,9 @@ export function EquipmentHireSection({
           fullWidth
           value={row.duration}
           disabled={savingBatch}
-          onChange={(e) => updateRow(rowIndex, { duration: e.target.value }, { clearReview: true })}
+          onChange={(e) =>
+            updateRow(rowIndex, { duration: e.target.value }, { clearReview: true })
+          }
           onKeyDown={ctx.onKeyDown}
           error={Boolean(ctx.fieldErrors.duration)}
           helperText={ctx.fieldErrors.duration}
@@ -494,20 +424,6 @@ export function EquipmentHireSection({
           }}
         />
       ),
-    },
-    {
-      key: 'amount',
-      label: 'Amount ₹',
-      width: 120,
-      align: 'right',
-      renderCell: (row) => {
-        const amount = hireRowAmount(row);
-        return (
-          <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>
-            {amount === null ? '—' : formatPaise(amount)}
-          </Typography>
-        );
-      },
     },
     {
       key: 'isBillable',
@@ -566,8 +482,7 @@ export function EquipmentHireSection({
       headerName: 'Rate',
       ...money,
       width: 130,
-      valueGetter: (_v, r) =>
-        `${formatPaise(r.ratePaise)}/${r.rateBasis === 'hour' ? 'hr' : r.rateBasis}`,
+      valueGetter: (_v, r) => `${formatPaise(r.ratePaise)}/${r.rateBasis === 'day' ? 'day' : 'hr'}`,
     },
     {
       field: 'amountPaise',
@@ -607,34 +522,23 @@ export function EquipmentHireSection({
           {
             field: 'actions',
             headerName: 'Actions',
-            width: 215,
+            width: 155,
             sortable: false,
             renderCell: ({ row }: { row: EquipmentHire }) => {
               if (row.billedInvoiceId) return null;
               const next = !row.isBillable;
               return (
-                <>
-                  {project.status !== 'closed' && (
-                    <Button
-                      size="small"
-                      onClick={() => editHire(row)}
-                      aria-label={`Edit equipment hire ${row.equipment}`}
-                    >
-                      Edit
-                    </Button>
-                  )}
-                  <Button
-                    size="small"
-                    disabled={togglingId !== null || (next && !project.clientId)}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleToggleBillable(row);
-                    }}
-                    aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} equipment hire ${row.equipment}`}
-                  >
-                    {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                  </Button>
-                </>
+                <Button
+                  size="small"
+                  disabled={togglingId !== null || (next && !project.clientId)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleToggleBillable(row);
+                  }}
+                  aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} equipment hire ${row.equipment}`}
+                >
+                  {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                </Button>
               );
             },
           } satisfies GridColDef<EquipmentHire>,
@@ -753,16 +657,7 @@ export function EquipmentHireSection({
                 }}
               />
 
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ justifyContent: 'flex-end', alignItems: 'center' }}
-              >
-                <Typography variant="subtitle1" aria-label="Hire entry total">
-                  {`Total for this entry: ${formatPaise(
-                    rows.reduce((sum, r) => sum + (hireRowAmount(r) ?? 0), 0),
-                  )}`}
-                </Typography>
+              <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
                 <Button
                   type="button"
                   variant="contained"
@@ -788,20 +683,6 @@ export function EquipmentHireSection({
         localeText={{ noRowsLabel: 'No equipment hired for this project yet.' }}
         sx={{ border: 0 }}
       />
-
-      {editing && (
-        <WorkEntryEditDialog
-          companyId={companyId}
-          projectId={project.id}
-          entry={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(message) => {
-            setEditing(null);
-            setToast(message);
-            onRecorded();
-          }}
-        />
-      )}
 
       <QuickAddContactDialog
         open={quickAddSupplierOpen}

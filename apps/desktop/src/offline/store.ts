@@ -28,8 +28,6 @@ import {
   voucherTotals,
   voucherTypeLabel,
   type ActualExpenseLineType,
-  type ApprovalDocumentType,
-  type ApprovalRequest,
   type Bill,
   type BillInput,
   type ClaimLine,
@@ -145,7 +143,6 @@ const COLLECTIONS = {
   employeeAdvances: 'employeeAdvances',
   reimbursementPayments: 'reimbursementPayments',
   pettyCashFunds: 'pettyCashFunds',
-  approvalRequests: 'approvalRequests',
   auditEntries: 'auditEntries',
 } as const;
 
@@ -491,7 +488,6 @@ export class OfflineStore {
       expenseAttachments: company.expenseAttachments,
       claimAttachments: company.claimAttachments,
       pettyCashAttachments: company.pettyCashAttachments ?? {},
-      approvalWorkflows: company.approvalWorkflows,
     };
     this.writeCompanyMeta(companyHash, companyMeta);
     writeCollection(COLLECTIONS.ledgerGroups, company.ledgerGroups, (x) => x.id);
@@ -518,7 +514,6 @@ export class OfflineStore {
     writeCollection(COLLECTIONS.employeeAdvances, company.employeeAdvances, (x) => x.id);
     writeCollection(COLLECTIONS.reimbursementPayments, company.reimbursementPayments, (x) => x.id);
     writeCollection(COLLECTIONS.pettyCashFunds, company.pettyCashFunds ?? [], (x) => x.id);
-    writeCollection(COLLECTIONS.approvalRequests, company.approvalRequests, (x) => x.id);
     writeCollection(COLLECTIONS.auditEntries, company.auditEntries, (x) => x.id);
   }
 
@@ -1548,7 +1543,6 @@ export class OfflineStore {
     const userId = firstOutbox?.userId ?? fallbackUserId;
     const entityType = syncCommandEntityType(terminalResult.commandType);
     const createdOffline = group.some((item) => item.commandType.endsWith('.create'));
-    const submitAfterSave = group.some((item) => item.commandType.endsWith('.submit'));
 
     let rawInput: unknown = null;
     let postPayload: SyncIssueStoredPayload['postPayload'] = null;
@@ -1809,35 +1803,12 @@ export class OfflineStore {
       ...(terminalResult.fieldErrors ? { fieldErrors: terminalResult.fieldErrors } : {}),
       availableFixes,
       createdOffline,
-      submitAfterSave,
       payload: storedPayload,
       offlineSummary,
       serverSummary,
       createdAt: firstOutbox?.createdAt ?? terminalResult.appliedAt,
       rejectedAt: terminalResult.appliedAt,
     };
-  }
-
-  private removeOptimisticApprovalForDocument(
-    companyId: string,
-    documentType: ApprovalDocumentType,
-    documentId: string,
-    keepApprovalId?: string | null,
-  ): void {
-    const companyHash = hmacIndex(this.key, 'company', companyId);
-    const approvals = this.readCollection<ApprovalRequest>(
-      companyHash,
-      COLLECTIONS.approvalRequests,
-    );
-    for (const req of approvals) {
-      if (
-        req.documentType === documentType &&
-        req.documentId === documentId &&
-        req.id !== keepApprovalId
-      ) {
-        this.deleteCompanyRecord(companyId, 'approvalRequests', req.id);
-      }
-    }
   }
 
   /**
@@ -1909,59 +1880,13 @@ export class OfflineStore {
                             ? 'expenseClaims'
                             : 'parties';
 
-          if (item.commandType === 'bill.submit') {
-            const keepId = (item.result as Bill | null)?.approval?.id ?? null;
-            this.removeOptimisticApprovalForDocument(item.companyId, 'bill', item.entityId, keepId);
-          } else if (item.commandType === 'voucher.submit') {
-            const keepId = (item.result as Voucher | null)?.approval?.id ?? null;
-            this.removeOptimisticApprovalForDocument(
-              item.companyId,
-              'journal',
-              item.entityId,
-              keepId,
-            );
-          } else if (item.commandType === 'invoice.submit') {
-            const keepId = (item.result as Invoice | null)?.approval?.id ?? null;
-            this.removeOptimisticApprovalForDocument(
-              item.companyId,
-              'invoice',
-              item.entityId,
-              keepId,
-            );
-          } else if (item.commandType === 'expense.submit') {
-            const keepId = (item.result as OfficeExpense | null)?.approval?.id ?? null;
-            this.removeOptimisticApprovalForDocument(
-              item.companyId,
-              'expense',
-              item.entityId,
-              keepId,
-            );
-          } else if (item.commandType === 'claim.submit') {
-            const keepId = (item.result as ExpenseClaim | null)?.approval?.id ?? null;
-            this.removeOptimisticApprovalForDocument(
-              item.companyId,
-              'claim',
-              item.entityId,
-              keepId,
-            );
-          }
-
           if (item.commandType.endsWith('.create')) {
             this.deleteCompanyRecord(item.companyId, collection, item.entityId);
           } else if (item.result && typeof item.result === 'object') {
             this.upsertCompanyRecord(item.companyId, collection, item.entityId, item.result);
-            const serverApproval = (item.result as { approval?: ApprovalRequest | null }).approval;
-            if (serverApproval?.id) {
-              this.upsertCompanyRecord(
-                item.companyId,
-                'approvalRequests',
-                serverApproval.id,
-                serverApproval,
-              );
-            }
           } else if (item.errorCode === 'NOT_FOUND') {
             this.deleteCompanyRecord(item.companyId, collection, item.entityId);
-          } else if (item.commandType === 'voucher.post' || item.commandType === 'voucher.submit') {
+          } else if (item.commandType === 'voucher.post') {
             const target = this.readLocalEntity(
               item.companyId,
               'voucher',
@@ -1973,60 +1898,7 @@ export class OfflineStore {
                 status: 'draft',
                 number: null,
                 postedAt: null,
-                approval: null,
               } satisfies Voucher);
-            }
-          } else if (item.commandType === 'bill.submit') {
-            const target = this.readLocalEntity(
-              item.companyId,
-              'bill',
-              item.entityId,
-            ) as Bill | null;
-            if (target && target.status === 'submitted') {
-              this.upsertCompanyRecord(item.companyId, 'bills', target.id, {
-                ...target,
-                status: 'draft',
-                approval: null,
-              } satisfies Bill);
-            }
-          } else if (item.commandType === 'invoice.submit') {
-            const target = this.readLocalEntity(
-              item.companyId,
-              'invoice',
-              item.entityId,
-            ) as Invoice | null;
-            if (target && target.status === 'submitted') {
-              this.upsertCompanyRecord(item.companyId, 'invoices', target.id, {
-                ...target,
-                status: 'draft',
-                approval: null,
-              } satisfies Invoice);
-            }
-          } else if (item.commandType === 'expense.submit') {
-            const target = this.readLocalEntity(
-              item.companyId,
-              'expense',
-              item.entityId,
-            ) as OfficeExpense | null;
-            if (target && target.status === 'submitted') {
-              this.upsertCompanyRecord(item.companyId, 'officeExpenses', target.id, {
-                ...target,
-                status: 'draft',
-                approval: null,
-              } satisfies OfficeExpense);
-            }
-          } else if (item.commandType === 'claim.submit') {
-            const target = this.readLocalEntity(
-              item.companyId,
-              'claim',
-              item.entityId,
-            ) as ExpenseClaim | null;
-            if (target && target.status === 'submitted') {
-              this.upsertCompanyRecord(item.companyId, 'expenseClaims', target.id, {
-                ...target,
-                status: 'draft',
-                approval: null,
-              } satisfies ExpenseClaim);
             }
           }
           continue;
@@ -2035,53 +1907,26 @@ export class OfflineStore {
         if (item.commandType === 'voucher.delete') {
           this.deleteCompanyRecord(item.companyId, 'vouchers', item.entityId);
         } else if (item.result && typeof item.result === 'object') {
-          if (
-            item.commandType === 'bill.create' ||
-            item.commandType === 'bill.update' ||
-            item.commandType === 'bill.submit'
-          ) {
+          if (item.commandType === 'bill.create' || item.commandType === 'bill.update') {
             this.upsertCompanyRecord(item.companyId, 'bills', item.entityId, item.result);
           } else if (
             item.commandType === 'voucher.create' ||
             item.commandType === 'voucher.update' ||
-            item.commandType === 'voucher.post' ||
-            item.commandType === 'voucher.submit'
+            item.commandType === 'voucher.post'
           ) {
             const voucherResult = item.result as Voucher;
-            if (item.commandType === 'voucher.submit') {
-              this.removeOptimisticApprovalForDocument(
-                item.companyId,
-                'journal',
-                item.entityId,
-                voucherResult.approval?.id ?? null,
-              );
-              if (voucherResult.approval) {
-                this.upsertCompanyRecord(
-                  item.companyId,
-                  'approvalRequests',
-                  voucherResult.approval.id,
-                  voucherResult.approval,
-                );
-              }
-            }
             this.upsertCompanyRecord(item.companyId, 'vouchers', item.entityId, voucherResult);
           } else if (
             item.commandType === 'invoice.create' ||
-            item.commandType === 'invoice.update' ||
-            item.commandType === 'invoice.submit'
+            item.commandType === 'invoice.update'
           ) {
             this.upsertCompanyRecord(item.companyId, 'invoices', item.entityId, item.result);
           } else if (
             item.commandType === 'expense.create' ||
-            item.commandType === 'expense.update' ||
-            item.commandType === 'expense.submit'
+            item.commandType === 'expense.update'
           ) {
             this.upsertCompanyRecord(item.companyId, 'officeExpenses', item.entityId, item.result);
-          } else if (
-            item.commandType === 'claim.create' ||
-            item.commandType === 'claim.update' ||
-            item.commandType === 'claim.submit'
-          ) {
+          } else if (item.commandType === 'claim.create' || item.commandType === 'claim.update') {
             this.upsertCompanyRecord(item.companyId, 'expenseClaims', item.entityId, item.result);
           } else if (
             item.commandType === 'expense_category.create' ||
@@ -2354,11 +2199,6 @@ export class OfflineStore {
         'petty_cash',
         meta.pettyCashAttachments ?? {},
         queuedForCompany,
-      ),
-      approvalWorkflows: meta.approvalWorkflows,
-      approvalRequests: this.readCollection<ApprovalRequest>(
-        companyHash,
-        COLLECTIONS.approvalRequests,
       ),
       auditEntries: this.readCollection<SyncedAuditRecord>(companyHash, COLLECTIONS.auditEntries),
     };

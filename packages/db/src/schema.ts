@@ -200,8 +200,6 @@ export const companyMembers = pgTable(
       .notNull()
       .references(() => companies.id, { onDelete: 'cascade' }),
     role: companyRole('role').notNull().default('accountant'),
-    /** Optional per-company approval/offline-posting limit in paise; null means no per-user cap. */
-    approvalLimitPaise: bigint('approval_limit_paise', { mode: 'number' }),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },
   (table) => [
@@ -431,7 +429,12 @@ export const parties = pgTable(
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('parties_company_code_key').on(table.companyId, table.code),
+    uniqueIndex('parties_company_code_key')
+      .on(table.companyId, table.code)
+      .where(sql`${table.type} = 'customer'`),
+    uniqueIndex('parties_shared_code_key')
+      .on(table.code)
+      .where(sql`${table.type} <> 'customer'`),
     index('parties_company_search_trgm_idx').using(
       'gin',
       table.companyId,
@@ -443,7 +446,50 @@ export const parties = pgTable(
       table.phone.op('gin_trgm_ops'),
       table.email.op('gin_trgm_ops'),
     ),
-    companyIsolation('parties'),
+    index('parties_search_trgm_idx').using(
+      'gin',
+      table.code.op('gin_trgm_ops'),
+      table.name.op('gin_trgm_ops'),
+      table.contactName.op('gin_trgm_ops'),
+      table.gstin.op('gin_trgm_ops'),
+      table.pan.op('gin_trgm_ops'),
+      table.phone.op('gin_trgm_ops'),
+      table.email.op('gin_trgm_ops'),
+    ),
+    pgPolicy('parties_company_isolation', {
+      for: 'all',
+      using: sql`nullif(current_setting('app.company_id', true), '')::uuid is not null and (type <> 'customer' or company_id = nullif(current_setting('app.company_id', true), '')::uuid)`,
+      withCheck: sql`nullif(current_setting('app.company_id', true), '')::uuid is not null and (type <> 'customer' or company_id = nullif(current_setting('app.company_id', true), '')::uuid)`,
+    }),
+  ],
+);
+
+/**
+ * Per-company defaults for a party (`grade_id`, `default_tax_code_id`).
+ * Allows shared non-client contacts to carry company-specific TA/DA grades and tax codes
+ * without leaking or overwriting another company's configuration.
+ */
+export const partyCompanySettings = pgTable(
+  'party_company_settings',
+  {
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    partyId: uuid('party_id')
+      .notNull()
+      .references(() => parties.id, { onDelete: 'cascade' }),
+    gradeId: uuid('grade_id').references((): AnyPgColumn => employeeGrades.id, {
+      onDelete: 'restrict',
+    }),
+    defaultTaxCodeId: uuid('default_tax_code_id').references((): AnyPgColumn => taxCodes.id, {
+      onDelete: 'set null',
+    }),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.companyId, table.partyId] }),
+    index('party_company_settings_party_idx').on(table.partyId),
+    companyIsolation('party_company_settings'),
   ],
 );
 
@@ -481,7 +527,11 @@ export const attachments = pgTable(
   },
   (table) => [
     index('attachments_entity_idx').on(table.entityType, table.entityId),
-    companyIsolation('attachments'),
+    pgPolicy('attachments_company_isolation', {
+      for: 'all',
+      using: sql`nullif(current_setting('app.company_id', true), '')::uuid is not null and (company_id = nullif(current_setting('app.company_id', true), '')::uuid or (entity_type = 'party' and exists (select 1 from parties p where p.id = attachments.entity_id and p.type <> 'customer')))`,
+      withCheck: sql`company_id = nullif(current_setting('app.company_id', true), '')::uuid`,
+    }),
   ],
 );
 
@@ -545,13 +595,7 @@ export const accountingPeriods = pgTable(
 );
 
 export const voucherType = pgEnum('voucher_type', ['receipt', 'payment', 'journal', 'adjustment']);
-export const voucherStatus = pgEnum('voucher_status', [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'posted',
-]);
+export const voucherStatus = pgEnum('voucher_status', ['draft', 'posted']);
 
 export const vouchers = pgTable(
   'vouchers',
@@ -572,13 +616,6 @@ export const vouchers = pgTable(
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     postedAt: timestamptz('posted_at'),
-    /** A request to post this voucher into a closed month, and its approval. */
-    lateEntryReason: text('late_entry_reason'),
-    lateEntryRequestedBy: text('late_entry_requested_by'),
-    lateEntryRequestedById: uuid('late_entry_requested_by_id').references(() => users.id),
-    lateEntryRequestedAt: timestamptz('late_entry_requested_at'),
-    lateEntryApprovedBy: text('late_entry_approved_by'),
-    lateEntryApprovedAt: timestamptz('late_entry_approved_at'),
     /** Set on a reversal voucher: the posted voucher it cancels. */
     reversalOfId: uuid('reversal_of_id').references((): AnyPgColumn => vouchers.id),
   },
@@ -677,13 +714,7 @@ export const voucherLines = pgTable(
   ],
 );
 
-export const billStatus = pgEnum('bill_status', [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'posted',
-]);
+export const billStatus = pgEnum('bill_status', ['draft', 'posted']);
 
 export const billableStatus = pgEnum('billable_status', [
   'non_billable',
@@ -998,13 +1029,7 @@ export const recurringBills = pgTable(
   ],
 );
 
-export const invoiceStatus = pgEnum('invoice_status', [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'posted',
-]);
+export const invoiceStatus = pgEnum('invoice_status', ['draft', 'posted']);
 
 /** Invoices the company raises on its clients; posting creates the customer receivable. */
 export const invoices = pgTable(
@@ -1039,12 +1064,20 @@ export const invoices = pgTable(
     sgstPaise: bigint('sgst_paise', { mode: 'number' }).notNull().default(0),
     igstPaise: bigint('igst_paise', { mode: 'number' }).notNull().default(0),
     totalPaise: bigint('total_paise', { mode: 'number' }).notNull(),
-    /** Billing mode that produced this invoice: manual standard, exact-cost (F5.10), cost-plus (F5.11), agreed-rate (F5.12), milestone (F5.13), or variation (F5.15). */
+    /** Billing mode that produced this invoice: manual standard, exact-cost (F5.10), cost-plus (F5.11), agreed-rate (F5.12), milestone (F5.13), variation (F5.15), or project-period. */
     billingMode: text('billing_mode').notNull().default('standard'),
-    /** Cost-plus contract markup applied when `billingMode === 'cost_plus'`. */
+    /** Cost-plus contract markup applied when `billingMode === 'cost_plus'`, or total profit % on `project_period`. */
     billingMarkupType: text('billing_markup_type').notNull().default('none'),
     billingMarkupRateBp: integer('billing_markup_rate_bp').notNull().default(0),
     markupPaise: bigint('markup_paise', { mode: 'number' }).notNull().default(0),
+    /** Project period billing range, profit mode, deferred unbilled total, client advances, and signed opening/closing balances. */
+    billingPeriodFrom: date('billing_period_from', { mode: 'string' }),
+    billingPeriodTo: date('billing_period_to', { mode: 'string' }),
+    profitMode: text('profit_mode').notNull().default('none'),
+    amountNotBilledPaise: bigint('amount_not_billed_paise', { mode: 'number' }).notNull().default(0),
+    advanceAdjustedPaise: bigint('advance_adjusted_paise', { mode: 'number' }).notNull().default(0),
+    openingBalancePaise: bigint('opening_balance_paise', { mode: 'number' }).notNull().default(0),
+    closingBalancePaise: bigint('closing_balance_paise', { mode: 'number' }).notNull().default(0),
     /** Retention holdback rate in basis points, and the amount held until `retentionReleaseDate`. */
     retentionRateBp: integer('retention_rate_bp').notNull().default(0),
     retentionPaise: bigint('retention_paise', { mode: 'number' }).notNull().default(0),
@@ -1096,7 +1129,7 @@ export const invoices = pgTable(
     ),
     check(
       'invoices_billing_mode_valid',
-      sql`${table.billingMode} in ('standard', 'exact_cost', 'cost_plus', 'agreed_rate', 'milestone', 'variation')`,
+      sql`${table.billingMode} in ('standard', 'exact_cost', 'cost_plus', 'agreed_rate', 'milestone', 'variation', 'project_period')`,
     ),
     check(
       'invoices_billing_markup_type_valid',
@@ -1104,6 +1137,12 @@ export const invoices = pgTable(
     ),
     check('invoices_billing_markup_rate_non_negative', sql`${table.billingMarkupRateBp} >= 0`),
     check('invoices_markup_non_negative', sql`${table.markupPaise} >= 0`),
+    check(
+      'invoices_profit_mode_valid',
+      sql`${table.profitMode} in ('none', 'per_entry', 'total')`,
+    ),
+    check('invoices_amount_not_billed_non_negative', sql`${table.amountNotBilledPaise} >= 0`),
+    check('invoices_advance_adjusted_non_negative', sql`${table.advanceAdjustedPaise} >= 0`),
     check(
       'invoices_gst_split_non_negative',
       sql`${table.cgstPaise} >= 0 and ${table.sgstPaise} >= 0 and ${table.igstPaise} >= 0`,
@@ -1160,7 +1199,6 @@ export const customerReceipts = pgTable(
     partyId: uuid('party_id')
       .notNull()
       .references(() => parties.id, { onDelete: 'restrict' }),
-    /** Project the money was received for, if any (client statement per project). */
     projectId: uuid('project_id').references((): AnyPgColumn => projects.id, {
       onDelete: 'restrict',
     }),
@@ -1188,9 +1226,83 @@ export const customerReceipts = pgTable(
   },
   (table) => [
     index('customer_receipts_party_idx').on(table.partyId),
-    index('customer_receipts_project_idx').on(table.projectId, table.receiptDate),
+    index('customer_receipts_project_idx').on(table.projectId),
     check('customer_receipts_positive', sql`${table.amountPaise} > 0`),
     companyIsolation('customer_receipts'),
+  ],
+);
+
+/** Line-item snapshot (billed + deferred to next period) for a project-period bill. */
+export const invoicePeriodItems = pgTable(
+  'invoice_period_items',
+  {
+    id: uuid('id').primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    sequenceNo: integer('sequence_no').notNull(),
+    status: text('status').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    entryDate: date('entry_date', { mode: 'string' }).notNull(),
+    carriedForward: boolean('carried_forward').notNull().default(false),
+    documentNumber: text('document_number').notNull().default(''),
+    categoryLabel: text('category_label').notNull().default(''),
+    description: text('description').notNull(),
+    quantityLabel: text('quantity_label').notNull().default(''),
+    baseAmountPaise: bigint('base_amount_paise', { mode: 'number' }).notNull(),
+    profitRateBp: integer('profit_rate_bp').notNull().default(0),
+    profitPaise: bigint('profit_paise', { mode: 'number' }).notNull().default(0),
+    billedAmountPaise: bigint('billed_amount_paise', { mode: 'number' }).notNull().default(0),
+    deferralNote: text('deferral_note').notNull().default(''),
+  },
+  (table) => [
+    index('invoice_period_items_invoice_idx').on(table.invoiceId, table.sequenceNo),
+    check('invoice_period_items_status_valid', sql`${table.status} in ('billed', 'deferred')`),
+    check(
+      'invoice_period_items_source_type_valid',
+      sql`${table.sourceType} in ('work_entry', 'material_issue', 'equipment_hire', 'bill_line', 'expense', 'claim', 'petty_cash')`,
+    ),
+    check('invoice_period_items_base_non_negative', sql`${table.baseAmountPaise} >= 0`),
+    check('invoice_period_items_profit_rate_non_negative', sql`${table.profitRateBp} >= 0`),
+    check('invoice_period_items_profit_non_negative', sql`${table.profitPaise} >= 0`),
+    check('invoice_period_items_billed_non_negative', sql`${table.billedAmountPaise} >= 0`),
+    companyIsolation('invoice_period_items'),
+  ],
+);
+
+/** Interim client payments / advances linked to a project-period bill statement. */
+export const invoicePeriodPayments = pgTable(
+  'invoice_period_payments',
+  {
+    id: uuid('id').primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    receiptId: uuid('receipt_id')
+      .notNull()
+      .references(() => customerReceipts.id, { onDelete: 'restrict' }),
+    receiptDate: date('receipt_date', { mode: 'string' }).notNull(),
+    voucherNumber: text('voucher_number').notNull().default(''),
+    mode: text('mode').notNull().default(''),
+    reference: text('reference').notNull().default(''),
+    appliedPaise: bigint('applied_paise', { mode: 'number' }).notNull(),
+    allocatedAtPosting: boolean('allocated_at_posting').notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex('invoice_period_payments_invoice_receipt_key').on(
+      table.invoiceId,
+      table.receiptId,
+    ),
+    index('invoice_period_payments_invoice_idx').on(table.invoiceId),
+    check('invoice_period_payments_positive', sql`${table.appliedPaise} > 0`),
+    companyIsolation('invoice_period_payments'),
   ],
 );
 
@@ -1321,16 +1433,10 @@ export const payableRetentionReleases = pgTable(
   ],
 );
 
-export const nettingStatus = pgEnum('netting_status', [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'posted',
-]);
+export const nettingStatus = pgEnum('netting_status', ['draft', 'posted']);
 
 /**
- * Explicit payable/receivable netting document for a party: requires approval and, when posted,
+ * Explicit payable/receivable netting document for a party: when posted,
  * creates an adjustment voucher settling the linked open payable and open receivable.
  */
 export const partyNettings = pgTable(
@@ -1436,15 +1542,9 @@ export const expenseCategories = pgTable(
   ],
 );
 
-export const officeExpenseStatus = pgEnum('office_expense_status', [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'posted',
-]);
+export const officeExpenseStatus = pgEnum('office_expense_status', ['draft', 'posted']);
 
-/** Office expenses recorded against built-in or custom categories; approved expenses post to an expense ledger. */
+/** Office expenses recorded against built-in or custom categories; confirmed expenses post to an expense ledger. */
 export const officeExpenses = pgTable(
   'office_expenses',
   {
@@ -1551,15 +1651,7 @@ export const officeExpenses = pgTable(
 
 export const claimMethod = pgEnum('claim_method', ['actual', 'rate']);
 
-export const claimStatus = pgEnum('claim_status', [
-  'draft',
-  'submitted',
-  'returned',
-  'approved',
-  'rejected',
-  'posted',
-  'settled',
-]);
+export const claimStatus = pgEnum('claim_status', ['draft', 'posted', 'settled']);
 
 export const claimLineType = pgEnum('claim_line_type', [
   'taxi',
@@ -1967,9 +2059,14 @@ export const pettyCashEntryType = pgEnum('petty_cash_entry_type', [
   'float',
   'replenishment',
   'expense',
+  'return',
+  'transfer_out',
+  'transfer_in',
 ]);
 
-/** Dedicated petty cash box / imprest fund assigned to an employee custodian and asset ledger. */
+export const pettyCashSpendKind = pgEnum('petty_cash_spend_kind', ['site_expense', 'self_ta']);
+
+/** Dedicated or shared-ledger petty cash box / imprest wallet assigned to a holder and asset ledger. */
 export const pettyCashFunds = pgTable(
   'petty_cash_funds',
   {
@@ -1985,6 +2082,7 @@ export const pettyCashFunds = pgTable(
       .notNull()
       .references(() => ledgers.id, { onDelete: 'restrict' }),
     authorizedFloatPaise: bigint('authorized_float_paise', { mode: 'number' }).notNull(),
+    allowOverspend: boolean('allow_overspend').notNull().default(false),
     departmentId: uuid('department_id').references(() => dimensionValues.id, {
       onDelete: 'restrict',
     }),
@@ -2001,14 +2099,14 @@ export const pettyCashFunds = pgTable(
   },
   (table) => [
     uniqueIndex('petty_cash_funds_company_name_key').on(table.companyId, sql`lower(${table.name})`),
-    uniqueIndex('petty_cash_funds_company_ledger_key').on(table.companyId, table.ledgerId),
+    index('petty_cash_funds_company_ledger_idx').on(table.companyId, table.ledgerId),
     index('petty_cash_funds_custodian_idx').on(table.custodianId),
     check('petty_cash_funds_float_positive', sql`${table.authorizedFloatPaise} > 0`),
     companyIsolation('petty_cash_funds'),
   ],
 );
 
-/** Initial float, replenishment, or petty cash expense voucher recorded against a petty cash fund. */
+/** Initial float, replenishment, expense voucher, return, or handover recorded against a petty cash fund. */
 export const pettyCashEntries = pgTable(
   'petty_cash_entries',
   {
@@ -2020,6 +2118,10 @@ export const pettyCashEntries = pgTable(
       .notNull()
       .references(() => pettyCashFunds.id, { onDelete: 'restrict' }),
     entryType: pettyCashEntryType('entry_type').notNull(),
+    spendKind: pettyCashSpendKind('spend_kind'),
+    counterpartyFundId: uuid('counterparty_fund_id').references((): AnyPgColumn => pettyCashFunds.id, {
+      onDelete: 'restrict',
+    }),
     entryNumber: text('entry_number').notNull(),
     entryDate: date('entry_date', { mode: 'string' }).notNull(),
     amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
@@ -2063,6 +2165,7 @@ export const pettyCashEntries = pgTable(
     uniqueIndex('petty_cash_entries_company_number_key').on(table.companyId, table.entryNumber),
     index('petty_cash_entries_fund_date_idx').on(table.fundId, table.entryDate),
     index('petty_cash_entries_fund_idx').on(table.fundId),
+    index('petty_cash_entries_counterparty_fund_idx').on(table.counterpartyFundId),
     index('petty_cash_entries_company_type_date_idx').on(
       table.companyId,
       table.entryType,
@@ -2425,151 +2528,6 @@ export const taxConfigSignoffs = pgTable(
   ],
 );
 
-export const approvalDocumentType = pgEnum('approval_document_type', [
-  'bill',
-  'expense',
-  'payment',
-  'claim',
-  'journal',
-  'invoice',
-  'netting',
-]);
-export const approvalStatus = pgEnum('approval_status', [
-  'pending',
-  'approved',
-  'rejected',
-  'returned',
-]);
-export const approvalAction = pgEnum('approval_action', ['submit', 'approve', 'reject', 'return']);
-
-export interface ApprovalStepRow {
-  name: string;
-  approverRole: 'owner';
-  minAmountPaise?: number | null;
-  projectId?: string | null;
-}
-
-/** Approval steps a company has configured for one kind of document. */
-export const approvalWorkflows = pgTable(
-  'approval_workflows',
-  {
-    id: uuid('id').primaryKey(),
-    companyId: uuid('company_id')
-      .notNull()
-      .references(() => companies.id),
-    documentType: approvalDocumentType('document_type').notNull(),
-    steps: jsonb('steps').$type<ApprovalStepRow[]>().notNull(),
-    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex('approval_workflows_company_type_key').on(table.companyId, table.documentType),
-    companyIsolation('approval_workflows'),
-  ],
-);
-
-/**
- * One submission of a document for approval. The steps are copied from the workflow at
- * submission so later workflow changes do not affect documents already in progress.
- */
-export const approvalRequests = pgTable(
-  'approval_requests',
-  {
-    id: uuid('id').primaryKey(),
-    companyId: uuid('company_id')
-      .notNull()
-      .references(() => companies.id),
-    documentType: approvalDocumentType('document_type').notNull(),
-    documentId: uuid('document_id').notNull(),
-    title: text('title').notNull(),
-    amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
-    status: approvalStatus('status').notNull().default('pending'),
-    currentStep: integer('current_step').notNull().default(0),
-    steps: jsonb('steps').$type<ApprovalStepRow[]>().notNull(),
-    submittedBy: uuid('submitted_by')
-      .notNull()
-      .references(() => users.id),
-    submittedAt: timestamptz('submitted_at').notNull().defaultNow(),
-    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
-  },
-  (table) => [
-    index('approval_requests_document_idx').on(table.documentType, table.documentId),
-    index('approval_requests_status_idx').on(table.companyId, table.status),
-    uniqueIndex('approval_requests_one_pending_key')
-      .on(table.documentType, table.documentId)
-      .where(sql`${table.status} = 'pending'`),
-    companyIsolation('approval_requests'),
-  ],
-);
-
-export const approvalEvents = pgTable(
-  'approval_events',
-  {
-    id: uuid('id').primaryKey(),
-    companyId: uuid('company_id')
-      .notNull()
-      .references(() => companies.id),
-    requestId: uuid('request_id')
-      .notNull()
-      .references(() => approvalRequests.id, { onDelete: 'cascade' }),
-    action: approvalAction('action').notNull(),
-    stepName: text('step_name'),
-    actorId: uuid('actor_id')
-      .notNull()
-      .references(() => users.id),
-    actorName: text('actor_name').notNull(),
-    comment: text('comment').notNull().default(''),
-    createdAt: timestamptz('created_at').notNull().defaultNow(),
-  },
-  (table) => [
-    index('approval_events_request_idx').on(table.requestId),
-    companyIsolation('approval_events'),
-  ],
-);
-
-export const editRequestStatus = pgEnum('edit_request_status', [
-  'pending',
-  'approved',
-  'rejected',
-  'completed',
-]);
-
-/** Edit requests submitted by Accountants when an approved/posted entry needs modification. */
-export const editRequests = pgTable(
-  'edit_requests',
-  {
-    id: uuid('id').primaryKey(),
-    companyId: uuid('company_id')
-      .notNull()
-      .references(() => companies.id),
-    documentType: text('document_type').notNull(),
-    documentId: uuid('document_id').notNull(),
-    documentTitle: text('document_title').notNull(),
-    originalSnapshot: jsonb('original_snapshot').$type<Record<string, unknown>>().notNull(),
-    requestedChanges: text('requested_changes').notNull(),
-    reason: text('reason').notNull(),
-    status: editRequestStatus('status').notNull().default('pending'),
-    requestedBy: uuid('requested_by')
-      .notNull()
-      .references(() => users.id),
-    requestedByName: text('requested_by_name').notNull(),
-    requestedAt: timestamptz('requested_at').notNull().defaultNow(),
-    decidedBy: uuid('decided_by').references(() => users.id),
-    decidedByName: text('decided_by_name'),
-    decidedAt: timestamptz('decided_at'),
-    decisionComment: text('decision_comment').notNull().default(''),
-    completedAt: timestamptz('completed_at'),
-    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
-  },
-  (table) => [
-    index('edit_requests_company_status_idx').on(table.companyId, table.status),
-    index('edit_requests_document_idx').on(table.documentType, table.documentId),
-    uniqueIndex('edit_requests_one_active_key')
-      .on(table.documentType, table.documentId)
-      .where(sql`${table.status} in ('pending', 'approved')`),
-    companyIsolation('edit_requests'),
-  ],
-);
-
 export const projects = pgTable(
   'projects',
   {
@@ -2666,24 +2624,21 @@ export const labourAttendance = pgTable(
     workDate: date('work_date', { mode: 'string' }).notNull(),
     activity: text('activity').notNull(),
     workers: integer('workers').notNull(),
-    hoursCenti: integer('hours_centi').notNull(),
+    hoursCenti: integer('hours_centi').notNull().default(0),
+    otRatePaise: integer('ot_rate_paise').notNull().default(0),
     notes: text('notes').notNull().default(''),
-    /** Wage per worker per day, in paise. 0 when no rate was recorded. */
-    ratePaise: bigint('rate_paise', { mode: 'number' }).notNull().default(0),
-    /** Workers who did overtime, their OT hours (hundredths) and the OT rate per hour. */
-    otWorkers: integer('ot_workers').notNull().default(0),
-    otHoursCenti: integer('ot_hours_centi').notNull().default(0),
-    otRatePaise: bigint('ot_rate_paise', { mode: 'number' }).notNull().default(0),
-    /** Wages + OT for the entry, in paise: workers × rate + otWorkers × otHours × otRate. */
-    amountPaise: bigint('amount_paise', { mode: 'number' }).notNull().default(0),
-    /** 'pending' until approved (F5.04); only approved attendance can be billed. */
-    status: text('status').notNull().default('pending'),
     /** Whether this site activity is billable to the client (F5.14). */
     isBillable: boolean('is_billable').notNull().default(false),
-    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
-    approvedAt: timestamptz('approved_at'),
     /** Labour contractor bill this attendance was billed on (F5.04). */
     billedBillId: uuid('billed_bill_id').references(() => bills.id, { onDelete: 'set null' }),
+    /** Specific supplier/contractor bill line created from this attendance entry. */
+    billedBillLineId: uuid('billed_bill_line_id').references(() => billLines.id, {
+      onDelete: 'set null',
+    }),
+    /** Specific supplier/contractor bill line for OT hours created from this attendance entry. */
+    billedOtBillLineId: uuid('billed_ot_bill_line_id').references(() => billLines.id, {
+      onDelete: 'set null',
+    }),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },
@@ -2691,60 +2646,12 @@ export const labourAttendance = pgTable(
     index('labour_attendance_project_idx').on(table.projectId, table.workDate),
     index('labour_attendance_company_idx').on(table.companyId),
     index('labour_attendance_billed_idx').on(table.billedBillId),
+    index('labour_attendance_billed_line_idx').on(table.billedBillLineId),
+    index('labour_attendance_billed_ot_line_idx').on(table.billedOtBillLineId),
     check('labour_attendance_workers_positive', sql`${table.workers} > 0`),
-    check('labour_attendance_hours_positive', sql`${table.hoursCenti} > 0`),
-    check(
-      'labour_attendance_wages_non_negative',
-      sql`${table.ratePaise} >= 0 and ${table.otWorkers} >= 0 and ${table.otHoursCenti} >= 0 and ${table.otRatePaise} >= 0 and ${table.amountPaise} >= 0`,
-    ),
-    check('labour_attendance_ot_workers_within', sql`${table.otWorkers} <= ${table.workers}`),
-    check('labour_attendance_status_valid', sql`${table.status} in ('pending', 'approved')`),
-    check(
-      'labour_attendance_billed_requires_approval',
-      sql`${table.billedBillId} is null or ${table.status} = 'approved'`,
-    ),
+    check('labour_attendance_hours_non_negative', sql`${table.hoursCenti} >= 0`),
+    check('labour_attendance_ot_rate_non_negative', sql`${table.otRatePaise} >= 0`),
     companyIsolation('labour_attendance'),
-  ],
-);
-
-/**
- * Client period bill: work done (debit), money received (credit) and CP on the period's work.
- * `statement` is a snapshot so the bill always prints the same.
- */
-export const clientBills = pgTable(
-  'client_bills',
-  {
-    id: uuid('id').primaryKey(),
-    companyId: uuid('company_id')
-      .notNull()
-      .references(() => companies.id),
-    number: text('number').notNull(),
-    partyId: uuid('party_id')
-      .notNull()
-      .references(() => parties.id, { onDelete: 'restrict' }),
-    /** One project, or null for all of the client's projects. */
-    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'restrict' }),
-    periodFrom: date('period_from', { mode: 'string' }).notNull(),
-    periodTo: date('period_to', { mode: 'string' }).notNull(),
-    detail: text('detail').notNull().default('day'),
-    cpRateBp: integer('cp_rate_bp').notNull(),
-    cpPaise: bigint('cp_paise', { mode: 'number' }).notNull(),
-    workPaise: bigint('work_paise', { mode: 'number' }).notNull(),
-    receivedPaise: bigint('received_paise', { mode: 'number' }).notNull(),
-    openingPaise: bigint('opening_paise', { mode: 'number' }).notNull(),
-    closingPaise: bigint('closing_paise', { mode: 'number' }).notNull(),
-    statement: jsonb('statement').notNull(),
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-    createdAt: timestamptz('created_at').notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex('client_bills_company_number_key').on(table.companyId, table.number),
-    index('client_bills_party_idx').on(table.partyId, table.periodTo),
-    index('client_bills_project_idx').on(table.projectId, table.periodTo),
-    check('client_bills_period_order', sql`${table.periodTo} >= ${table.periodFrom}`),
-    check('client_bills_cp_non_negative', sql`${table.cpPaise} >= 0 and ${table.cpRateBp} >= 0`),
-    check('client_bills_detail_valid', sql`${table.detail} in ('day', 'item')`),
-    companyIsolation('client_bills'),
   ],
 );
 
@@ -2772,8 +2679,8 @@ export const materials = pgTable(
 );
 
 /**
- * Materials received at site (F5.06). No stock is kept: each receipt is used in full, recorded as a
- * paired 'issue' row (`receipt_id`) of the same value, which is the project's material cost.
+ * Material receipts (GRN) into site stock and issues from site stock to the project (F5.06).
+ * Value is integer paise: receipt = qty × rate; issue = weighted-average stock value.
  */
 export const materialMovements = pgTable(
   'material_movements',
@@ -2798,10 +2705,6 @@ export const materialMovements = pgTable(
     valuePaise: bigint('value_paise', { mode: 'number' }).notNull(),
     supplierId: uuid('supplier_id').references(() => parties.id, { onDelete: 'restrict' }),
     billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
-    /** On an issue: the receipt it was created with. */
-    receiptId: uuid('receipt_id').references((): AnyPgColumn => materialMovements.id, {
-      onDelete: 'cascade',
-    }),
     reference: text('reference').notNull().default(''),
     activity: text('activity').notNull().default(''),
     notes: text('notes').notNull().default(''),
@@ -2816,7 +2719,6 @@ export const materialMovements = pgTable(
     index('material_movements_project_idx').on(table.projectId, table.movementDate),
     index('material_movements_site_material_idx').on(table.siteId, table.materialId),
     index('material_movements_company_idx').on(table.companyId),
-    uniqueIndex('material_movements_receipt_key').on(table.receiptId),
     index('material_movements_billed_invoice_idx').on(table.billedInvoiceId),
     check('material_movements_kind_valid', sql`${table.kind} in ('receipt', 'issue')`),
     check('material_movements_quantity_positive', sql`${table.quantityMilli} > 0`),
@@ -2872,7 +2774,7 @@ export const equipmentHires = pgTable(
     index('equipment_hires_project_idx').on(table.projectId, table.startDate),
     index('equipment_hires_company_idx').on(table.companyId),
     index('equipment_hires_billed_invoice_idx').on(table.billedInvoiceId),
-    check('equipment_hires_rate_basis_valid', sql`${table.rateBasis} in ('day', 'hour', 'trip')`),
+    check('equipment_hires_rate_basis_valid', sql`${table.rateBasis} in ('day', 'hour')`),
     check('equipment_hires_duration_positive', sql`${table.durationMilli} > 0`),
     check('equipment_hires_amount_non_negative', sql`${table.amountPaise} >= 0`),
     check(
@@ -2946,7 +2848,7 @@ export const projectRateSchedules = pgTable(
   ],
 );
 
-/** Work entries (approved quantities, days or hours) recorded against a contract rate schedule (F5.12). */
+/** Work entries (quantities, days or hours) recorded against a contract rate schedule (F5.12). */
 export const projectWorkEntries = pgTable(
   'project_work_entries',
   {
@@ -2964,13 +2866,10 @@ export const projectWorkEntries = pgTable(
     workDate: date('work_date', { mode: 'string' }).notNull(),
     description: text('description').notNull().default(''),
     quantityMilli: bigint('quantity_milli', { mode: 'number' }).notNull(),
-    status: text('status').notNull().default('draft'),
     isBillable: boolean('is_billable').notNull().default(true),
     billedInvoiceId: uuid('billed_invoice_id').references((): AnyPgColumn => invoices.id, {
       onDelete: 'restrict',
     }),
-    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
-    approvedAt: timestamptz('approved_at'),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
@@ -2981,16 +2880,15 @@ export const projectWorkEntries = pgTable(
     index('project_work_entries_schedule_idx').on(table.rateScheduleId),
     index('project_work_entries_billed_invoice_idx').on(table.billedInvoiceId),
     check('project_work_entries_quantity_positive', sql`${table.quantityMilli} > 0`),
-    check('project_work_entries_status_valid', sql`${table.status} in ('draft', 'approved')`),
     check(
-      'project_work_entries_billed_requires_eligible',
-      sql`${table.billedInvoiceId} is null or (${table.status} = 'approved' and ${table.isBillable} = true)`,
+      'project_work_entries_billed_requires_billable',
+      sql`${table.billedInvoiceId} is null or ${table.isBillable} = true`,
     ),
     companyIsolation('project_work_entries'),
   ],
 );
 
-/** Contract milestones & progress claims per project (F5.13, Req 7.5). */
+/** Contract milestones per project (F5.13, Req 7.5). */
 export const projectMilestones = pgTable(
   'project_milestones',
   {
@@ -3007,11 +2905,7 @@ export const projectMilestones = pgTable(
     /** Share of contract value in basis points (2500 = 25%). */
     percentageBp: integer('percentage_bp').notNull(),
     dueDate: date('due_date', { mode: 'string' }),
-    claimSubmittedAt: timestamptz('claim_submitted_at'),
-    claimNotes: text('claim_notes').notNull().default(''),
     status: text('status').notNull().default('pending'),
-    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
-    approvedAt: timestamptz('approved_at'),
     billedInvoiceId: uuid('billed_invoice_id').references((): AnyPgColumn => invoices.id, {
       onDelete: 'restrict',
     }),
@@ -3030,10 +2924,7 @@ export const projectMilestones = pgTable(
       'project_milestones_percentage_valid',
       sql`${table.percentageBp} > 0 and ${table.percentageBp} <= 10000`,
     ),
-    check(
-      'project_milestones_status_valid',
-      sql`${table.status} in ('pending', 'claim_submitted', 'approved', 'billed')`,
-    ),
+    check('project_milestones_status_valid', sql`${table.status} in ('pending', 'billed')`),
     check(
       'project_milestones_billed_consistency',
       sql`(${table.status} = 'billed' and ${table.billedInvoiceId} is not null) or (${table.status} <> 'billed' and ${table.billedInvoiceId} is null)`,
@@ -3058,12 +2949,7 @@ export const projectVariations = pgTable(
     title: text('title').notNull(),
     description: text('description').notNull().default(''),
     amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
-    status: text('status').notNull().default('pending'),
-    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
-    approvedAt: timestamptz('approved_at'),
-    rejectedBy: uuid('rejected_by').references(() => users.id, { onDelete: 'set null' }),
-    rejectedAt: timestamptz('rejected_at'),
-    rejectionReason: text('rejection_reason').notNull().default(''),
+    status: text('status').notNull().default('active'),
     billedInvoiceId: uuid('billed_invoice_id').references((): AnyPgColumn => invoices.id, {
       onDelete: 'restrict',
     }),
@@ -3083,10 +2969,7 @@ export const projectVariations = pgTable(
     check('project_variations_number_non_empty', sql`length(btrim(${table.variationNumber})) > 0`),
     check('project_variations_title_non_empty', sql`length(btrim(${table.title})) > 0`),
     check('project_variations_amount_positive', sql`${table.amountPaise} > 0`),
-    check(
-      'project_variations_status_valid',
-      sql`${table.status} in ('pending', 'approved', 'rejected', 'billed')`,
-    ),
+    check('project_variations_status_valid', sql`${table.status} in ('active', 'billed')`),
     check(
       'project_variations_billed_consistency',
       sql`(${table.status} = 'billed' and ${table.billedInvoiceId} is not null) or (${table.status} <> 'billed' and ${table.billedInvoiceId} is null)`,
@@ -3204,7 +3087,11 @@ export const auditLog = pgTable(
   },
   (table) => [
     index('audit_log_entity_idx').on(table.companyId, table.entityType, table.entityId),
-    companyIsolation('audit_log'),
+    pgPolicy('audit_log_company_isolation', {
+      for: 'all',
+      using: sql`nullif(current_setting('app.company_id', true), '')::uuid is not null and (company_id = nullif(current_setting('app.company_id', true), '')::uuid or (entity_type = 'party' and exists (select 1 from parties p where p.id = audit_log.entity_id and p.type <> 'customer')))`,
+      withCheck: sql`company_id = nullif(current_setting('app.company_id', true), '')::uuid`,
+    }),
   ],
 );
 
@@ -3222,7 +3109,7 @@ export const deviceStatus = pgEnum('device_status', [
   'deregistered',
 ]);
 
-/** Desktop installations. The ID is generated by the device; approval is group-wide. */
+/** Desktop installations. The ID is generated by the device; registration is automatic and group-wide. */
 export const devices = pgTable(
   'devices',
   {
@@ -3231,7 +3118,7 @@ export const devices = pgTable(
     tokenHash: text('token_hash').notNull(),
     name: text('name').notNull(),
     platform: text('platform').notNull(),
-    status: deviceStatus('status').notNull().default('pending'),
+    status: deviceStatus('status').notNull().default('approved'),
     numberPrefix: text('number_prefix'),
     requestedBy: uuid('requested_by').references(() => users.id, { onDelete: 'set null' }),
     requestedAt: timestamptz('requested_at').notNull().defaultNow(),
@@ -3351,17 +3238,11 @@ export const intercompanyType = pgEnum('intercompany_type', [
   'charge',
 ]);
 
-export const intercompanyStatus = pgEnum('intercompany_status', [
-  'draft',
-  'submitted',
-  'approved',
-  'rejected',
-  'posted',
-]);
+export const intercompanyStatus = pgEnum('intercompany_status', ['draft', 'posted']);
 
 /**
  * Group-level inter-company transactions (shared expense, loan, transfer, charge) creating linked
- * vouchers in both companies upon dual-company approval. Crosses two companies, so access is
+ * vouchers in both companies when posted. Crosses two companies, so access is
  * guarded in server route handlers rather than single-company RLS.
  */
 export const intercompanyTransactions = pgTable(
@@ -3402,11 +3283,6 @@ export const intercompanyTransactions = pgTable(
       onDelete: 'restrict',
     }),
     narration: text('narration').notNull().default(''),
-    rejectionReason: text('rejection_reason').notNull().default(''),
-    submittedBy: uuid('submitted_by').references(() => users.id, { onDelete: 'set null' }),
-    submittedAt: timestamptz('submitted_at'),
-    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
-    approvedAt: timestamptz('approved_at'),
     postedAt: timestamptz('posted_at'),
     createdBy: uuid('created_by')
       .notNull()
@@ -3544,7 +3420,6 @@ export const documentTemplates = pgTable(
 export const alertType = pgEnum('alert_type', [
   'overdue_receivable',
   'overdue_payable',
-  'pending_approval',
   'low_petty_cash',
   'budget_overrun',
 ]);

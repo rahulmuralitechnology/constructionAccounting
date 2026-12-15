@@ -38,8 +38,6 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
   let company: Company;
   let owner: TestUser;
   let accountant: TestUser;
-  let cashier: TestUser;
-  let pm: TestUser;
 
   test.beforeAll(async ({ playwright }) => {
     owner = createUser('hlp-owner', { owner: true });
@@ -47,19 +45,14 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
     company = await createCompanyViaApi(ownerApi, 'Help Centre Co');
 
     accountant = createUser('hlp-accountant');
-    cashier = createUser('hlp-cashier');
-    pm = createUser('hlp-pm');
-
     grantCompany(accountant.email, company.code, 'accountant');
-    grantCompany(cashier.email, company.code, 'accountant');
-    grantCompany(pm.email, company.code, 'accountant');
   });
 
   test.afterAll(async () => {
     await ownerApi?.dispose();
   });
 
-  test('Owner and Accountant each see their own guide set', async ({ appPage }) => {
+  test('each role sees its own guide set', async ({ appPage }) => {
     const cases: Array<{
       user: TestUser;
       roleLabel: string;
@@ -72,27 +65,20 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
         expectedVisible: [
           'Owner Dashboard & Multi-Company Consolidation',
           'Backups, Security & Financial Governance',
-          'Approval Inbox & Edit Request Review',
         ],
-        expectedHidden: [
-          'Site Petty Cash & Imprest Verification',
-          'Double-Entry Vouchers & Ledger Controls',
-        ],
+        expectedHidden: ['Site Petty Cash & Imprest Verification'],
       },
       {
         user: accountant,
         roleLabel: 'Role view: Accountant',
         expectedVisible: [
           'Double-Entry Vouchers & Ledger Controls',
-          'Supplier Bills, GST Input Credit & TDS Returns',
+          'Supplier Bills, Payables & Bank Reconciliation',
+          'Legacy Tally & Excel Data Migration',
           'Site Petty Cash & Imprest Verification',
           'Project Budgets, Materials & Cost Tracking',
         ],
-        expectedHidden: [
-          'Owner Dashboard & Multi-Company Consolidation',
-          'Backups, Security & Financial Governance',
-          'Approval Inbox & Edit Request Review',
-        ],
+        expectedHidden: ['Owner Dashboard & Multi-Company Consolidation'],
       },
     ];
 
@@ -115,7 +101,7 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
   });
 
   test('help link on claim screen opens the claims guide', async ({ appPage }) => {
-    await signIn(appPage, cashier);
+    await signIn(appPage, accountant);
     await openCompanyCard(appPage, company);
 
     await openSideNavItem(appPage, 'Daily Operations', 'Expenses');

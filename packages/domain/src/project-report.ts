@@ -59,6 +59,7 @@ export const INVOICE_BILLING_MODE_LABELS: Record<InvoiceBillingMode, string> = {
   agreed_rate: 'Agreed rate',
   milestone: 'Milestone',
   variation: 'Variation',
+  project_period: 'Project period',
 };
 
 export const resolveProjectReportDateRange = resolveExpenseReportDateRange;
@@ -671,7 +672,7 @@ export function buildProjectReportPack(
       },
     );
 
-  // 2. Budget variance (actuals from cost summary + committed from unposted draft/submitted/approved bills)
+  // 2. Budget variance (actuals from cost summary + committed from unposted draft bills)
   const grnBillIds = stockBillIds(project.materialMovements ?? []);
   const hireBillIds = equipmentHireBillIds(project.equipmentHires ?? []);
 
@@ -680,7 +681,7 @@ export function buildProjectReportPack(
   const committedLines: ProjectReportCommittedLineRow[] = [];
 
   for (const bill of inputs.bills ?? []) {
-    if (bill.status !== 'draft' && bill.status !== 'submitted' && bill.status !== 'approved') {
+    if (bill.status !== 'draft') {
       continue;
     }
     if (grnBillIds.has(bill.id) || hireBillIds.has(bill.id)) continue;
@@ -774,7 +775,6 @@ export function buildProjectReportPack(
     }
 
     if (!inDateRange(inv.invoiceDate, filters.fromDate, filters.toDate)) continue;
-    if (inv.status === 'rejected') continue;
 
     const site = inv.siteId ? (siteById.get(inv.siteId) ?? null) : null;
     const row: ProjectReportInvoiceRow = {
@@ -865,7 +865,7 @@ export function buildProjectReportPack(
   const unpostedTaxPaise = unpostedInvoices.reduce((s, r) => s + r.taxPaise, 0);
   const unpostedTotalPaise = unpostedInvoices.reduce((s, r) => s + r.totalPaise, 0);
 
-  // Unbilled backlog: approved unbilled billable costs, agreed-rate work entries, milestones, variations
+  // Unbilled backlog: unbilled billable costs, agreed-rate work entries, milestones, variations
   const readyCosts = (inputs.readyBillableCosts ?? []).filter(
     (item) =>
       item.projectId === project.id &&
@@ -886,7 +886,7 @@ export function buildProjectReportPack(
     ? (project.milestones ?? []).filter((m) => {
         if (m.projectId !== project.id || !isMilestoneEligibleForBilling(m)) return false;
         if (!filters.fromDate && !filters.toDate) return true;
-        const effectiveDate = m.dueDate ?? m.approvedAt?.slice(0, 10) ?? null;
+        const effectiveDate = m.dueDate ?? null;
         return effectiveDate ? inDateRange(effectiveDate, filters.fromDate, filters.toDate) : true;
       })
     : [];

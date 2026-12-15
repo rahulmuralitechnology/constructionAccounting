@@ -3,14 +3,14 @@ import { can, forbiddenMessage, isProjectScoped } from './permissions';
 import { normalizeProjectInput, validateProject } from './project';
 
 describe('can', () => {
-  it('lets the owner do everything including approvals', () => {
+  it('lets the owner do everything', () => {
     expect(can(null, 'accounting', 'void')).toBe(true);
-    expect(can(null, 'accounting', 'approve')).toBe(true);
-    expect(can(null, 'projects', 'approve')).toBe(true);
+    expect(can(null, 'accounting', 'post')).toBe(true);
+    expect(can(null, 'projects', 'edit')).toBe(true);
     expect(can(null, 'projects', 'admin')).toBe(true);
   });
 
-  it('gives the accountant full operational access across accounting, projects, and documents while reserving approve for owner', () => {
+  it('gives the accountant full operational access across accounting, projects, and documents', () => {
     for (const area of ['accounting', 'projects', 'documents'] as const) {
       expect(can('accountant', area, 'view')).toBe(true);
       expect(can('accountant', area, 'create')).toBe(true);
@@ -19,7 +19,6 @@ describe('can', () => {
       expect(can('accountant', area, 'void')).toBe(true);
       expect(can('accountant', area, 'export')).toBe(true);
       expect(can('accountant', area, 'admin')).toBe(true);
-      expect(can('accountant', area, 'approve')).toBe(false);
     }
     expect(isProjectScoped('accountant')).toBe(false);
     expect(isProjectScoped(null)).toBe(false);
@@ -28,8 +27,8 @@ describe('can', () => {
 
 describe('forbiddenMessage', () => {
   it('names the role and the action', () => {
-    expect(forbiddenMessage('accountant', 'accounting', 'approve')).toBe(
-      'Your role (Accountant) does not allow you to approve accounting records in this company.',
+    expect(forbiddenMessage('accountant', 'accounting', 'void')).toBe(
+      'Your role (Accountant) does not allow you to void accounting records in this company.',
     );
   });
 });

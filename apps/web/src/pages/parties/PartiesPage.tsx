@@ -61,8 +61,23 @@ const columns: GridColDef<Party>[] = [
     width: 160,
     valueFormatter: (value: PartyType) => partyTypeLabel(value),
   },
+  {
+    field: 'scope',
+    headerName: 'Scope',
+    width: 140,
+    sortable: false,
+    filterable: false,
+    valueGetter: (_value, row) => (row.type === 'customer' ? 'This company' : 'All companies'),
+    renderCell: ({ row }) => (
+      <Chip
+        size="small"
+        variant="outlined"
+        label={row.type === 'customer' ? 'This company' : 'All companies'}
+      />
+    ),
+  },
   { field: 'phone', headerName: 'Phone', width: 140 },
-  { field: 'gstin', headerName: 'GSTIN', width: 170 },
+  // { field: 'gstin', headerName: 'GSTIN', width: 170 },
   {
     field: 'paymentTermsDays',
     headerName: 'Payment terms',
@@ -124,7 +139,7 @@ export function PartiesPage() {
         <CompanyHeader
           company={company}
           title="Contacts"
-          subtitle="Manage clients, suppliers, contractors, and employees"
+          subtitle="Clients are accessible only in this company; all other contacts are shared across all companies."
           actions={
             can(company.role, 'accounting', 'create') && (
               <Button

@@ -14,14 +14,14 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
   test.skip(({ target }) => target !== 'web', 'Recorded in headed web project.');
   test.describe.configure({ timeout: 360_000 });
 
-  test('Guide 05: Recording a Supplier Purchase Bill with GST, TDS 194C & Approval', async ({
+  test('Guide 05: Recording a Supplier Purchase Bill with GST, TDS 194C & Posting', async ({
     playwright,
   }) => {
     const fx = await seedGuideFixtures(playwright, 'g05bills');
     const guide = await startGuideRecording(playwright, {
       id: 'g05-purchase-bills',
       number: 5,
-      title: 'Recording a Supplier Purchase Bill with GST, TDS 194C & Approval',
+      title: 'Recording a Supplier Purchase Bill with GST, TDS 194C & Posting',
       category: 'Purchases & Payables',
       role: 'Accountant & Owner',
       companyName: fx.company.legalName,
@@ -143,8 +143,8 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
       );
 
       await guide.section(
-        'Step 4 · Save, Approve & Post to Ledger',
-        'Review the live Summary and TDS calculation, save the draft, submit for approval, and confirm the posting.',
+        'Step 4 · Save & Confirm into Ledger',
+        'Review the live Summary and TDS calculation, save the draft, and confirm it into the General Ledger.',
       );
 
       await guide.highlightRegion(page.getByRole('status', { name: 'Plain-English summary' }), {
@@ -156,53 +156,17 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
 
       await guide.explainAndClick(page.getByRole('button', { name: 'Save bill' }), {
         label: 'Save bill (Draft)',
-        why: 'Stores the draft safely before approval and General Ledger posting.',
+        why: 'Stores the draft safely before General Ledger posting.',
         narration: 'Click Save bill to store the draft.',
       });
 
-      await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Confirm (Post to accounts)' })).toBeVisible();
 
-      await guide.explainAndClick(page.getByRole('button', { name: 'Submit for approval' }), {
-        label: 'Submit for approval',
-        why: 'Sends the bill to Owner or Approver review according to company workflow.',
-        narration: 'Click Submit for approval so the Owner reviews and approves it.',
-      });
-
-      await guide.explainAndClick(page.getByRole('button', { name: 'Approve' }), {
-        label: 'Approve bill',
-        why: 'Marks the supplier bill verified and ready to post into General Ledger.',
-        narration: 'Click Approve and enter a brief confirmation note.',
-      });
-
-      const appDlg = page.getByRole('dialog');
-      await guide.explainAndFill(appDlg.getByLabel('Comment'), 'Verified weighbridge slips', {
-        label: 'Approval note',
-        why: 'Recorded permanently in Audit Log next to Owner name.',
-        narration: 'Enter a quick approval remark and confirm.',
-      });
-      await guide.explainAndClick(appDlg.getByRole('button', { name: 'Approve' }), {
-        label: 'Confirm approval',
-        why: 'Moves status to Approved.',
-        narration: 'Confirm Approve.',
-      });
-
-      await guide.explainAndClick(page.getByRole('button', { name: 'Post bill' }), {
-        label: 'Post bill',
-        why: 'Creates the official Purchase Voucher and updates Supplier Payable & Project Actuals.',
-        narration: 'Click Post bill to finalize accounting impact.',
-      });
-
-      const postDlg = page.getByRole('dialog');
-      await guide.explainAndClick(postDlg.getByRole('button', { name: 'Use recommended accounts' }), {
-        label: 'Use recommended accounts',
-        why: 'Auto-fills Sundry Creditors, Input GST, and TDS Payable in one click.',
+      await guide.explainAndClick(page.getByRole('button', { name: 'Confirm (Post to accounts)' }), {
+        label: 'Confirm (Post to accounts)',
+        why: 'Posts the purchase voucher directly into Payables, Input GST, and TDS Payable.',
         narration:
-          'Click Use recommended accounts so Payables, Input GST, and TDS Payable ledgers fill accurately in one click.',
-      });
-      await guide.explainAndClick(postDlg.getByRole('button', { name: 'Post' }), {
-        label: 'Post accounting voucher',
-        why: 'Locks the posted bill and generates its voucher number.',
-        narration: 'Click Post. Your supplier bill is now Confirmed in the General Ledger.',
+          'Click Confirm (Post to accounts). Your supplier bill moves straight to Confirmed in the General Ledger.',
       });
 
       await expect(page.getByLabel('Bill status')).toHaveText('Confirmed');
@@ -531,7 +495,7 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
 
       await guide.section(
         'Step 4 · Save, Confirm & Issue Credit Note',
-        'Review the Plain-English summary, save, approve, post to ledger, and optionally issue a measurement Credit Note.',
+        'Review the Plain-English summary, save, post to ledger, and optionally issue a measurement Credit Note.',
       );
 
       await guide.highlightRegion(page.getByRole('status', { name: 'Plain-English summary' }), {
@@ -542,31 +506,8 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
 
       await guide.explainAndClick(page.getByRole('button', { name: 'Save invoice' }), {
         label: 'Save invoice',
-        why: 'Saves the RA invoice as a draft ready for approval.',
+        why: 'Saves the RA invoice as a draft ready for posting.',
         narration: 'Click Save invoice.',
-      });
-
-      await guide.explainAndClick(page.getByRole('button', { name: 'Submit for approval' }), {
-        label: 'Submit for approval',
-        why: 'Routes the RA bill through Owner approval.',
-        narration: 'Click Submit for approval.',
-      });
-
-      await guide.explainAndClick(page.getByRole('button', { name: 'Approve' }), {
-        label: 'Approve invoice',
-        why: 'Authorizes posting to client receivable.',
-        narration: 'Approve the RA bill.',
-      });
-      const appDlg = page.getByRole('dialog');
-      await guide.explainAndFill(appDlg.getByLabel('Comment'), 'Certified by client engineer', {
-        label: 'Approval note',
-        why: 'Permanent approval remark.',
-        narration: 'Enter a confirmation note and approve.',
-      });
-      await guide.explainAndClick(appDlg.getByRole('button', { name: 'Approve' }), {
-        label: 'Confirm approve',
-        why: 'Marks invoice Approved.',
-        narration: 'Confirm Approve.',
       });
 
       await guide.explainAndClick(page.getByRole('button', { name: 'Post invoice' }), {

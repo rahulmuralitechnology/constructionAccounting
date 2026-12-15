@@ -204,21 +204,35 @@ test.describe('F4.07 Employee advances', () => {
     await appPage.getByRole('button', { name: 'Issue advance' }).click();
     await expect(appPage.getByText('Enter the cheque number.')).toBeVisible();
 
-    // Switch back to Cash; selecting the same ledger for Paid-from and Advance is rejected.
+    // Switch back to Cash; cash/bank ledgers are filtered out of Employee advance ledger, and the API still rejects selecting the same ledger.
     await appPage.getByRole('combobox', { name: /^Payment mode/ }).click();
     await appPage.getByRole('option', { name: 'Cash' }).click();
     await advanceLedgerInput.click();
-    await appPage.getByRole('option', { name: cashLedger.name }).click();
-    await appPage.getByRole('button', { name: 'Issue advance' }).click();
-    await expect(
-      appPage.getByText(
-        'Employee advance ledger must be different from the cash or bank ledger paid from.',
-      ),
-    ).toBeVisible();
+    await expect(appPage.getByRole('option', { name: cashLedger.name })).toHaveCount(0);
+    await appPage.keyboard.press('Escape');
 
-    // Select Employee Advances ledger, optional Project & Site, and issue the ₹5,000 cash advance.
-    await advanceLedgerInput.click();
-    await appPage.getByRole('option', { name: advanceLedger.name }).click();
+    const sameLedgerRes = await accountantApi.post(`/api/c/${company.id}/employee-advances`, {
+      data: {
+        employeeId: employee.id,
+        advanceDate: today,
+        purpose: 'Site visit & material purchase',
+        amountPaise: 500_000,
+        mode: 'cash',
+        reference: '',
+        paidFromLedgerId: cashLedger.id,
+        advanceLedgerId: cashLedger.id,
+      },
+    });
+    expect(sameLedgerRes.status()).toBe(400);
+    expect(await sameLedgerRes.json()).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      fieldErrors: {
+        advanceLedgerId:
+          'Employee advance ledger must be different from the cash or bank ledger paid from.',
+      },
+    });
+
+    // Select optional Project & Site, and issue the ₹5,000 cash advance.
     await appPage.getByRole('combobox', { name: /^Project/ }).click();
     await appPage.getByRole('option', { name: `${project.code} · ${project.name}` }).click();
     await appPage.getByRole('combobox', { name: /^Site/ }).click();

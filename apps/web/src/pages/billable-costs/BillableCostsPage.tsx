@@ -296,7 +296,7 @@ export function BillableCostsPage() {
       },
       {
         field: 'statusLabel',
-        headerName: 'Approval / status',
+        headerName: 'Status',
         width: 175,
         renderCell: ({ row }) =>
           row.billedInvoiceId && row.billedInvoiceNumber ? (
@@ -380,7 +380,7 @@ export function BillableCostsPage() {
 
   const emptyMessage =
     activeView === 'ready_to_bill'
-      ? 'No approved unbilled billable costs available for the selected filters.'
+      ? 'No unbilled billable costs available for the selected filters.'
       : activeView === 'pending_review'
         ? 'No expenses or claims pending billability review.'
         : activeView === 'billed'
@@ -398,7 +398,7 @@ export function BillableCostsPage() {
 
         {syncStatus?.offline ? (
           <Alert severity="info">
-            Reconnect online to bill approved costs into a client invoice.
+            Reconnect online to bill costs into a client invoice.
           </Alert>
         ) : null}
 
@@ -415,7 +415,7 @@ export function BillableCostsPage() {
             <SummaryCard
               label="Ready to bill"
               value={formatPaise(summary.readyToBillPaise)}
-              caption={`${summary.readyToBillCount} approved / posted`}
+              caption={`${summary.readyToBillCount} ready to bill`}
             />
           </Grid>
           <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -516,7 +516,7 @@ export function BillableCostsPage() {
                 <ReceiptLongOutlinedIcon color="action" fontSize="small" />
                 {selectedItems.length === 0 ? (
                   <Typography variant="body2" color="text.secondary">
-                    Select approved billable costs to create an exact-cost or cost-plus client
+                    Select billable costs to create an exact-cost or cost-plus client
                     invoice.
                   </Typography>
                 ) : projectMarkupBreakdown && projectMarkupBreakdown.markupPaise > 0 ? (
@@ -549,7 +549,7 @@ export function BillableCostsPage() {
                         {formatPaise(projectMarkupBreakdown.markupPaise)}
                       </Typography>
                       {' = '}
-                      Pre-tax{' '}
+                      Subtotal{' '}
                       <Typography
                         component="span"
                         variant="body2"

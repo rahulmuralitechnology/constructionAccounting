@@ -3,9 +3,7 @@ import {
   EMPTY_PARTY,
   todayInIndia,
   type BankAccount,
-  type Bill,
   type Company,
-  type Invoice,
   type Ledger,
   type Party,
   type Project,
@@ -66,7 +64,7 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     const dailyGuide = appPage.getByRole('region', { name: 'How daily work flows here' });
     await expect(dailyGuide).toBeVisible();
     await expect(dailyGuide).toContainText('Add Contacts & Projects');
-    await expect(dailyGuide).toContainText('Send to Owner');
+    await expect(dailyGuide).toContainText('Confirm & Check Reports');
 
     await appPage.getByRole('button', { name: 'Dismiss daily workflow guide' }).click();
     await expect(dailyGuide).toHaveCount(0);
@@ -109,7 +107,7 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     const ownerGuide = appPage.getByRole('region', { name: 'How daily work flows here' });
     await expect(ownerGuide).toBeVisible();
     await expect(ownerGuide).toContainText('Check Cash & Dues');
-    await expect(ownerGuide).toContainText('Review Approvals');
+    await expect(ownerGuide).toContainText('Review Group Summary');
   });
 
   test('empty list screens show guided empty states with examples and clickable first-action buttons', async ({
@@ -142,11 +140,20 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
       appPage.getByRole('button', { name: 'Record your first office expense' }),
     ).toBeVisible();
 
-    // Contacts empty state
+    // Contacts empty state (note: suppliers/contractors are shared across companies, so if prior
+    // tests created shared suppliers, check the company-scoped Clients tab empty state instead)
+    const partiesRes = await ownerApi.get(`/api/c/${company.id}/parties`);
+    expect(partiesRes.ok(), await partiesRes.text()).toBe(true);
+    const existingParties = (await partiesRes.json()) as Party[];
     await openRoute(`/c/${company.id}/parties`);
     await expect(appPage.getByRole('grid', { name: 'Contacts' })).toBeVisible();
-    await expect(appPage.getByText('No contacts yet.')).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Add your first contact' })).toBeVisible();
+    if (existingParties.length === 0) {
+      await expect(appPage.getByText('No contacts yet.')).toBeVisible();
+      await expect(appPage.getByRole('button', { name: 'Add your first contact' })).toBeVisible();
+    } else {
+      await appPage.getByRole('tab', { name: 'Clients' }).click();
+      await expect(appPage.getByText('No contacts match these filters.')).toBeVisible();
+    }
 
     // Projects empty state -> opens New project dialog
     await openRoute(`/c/${company.id}/projects`);
@@ -175,6 +182,10 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     const ledgersRes = await ownerApi.get(`/api/c/${company.id}/ledgers?balances=false`);
     const ledgers = (await ledgersRes.json()) as Ledger[];
     expect(ledgers.length).toBeGreaterThan(0);
+    const apLedger = ledgers.find((l) => l.name === 'Trade Payables')!;
+    const inputGstLedger =
+      ledgers.find((l) => l.name === 'Input GST (Claimable)') ??
+      ledgers.find((l) => l.nature === 'asset' && /GST/i.test(l.name))!;
 
     await signInUi(appPage, accountant);
     await openRoute(`/c/${company.id}/bills/new`);
@@ -214,23 +225,23 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await draftChip.hover();
     await expect(
       appPage.getByRole('tooltip', {
-        name: 'Saved as a draft — not yet sent for approval or counted in accounts',
+        name: 'Saved as a draft — not yet confirmed or counted in accounts',
       }),
     ).toBeVisible();
 
-    // 3. Submit & Owner approve -> Accountant sees calm "Why can't I edit this directly?" explanation
-    const submitRes = await acctApi.post(`/api/c/${company.id}/bills/${billId}/submit`);
-    expect(submitRes.status(), await submitRes.text()).toBe(200);
-    const submitted = (await submitRes.json()) as Bill;
-    const approveRes = await ownerApi.post(
-      `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Looks good' } },
-    );
-    expect(approveRes.status(), await approveRes.text()).toBe(200);
+    // 3. Direct post -> Accountant sees Confirmed bill with Cancel & Fix Entry
+    const postRes = await acctApi.post(`/api/c/${company.id}/bills/${billId}/post`, {
+      data: {
+        payableLedgerId: apLedger.id,
+        taxLedgerId: inputGstLedger.id,
+        tdsLedgerId: null,
+      },
+    });
+    expect(postRes.status(), await postRes.text()).toBe(200);
 
     await appPage.reload();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
-    await expect(appPage.getByText(/Why can’t I edit this directly\?/)).toBeVisible();
+    await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
+    await expect(appPage.getByRole('button', { name: 'Cancel & Fix Entry' })).toBeVisible();
   });
 
   test('Simple sidebar toggle, 2-min tour, Spending screen guide, 1-step pay/receive, and Use recommended accounts', async ({
@@ -310,7 +321,7 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await tourDialog.getByRole('button', { name: 'Next' }).click();
     await expect(tourDialog).toContainText('10-second cheat sheet');
     await tourDialog.getByRole('button', { name: 'Next' }).click();
-    await expect(tourDialog).toContainText('How approvals and mistake fixes stay safe');
+    await expect(tourDialog).toContainText('How posting and mistake fixes stay safe');
     await tourDialog.getByRole('button', { name: 'Next' }).click();
     await expect(tourDialog).toContainText('Everyday speed tips for beginners');
     await tourDialog.getByRole('button', { name: 'Done' }).click();
@@ -368,7 +379,7 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await expect(appPage.getByLabel('Invoice status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Receipt status')).toHaveText('Received');
 
-    // 5. 1-click "Use recommended accounts" in PostBillDialog
+    // 5. Direct 1-click "Confirm (Post to accounts)" without PostBillDialog
     const recBillNo = `PB-REC-${randomDigits(4)}`;
     const bill2Res = await acctApi.post(`/api/c/${company.id}/bills`, {
       data: {
@@ -392,22 +403,12 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
       },
     });
     expect(bill2Res.status(), await bill2Res.text()).toBe(201);
-    const bill2 = (await bill2Res.json()) as Bill;
-    const sub2Res = await acctApi.post(`/api/c/${company.id}/bills/${bill2.id}/submit`);
-    expect(sub2Res.status(), await sub2Res.text()).toBe(200);
-    const sub2 = (await sub2Res.json()) as Bill;
-    const app2Res = await ownerApi.post(
-      `/api/c/${company.id}/approvals/${sub2.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved' } },
-    );
-    expect(app2Res.status(), await app2Res.text()).toBe(200);
+    const bill2 = (await bill2Res.json()) as { id: string };
 
     await openRoute(`/c/${company.id}/bills/${bill2.id}`);
-    await appPage.getByRole('button', { name: 'Post bill' }).click();
-    const postDialog = appPage.getByRole('dialog', { name: `Post bill ${recBillNo}` });
-    await postDialog.getByRole('button', { name: 'Use recommended accounts' }).click();
-    await postDialog.getByRole('button', { name: 'Post' }).click();
-    await expect(postDialog).toHaveCount(0);
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
+    await expect(appPage.getByRole('dialog', { name: `Post bill ${recBillNo}` })).toHaveCount(0);
+    await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
   });
 
@@ -497,16 +498,16 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
       },
     });
     expect(billRes.status(), await billRes.text()).toBe(201);
-    const bill = (await billRes.json()) as Bill;
-    const subBill = (await (await acctApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)).json()) as Bill;
-    const appBillRes = await ownerApi.post(`/api/c/${company.id}/approvals/${subBill.approval!.id}/decisions`, {
-      data: { decision: 'approve', comment: 'Approved' },
-    });
-    expect(appBillRes.status(), await appBillRes.text()).toBe(200);
-    const postBillRes = await ownerApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-      data: { payableLedgerId: tradePayables.id, taxLedgerId: null, tdsLedgerId: null },
+    const bill = (await billRes.json()) as { id: string };
+    const postBillRes = await acctApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
+      data: {
+        payableLedgerId: tradePayables.id,
+        taxLedgerId: null,
+        tdsLedgerId: null,
+      },
     });
     expect(postBillRes.status(), await postBillRes.text()).toBe(200);
+    expect(((await postBillRes.json()) as { status: string }).status).toBe('posted');
 
     const invRes = await acctApi.post(`/api/c/${company.id}/invoices`, {
       data: {
@@ -531,13 +532,8 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
       },
     });
     expect(invRes.status(), await invRes.text()).toBe(201);
-    const invoice = (await invRes.json()) as Invoice;
-    const subInv = (await (await acctApi.post(`/api/c/${company.id}/invoices/${invoice.id}/submit`)).json()) as Invoice;
-    const appInvRes = await ownerApi.post(`/api/c/${company.id}/approvals/${subInv.approval!.id}/decisions`, {
-      data: { decision: 'approve', comment: 'Approved' },
-    });
-    expect(appInvRes.status(), await appInvRes.text()).toBe(200);
-    const postInvRes = await ownerApi.post(`/api/c/${company.id}/invoices/${invoice.id}/post`, {
+    const invoice = (await invRes.json()) as { id: string };
+    const postInvRes = await acctApi.post(`/api/c/${company.id}/invoices/${invoice.id}/post`, {
       data: {
         receivableLedgerId: tradeReceivables.id,
         taxLedgerId: null,
@@ -565,11 +561,10 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${company.id}/parties/[0-9a-f-]+$`));
 
-    // 2. PaymentFormPage: Use recommended account, Pay all open bills in full, Plain-English summary
+    // 2. PaymentFormPage: Pay all open bills in full, Plain-English summary
     await openRoute(`/c/${company.id}/payments/new`);
     await appPage.getByRole('combobox', { name: /^Supplier/ }).click();
     await appPage.getByRole('option', { name: new RegExp(supplier.name) }).click();
-    await appPage.getByRole('button', { name: 'Use recommended account' }).click();
     await appPage.getByRole('button', { name: 'Pay all open bills in full' }).click();
     await expect(appPage.getByRole('status', { name: 'Plain-English summary' })).toContainText(
       supplier.name,
@@ -580,11 +575,10 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${company.id}/payments/[0-9a-f-]+$`));
 
-    // 3. ReceiptFormPage: Use recommended accounts, Receive all open invoices in full, Plain-English summary
+    // 3. ReceiptFormPage: Receive all open invoices in full, Plain-English summary
     await openRoute(`/c/${company.id}/receipts/new`);
     await appPage.getByRole('combobox', { name: /^Client/ }).click();
     await appPage.getByRole('option', { name: new RegExp(client.name) }).click();
-    await appPage.getByRole('button', { name: 'Use recommended accounts' }).click();
     await appPage.getByRole('button', { name: 'Receive all open invoices in full' }).click();
     await expect(appPage.getByRole('status', { name: 'Plain-English summary' })).toContainText(
       client.name,
@@ -612,9 +606,8 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await openRoute(`/c/${company.id}/netting/new`);
     await expect(appPage.getByRole('region', { name: 'What is netting?' })).toBeVisible();
 
-    // 6. Employee advance recommended account + Plain-English summary
+    // 6. Employee advance Plain-English summary
     await openRoute(`/c/${company.id}/employee-advances/new`);
-    await expect(appPage.getByRole('button', { name: 'Use recommended account' })).toBeVisible();
     await expect(appPage.getByRole('status', { name: 'Plain-English summary' })).toBeVisible();
 
     // 7. Bank reconciliation 3-step guide + dismiss

@@ -40,9 +40,19 @@ export function ReportSummaryStrip({
                 sx={{
                   borderRadius: 1.5,
                   overflow: 'hidden',
-                  bgcolor: 'background.default',
+                  bgcolor: (theme) => {
+                    if (card.tone === 'success.main') return theme.palette.pastel.mint;
+                    if (card.tone === 'warning.main') return theme.palette.pastel.butter;
+                    if (card.tone === 'error.main') return theme.palette.pastel.blush;
+                    return theme.palette.pastel.surfaceMuted;
+                  },
                   border: 1,
-                  borderColor: 'divider',
+                  borderColor: (theme) => {
+                    if (card.tone === 'success.main') return theme.palette.pastel.mintBorder;
+                    if (card.tone === 'warning.main') return theme.palette.pastel.butterBorder;
+                    if (card.tone === 'error.main') return theme.palette.pastel.blushBorder;
+                    return theme.palette.divider;
+                  },
                   height: '100%',
                 }}
               >

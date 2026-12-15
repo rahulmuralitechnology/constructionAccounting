@@ -10,17 +10,13 @@ import {
   signInUi as signIn,
 } from '../support/ui';
 
-async function openCompanyLedgers(page: Page, company: Company) {
+async function openCompanyLedgers(
+  page: Page,
+  openRoute: (route: string) => Promise<void>,
+  company: Company,
+) {
   await openCompanyCard(page, company);
-  const route = `/c/${company.id}/ledgers`;
-  // The desktop build uses hash routing; the web app uses paths.
-  if (page.url().includes('#/')) {
-    await page.evaluate((hash) => {
-      window.location.hash = hash;
-    }, route);
-  } else {
-    await page.goto(route);
-  }
+  await openRoute(`/c/${company.id}/ledgers`);
   await expect(page.getByRole('heading', { level: 1, name: 'All Accounts' })).toBeVisible();
 }
 
@@ -66,12 +62,13 @@ test.describe('F0.13 App navigation and company switcher', () => {
 
   test('a user with two companies switches between them and the data changes', async ({
     appPage,
+    openRoute,
   }) => {
     const user = createUser('nav-two');
     grantCompany(user.email, alpha.code, 'accountant');
     grantCompany(user.email, beta.code, 'accountant');
     await signIn(appPage, user);
-    await openCompanyLedgers(appPage, alpha);
+    await openCompanyLedgers(appPage, openRoute, alpha);
 
     await expect(switcher(appPage)).toHaveText(alpha.legalName);
     await expect(appPage.getByLabel('Your role')).toHaveText('Accountant');
@@ -123,19 +120,26 @@ test.describe('F0.13 App navigation and company switcher', () => {
     for (const label of ['Home', 'Security settings', 'Help centre']) {
       await expect(group.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
+    for (const hidden of ['Companies', 'Users', 'Devices']) {
+      await expect(group.getByRole('link', { name: hidden, exact: true })).toHaveCount(0);
+    }
 
     await openCompanyCard(appPage, alpha);
     await expect(sideNav(appPage).getByRole('list', { name: 'Workspace' }).getByRole('link')).toHaveText([
       'Overview',
       'Projects',
-      'Approvals',
       'Contacts',
     ]);
     await expect(
       sideNav(appPage).getByRole('list', { name: 'Daily Operations' }).getByRole('link'),
-    ).toHaveText(['Purchases', 'Sales', 'Expenses', 'Banking', 'Money In / Out & Journals']);
-    // Accountants administer the company in the two-role model.
-    await expect(sideNav(appPage).getByRole('button', { name: 'Settings & Setup' })).toBeVisible();
+    ).toHaveText([
+      'Purchases',
+      'Sales',
+      'Receivable & Payable',
+      'Expenses',
+      'Banking',
+      'Money In / Out & Journals',
+    ]);
     await openSideNavItem(appPage, 'Group', 'Security settings');
     await expect(appPage.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
     // Outside a company there is no current company to show.

@@ -32,7 +32,7 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
-import { findGroup, findPrimaryGroup } from '../chart/chart';
+import { findGroup, findPrimaryGroup, seedStarterLedgers } from '../chart/chart';
 import { listFinancialYears } from '../financial-years/years';
 import { DIMENSION_COLUMNS, rowDimensions, withTags } from '../dimensions/columns';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
@@ -255,11 +255,26 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
   app.get('/c/:companyId/ledgers', allowed('view'), async (request) => {
     const query = request.query as { balances?: string } | undefined;
     const includeBalances = query?.balances !== 'false' && query?.balances !== '0';
-    return withCompany(db, request.company!.id, async (tx) => {
-      const rows = await tx.select().from(ledgers).orderBy(asc(ledgers.name));
+    const companyId = request.company!.id;
+    return withCompany(db, companyId, async (tx) => {
+      let rows = await tx.select().from(ledgers).orderBy(asc(ledgers.name));
+      if (rows.length === 0) {
+        await seedStarterLedgers(tx, companyId);
+        rows = await tx.select().from(ledgers).orderBy(asc(ledgers.name));
+      }
       if (!includeBalances) {
         return rows.map((row) => toLedger(row));
       }
+      const balances = await ledgerBalances(tx);
+      return rows.map((row) => toLedger(row, balances.get(row.id)));
+    });
+  });
+
+  app.post('/c/:companyId/ledgers/ensure-defaults', allowed('create'), async (request) => {
+    const companyId = request.company!.id;
+    return withCompany(db, companyId, async (tx) => {
+      await seedStarterLedgers(tx, companyId);
+      const rows = await tx.select().from(ledgers).orderBy(asc(ledgers.name));
       const balances = await ledgerBalances(tx);
       return rows.map((row) => toLedger(row, balances.get(row.id)));
     });

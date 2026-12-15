@@ -54,26 +54,13 @@ test.describe('F2.11 TDS withholding on bills', () => {
   const invoiceNumber = `PRC/${randomDigits(5)}`;
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let rccWork: Ledger;
   let creditors: Ledger;
-  let inputGst: Ledger;
   let tdsPayable: Ledger;
   let bank: Ledger;
   let contractor: Party;
-
-  const approve = async (billId: string) => {
-    const bill = (await (
-      await accountantApi.get(`/api/c/${company.id}/bills/${billId}`)
-    ).json()) as Bill;
-    const response = await approverApi.post(
-      `/api/c/${company.id}/approvals/${bill.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(response.status()).toBe(200);
-  };
 
   test.beforeAll(async ({ playwright }) => {
     const login = async (user: TestUser) => {
@@ -92,9 +79,7 @@ test.describe('F2.11 TDS withholding on bills', () => {
     company = await createCompanyViaApi(ownerApi, 'TDS on bills');
     accountant = createUser('tds-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('tds-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -105,7 +90,6 @@ test.describe('F2.11 TDS withholding on bills', () => {
     };
     rccWork = await ledger('RCC subcontract work', 'expense');
     creditors = await ledger('Sundry creditors', 'liability');
-    inputGst = await ledger('Input GST', 'asset');
     tdsPayable = await ledger('TDS payable 194C', 'liability');
     bank = await ledger('ICICI current account', 'asset');
 
@@ -124,7 +108,6 @@ test.describe('F2.11 TDS withholding on bills', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('a bill with TDS shows gross, deduction and net, and credits the TDS ledger when posted', async ({
@@ -167,23 +150,9 @@ test.describe('F2.11 TDS withholding on bills', () => {
     await expect(totals.getByLabel('TDS deducted')).toHaveText(rupees(2_000));
     await expect(totals.getByLabel('Net payable')).toHaveText(rupees(116_000));
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
-    const billId = appPage.url().split('/').pop()!;
-    await approve(billId);
-    await appPage.reload();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
-
-    await appPage.getByRole('button', { name: 'Post bill' }).click();
-    const dialog = appPage.getByRole('dialog', { name: `Post bill ${invoiceNumber}` });
-    await chooseFrom(appPage, 'Supplier payable ledger', creditors.name);
-    await chooseFrom(appPage, 'Input GST ledger', inputGst.name);
-    await dialog.getByRole('button', { name: 'Post' }).click();
-    await expect(dialog.getByText('Choose the TDS payable ledger.')).toBeVisible();
-    await chooseFrom(appPage, 'TDS payable ledger', tdsPayable.name);
-    await dialog.getByRole('button', { name: 'Post' }).click();
-    await expect(dialog).toHaveCount(0);
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
+    await expect(appPage.getByRole('dialog', { name: /^Post bill/ })).toHaveCount(0);
     const payments = appPage.getByRole('region', { name: 'Payments' });
     await expect(payments.getByLabel('Remaining payable')).toHaveText(rupees(116_000));
 
@@ -191,9 +160,9 @@ test.describe('F2.11 TDS withholding on bills', () => {
     await openCompanySection(appPage, company, 'Ledgers');
     await appPage
       .getByRole('grid', { name: 'Ledgers' })
-      .getByRole('row', { name: new RegExp(tdsPayable.name) })
+      .getByRole('row', { name: /^TDS Payable/ })
       .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: tdsPayable.name })).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'TDS Payable' })).toBeVisible();
     await expect(appPage.getByLabel('Closing balance')).toHaveText(`${rupees(2_000)} Cr`);
     await expect(await payableToParty(appPage, company, contractor)).toHaveText(rupees(116_000));
   });
@@ -210,7 +179,6 @@ test.describe('F2.11 TDS withholding on bills', () => {
     await expect(row).toContainText(rupees(116_000));
 
     await appPage.getByLabel('UTR / reference number').fill('ICIC2026110300077');
-    await chooseFrom(appPage, 'Pay from', bank.name);
     await appPage.getByLabel(`Pay against ${invoiceNumber}`).fill('118000');
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(row).toContainText(`More than the ${rupees(116_000)} outstanding on this bill.`);
@@ -270,10 +238,6 @@ test.describe('F2.11 TDS withholding on bills', () => {
     expect(created.status()).toBe(201);
     const draft = (await created.json()) as Bill;
     expect(draft).toMatchObject({ totalPaise: 5_000_000, tdsPaise: 50_000, tdsRateBp: 100 });
-    expect(
-      (await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/submit`)).status(),
-    ).toBe(200);
-    await approve(draft.id);
 
     const post = (tdsLedgerId: string | null) =>
       accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {

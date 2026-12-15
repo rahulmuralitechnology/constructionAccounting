@@ -356,8 +356,8 @@ export function NotificationsPage() {
               </Typography>
               <PageHelpLine />
               <Typography variant="body2" color="text.secondary">
-                Overdue balances, pending approvals, low petty cash funds, and project budget
-                overruns across your permitted companies.
+                Overdue balances, low petty cash funds, and project budget overruns across your
+                permitted companies.
               </Typography>
             </Box>
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>

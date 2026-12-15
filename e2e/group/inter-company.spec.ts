@@ -28,12 +28,10 @@ test.describe('F7.01 Inter-company transactions', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let singleCompanyApi: APIRequestContext;
 
   let owner: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
   let singleUser: TestUser;
 
   let companyA: Company;
@@ -70,9 +68,6 @@ test.describe('F7.01 Inter-company transactions', () => {
     grantCompany(accountant.email, companyB.code, 'accountant');
     accountantApi = await login(accountant);
 
-    approver = createUser('ic-approver', { owner: true });
-    approverApi = await login(approver);
-
     singleUser = createUser('ic-single');
     grantCompany(singleUser.email, companyA.code, 'accountant');
     singleCompanyApi = await login(singleUser);
@@ -97,11 +92,10 @@ test.describe('F7.01 Inter-company transactions', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
     await singleCompanyApi.dispose();
   });
 
-  test('Ex 16 — ₹12,000 shared bill paid by A with ₹4,000 charged to B requires approval and links both companies', async ({
+  test('Ex 16 — ₹12,000 shared bill paid by A with ₹4,000 charged to B posts directly and links both companies', async ({
     appPage,
   }) => {
     // Single-company user cannot see Inter-company link and cannot create an inter-company doc.
@@ -125,7 +119,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     expect(forbiddenCreate.status()).toBe(403);
     await signOutUi(appPage);
 
-    // Dual-company Accountant creates Ex 16 shared expense draft and submits for approval.
+    // Dual-company Accountant creates Ex 16 shared expense draft and posts it directly.
     await signInUi(appPage, accountant);
     await openSideNavItem(appPage, 'Group', 'Inter-company');
     await expect(
@@ -183,7 +177,7 @@ test.describe('F7.01 Inter-company transactions', () => {
 
     await expect(detailDialog.getByLabel('Detail status')).toHaveText('Draft');
 
-    // Look up ID from API so we can assert server-side approval enforcement directly.
+    // Look up ID from API and verify single-company user cannot post it (403).
     const listRes = await accountantApi.get('/api/inter-company');
     expect(listRes.ok()).toBe(true);
     const createdRow = ((await listRes.json()) as { id: string; documentNumber: string }[]).find(
@@ -191,23 +185,12 @@ test.describe('F7.01 Inter-company transactions', () => {
     )!;
     expect(createdRow).toBeDefined();
 
-    // Draft cannot be approved directly before submission.
-    const skipSubmitRes = await approverApi.post(`/api/inter-company/${createdRow.id}/approve`);
-    expect(skipSubmitRes.status()).toBe(409);
-
-    // Submit for approval.
-    await detailDialog.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(detailDialog.getByLabel('Detail status')).toHaveText('Submitted');
-
-    // Accountant cannot approve (button hidden and API returns 403).
-    await expect(detailDialog.getByRole('button', { name: 'Approve & post' })).toHaveCount(0);
-    await expect(detailDialog.getByRole('alert', { name: 'Approval notice' })).toBeVisible();
-    const accountantApproveRes = await accountantApi.post(
-      `/api/inter-company/${createdRow.id}/approve`,
+    const singleCompanyPostRes = await singleCompanyApi.post(
+      `/api/inter-company/${createdRow.id}/post`,
     );
-    expect(accountantApproveRes.status()).toBe(403);
+    expect(singleCompanyPostRes.status()).toBe(403);
 
-    // Verify ZERO vouchers exist in Company A or Company B while status is Submitted.
+    // Verify ZERO vouchers exist in Company A or Company B while status is Draft.
     const vouchersABefore = (await (
       await ownerApi.get(`/api/c/${companyA.id}/vouchers`)
     ).json()) as Voucher[];
@@ -217,19 +200,8 @@ test.describe('F7.01 Inter-company transactions', () => {
     expect(vouchersABefore).toHaveLength(0);
     expect(vouchersBBefore).toHaveLength(0);
 
-    await detailDialog.getByRole('button', { name: 'Close' }).click();
-    await signOutUi(appPage);
-
-    // Dual-company Approver signs in, opens the submitted document, and approves & posts.
-    await signInUi(appPage, approver);
-    await openSideNavItem(appPage, 'Group', 'Inter-company');
-    const grid = appPage.getByRole('grid', { name: 'Inter-company transactions' });
-    await expect(grid.getByRole('row', { name: new RegExp(docNumber) })).toContainText('Submitted');
-    await grid.getByRole('gridcell', { name: docNumber }).click();
-
-    await expect(detailDialog).toBeVisible();
-    await expect(detailDialog.getByLabel('Detail status')).toHaveText('Submitted');
-    await detailDialog.getByRole('button', { name: 'Approve & post' }).click();
+    // Dual-company Accountant posts directly from the detail dialog.
+    await detailDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(detailDialog.getByLabel('Detail status')).toHaveText('Posted');
 
     const companyACard = detailDialog.getByLabel('Company A entries');
@@ -251,7 +223,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: sourceVoucherNumber }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     const linesA = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(linesA.getByRole('row', { name: new RegExp(electricityA.name) })).toContainText(
       formatPaise(800_000),
@@ -264,9 +236,6 @@ test.describe('F7.01 Inter-company transactions', () => {
     );
 
     // Verify Company A Accounts & Balance Sheet show Due from B receivable ₹4,000.00 Dr.
-    // Approver is an operational role (`Settings & Setup` / `Accounts` is hidden), so verify as Accountant.
-    await signOutUi(appPage);
-    await signInUi(appPage, accountant);
     await openCompanySection(appPage, companyA, 'Ledgers');
     const ledgersGridA = appPage.getByRole('grid', { name: 'Ledgers' });
     await expect(ledgersGridA.getByRole('row', { name: new RegExp(dueFromB.name) })).toContainText(
@@ -312,7 +281,7 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: targetVoucherNumber }),
     ).toBeVisible();
-    await expect(appPage.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Status')).toHaveText('Confirmed');
     const linesB = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(linesB.getByRole('row', { name: new RegExp(electricityB.name) })).toContainText(
       formatPaise(400_000),
@@ -320,13 +289,14 @@ test.describe('F7.01 Inter-company transactions', () => {
     await expect(linesB.getByRole('row', { name: new RegExp(dueToA.name) })).toContainText(
       formatPaise(400_000),
     );
+    await signOutUi(appPage);
   });
 
-  test('Rejection leaves zero posted vouchers and inter-company loan posts cleanly on Owner approval', async ({
+  test('Draft inter-company loan leaves zero posted vouchers until posted and updates balances on Owner post', async ({
     appPage,
   }) => {
-    // 1. Accountant creates and submits an inter-company Loan that Approver rejects.
-    const rejectCreate = await accountantApi.post('/api/inter-company', {
+    // 1. Accountant creates an inter-company Loan draft that stays unposted (zero ledger impact).
+    const draftCreate = await accountantApi.post('/api/inter-company', {
       data: {
         txnDate: todayInIndia(),
         txnType: 'loan',
@@ -338,39 +308,27 @@ test.describe('F7.01 Inter-company transactions', () => {
         sourceIntercompanyLedgerId: dueFromB.id,
         targetPrimaryLedgerId: bankB.id,
         targetIntercompanyLedgerId: dueToA.id,
-        narration: 'Loan to reject',
+        narration: 'Unposted draft loan',
       },
     });
-    expect(rejectCreate.status(), await rejectCreate.text()).toBe(201);
-    const toReject = (await rejectCreate.json()) as IntercompanyTransaction;
+    expect(draftCreate.status(), await draftCreate.text()).toBe(201);
+    const unpostedDraft = (await draftCreate.json()) as IntercompanyTransaction;
 
-    const rejectSubmit = await accountantApi.post(`/api/inter-company/${toReject.id}/submit`);
-    expect(rejectSubmit.status()).toBe(200);
-
-    await signInUi(appPage, approver);
-    await openSideNavItem(appPage, 'Group', 'Inter-company');
-    const grid = appPage.getByRole('grid', { name: 'Inter-company transactions' });
-    await grid.getByRole('gridcell', { name: toReject.documentNumber }).click();
-
-    const rejectDialog = appPage.getByRole('dialog', {
-      name: `${toReject.documentNumber} · Loan`,
-    });
-    await expect(rejectDialog).toBeVisible();
-    await rejectDialog.getByRole('button', { name: 'Reject' }).click();
-    await rejectDialog.getByLabel('Rejection reason').fill('Incorrect principal amount');
-    await rejectDialog.getByRole('button', { name: 'Confirm rejection' }).click();
-    await expect(rejectDialog.getByLabel('Detail status')).toHaveText('Rejected');
-    await expect(rejectDialog.getByRole('alert', { name: 'Rejection reason' })).toContainText(
-      'Incorrect principal amount',
-    );
-    await expect(rejectDialog.getByLabel('Company A entries')).toContainText('Not posted yet');
-    await expect(rejectDialog.getByLabel('Company B entries')).toContainText('Not posted yet');
-    await rejectDialog.getByRole('button', { name: 'Close' }).click();
-    await signOutUi(appPage);
-
-    // 2. Owner creates, submits, and approves an inter-company Loan of ₹25,000.00 through the UI.
     await signInUi(appPage, owner);
     await openSideNavItem(appPage, 'Group', 'Inter-company');
+    const grid = appPage.getByRole('grid', { name: 'Inter-company transactions' });
+    await grid.getByRole('gridcell', { name: unpostedDraft.documentNumber }).click();
+
+    const draftDialog = appPage.getByRole('dialog', {
+      name: `${unpostedDraft.documentNumber} · Loan`,
+    });
+    await expect(draftDialog).toBeVisible();
+    await expect(draftDialog.getByLabel('Detail status')).toHaveText('Draft');
+    await expect(draftDialog.getByLabel('Company A entries')).toContainText('Not posted yet');
+    await expect(draftDialog.getByLabel('Company B entries')).toContainText('Not posted yet');
+    await draftDialog.getByRole('button', { name: 'Close' }).click();
+
+    // 2. Owner creates and posts an inter-company Loan of ₹25,000.00 through the UI.
     await appPage.getByRole('button', { name: 'New inter-company transaction' }).click();
 
     const formDialog = appPage.getByRole('dialog', { name: 'New inter-company transaction' });
@@ -397,12 +355,11 @@ test.describe('F7.01 Inter-company transactions', () => {
 
     const loanDialog = appPage.getByRole('dialog', { name: /^IC-\d{5} · Loan$/ });
     await expect(loanDialog).toBeVisible();
-    await loanDialog.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(loanDialog.getByLabel('Detail status')).toHaveText('Submitted');
-    await loanDialog.getByRole('button', { name: 'Approve & post' }).click();
+    await expect(loanDialog.getByLabel('Detail status')).toHaveText('Draft');
+    await loanDialog.getByRole('button', { name: 'Post', exact: true }).click();
     await expect(loanDialog.getByLabel('Detail status')).toHaveText('Posted');
 
-    // Balances reflect Ex 16 (₹4,000) + Loan (₹25,000) = ₹29,000.00; rejection added ₹0.
+    // Balances reflect Ex 16 (₹4,000) + Loan (₹25,000) = ₹29,000.00; unposted draft added ₹0.
     await expect(loanDialog.getByLabel('Company A entries')).toContainText(
       `Current balance: ${formatPaise(2_900_000)} Dr`,
     );

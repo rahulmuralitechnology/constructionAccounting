@@ -5,7 +5,6 @@ import {
   todayInIndia,
   type Company,
   type FinancialYear,
-  type Invoice,
   type Ledger,
   type Party,
   type ProjectDetail,
@@ -24,13 +23,11 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
   let owner: TestUser;
   let pm: TestUser;
   let accountant: TestUser;
-  let approver: TestUser;
   let company: Company;
 
   let ownerApi: APIRequestContext;
   let pmApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let pmId: string;
   let txDate: string;
@@ -58,14 +55,12 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     company = await createCompanyViaApi(ownerApi, 'Milestone Billing');
 
     pm = createUser('f513-pm');
-    grantCompany(pm.email, company.code, 'accountant');
+    grantCompany(pm.email, company.code, 'project_manager');
     accountant = createUser('f513-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('f513-approver', { owner: true });
 
     pmApi = await login(pm);
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const pmSessionRes = await pmApi.get('/api/auth/session');
     expect(pmSessionRes.ok(), await pmSessionRes.text()).toBe(true);
@@ -97,30 +92,15 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     });
     expect(clientRes.status(), await clientRes.text()).toBe(201);
     client = (await clientRes.json()) as Party;
-
-    const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/invoice`, {
-      data: {
-        steps: [
-          {
-            name: 'Commercial approval',
-            approverRole: 'owner' as const,
-            minAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.status(), await wfRes.text()).toBe(200);
   });
 
   test.afterAll(async () => {
     await ownerApi.dispose();
     await pmApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
-  test('verifies Ex 10: ₹12,00,000 contract, 25% milestone approved -> ₹3,00,000 invoice + GST, blocks unapproved & >100%, updates profitability, and releases on rejection', async ({
+  test('verifies Ex 10: ₹12,00,000 contract, 25% milestone -> ₹3,00,000 invoice + GST, blocks >100%, updates profitability, and releases on draft deletion', async ({
     appPage,
   }) => {
     // 1. Create ₹12,00,000 fixed-price project with client and assign PM.
@@ -149,7 +129,7 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const milestoneSection = appPage.getByRole('region', {
-      name: 'Milestones & progress claims',
+      name: 'Milestones',
     });
     await expect(milestoneSection).toBeVisible();
     await expect(milestoneSection.getByLabel('Milestone contract value')).toHaveText(
@@ -224,39 +204,6 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
       `55% (${formatPaise(rupees(660_000))})`,
     );
 
-    // PM submits progress claim for Milestone 1.
-    await milestonesGrid
-      .getByRole('button', { name: 'Submit progress claim for Foundation & Plinth Completion' })
-      .click();
-    const claimDialog = appPage.getByRole('dialog', { name: 'Submit progress claim' });
-    await expect(claimDialog).toBeVisible();
-    await claimDialog
-      .getByLabel('Progress claim notes')
-      .fill('Plinth cube strength test passed; structural engineer sign-off attached');
-    await claimDialog.getByRole('button', { name: 'Submit claim' }).click();
-    await expect(claimDialog).toBeHidden();
-    await expect(milestonesGrid).toContainText('Claim submitted');
-
-    await signOutUi(appPage);
-
-    // 3. Approver signs in and approves ONLY Milestone 1 (leaving Milestone 2 Pending/unapproved).
-    await signInUi(appPage, approver);
-    await appPage.goto(`/c/${company.id}/projects/${projectId}`);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Clubhouse Lump-Sum Package' }),
-    ).toBeVisible();
-    await openWorkspaceTab(appPage, 'Billing & Revenue');
-
-    await appPage.getByRole('button', { name: 'Approve Foundation & Plinth Completion' }).click();
-    await expect(
-      appPage.getByRole('button', { name: 'Approve Foundation & Plinth Completion' }),
-    ).toBeHidden();
-    await expect(
-      appPage
-        .getByRole('region', { name: 'Milestones & progress claims' })
-        .getByRole('grid', { name: 'Milestones' }),
-    ).toContainText('Approved');
-
     await signOutUi(appPage);
 
     // Load IDs for API checks.
@@ -267,11 +214,10 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
       (m) => m.title === 'Foundation & Plinth Completion',
     )!;
     const milestone2 = latestProj.milestones!.find((m) => m.title === 'Superstructure Completion')!;
-    expect(milestone1.status).toBe('approved');
+    expect(milestone1.status).toBe('pending');
     expect(milestone2.status).toBe('pending');
 
-    // 4. Accountant signs in, verifies unapproved Milestone 2 cannot be billed (UI disabled + API 409),
-    //    then bills Milestone 1 (25% -> ₹3,00,000.00 pre-tax + 18% GST = ₹3,54,000.00).
+    // 3. Accountant signs in and bills Milestone 1 (25% -> ₹3,00,000.00 pre-tax + 18% GST = ₹3,54,000.00).
     await signInUi(appPage, accountant);
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await expect(
@@ -280,35 +226,13 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     await openWorkspaceTab(appPage, 'Billing & Revenue');
 
     const acctSection = appPage.getByRole('region', {
-      name: 'Milestones & progress claims',
+      name: 'Milestones',
     });
-    await expect(acctSection.getByLabel('Approved unbilled milestones')).toHaveText(
-      formatPaise(rupees(300_000)),
+    await expect(acctSection.getByLabel('Unbilled milestones')).toHaveText(
+      formatPaise(rupees(660_000)),
     );
 
-    // Unapproved Milestone 2 checkbox must be disabled.
-    await expect(
-      acctSection.getByRole('checkbox', {
-        name: 'Superstructure Completion unavailable for billing',
-      }),
-    ).toBeDisabled();
-
-    // API also rejects billing unapproved Milestone 2.
-    const unapprovedBillRes = await accountantApi.post(
-      `/api/c/${company.id}/projects/${projectId}/milestone-invoices`,
-      {
-        data: {
-          milestoneIds: [milestone2.id],
-          incomeLedgerId: revenueLedger.id,
-          taxRate: 18,
-          invoiceDate: txDate,
-          dueDate: txDate,
-        },
-      },
-    );
-    expect(unapprovedBillRes.status()).toBe(409);
-
-    // Select approved Milestone 1 (25%) and open billing dialog.
+    // Select Milestone 1 (25%) and open billing dialog.
     await acctSection
       .getByRole('checkbox', { name: 'Select Foundation & Plinth Completion' })
       .check();
@@ -344,7 +268,6 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
 
     // 5. Verify Milestone draft invoice page.
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const invoiceId = appPage.url().split('/invoices/')[1]!;
     const invoiceHeading = await appPage.getByRole('heading', { level: 1 }).innerText();
     const invoiceNumber = invoiceHeading.match(/INV-\d+/)![0];
 
@@ -398,20 +321,7 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     await expect(appPage.getByRole('heading', { level: 1, name: invoiceNumber })).toBeVisible();
     await expect(appPage.getByLabel('Amount before GST')).toHaveText(formatPaise(rupees(300_000)));
 
-    // 6. Submit, approve, and post invoice -> confirm F5.09 profitability reflects ₹3,00,000 billed & ₹9,00,000 unbilled.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedInv = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${invoiceId}`)
-    ).json()) as Invoice;
-    const approveInvRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedInv.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved milestone 1 claim' } },
-    );
-    expect(approveInvRes.status(), await approveInvRes.text()).toBe(200);
-
-    await appPage.reload();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
+    // 6. Post invoice -> confirm F5.09 profitability reflects ₹3,00,000 billed & ₹9,00,000 unbilled.
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
     await postDialog.getByLabel('Client receivable account').click();
@@ -441,7 +351,7 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
 
     await openWorkspaceTab(appPage, 'Billing & Revenue');
     const sectionAfterPost = appPage.getByRole('region', {
-      name: 'Milestones & progress claims',
+      name: 'Milestones',
     });
     await expect(sectionAfterPost.getByLabel('Billed milestones amount')).toHaveText(
       formatPaise(rupees(300_000)),
@@ -457,21 +367,11 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
       }),
     ).toBeDisabled();
 
-    // 7. Approve Milestone 2 (30% = ₹3,60,000), generate draft invoice, submit & reject -> unlocks back to Approved!
-    const approveM2Res = await approverApi.post(
-      `/api/c/${company.id}/projects/${projectId}/milestones/${milestone2.id}/approve`,
-    );
-    expect(approveM2Res.status(), await approveM2Res.text()).toBe(200);
-
-    await appPage.reload();
-    const gridBeforeM2Bill = appPage
-      .getByRole('region', { name: 'Milestones & progress claims' })
-      .getByRole('grid', { name: 'Milestones' });
-    await gridBeforeM2Bill
+    // 7. Generate draft invoice for Milestone 2 (30% = ₹3,60,000), delete draft -> unlocks back to Unbilled!
+    await gridAfterPost
       .getByRole('checkbox', { name: 'Select Superstructure Completion' })
       .check();
-    await appPage
-      .getByRole('region', { name: 'Milestones & progress claims' })
+    await sectionAfterPost
       .getByRole('button', { name: 'Bill selected milestones' })
       .click();
     const secondDialog = appPage.getByRole('dialog', { name: 'Create milestone invoice' });
@@ -482,25 +382,18 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     await appPage.getByRole('option', { name: revenueLedger.name }).click();
     await secondDialog.getByRole('button', { name: 'Create invoice' }).click();
     await expect(appPage).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
-    const secondInvoiceId = appPage.url().split('/invoices/')[1]!;
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submittedSecond = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${secondInvoiceId}`)
-    ).json()) as Invoice;
-
-    const rejectRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedSecond.approval!.id}/decisions`,
-      { data: { decision: 'reject', comment: 'Attach slab curing inspection sheet first' } },
-    );
-    expect(rejectRes.status(), await rejectRes.text()).toBe(200);
+    await appPage.getByRole('button', { name: 'Delete draft' }).click();
+    const deleteDialog = appPage.getByRole('dialog', { name: 'Delete draft invoice?' });
+    await expect(deleteDialog).toBeVisible();
+    await deleteDialog.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(appPage).toHaveURL(/\/invoices$/);
 
     await appPage.goto(`/c/${company.id}/projects/${projectId}`);
     await openWorkspaceTab(appPage, 'Billing & Revenue');
     await expect(
       appPage
-        .getByRole('region', { name: 'Milestones & progress claims' })
+        .getByRole('region', { name: 'Milestones' })
         .getByRole('checkbox', { name: 'Select Superstructure Completion' }),
     ).toBeEnabled();
 

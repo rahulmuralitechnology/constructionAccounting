@@ -228,13 +228,13 @@ export function ProfitabilitySection({
       value: formatPaise(profitability.contractValuePaise),
     },
     {
-      label: 'Approved variations',
-      basis: 'Approved and billed change orders',
+      label: 'Variations',
+      basis: 'Recorded and billed change orders',
       value: formatPaise(profitability.approvedVariationsPaise),
     },
     {
       label: 'Effective contract value',
-      basis: 'Base contract + approved variations',
+      basis: 'Base contract + variations',
       value: formatPaise(profitability.effectiveContractValuePaise),
     },
     {
@@ -318,7 +318,7 @@ export function ProfitabilitySection({
             Project profitability
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Pre-tax billed revenue net of credit notes against direct project costs and allocated
+            Billed revenue net of credit notes against direct project costs and allocated
             overheads.
           </Typography>
         </Box>

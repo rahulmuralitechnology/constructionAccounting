@@ -32,8 +32,6 @@ export interface UserRouteOptions {
 
 const roleValues = COMPANY_ROLES.map((role) => role.value) as [CompanyRole, ...CompanyRole[]];
 
-const approvalLimitSchema = z.number().int().min(0).max(10_000_000_000_000).nullable().optional();
-
 const inviteBody = z.object({
   email: z
     .email()
@@ -42,12 +40,10 @@ const inviteBody = z.object({
   displayName: z.string().trim().min(1).max(200),
   companyId: z.uuid(),
   role: z.enum(roleValues),
-  approvalLimitPaise: approvalLimitSchema,
 });
 const membershipBody = z.object({
   companyId: z.uuid(),
   role: z.enum(roleValues),
-  approvalLimitPaise: approvalLimitSchema,
 });
 const idParams = z.object({ id: z.uuid() });
 const membershipParams = z.object({ id: z.uuid(), companyId: z.uuid() });
@@ -87,7 +83,6 @@ async function loadUsers(
       companyCode: companies.code,
       companyName: companies.legalName,
       role: companyMembers.role,
-      approvalLimitPaise: companyMembers.approvalLimitPaise,
     })
     .from(companyMembers)
     .innerJoin(companies, eq(companies.id, companyMembers.companyId))
@@ -252,7 +247,6 @@ export function registerUserRoutes(app: FastifyInstance, options: UserRouteOptio
         userId,
         companyId: input.companyId,
         role: input.role,
-        approvalLimitPaise: input.approvalLimitPaise ?? null,
       });
       return issueInvitation(tx, userId, request.auth!.user.id);
     });
@@ -321,15 +315,11 @@ export function registerUserRoutes(app: FastifyInstance, options: UserRouteOptio
         userId: params.data.id,
         companyId: body.data.companyId,
         role: body.data.role,
-        approvalLimitPaise: body.data.approvalLimitPaise ?? null,
       })
       .onConflictDoUpdate({
         target: [companyMembers.userId, companyMembers.companyId],
         set: {
           role: body.data.role,
-          ...(body.data.approvalLimitPaise !== undefined
-            ? { approvalLimitPaise: body.data.approvalLimitPaise }
-            : {}),
         },
       });
     const [user] = await loadUsers(db, request.userScope!, params.data.id);

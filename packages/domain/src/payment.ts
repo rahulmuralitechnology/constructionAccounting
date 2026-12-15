@@ -89,8 +89,12 @@ export interface OpenBill {
   invoiceDate: IsoDate;
   dueDate: IsoDate;
   totalPaise: number;
+  paidPaise?: number;
   outstandingPaise: number;
   payableLedgerId: string;
+  projectName?: string | null;
+  totalLabours?: number | null;
+  totalHoursCenti?: number | null;
 }
 
 export type BillPaymentState = 'unpaid' | 'part_paid' | 'paid';

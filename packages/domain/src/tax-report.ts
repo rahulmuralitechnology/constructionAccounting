@@ -1043,9 +1043,6 @@ const inputDocTypeLabel = (type: TaxReportGstInputDocumentType): string => {
 const supplyTypeLabel = (interState: boolean): string =>
   interState ? 'Inter-state (IGST)' : 'Intra-state (CGST/SGST)';
 
-const placeOfSupplyLabel = (code: string, name: string | null): string =>
-  code ? (name ? `${code} · ${name}` : code) : '';
-
 function buildSummarySheetRows(
   report: TaxReport,
   formatAmount: (paise: number) => SpreadsheetCell,
@@ -1143,7 +1140,6 @@ function buildGstOutputSheetRows(
       'Parent Invoice',
       'Party',
       'GSTIN',
-      'Place of Supply',
       'Supply Type',
       'Taxable Value (INR)',
       'CGST (INR)',
@@ -1159,7 +1155,6 @@ function buildGstOutputSheetRows(
       row.parentDocumentNumber ?? '',
       row.partyName,
       row.gstin,
-      placeOfSupplyLabel(row.placeOfSupply, row.placeOfSupplyName),
       supplyTypeLabel(row.interState),
       formatAmount(row.taxablePaise),
       formatAmount(row.cgstPaise),
@@ -1170,7 +1165,6 @@ function buildGstOutputSheetRows(
     ]),
     [
       'Total GST Output',
-      '',
       '',
       '',
       '',
@@ -1199,7 +1193,6 @@ function buildGstInputSheetRows(
       'Parent Bill',
       'Party / Vendor',
       'GSTIN',
-      'Place of Supply',
       'Supply Type',
       'ITC Eligibility',
       'Ineligible Reason',
@@ -1217,7 +1210,6 @@ function buildGstInputSheetRows(
       row.parentDocumentNumber ?? '',
       row.partyName,
       row.gstin,
-      placeOfSupplyLabel(row.placeOfSupply, row.placeOfSupplyName),
       supplyTypeLabel(row.interState),
       row.inputTaxEligible ? 'Eligible' : 'Ineligible',
       row.inputTaxIneligibleReason,
@@ -1230,7 +1222,6 @@ function buildGstInputSheetRows(
     ]),
     [
       'Eligible ITC Subtotal',
-      '',
       '',
       '',
       '',
@@ -1254,7 +1245,6 @@ function buildGstInputSheetRows(
       '',
       '',
       '',
-      '',
       'Ineligible',
       '',
       formatAmount(report.gstInput.ineligible.taxablePaise),
@@ -1266,7 +1256,6 @@ function buildGstInputSheetRows(
     ],
     [
       'Total GST Input',
-      '',
       '',
       '',
       '',

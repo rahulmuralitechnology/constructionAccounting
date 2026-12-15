@@ -78,7 +78,7 @@ function sampleCompanyRecords(
         supplierInvoiceNumber: 'BILL-OTHER-4',
         partyName: 'SUP-02 · Deccan Steel',
         narration: 'TMT bars for Metro',
-        status: 'submitted',
+        status: 'draft',
         invoiceDate: '2026-10-09',
         totalPaise: 320_000,
         lines: [{ projectId: 'proj-2' }],
@@ -370,12 +370,38 @@ describe('global search domain', () => {
     const resultsB = searchCompanyRecords(sampleCompanyRecords(COMPANY_B), { query: 'Apex' });
 
     const merged = mergeGlobalSearchResults([resultsA, resultsB, resultsA], 'Apex');
-    // Deduplicated per (entityType, companyId, id)
+    // Clients remain scoped per company while repeated company hits are deduplicated.
+    expect(merged.filter((r) => r.entityType === 'party' && r.id === 'pty-cust')).toHaveLength(2);
     const keys = merged.map((r) => `${r.entityType}:${r.companyId}:${r.id}`);
     expect(new Set(keys).size).toBe(keys.length);
     // Exact/prefix party title ranks above invoice subtitle matches
     expect(merged[0]!.entityType).toBe('party');
     expect(merged.every((r) => r.companyId === 'comp-a' || r.companyId === 'comp-b')).toBe(true);
+
+    // Shared non-client contacts (suppliers/employees) appearing under multiple companies deduplicate to one hit.
+    const sharedSupplierA = searchCompanyRecords(sampleCompanyRecords(COMPANY_A), {
+      query: 'Sahyadri Aggregates',
+      types: ['party'],
+    });
+    const sharedSupplierB = searchCompanyRecords(sampleCompanyRecords(COMPANY_B), {
+      query: 'Sahyadri Aggregates',
+      types: ['party'],
+    });
+    const mergedShared = mergeGlobalSearchResults([sharedSupplierA, sharedSupplierB], 'Sahyadri Aggregates');
+    expect(mergedShared).toHaveLength(1);
+    expect(mergedShared[0]!.id).toBe('pty-sup');
+
+    const sharedEmpA = searchCompanyRecords(sampleCompanyRecords(COMPANY_A), {
+      query: 'Ramesh Kulkarni',
+      types: ['employee'],
+    });
+    const sharedEmpB = searchCompanyRecords(sampleCompanyRecords(COMPANY_B), {
+      query: 'Ramesh Kulkarni',
+      types: ['employee'],
+    });
+    const mergedEmp = mergeGlobalSearchResults([sharedEmpA, sharedEmpB], 'Ramesh Kulkarni');
+    expect(mergedEmp).toHaveLength(1);
+    expect(mergedEmp[0]!.id).toBe('pty-emp');
 
     // Covers all 7 SEARCH_ENTITY_TYPES
     expect(SEARCH_ENTITY_TYPES).toEqual([
@@ -560,7 +586,6 @@ describe('global search domain', () => {
           nettedPaise: 0,
           lines: [],
           createdAt: '2026-10-01T00:00:00.000Z',
-          approval: null,
           voucher: null,
           creditNotes: [],
           retentionReleases: [],
@@ -599,7 +624,6 @@ describe('global search domain', () => {
           nettedPaise: 0,
           lines: [],
           createdAt: '2026-10-01T00:00:00.000Z',
-          approval: null,
           voucher: null,
           creditNotes: [],
           retentionReleases: [],
@@ -622,8 +646,6 @@ describe('global search domain', () => {
       reimbursementPayments: [],
       pettyCashFunds: [],
       pettyCashAttachments: {},
-      approvalWorkflows: [],
-      approvalRequests: [],
       auditEntries: [],
     };
 

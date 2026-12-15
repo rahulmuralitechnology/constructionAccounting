@@ -12,11 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -88,12 +84,12 @@ test.describe('F4.12 Expense policy controls', () => {
   let accountantApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let gradeG1: EmployeeGrade;
   let employeeG1: Party;
   let travelLedger: Ledger;
   let lodgingLedger: Ledger;
   let suppliesLedger: Ledger;
+  let bankLedger: Ledger;
 
   test.beforeAll(async ({ playwright }) => {
     const login = async (user: TestUser) => {
@@ -114,7 +110,6 @@ test.describe('F4.12 Expense policy controls', () => {
 
     accountant = createUser('pol-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('pol-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -129,6 +124,7 @@ test.describe('F4.12 Expense policy controls', () => {
     travelLedger = await createLedger('Travel conveyance', 'expense');
     lodgingLedger = await createLedger('Lodging and hotel', 'expense');
     suppliesLedger = await createLedger('Site office supplies', 'expense');
+    bankLedger = await createLedger('HDFC policy account', 'asset');
 
     const gradeRes = await accountantApi.post(`/api/c/${company.id}/tada-grades`, {
       data: {
@@ -154,23 +150,6 @@ test.describe('F4.12 Expense policy controls', () => {
     });
     expect(empRes.status()).toBe(201);
     employeeG1 = (await empRes.json()) as Party;
-
-    for (const docType of ['claim', 'expense'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${docType}`, {
-        data: {
-          steps: [
-            {
-              name: 'Policy review approval',
-              approverRole: 'owner',
-              minAmountPaise: null,
-              maxAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.ok()).toBe(true);
-    }
   });
 
   test.afterAll(async () => {
@@ -178,9 +157,8 @@ test.describe('F4.12 Expense policy controls', () => {
     await accountantApi.dispose();
   });
 
-  test('claim missing required receipt cannot be submitted; over-limit claim with receipt submits and shows policy flag to approver', async ({
+  test('claim missing required receipt cannot be posted; over-limit claim with receipt posts and records policy flag', async ({
     appPage,
-    target,
   }) => {
     const pngBuffer = makeReceiptPng();
     const yearMonth = todayInIndia().slice(0, 7);
@@ -328,24 +306,29 @@ test.describe('F4.12 Expense policy controls', () => {
     await expect(savedLine2Row).not.toContainText('Over policy limit');
     await expect(savedLine2Row).not.toContainText('Receipt required');
 
-    // 5. Attempting to submit the claim missing a required receipt is blocked (HTTP 400 POLICY_VIOLATION).
-    // The desktop app talks to the server over its bridge, so the HTTP response is checked on web.
-    const blockedSubmitPromise =
-      target === 'web'
-        ? appPage.waitForResponse(
-            (res) => res.url().includes('/claims/') && res.url().endsWith('/submit'),
-          )
-        : null;
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    if (blockedSubmitPromise) {
-      const blockedSubmitRes = await blockedSubmitPromise;
-      expect(blockedSubmitRes.status()).toBe(400);
-      const blockedBody = (await blockedSubmitRes.json()) as { code: string; message: string };
-      expect(blockedBody.code).toBe('POLICY_VIOLATION');
-      expect(blockedBody.message).toContain(receiptReqMsg);
-    }
+    // 5. Attempting to post the claim missing a required receipt is blocked (HTTP 400 POLICY_VIOLATION).
+    await appPage.getByRole('button', { name: 'Post claim' }).click();
+    const blockedPostDialog = appPage.getByRole('dialog', {
+      name: `Post TA/DA claim ${claimNumber}`,
+    });
+    await blockedPostDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
 
-    await expect(appPage.getByRole('alert').filter({ hasText: receiptReqMsg }).first()).toBeVisible();
+    const blockedPostPromise = appPage.waitForResponse(
+      (res) => res.url().includes('/claims/') && res.url().endsWith('/post'),
+    );
+    await blockedPostDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    const blockedPostRes = await blockedPostPromise;
+    expect(blockedPostRes.status()).toBe(400);
+    const blockedBody = (await blockedPostRes.json()) as { code: string; message: string };
+    expect(blockedBody.code).toBe('POLICY_VIOLATION');
+    expect(blockedBody.message).toContain(receiptReqMsg);
+
+    await expect(
+      blockedPostDialog.getByRole('alert').filter({ hasText: receiptReqMsg }).first(),
+    ).toBeVisible();
+    await blockedPostDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(blockedPostDialog).toHaveCount(0);
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
 
     // 6. Attach hotel receipt to Line 1 -> mandatory receipt block clears, over-limit warning flag remains!
@@ -360,49 +343,28 @@ test.describe('F4.12 Expense policy controls', () => {
     await expect(detailPolicyAlert).toContainText(overLimitMsg);
     await expect(detailPolicyAlert).not.toContainText(receiptReqMsg);
 
-    // Submitting now succeeds even though Line 1 exceeds the ₹3,000 cap.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
+    // Posting now succeeds even though Line 1 exceeds the ₹3,000 cap.
+    await appPage.getByRole('button', { name: 'Post claim' }).click();
+    const postDialog = appPage.getByRole('dialog', {
+      name: `Post TA/DA claim ${claimNumber}`,
+    });
+    await postDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
+    await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(postDialog).toHaveCount(0);
+    await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
+    await expect(appPage.getByLabel('Policy flags', { exact: true })).toContainText(overLimitMsg);
 
     // Verify the Claims list also surfaces the Over policy limit chip.
     await appPage.getByRole('button', { name: 'All travel & site claims' }).click();
     const claimsGrid = appPage.getByRole('grid', { name: 'TA/DA claims' });
     const claimListRow = claimsGrid.getByRole('row', { name: new RegExp(claimNumber) });
     await expect(claimListRow).toContainText('Over policy limit');
-
-    // 7. Sign in as Approver -> verify policy flag is shown both in Approvals inbox AND on Claim review panel.
-    await signOutUi(appPage);
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-
-    const inboxGrid = appPage.getByRole('grid', { name: 'Approval inbox' });
-    const inboxRow = inboxGrid.getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(inboxRow).toContainText('Over policy limit');
-    await expect(inboxRow).toContainText('Drawer review required');
-
-    await inboxRow.getByText(claimNumber).first().click();
-    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
-    await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText(overLimitMsg);
-    await drawer.getByRole('link', { name: 'Open full document page' }).click();
-    await expect(drawer).toHaveCount(0);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: `Travel & site claim ${claimNumber}` }),
-    ).toBeVisible();
-    await expect(appPage.getByLabel('Policy flags', { exact: true })).toContainText(overLimitMsg);
-    await expect(appPage.getByLabel('Approval policy flags', { exact: true })).toContainText(
-      overLimitMsg,
-    );
-
-    await appPage.getByRole('button', { name: 'Approve' }).click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await approveDialog.getByLabel('Comment').fill('Approved exception for emergency site stay');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await signOutUi(appPage);
   });
 
-  test('office expense category policy blocks unreceipted submission and flags over-limit expense to approver', async ({ appPage, target }) => {
+  test('office expense category policy blocks unreceipted posting and flags over-limit expense', async ({
+    appPage,
+  }) => {
     const pngBuffer = makeReceiptPng();
 
     await signInUi(appPage, accountant);
@@ -437,16 +399,25 @@ test.describe('F4.12 Expense policy controls', () => {
     const expenseNumber = (await expHeading.textContent())!.replace('Office expense ', '').trim();
     await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
 
-    // Submitting without receipt is rejected with 400 POLICY_VIOLATION.
-    const blockedResPromise =
-      target === 'web'
-        ? appPage.waitForResponse(
-            (res) => res.url().includes('/expenses/') && res.url().endsWith('/submit'),
-          )
-        : null;
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    if (blockedResPromise) expect((await blockedResPromise).status()).toBe(400);
-    await expect(appPage.getByRole('alert').filter({ hasText: receiptReqMsg }).first()).toBeVisible();
+    // Posting without receipt is rejected with 400 POLICY_VIOLATION.
+    await appPage.getByRole('button', { name: 'Post expense' }).click();
+    const blockedExpDialog = appPage.getByRole('dialog', {
+      name: `Post office expense ${expenseNumber}`,
+    });
+    await blockedExpDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
+
+    const blockedResPromise = appPage.waitForResponse(
+      (res) => res.url().includes('/expenses/') && res.url().endsWith('/post'),
+    );
+    await blockedExpDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    const blockedRes = await blockedResPromise;
+    expect(blockedRes.status()).toBe(400);
+    await expect(
+      blockedExpDialog.getByRole('alert').filter({ hasText: receiptReqMsg }).first(),
+    ).toBeVisible();
+    await blockedExpDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(blockedExpDialog).toHaveCount(0);
     await expect(appPage.getByLabel('Expense status')).toHaveText('Draft');
 
     // Upload supporting receipt in Attachments -> mandatory receipt clears, over-limit warning stays.
@@ -462,37 +433,22 @@ test.describe('F4.12 Expense policy controls', () => {
       receiptReqMsg,
     );
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
-
-    // Approver sees policy flag in Approvals inbox and on OfficeExpensePage.
-    await signOutUi(appPage);
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(expenseNumber) });
-    await expect(inboxRow).toContainText('Over policy limit');
-    await expect(inboxRow).toContainText('Drawer review required');
-
-    await inboxRow.getByText(expenseNumber).first().click();
-    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
-    await expect(drawer).toBeVisible();
-    await expect(drawer).toContainText(overLimitMsg);
-    await drawer.getByRole('link', { name: 'Open full document page' }).click();
-    await expect(drawer).toHaveCount(0);
+    await appPage.getByRole('button', { name: 'Post expense' }).click();
+    const postExpDialog = appPage.getByRole('dialog', {
+      name: `Post office expense ${expenseNumber}`,
+    });
+    await postExpDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: `${bankLedger.name} (Asset)` }).click();
+    await postExpDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(postExpDialog).toHaveCount(0);
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
     await expect(appPage.getByLabel('Policy flags', { exact: true })).toContainText(overLimitMsg);
-    await expect(appPage.getByLabel('Approval policy flags', { exact: true })).toContainText(
-      overLimitMsg,
-    );
 
-    await appPage.getByRole('button', { name: 'Approve' }).click();
-    await appPage
-      .getByRole('dialog', { name: 'Approve expense' })
-      .getByRole('button', { name: 'Approve' })
-      .click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Approved');
-    await signOutUi(appPage);
+    await appPage.getByRole('button', { name: 'All office expenses' }).click();
+    await expect(
+      appPage
+        .getByRole('grid', { name: 'Office expenses' })
+        .getByRole('row', { name: new RegExp(expenseNumber) }),
+    ).toContainText('Over policy limit');
   });
 });

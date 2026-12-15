@@ -74,7 +74,6 @@ test.describe('F5.02 — Project cost tracking', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let accountant: TestUser;
 
   let company: Company;
@@ -128,27 +127,8 @@ test.describe('F5.02 — Project cost tracking', () => {
 
     accountant = createUser('f502-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('f502-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
-
-    for (const moduleName of ['bill', 'expense', 'claim'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${moduleName}`, {
-        data: {
-          steps: [
-            {
-              name: `${moduleName} review`,
-              approverRole: 'owner',
-              minAmountPaise: null,
-              maxAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.ok(), await wfRes.text()).toBe(true);
-    }
 
     const years = (await (
       await ownerApi.get(`/api/c/${company.id}/financial-years`)
@@ -314,21 +294,19 @@ test.describe('F5.02 — Project cost tracking', () => {
     });
     expect(otherBillRes.status(), await otherBillRes.text()).toBe(201);
     const otherBillDraft = (await otherBillRes.json()) as Bill;
-    const otherSub = await accountantApi.post(
-      `/api/c/${company.id}/bills/${otherBillDraft.id}/submit`,
-    );
-    expect(otherSub.ok(), await otherSub.text()).toBe(true);
-    const otherSubmitted = (await otherSub.json()) as Bill;
-    const otherApp = await approverApi.post(
-      `/api/c/${company.id}/approvals/${otherSubmitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved' } },
-    );
-    expect(otherApp.ok(), await otherApp.text()).toBe(true);
-    const otherPost = await accountantApi.post(
+    const otherPostRes = await accountantApi.post(
       `/api/c/${company.id}/bills/${otherBillDraft.id}/post`,
-      { data: { payableLedgerId: payableLedger.id, taxLedgerId: null, tdsLedgerId: null } },
+      {
+        data: {
+          payableLedgerId: payableLedger.id,
+          taxLedgerId: null,
+          tdsLedgerId: null,
+        },
+      },
     );
-    expect(otherPost.ok(), await otherPost.text()).toBe(true);
+    expect(otherPostRes.ok(), await otherPostRes.text()).toBe(true);
+    const otherLoaded = (await otherPostRes.json()) as Bill;
+    expect(otherLoaded.status).toBe('posted');
 
     // Create petty cash fund for BRG-01 / PIER-S and issue an initial ₹25,000 float.
     const fundRes = await ownerApi.post(`/api/c/${company.id}/petty-cash`, {
@@ -363,7 +341,6 @@ test.describe('F5.02 — Project cost tracking', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('excludes unposted draft documents, petty cash floats, and other projects from project costs', async ({
@@ -472,16 +449,6 @@ test.describe('F5.02 — Project cost tracking', () => {
       expect(createRes.status(), await createRes.text()).toBe(201);
       const draft = (await createRes.json()) as Bill;
 
-      const subRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/submit`);
-      expect(subRes.ok(), await subRes.text()).toBe(true);
-      const submitted = (await subRes.json()) as Bill;
-
-      const appRes = await approverApi.post(
-        `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved for cost tracking' } },
-      );
-      expect(appRes.ok(), await appRes.text()).toBe(true);
-
       const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${draft.id}/post`, {
         data: {
           payableLedgerId: payableLedger.id,
@@ -575,29 +542,10 @@ test.describe('F5.02 — Project cost tracking', () => {
     await expect(
       appPage.getByRole('heading', { level: 1, name: 'Bill AIS/2026/401' }),
     ).toBeVisible();
-    const equipmentBillId = appPage.url().split('/').at(-1)!;
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Submitted');
-
-    const submittedEquipBill = (await (
-      await accountantApi.get(`/api/c/${company.id}/bills/${equipmentBillId}`)
-    ).json()) as Bill;
-    const equipAppRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedEquipBill.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Equipment bill approved' } },
-    );
-    expect(equipAppRes.ok(), await equipAppRes.text()).toBe(true);
-
-    await appPage.reload();
-    await expect(appPage.getByLabel('Bill status')).toHaveText('Approved');
-    await appPage.getByRole('button', { name: 'Post bill' }).click();
-    const postDialog = appPage.getByRole('dialog', { name: 'Post bill AIS/2026/401' });
-    await expect(postDialog).toBeVisible();
-    await chooseFrom(postDialog, appPage, 'Supplier payable ledger', payableLedger.name);
-    await chooseFrom(postDialog, appPage, 'Input GST ledger', inputGstLedger.name);
-    await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Confirmed');
+    await expect(appPage.getByRole('dialog', { name: /^Post bill/ })).toHaveCount(0);
 
     // 5. Posted TA/DA claim on BRG-01 / PIER-N in Period 2: ₹6,800 Travel.
     const claimRes = await accountantApi.post(`/api/c/${company.id}/claims`, {
@@ -631,16 +579,6 @@ test.describe('F5.02 — Project cost tracking', () => {
     });
     expect(claimRes.status(), await claimRes.text()).toBe(201);
     const claimDraft = (await claimRes.json()) as ExpenseClaim;
-    const claimSubRes = await accountantApi.post(
-      `/api/c/${company.id}/claims/${claimDraft.id}/submit`,
-    );
-    expect(claimSubRes.ok(), await claimSubRes.text()).toBe(true);
-    const claimSubmitted = (await claimSubRes.json()) as ExpenseClaim;
-    const claimAppRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${claimSubmitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'TA/DA claim approved' } },
-    );
-    expect(claimAppRes.ok(), await claimAppRes.text()).toBe(true);
     const claimPostRes = await accountantApi.post(
       `/api/c/${company.id}/claims/${claimDraft.id}/post`,
       { data: { paidFromLedgerId: claimsPayableLedger.id } },

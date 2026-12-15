@@ -12,20 +12,17 @@ import type { ProjectStatus } from './project';
  * F5.13 Fixed / lump-sum and milestone billing (Req 7.5, Ex 10).
  *
  * Projects break a fixed/lump-sum contract value into ordered percentage milestones (in basis
- * points, where 2500 = 25%). Progress claims can be submitted against pending milestones,
- * approvers (`projects:approve`) approve milestones, and only approved unbilled milestones can be
- * converted into a `milestone` client invoice.
+ * points, where 2500 = 25%). Unbilled milestones can be converted directly into a `milestone`
+ * client invoice.
  */
 
 export const MAX_MILESTONE_PERCENTAGE_BP = 10_000;
 
-export const MILESTONE_STATUSES = ['pending', 'claim_submitted', 'approved', 'billed'] as const;
+export const MILESTONE_STATUSES = ['pending', 'billed'] as const;
 export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
 
 export const MILESTONE_STATUS_LABELS: Record<MilestoneStatus, string> = {
-  pending: 'Pending',
-  claim_submitted: 'Claim submitted',
-  approved: 'Approved',
+  pending: 'Unbilled',
   billed: 'Billed',
 };
 
@@ -41,12 +38,7 @@ export interface ProjectMilestone {
   /** Pre-tax amount in integer paise: round(contractValuePaise × percentageBp / 10000). */
   amountPaise: number;
   dueDate: IsoDate | null;
-  claimSubmittedAt: string | null;
-  claimNotes: string;
   status: MilestoneStatus;
-  approvedBy: string | null;
-  approvedByName?: string | null;
-  approvedAt: string | null;
   billedInvoiceId: string | null;
   billedInvoiceNumber: string | null;
   createdAt: string;
@@ -67,10 +59,6 @@ export interface NormalizedProjectMilestoneInput {
   description: string;
   percentageBp: number;
   dueDate: IsoDate | null;
-}
-
-export interface MilestoneClaimInput {
-  claimNotes?: string;
 }
 
 export interface MilestoneBillingInput {
@@ -122,10 +110,6 @@ export interface ProjectMilestoneSummary {
   unscheduledPaise: number;
   pendingCount: number;
   pendingPaise: number;
-  claimSubmittedCount: number;
-  claimSubmittedPaise: number;
-  approvedUnbilledCount: number;
-  approvedUnbilledPaise: number;
   billedCount: number;
   billedPaise: number;
   remainingUnbilledPaise: number;
@@ -170,12 +154,12 @@ export function parseMilestonePercentage(text: string): number {
   return Math.round(Number(cleaned) * 100);
 }
 
-/** True only when a milestone is approved, unbilled, and yields a positive amount. */
+/** True only when a milestone is unbilled and yields a positive amount. */
 export function isMilestoneEligibleForBilling(
   milestone: Pick<ProjectMilestone, 'status' | 'billedInvoiceId' | 'percentageBp' | 'amountPaise'>,
 ): boolean {
   return (
-    milestone.status === 'approved' &&
+    milestone.status === 'pending' &&
     !milestone.billedInvoiceId &&
     milestone.percentageBp > 0 &&
     milestone.amountPaise > 0
@@ -256,45 +240,6 @@ export function milestoneEditError(
   if (milestone.billedInvoiceId || milestone.status === 'billed') {
     return 'Billed milestones cannot be edited.';
   }
-  if (milestone.status === 'approved') {
-    return 'Approved milestones cannot be edited.';
-  }
-  return null;
-}
-
-export function milestoneClaimError(
-  milestone: Pick<ProjectMilestone, 'status' | 'billedInvoiceId'>,
-): string | null {
-  if (milestone.billedInvoiceId || milestone.status === 'billed') {
-    return 'This milestone is already billed.';
-  }
-  if (milestone.status === 'approved') {
-    return 'This milestone is already approved.';
-  }
-  if (milestone.status === 'claim_submitted') {
-    return 'A progress claim has already been submitted for this milestone.';
-  }
-  return null;
-}
-
-export function validateMilestoneClaim(input: MilestoneClaimInput): Record<string, string> {
-  const errors: Record<string, string> = {};
-  const notes = (input.claimNotes ?? '').trim();
-  if (notes.length > 500) {
-    errors.claimNotes = 'Use at most 500 characters.';
-  }
-  return errors;
-}
-
-export function milestoneApprovalError(
-  milestone: Pick<ProjectMilestone, 'status' | 'billedInvoiceId'>,
-): string | null {
-  if (milestone.billedInvoiceId || milestone.status === 'billed') {
-    return 'This milestone is already billed.';
-  }
-  if (milestone.status === 'approved') {
-    return 'This milestone is already approved.';
-  }
   return null;
 }
 
@@ -317,10 +262,6 @@ export function summarizeProjectMilestones(
   let totalScheduledPaise = 0;
   let pendingCount = 0;
   let pendingPaise = 0;
-  let claimSubmittedCount = 0;
-  let claimSubmittedPaise = 0;
-  let approvedUnbilledCount = 0;
-  let approvedUnbilledPaise = 0;
   let billedCount = 0;
   let billedPaise = 0;
 
@@ -331,12 +272,6 @@ export function summarizeProjectMilestones(
     if (m.billedInvoiceId || m.status === 'billed') {
       billedCount += 1;
       billedPaise += amount;
-    } else if (m.status === 'approved') {
-      approvedUnbilledCount += 1;
-      approvedUnbilledPaise += amount;
-    } else if (m.status === 'claim_submitted') {
-      claimSubmittedCount += 1;
-      claimSubmittedPaise += amount;
     } else {
       pendingCount += 1;
       pendingPaise += amount;
@@ -352,10 +287,6 @@ export function summarizeProjectMilestones(
     unscheduledPaise: Math.max(0, safeContract - totalScheduledPaise),
     pendingCount,
     pendingPaise,
-    claimSubmittedCount,
-    claimSubmittedPaise,
-    approvedUnbilledCount,
-    approvedUnbilledPaise,
     billedCount,
     billedPaise,
     remainingUnbilledPaise: Math.max(0, safeContract - billedPaise),
@@ -387,7 +318,7 @@ export function validateMilestoneSelection(
   let conflictMessage: string | null = null;
 
   if (milestoneIds.length === 0) {
-    fieldErrors.milestoneIds = 'Select at least one approved milestone to invoice.';
+    fieldErrors.milestoneIds = 'Select at least one milestone to invoice.';
     return { fieldErrors, conflictMessage, selectedMilestones: [] };
   }
 
@@ -415,11 +346,6 @@ export function validateMilestoneSelection(
   for (const milestone of selectedMilestones) {
     if (milestone.billedInvoiceId || milestone.status === 'billed') {
       conflictMessage = `Milestone #${milestone.sequenceNo} (${milestone.title}) has already been billed on ${milestone.billedInvoiceNumber ?? 'a client invoice'} and cannot be billed again.`;
-      fieldErrors.milestoneIds = conflictMessage;
-      break;
-    }
-    if (milestone.status !== 'approved') {
-      conflictMessage = `Milestone #${milestone.sequenceNo} (${milestone.title}) is ${MILESTONE_STATUS_LABELS[milestone.status].toLowerCase()} and must be approved before billing.`;
       fieldErrors.milestoneIds = conflictMessage;
       break;
     }

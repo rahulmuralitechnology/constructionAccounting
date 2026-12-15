@@ -17,7 +17,7 @@ export function PolicyFlagsAlert({
 
   const hasBlocking = flags.some((flag) => flag.severity === 'blocking');
   const title = hasBlocking
-    ? 'Expense policy violation — mandatory receipt required before submission'
+    ? 'Expense policy violation — mandatory receipt required before posting'
     : flags.length === 1
       ? 'Expense policy flag'
       : `Expense policy flags (${flags.length})`;

@@ -97,7 +97,6 @@ async function postSystemJournal(
   input: { date: string; narration: string; lines: VoucherLineInput[]; reversalOfId?: string },
 ) {
   const id = uuidv7();
-  const now = new Date();
   await tx.insert(vouchers).values({
     id,
     companyId,
@@ -107,12 +106,6 @@ async function postSystemJournal(
     narration: input.narration,
     createdBy: actor.id,
     reversalOfId: input.reversalOfId ?? null,
-    lateEntryReason: input.narration,
-    lateEntryRequestedBy: actor.displayName,
-    lateEntryRequestedById: actor.id,
-    lateEntryRequestedAt: now,
-    lateEntryApprovedBy: actor.displayName,
-    lateEntryApprovedAt: now,
   });
   await insertLines(tx, companyId, id, input.lines);
   await recordAudit(tx, {
@@ -161,7 +154,7 @@ export async function closeYear(
     .from(vouchers)
     .where(
       and(
-        inArray(vouchers.status, ['draft', 'submitted', 'approved']),
+        eq(vouchers.status, 'draft'),
         between(vouchers.voucherDate, year.startDate, year.endDate),
       ),
     );

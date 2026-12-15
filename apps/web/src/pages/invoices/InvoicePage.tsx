@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
   useLocation,
   useNavigate,
   useRevalidator,
+  useSearchParams,
 } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
@@ -32,36 +33,47 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import ReplayIcon from '@mui/icons-material/Replay';
+import ShareIcon from '@mui/icons-material/Share';
 import {
   BILLABLE_COST_SOURCE_LABELS,
+  buildStoredPeriodChronologicalRows,
   INVOICE_RECEIPT_STATE_LABELS,
   INVOICE_STATUS_LABELS,
   can,
+  closingBalanceLabel,
+  computePeriodStatementColumnTotals,
   formatBillingMarkupRate,
+  formatCpProfitLabel,
   formatIsoDate,
   formatMilestonePercentage,
   formatPaise,
+  formatPeriodProfitLabel,
   formatQuantity,
+  formatQuantityCompact,
   invoiceNetReceivable,
   invoiceOutstanding,
   invoiceReceiptState,
   invoiceRetentionHeld,
-  stateName,
+  paymentModeLabel,
   type AuditEntry,
   type CompanySummary,
   type DocumentTemplate,
   type Invoice,
   type Ledger,
+  type PaymentMode,
   type ReceiptSummary,
   type StoredDocument,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import {
   ApiError,
+  deleteInvoice,
+  ensureDefaultLedgers,
   getInvoiceAttachmentContent,
   postInvoice,
   uploadInvoiceAttachment,
@@ -75,19 +87,24 @@ import {
 } from '../../components/DocumentFlowStepper';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
-import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
+import { PrintDocumentDialog, type PrintDocumentExtraSection } from '../../components/PrintDocumentDialog';
 import {
+  NO_RECEIVABLE_LEDGER_TEXT,
+  NO_RETENTION_RECEIVABLE_LEDGER_TEXT,
+  filterReceivableLedgers,
+  filterRetentionReceivableLedgers,
   findOutputGstLedger,
   findReceivableLedger,
   findRetentionReceivableLedger,
 } from '../../components/defaultLedgers';
-import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
+// import { formatDocumentTaxLabel } from '../tax/taxCodeUtils';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { InvoiceReceiptsSection } from '../receipts/InvoiceReceiptsSection';
 import { CreditNotesSection } from './CreditNotesSection';
 import { InvoiceTotals } from './InvoiceTotals';
+import { PeriodBillingStatementSection } from './PeriodBillingStatementSection';
+import { ShareClientBillDialog } from './ShareClientBillDialog';
 import { RetentionSection } from './RetentionSection';
-import { CancelDraftButton } from '../../components/CancelDraftButton';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface InvoiceData {
@@ -96,7 +113,7 @@ export interface InvoiceData {
   history: AuditEntry[];
   attachments: StoredDocument[];
   userId: string;
-  /** Ledgers to post to; empty unless the invoice is approved and the user may post. */
+  /** Ledgers to post to; empty unless the user may post. */
   ledgers: Ledger[];
   /** Unallocated receipts for this customer, offered on posted unpaid invoices. */
   unallocatedReceipts: ReceiptSummary[];
@@ -124,21 +141,149 @@ export function InvoicePage() {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [shareOpen, setShareOpen] = useState(() => searchParams.get('share') === '1');
+  useEffect(() => {
+    if (searchParams.get('share') === '1') {
+      setShareOpen(true);
+    }
+  }, [searchParams]);
+  const handleCloseShare = () => {
+    setShareOpen(false);
+    if (searchParams.has('share')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('share');
+      setSearchParams(next, { replace: true });
+    }
+  };
+  const pb = invoice.periodBilling;
+  const periodChronRows = pb
+    ? buildStoredPeriodChronologicalRows(pb, invoice, invoice.creditNotes)
+    : [];
+  const periodColTotals = pb
+    ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes)
+    : null;
+  const periodExtraSections: PrintDocumentExtraSection[] = pb
+    ? [
+        ...(pb.deferredItems.length > 0
+          ? [
+              {
+                title: `Not Billed — Moved to Next Month (${formatPaise(pb.amountNotBilledPaise)})`,
+                columns: [
+                  { header: 'Date' },
+                  { header: 'Category' },
+                  { header: 'Particulars' },
+                  { header: 'Qty / Unit' },
+                  { header: 'Next Month Note' },
+                  { header: 'Amount', align: 'right' as const },
+                ],
+                rows: pb.deferredItems.map((item) => [
+                  formatIsoDate(item.entryDate),
+                  item.categoryLabel,
+                  item.description,
+                  item.quantityLabel || '',
+                  item.deferralNote || 'Moved to next month',
+                  formatPaise(item.baseAmountPaise),
+                ]),
+              },
+            ]
+          : []),
+        ...(pb.payments.length > 0
+          ? [
+              {
+                title: 'Interim Client Payments Received',
+                columns: [
+                  { header: 'Date' },
+                  { header: 'Voucher / Reference' },
+                  { header: 'Mode' },
+                  { header: 'Applied Amount', align: 'right' as const },
+                ],
+                rows: pb.payments.map((pay) => [
+                  formatIsoDate(pay.receiptDate),
+                  pay.voucherNumber || pay.reference || 'Receipt',
+                  paymentModeLabel(pay.mode as PaymentMode),
+                  formatPaise(pay.appliedPaise),
+                ]),
+              },
+            ]
+          : []),
+        ...((pb.unbilledAttendance?.length ?? 0) > 0
+          ? [
+              {
+                title: 'Unbilled Site Work / Attendance Log (During Period)',
+                columns: [
+                  { header: 'Date' },
+                  { header: 'Activity' },
+                  { header: 'Contractor' },
+                  { header: 'Qty / Unit' },
+                  { header: 'Hours', align: 'right' as const },
+                  { header: 'Notes' },
+                ],
+                rows: (pb.unbilledAttendance ?? []).map((att) => [
+                  formatIsoDate(att.workDate),
+                  att.activity,
+                  att.contractorName,
+                  att.quantityLabel,
+                  att.hoursCenti > 0 ? formatQuantityCompact(att.hoursCenti * 10) : '—',
+                  att.notes || '—',
+                ]),
+              },
+            ]
+          : []),
+        ...((pb.labourBreakdown?.length ?? 0) > 0
+          ? [
+              {
+                title: 'Labour Attendance & Wage Breakdown',
+                columns: [
+                  { header: 'Date' },
+                  { header: 'Contractor' },
+                  { header: 'Activity' },
+                  { header: 'Qty / Unit' },
+                  { header: 'Amount', align: 'right' as const },
+                  { header: 'Notes' },
+                ],
+                rows: (pb.labourBreakdown ?? []).map((row) => [
+                  formatIsoDate(row.workDate),
+                  row.contractorName,
+                  row.activity,
+                  row.quantityLabel,
+                  formatPaise(row.amountPaise),
+                  row.notes || '—',
+                ]),
+              },
+            ]
+          : []),
+      ]
+    : [];
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
   const [error, setError] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [cancellingFix, setCancellingFix] = useState(false);
   const invoicesPath = `/c/${company.id}/invoices`;
-  const canPostNow =
-    invoice.status !== 'posted' &&
-    invoice.status !== 'rejected' &&
-    can(company.role, 'accounting', 'post');
+
+  async function handleDeleteDraft() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteInvoice(company.id, invoice.id);
+      navigate(invoicesPath, {
+        replace: true,
+        state: { notice: `Draft invoice ${invoice.invoiceNumber} deleted.` },
+      });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
 
   const remainingReceivable = invoiceOutstanding(invoice);
   const invoiceSettled = invoice.status === 'posted' && remainingReceivable <= 0;
-  const invoiceActiveStep = invoice.status !== 'posted' ? 0 : invoiceSettled ? 3 : 2;
+  const invoiceActiveStep = invoice.status === 'draft' ? 0 : invoiceSettled ? 3 : 2;
   const canCancelAndFix =
     !isOfflinePostingBlocked &&
     invoice.status === 'posted' &&
@@ -225,13 +370,7 @@ export function InvoicePage() {
                   status={invoice.status}
                   label={INVOICE_STATUS_LABELS[invoice.status]}
                 />
-                <Chip
-                  aria-label="Supply type"
-                  size="small"
-                  variant="outlined"
-                  color={invoice.interState ? 'info' : 'default'}
-                  label={invoice.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
-                />
+                {/* Supply type chip hidden — tax features disabled */}
                 {invoice.billingMode === 'agreed_rate' && (
                   <Chip
                     aria-label="Billing mode"
@@ -257,6 +396,15 @@ export function InvoicePage() {
                     color="primary"
                     variant="outlined"
                     label="Variation invoice"
+                  />
+                )}
+                {invoice.billingMode === 'project_period' && (
+                  <Chip
+                    aria-label="Billing mode"
+                    size="small"
+                    color="primary"
+                    variant="outlined"
+                    label="Project period bill"
                   />
                 )}
                 {invoice.status === 'posted' && (
@@ -285,83 +433,229 @@ export function InvoicePage() {
               useFlexGap
               sx={{ flexWrap: 'wrap', alignItems: 'center' }}
             >
+              <Button
+                variant="contained"
+                startIcon={<ShareIcon />}
+                onClick={() => setShareOpen(true)}
+              >
+                Share Client Bill
+              </Button>
               <PrintDocumentDialog
                 company={company}
                 documentType="invoice"
                 documentId={invoice.id}
-                documentTitle="Tax Invoice"
+                documentTitle={
+                  pb
+                    ? pb.periodBillNo
+                      ? `Account Statement — Bill No. ${pb.periodBillNo}`
+                      : 'Account Statement'
+                    : 'Invoice'
+                }
+                preserveDocumentTitle={Boolean(pb)}
+                tableTitle={pb ? 'Chronological running balance' : undefined}
                 documentNumber={invoice.invoiceNumber}
                 documentDate={formatIsoDate(invoice.invoiceDate)}
                 dueDate={formatIsoDate(invoice.dueDate)}
                 statusLabel={INVOICE_STATUS_LABELS[invoice.status]}
                 partyLabel="Bill To"
                 partyName={invoice.partyName}
-                partyGstin={invoice.customerGstin}
-                companyGstin={invoice.companyGstin}
                 bankDetails={bankDetails}
                 projectLabel={invoice.projectName}
                 reference={invoice.voucher?.number}
                 narration={invoice.narration}
                 template={template}
                 metadata={[
-                  {
-                    label: 'Place of supply',
-                    value: invoice.placeOfSupply
-                      ? (stateName(invoice.placeOfSupply) ?? invoice.placeOfSupply)
-                      : 'Not recorded',
-                  },
-                  {
-                    label: 'Supply type',
-                    value: invoice.interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)',
-                  },
                   ...(invoice.siteName ? [{ label: 'Site', value: invoice.siteName }] : []),
-                ]}
-                columns={[
-                  { header: '#' },
-                  { header: 'Work or item' },
-                  { header: 'Income ledger' },
-                  { header: 'Quantity', align: 'right' },
-                  { header: 'Rate', align: 'right' },
-                  { header: 'Amount', align: 'right' },
-                  { header: 'GST', align: 'right' },
-                ]}
-                rows={invoice.lines.map((line) => [
-                  String(line.lineNo),
-                  line.description,
-                  line.ledgerName,
-                  formatQuantity(line.quantityMilli),
-                  formatPaise(line.ratePaise),
-                  formatPaise(line.amountPaise),
-                  `${formatPaise(line.taxPaise)} (${formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})`,
-                ])}
-                summaryLines={[
-                  { label: 'Amount before GST', value: formatPaise(invoice.subtotalPaise) },
-                  ...(invoice.interState
-                    ? [{ label: 'IGST', value: formatPaise(invoice.igstPaise) }]
-                    : [
-                        { label: 'CGST', value: formatPaise(invoice.cgstPaise) },
-                        { label: 'SGST', value: formatPaise(invoice.sgstPaise) },
-                      ]),
-                  { label: 'Total GST', value: formatPaise(invoice.taxPaise) },
-                  {
-                    label: 'Invoice total',
-                    value: formatPaise(invoice.totalPaise),
-                    bold: invoice.retentionPaise <= 0,
-                  },
-                  ...(invoice.retentionPaise > 0
+                  ...(pb
                     ? [
-                        { label: 'Retention holdback', value: formatPaise(invoice.retentionPaise) },
                         {
-                          label: 'Net due now',
-                          value: formatPaise(invoiceNetReceivable(invoice)),
-                          bold: true,
+                          label: 'Place',
+                          value: invoice.projectLocation || invoice.siteName || '—',
+                        },
+                        {
+                          label: 'Consultant',
+                          value: company.legalName,
+                        },
+                        {
+                          label: 'Billing period',
+                          value: `${formatIsoDate(pb.periodFrom)} to ${formatIsoDate(pb.periodTo)}`,
+                        },
+                        {
+                          label: 'C/P',
+                          value: formatCpProfitLabel(
+                            pb.profitMode,
+                            pb.totalProfitType,
+                            pb.effectiveProfitRateBp,
+                            pb.baseBilledPaise,
+                          ),
                         },
                       ]
                     : []),
                 ]}
+                columns={
+                  pb
+                    ? [
+                        { header: 'Sl. No.' },
+                        { header: 'Date' },
+                        { header: 'Particulars' },
+                        { header: 'Qty / Unit' },
+                        { header: 'Debit (+)', align: 'right' },
+                        { header: 'Credit (-)', align: 'right' },
+                        { header: 'Running balance', align: 'right' },
+                      ]
+                    : [
+                        { header: '#' },
+                        { header: 'Work or item' },
+                        { header: 'Income ledger' },
+                        { header: 'Quantity', align: 'right' },
+                        { header: 'Rate', align: 'right' },
+                        { header: 'Amount', align: 'right' },
+                      ]
+                }
+                rows={
+                  pb
+                    ? periodChronRows.map((row) => [
+                        row.slNo !== null ? String(row.slNo) : '—',
+                        formatIsoDate(row.date),
+                        row.label,
+                        row.quantityLabel || '',
+                        row.debitPaise > 0 ? formatPaise(row.debitPaise) : '—',
+                        row.creditPaise > 0 ? formatPaise(row.creditPaise) : '—',
+                        formatPaise(row.runningBalancePaise),
+                      ])
+                    : invoice.lines.map((line) => [
+                        String(line.lineNo),
+                        line.description,
+                        line.ledgerName,
+                        formatQuantity(line.quantityMilli),
+                        formatPaise(line.ratePaise),
+                        formatPaise(line.amountPaise),
+                      ])
+                }
+                tableFooterRows={
+                  pb && periodColTotals
+                    ? [
+                        [
+                          '',
+                          '',
+                          'TOTAL',
+                          '',
+                          formatPaise(periodColTotals.totalDebitPaise),
+                          formatPaise(periodColTotals.totalCreditPaise),
+                          formatPaise(periodColTotals.closingBalancePaise),
+                        ],
+                      ]
+                    : undefined
+                }
+                summaryLines={
+                  pb && periodColTotals
+                    ? [
+                        {
+                          label: 'Total this month bill',
+                          value: formatPaise(pb.baseBilledPaise),
+                        },
+                        {
+                          label: formatPeriodProfitLabel(
+                            pb.profitMode,
+                            pb.totalProfitType,
+                            pb.effectiveProfitRateBp,
+                          ),
+                          value: formatPaise(pb.profitPaise),
+                        },
+                        { label: "This month's bill total", value: formatPaise(invoice.totalPaise) },
+                        ...(invoice.retentionPaise > 0
+                          ? [
+                              {
+                                label: 'Retention holdback',
+                                value: formatPaise(invoice.retentionPaise),
+                              },
+                              {
+                                label: 'Net due now',
+                                value: formatPaise(invoiceNetReceivable(invoice)),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: 'Opening balance (prev closing)',
+                          value: formatPaise(pb.openingBalancePaise),
+                        },
+                        {
+                          label: 'Total amount (Bill + Profit +/- Opening)',
+                          value: formatPaise(pb.totalAmountWithOpeningPaise),
+                          bold: true,
+                        },
+                        {
+                          label: 'Less: Received amount',
+                          value:
+                            pb.advanceAdjustedPaise > 0
+                              ? `-${formatPaise(pb.advanceAdjustedPaise)}`
+                              : formatPaise(0),
+                        },
+                        ...(periodColTotals.creditNotesPaise > 0
+                          ? [
+                              {
+                                label: 'Less: Credit notes',
+                                value: `-${formatPaise(periodColTotals.creditNotesPaise)}`,
+                              },
+                            ]
+                          : []),
+                        {
+                          label: `Closing balance / Next month opening (${closingBalanceLabel(periodColTotals.closingBalancePaise)})`,
+                          value: formatPaise(periodColTotals.closingBalancePaise),
+                          bold: true,
+                        },
+                        ...(pb.amountNotBilledPaise > 0
+                          ? [
+                              {
+                                label: 'Amount not billed (moved to next month)',
+                                value: formatPaise(pb.amountNotBilledPaise),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: 'Total Billed to Date',
+                          value: formatPaise(pb.cumulativeBilledPaise ?? pb.amountBilledTotalPaise),
+                        },
+                        {
+                          label: 'Total Received / Credits to Date',
+                          value: formatPaise(
+                            pb.cumulativeReceivedPaise ??
+                              pb.advanceAdjustedPaise + periodColTotals.creditNotesPaise,
+                          ),
+                        },
+                        {
+                          label: 'Cumulative Net Balance',
+                          value: formatPaise(
+                            pb.cumulativeNetBalancePaise ?? periodColTotals.closingBalancePaise,
+                          ),
+                          bold: true,
+                        },
+                      ]
+                    : [
+                        {
+                          label: 'Invoice total',
+                          value: formatPaise(invoice.totalPaise),
+                          bold: invoice.retentionPaise <= 0,
+                        },
+                        ...(invoice.retentionPaise > 0
+                          ? [
+                              {
+                                label: 'Retention holdback',
+                                value: formatPaise(invoice.retentionPaise),
+                              },
+                              {
+                                label: 'Net due now',
+                                value: formatPaise(invoiceNetReceivable(invoice)),
+                                bold: true,
+                              },
+                            ]
+                          : []),
+                      ]
+                }
+                extraSections={periodExtraSections}
                 onExported={() => void revalidator.revalidate()}
               />
-              {canPostNow && (
+              {invoice.status === 'draft' && can(company.role, 'accounting', 'post') && (
                 <Button
                   variant="contained"
                   startIcon={<PostAddIcon />}
@@ -381,23 +675,26 @@ export function InvoicePage() {
                   Cancel &amp; Fix Entry
                 </Button>
               )}
-              {canPostNow && (
-                <CancelDraftButton
-                  companyId={company.id}
-                  kind="invoices"
-                  id={invoice.id}
-                  onError={setError}
-                />
-              )}
-              {invoice.status !== 'posted' && can(company.role, 'accounting', 'edit') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly}
-                  onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
-                >
-                  Edit invoice
-                </Button>
+              {invoice.status === 'draft' && can(company.role, 'accounting', 'edit') && (
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={isOfflineReadOnly}
+                    onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
+                  >
+                    Edit invoice
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={isOfflineReadOnly || deleting}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete draft
+                  </Button>
+                </>
               )}
             </Stack>
           </Stack>
@@ -426,20 +723,18 @@ export function InvoicePage() {
         <DocumentFlowStepper
           steps={STANDARD_LIFECYCLE_STEPS}
           activeStep={invoiceActiveStep}
-          errorStep={invoice.status === 'rejected' ? 0 : null}
           statusSummary={
             reversedBy
               ? `Cancelled by reversal voucher ${reversedBy.number ?? ''}.`
-              : invoice.status === 'rejected'
-                ? 'Cancelled. Edit it to bring it back.'
-                : invoice.status !== 'posted'
-                  ? 'Draft saved. Confirm (Post to accounts) to record it in the ledgers.'
-                  : invoiceSettled
-                    ? 'Confirmed (Posted to accounts) and settled in full.'
-                    : `Confirmed (Posted to accounts). ${formatPaise(remainingReceivable)} remaining to collect.`
+              : invoice.status === 'draft'
+                ? 'Draft saved. Confirm (Post to accounts) when ready to record it in the ledgers.'
+                : invoiceSettled
+                  ? 'Confirmed (Posted to accounts) and settled in full.'
+                  : `Confirmed (Posted to accounts). ${formatPaise(remainingReceivable)} remaining to collect.`
           }
           nextAction={
-            reversedBy ? undefined : canPostNow ? (
+            reversedBy ? undefined : invoice.status === 'draft' &&
+              can(company.role, 'accounting', 'post') ? (
               <Button
                 variant="contained"
                 size="small"
@@ -470,7 +765,10 @@ export function InvoicePage() {
           linkedDocs={linkedDocs}
         />
 
-        {invoice.status === 'draft' && invoice.billedCosts && invoice.billedCosts.length > 0 && (
+        {invoice.status === 'draft' &&
+          invoice.billingMode !== 'project_period' &&
+          invoice.billedCosts &&
+          invoice.billedCosts.length > 0 && (
           <Alert
             severity="info"
             aria-label={
@@ -480,25 +778,26 @@ export function InvoicePage() {
             }
           >
             {invoice.billingMode === 'cost_plus' || (invoice.markupPaise ?? 0) > 0
-              ? `This cost-plus invoice was generated from ${invoice.billedCosts.length} approved ${
+              ? `This cost-plus invoice was generated from ${invoice.billedCosts.length} ${
                   invoice.billedCosts.length === 1 ? 'billable cost' : 'billable costs'
-                } plus ${formatPaise(invoice.markupPaise ?? 0)} markup. Those cost records are locked to this invoice; cancelling this draft releases them back to unbilled.`
-              : `This invoice was generated from ${invoice.billedCosts.length} approved ${
+                } plus ${formatPaise(invoice.markupPaise ?? 0)} markup. Those cost records are locked to this invoice; deleting this draft releases them back to unbilled.`
+              : `This invoice was generated from ${invoice.billedCosts.length} ${
                   invoice.billedCosts.length === 1 ? 'billable cost' : 'billable costs'
-                }. Those cost records are locked to this invoice; cancelling this draft releases them back to unbilled.`}
+                }. Those cost records are locked to this invoice; deleting this draft releases them back to unbilled.`}
           </Alert>
         )}
         {invoice.status === 'draft' &&
+          invoice.billingMode !== 'project_period' &&
           (invoice.billingMode === 'agreed_rate' ||
             (invoice.billedWorkEntries && invoice.billedWorkEntries.length > 0)) && (
             <Alert severity="info" aria-label="Agreed-rate billing draft notice">
               {`This agreed-rate invoice was generated from ${
                 invoice.billedWorkEntries?.length ?? invoice.lines.length
-              } approved work ${
+              } work ${
                 (invoice.billedWorkEntries?.length ?? invoice.lines.length) === 1
                   ? 'entry'
                   : 'entries'
-              }. Quantities and rates are locked to those work entries; cancelling this draft releases them back to unbilled.`}
+              }. Quantities and rates are locked to those work entries; deleting this draft releases them back to unbilled.`}
             </Alert>
           )}
         {invoice.status === 'draft' &&
@@ -507,11 +806,11 @@ export function InvoicePage() {
             <Alert severity="info" aria-label="Milestone billing draft notice">
               {`This milestone invoice was generated from ${
                 invoice.billedMilestones?.length ?? invoice.lines.length
-              } approved ${
+              } ${
                 (invoice.billedMilestones?.length ?? invoice.lines.length) === 1
                   ? 'milestone'
                   : 'milestones'
-              }. Milestone amounts are locked to those contract milestones; cancelling this draft releases them back to approved.`}
+              }. Milestone amounts are locked to those contract milestones; deleting this draft releases them back to pending.`}
             </Alert>
           )}
         {invoice.status === 'draft' &&
@@ -520,36 +819,33 @@ export function InvoicePage() {
             <Alert severity="info" aria-label="Variation billing draft notice">
               {`This variation invoice was generated from ${
                 invoice.billedVariations?.length ?? invoice.lines.length
-              } approved ${
+              } ${
                 (invoice.billedVariations?.length ?? invoice.lines.length) === 1
                   ? 'variation'
                   : 'variations'
-              }. Line quantities and amounts are locked to those approved variations; cancelling this draft releases them back to approved.`}
+              }. Line quantities and amounts are locked to those variations; deleting this draft releases them back to active.`}
             </Alert>
           )}
+
+        {invoice.status === 'draft' && invoice.periodBilling && (
+          <Alert severity="info" aria-label="Project period billing draft notice">
+            {`This project period bill (${formatIsoDate(invoice.periodBilling.periodFrom)} to ${formatIsoDate(invoice.periodBilling.periodTo)}) locks ${invoice.periodBilling.billedItems.length} billed ${
+              invoice.periodBilling.billedItems.length === 1 ? 'entry' : 'entries'
+            }. ${invoice.periodBilling.deferredItems.length} deferred ${
+              invoice.periodBilling.deferredItems.length === 1 ? 'entry remains' : 'entries remain'
+            } unbilled for the next period; deleting this draft releases the billed entries back to unbilled.`}
+          </Alert>
+        )}
 
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
             <Detail label="Client" value={invoice.partyName} />
-            <Detail
-              label="Client GSTIN"
-              value={invoice.customerGstin || 'Unregistered / Not recorded'}
-            />
-            {invoice.companyGstin && <Detail label="Company GSTIN" value={invoice.companyGstin} />}
+            {/* GSTIN & Taxable value details hidden — tax features disabled */}
             <Detail label="Invoice date" value={formatIsoDate(invoice.invoiceDate)} />
             <Detail label="Due date" value={formatIsoDate(invoice.dueDate)} />
-            <Detail
-              label="Place of supply"
-              value={
-                invoice.placeOfSupply
-                  ? (stateName(invoice.placeOfSupply) ?? invoice.placeOfSupply)
-                  : 'Not recorded'
-              }
-            />
-            <Detail label="Taxable value" value={formatPaise(invoice.subtotalPaise)} />
             {invoice.projectName && <Detail label="Project" value={invoice.projectName} />}
             {invoice.siteName && <Detail label="Site" value={invoice.siteName} />}
-            {(invoice.markupPaise ?? 0) > 0 && (
+            {(invoice.markupPaise ?? 0) > 0 && invoice.billingMode !== 'project_period' && (
               <Detail
                 label="Cost-plus markup"
                 value={
@@ -557,6 +853,12 @@ export function InvoicePage() {
                     ? `${formatBillingMarkupRate(invoice.billingMarkupRateBp ?? 0)} (${formatPaise(invoice.markupPaise!)})`
                     : `Fixed (${formatPaise(invoice.markupPaise!)})`
                 }
+              />
+            )}
+            {invoice.periodBilling && (
+              <Detail
+                label="Billing period"
+                value={`${formatIsoDate(invoice.periodBilling.periodFrom)} – ${formatIsoDate(invoice.periodBilling.periodTo)}`}
               />
             )}
             {invoice.narration && <Detail label="Narration" value={invoice.narration} />}
@@ -591,7 +893,7 @@ export function InvoicePage() {
                   <TableCell align="right">Quantity</TableCell>
                   <TableCell align="right">Rate</TableCell>
                   <TableCell align="right">Amount</TableCell>
-                  <TableCell align="right">GST</TableCell>
+                  {/* GST column hidden — tax features disabled */}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -603,15 +905,7 @@ export function InvoicePage() {
                     <TableCell align="right">{formatQuantity(line.quantityMilli)}</TableCell>
                     <TableCell align="right">{formatPaise(line.ratePaise)}</TableCell>
                     <TableCell align="right">{formatPaise(line.amountPaise)}</TableCell>
-                    <TableCell align="right">
-                      {formatPaise(line.taxPaise)} (
-                      {formatDocumentTaxLabel(line.taxRate, line.taxRateBp)})
-                      {line.taxCodeCode && (
-                        <Typography variant="caption" color="text.secondary" component="div">
-                          {line.taxCodeCode}
-                        </Typography>
-                      )}
-                    </TableCell>
+                    {/* GST cell hidden — tax features disabled */}
                   </TableRow>
                 ))}
               </TableBody>
@@ -702,7 +996,7 @@ export function InvoicePage() {
                         align="right"
                         sx={{ fontWeight: 600, color: 'text.primary' }}
                       >
-                        Pre-tax invoice subtotal
+                        Invoice subtotal
                       </TableCell>
                       <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
                         {formatPaise(invoice.subtotalPaise)}
@@ -751,7 +1045,7 @@ export function InvoicePage() {
                     <TableCell>Site</TableCell>
                     <TableCell align="right">Quantity</TableCell>
                     <TableCell align="right">Agreed rate</TableCell>
-                    <TableCell align="right">Pre-tax amount</TableCell>
+                    <TableCell align="right">Amount</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -776,7 +1070,7 @@ export function InvoicePage() {
                       align="right"
                       sx={{ fontWeight: 600, color: 'text.primary' }}
                     >
-                      Pre-tax invoice subtotal
+                      Invoice subtotal
                     </TableCell>
                     <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
                       {formatPaise(invoice.subtotalPaise)}
@@ -820,10 +1114,9 @@ export function InvoicePage() {
                   <TableRow>
                     <TableCell>#</TableCell>
                     <TableCell>Milestone</TableCell>
-                    <TableCell>Progress claim notes</TableCell>
                     <TableCell>Due date</TableCell>
                     <TableCell align="right">Share (%)</TableCell>
-                    <TableCell align="right">Pre-tax amount</TableCell>
+                    <TableCell align="right">Amount</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -831,7 +1124,6 @@ export function InvoicePage() {
                     <TableRow key={milestone.id}>
                       <TableCell>{milestone.sequenceNo}</TableCell>
                       <TableCell>{milestone.title}</TableCell>
-                      <TableCell>{milestone.claimNotes || '—'}</TableCell>
                       <TableCell>
                         {milestone.dueDate ? formatIsoDate(milestone.dueDate) : '—'}
                       </TableCell>
@@ -847,11 +1139,11 @@ export function InvoicePage() {
                 <TableFooter>
                   <TableRow>
                     <TableCell
-                      colSpan={5}
+                      colSpan={4}
                       align="right"
                       sx={{ fontWeight: 600, color: 'text.primary' }}
                     >
-                      Pre-tax invoice subtotal
+                      Invoice subtotal
                     </TableCell>
                     <TableCell
                       align="right"
@@ -904,7 +1196,7 @@ export function InvoicePage() {
                     <TableCell>Date</TableCell>
                     <TableCell>Variation</TableCell>
                     <TableCell>Description</TableCell>
-                    <TableCell align="right">Pre-tax amount</TableCell>
+                    <TableCell align="right">Amount</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -927,7 +1219,7 @@ export function InvoicePage() {
                       align="right"
                       sx={{ fontWeight: 600, color: 'text.primary' }}
                     >
-                      Pre-tax invoice subtotal
+                      Invoice subtotal
                     </TableCell>
                     <TableCell
                       align="right"
@@ -944,6 +1236,18 @@ export function InvoicePage() {
               </Table>
             </TableContainer>
           </Paper>
+        )}
+
+        {invoice.periodBilling && (
+          <PeriodBillingStatementSection
+            companyId={company.id}
+            company={company}
+            invoice={invoice}
+            template={template}
+            bankDetails={bankDetails}
+            onShared={() => void revalidator.revalidate()}
+            onOpenShare={() => setShareOpen(true)}
+          />
         )}
 
         {invoice.retentionPaise > 0 && (
@@ -1039,6 +1343,41 @@ export function InvoicePage() {
           }}
         />
       )}
+      <ShareClientBillDialog
+        open={shareOpen}
+        onClose={handleCloseShare}
+        company={company}
+        invoice={invoice}
+        template={template}
+        bankDetails={bankDetails}
+        onShared={() => void revalidator.revalidate()}
+      />
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        aria-labelledby="delete-draft-invoice-title"
+      >
+        <DialogTitle id="delete-draft-invoice-title">Delete draft invoice?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Deleting {invoice.invoiceNumber} removes this draft and releases any linked billable
+            costs, milestones, variations, or work entries back to unbilled.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDeleteDraft()}
+          >
+            {deleting ? 'Deleting…' : 'Delete draft'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Snackbar
         open={Boolean(notice)}
         autoHideDuration={4000}
@@ -1062,21 +1401,55 @@ function PostInvoiceDialog({
   onClose: () => void;
   onPosted: (invoice: Invoice) => Promise<void>;
 }) {
-  const assets = ledgers.filter((ledger) => ledger.nature === 'asset');
-  const liabilities = ledgers.filter((ledger) => ledger.nature === 'liability');
+  const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(ledgers);
+  useEffect(() => {
+    setAvailableLedgers(ledgers);
+  }, [ledgers]);
+
+  const receivableLedgers = filterReceivableLedgers(availableLedgers);
+  const retentionLedgers = filterRetentionReceivableLedgers(availableLedgers);
+  const liabilities = availableLedgers.filter((ledger) => ledger.nature === 'liability');
   const [receivable, setReceivable] = useState<Ledger | null>(null);
   const [retention, setRetention] = useState<Ledger | null>(null);
   const [tax, setTax] = useState<Ledger | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [resolvingDefaults, setResolvingDefaults] = useState(false);
 
-  const recommendedReceivable = findReceivableLedger(ledgers);
-  const recommendedTax = invoice.taxPaise > 0 ? findOutputGstLedger(ledgers) : null;
-  const recommendedRetention =
-    invoice.retentionPaise > 0 ? findRetentionReceivableLedger(ledgers) : null;
-  const hasRecommended = Boolean(recommendedReceivable || recommendedTax || recommendedRetention);
+  const needsTax = invoice.taxPaise > 0;
+  const needsRetention = invoice.retentionPaise > 0;
 
-  function applyRecommended() {
+  async function applyRecommended() {
+    let sourceLedgers = availableLedgers;
+    const missingRequired =
+      !findReceivableLedger(sourceLedgers) ||
+      (needsTax && !findOutputGstLedger(sourceLedgers)) ||
+      (needsRetention && !findRetentionReceivableLedger(sourceLedgers));
+
+    if (missingRequired) {
+      setResolvingDefaults(true);
+      setErrors({});
+      try {
+        sourceLedgers = await ensureDefaultLedgers(company.id);
+        setAvailableLedgers(sourceLedgers);
+      } catch (err) {
+        setErrors(
+          err instanceof ApiError
+            ? { ...err.fieldErrors, form: err.message }
+            : { form: UNREACHABLE },
+        );
+        setResolvingDefaults(false);
+        return;
+      }
+      setResolvingDefaults(false);
+    }
+
+    const recommendedReceivable = findReceivableLedger(sourceLedgers);
+    const recommendedTax = needsTax ? findOutputGstLedger(sourceLedgers) : null;
+    const recommendedRetention = needsRetention
+      ? findRetentionReceivableLedger(sourceLedgers)
+      : null;
+
     if (recommendedReceivable) setReceivable(recommendedReceivable);
     if (recommendedTax) setTax(recommendedTax);
     if (recommendedRetention) setRetention(recommendedRetention);
@@ -1118,15 +1491,19 @@ function PostInvoiceDialog({
             , credits each line&apos;s income ledger
             {invoice.taxPaise > 0 ? ` and ${formatPaise(invoice.taxPaise)} to output GST` : ''}.
           </DialogContentText>
-          {hasRecommended && (
-            <Box>
-              <Button size="small" variant="outlined" onClick={applyRecommended} disabled={busy}>
-                Use recommended accounts
-              </Button>
-            </Box>
-          )}
+          <Box>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => void applyRecommended()}
+              disabled={busy || resolvingDefaults}
+            >
+              Use recommended accounts
+            </Button>
+          </Box>
           <Autocomplete
-            options={assets}
+            options={receivableLedgers}
+            noOptionsText={NO_RECEIVABLE_LEDGER_TEXT}
             value={receivable}
             onChange={(_, next) => setReceivable(next)}
             getOptionLabel={(ledger) => ledger.name}
@@ -1143,7 +1520,8 @@ function PostInvoiceDialog({
           />
           {invoice.retentionPaise > 0 && (
             <Autocomplete
-              options={assets}
+              options={retentionLedgers}
+              noOptionsText={NO_RETENTION_RECEIVABLE_LEDGER_TEXT}
               value={retention}
               onChange={(_, next) => setRetention(next)}
               getOptionLabel={(ledger) => ledger.name}

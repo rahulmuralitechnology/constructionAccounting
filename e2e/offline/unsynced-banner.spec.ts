@@ -119,7 +119,6 @@ test.describe('F3.09 Unsynced data banner on reports', () => {
           data: {
             companyId: company.id,
             role: 'accountant',
-            approvalLimitPaise: rupees(50_000),
           },
         });
         expect(memberRes.status(), await memberRes.text()).toBe(200);

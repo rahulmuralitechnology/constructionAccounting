@@ -42,7 +42,6 @@ test.describe('F6.08 TDS configuration and summaries', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
 
@@ -55,15 +54,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
   let alphaContractor: Party;
   let betaContractor: Party;
 
-  const submitApproveAndPost = async (billId: string, hasGst: boolean, hasTds: boolean) => {
-    const submitRes = await accountantApi.post(`/api/c/${company.id}/bills/${billId}/submit`);
-    expect(submitRes.status(), await submitRes.text()).toBe(200);
-    const submitted = (await submitRes.json()) as Bill;
-    const approveRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approveRes.status(), await approveRes.text()).toBe(200);
+  const postBill = async (billId: string, hasGst: boolean, hasTds: boolean) => {
     const postRes = await accountantApi.post(`/api/c/${company.id}/bills/${billId}/post`, {
       data: {
         payableLedgerId: creditorsLedger.id,
@@ -94,10 +85,8 @@ test.describe('F6.08 TDS configuration and summaries', () => {
 
     accountant = createUser('tds-cfg-acct');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('tds-cfg-appr', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const createLedger = async (name: string, nature: 'expense' | 'liability' | 'asset') => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -136,7 +125,6 @@ test.describe('F6.08 TDS configuration and summaries', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('configures TDS sections with rates & thresholds and assigns party default section', async ({
@@ -230,7 +218,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: 'Bill AC/001' })).toBeVisible();
     await expect(appPage.getByLabel('TDS', { exact: true })).toHaveCount(0);
     const bill1Id = appPage.url().split('/').pop()!;
-    await submitApproveAndPost(bill1Id, true, false);
+    await postBill(bill1Id, true, false);
 
     // 2. Post Bills 2 & 3 for Alpha (₹25,000 each -> cumulative prior FY gross = ₹75,000, still below ₹1,00,000).
     for (const [invNo, date] of [
@@ -259,7 +247,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
       });
       expect(createRes.status(), await createRes.text()).toBe(201);
       const created = (await createRes.json()) as Bill;
-      await submitApproveAndPost(created.id, true, false);
+      await postBill(created.id, true, false);
     }
 
     // 3. Bill 4 for Alpha via UI: ₹20,000 stays below (cumulative ₹95,000), then ₹28,000 crosses
@@ -294,7 +282,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: 'Bill AC/004' })).toBeVisible();
     await expect(totals.getByLabel('TDS deducted')).toHaveText(rupees(560));
     const bill4Id = appPage.url().split('/').pop()!;
-    await submitApproveAndPost(bill4Id, true, true);
+    await postBill(bill4Id, true, true);
 
     // 4. Bill for Beta Earthmovers via UI: ₹40,000 crosses single-bill threshold ₹30,000 -> 2% = ₹800.
     await openCompanySection(appPage, company, 'Purchase Bills');
@@ -318,7 +306,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     await appPage.getByRole('button', { name: 'Save bill' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Bill BE/001' })).toBeVisible();
     const betaBillId = appPage.url().split('/').pop()!;
-    await submitApproveAndPost(betaBillId, true, true);
+    await postBill(betaBillId, true, true);
 
     // 5. Post a 194J consultancy bill for Alpha (₹50,000 @ 10% = ₹5,000 TDS) to verify multi-section summaries.
     const jBillRes = await accountantApi.post(`/api/c/${company.id}/bills`, {
@@ -343,7 +331,7 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     });
     expect(jBillRes.status(), await jBillRes.text()).toBe(201);
     const jBill = (await jBillRes.json()) as Bill;
-    await submitApproveAndPost(jBill.id, true, true);
+    await postBill(jBill.id, true, true);
   });
 
   test('party-wise TDS summary totals match posted bills and support filtering & bill links', async ({

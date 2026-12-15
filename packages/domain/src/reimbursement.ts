@@ -28,7 +28,7 @@ export interface PayableClaim {
   purpose: string;
   origin: string;
   destination: string;
-  status: 'approved' | 'posted';
+  status: 'draft' | 'posted';
   totalPaise: number;
   advanceAppliedPaise: number;
   payablePaise: number;
@@ -82,9 +82,9 @@ export interface EmployeeReimbursementInput {
   reference: string;
   /** Cash or bank asset ledger from which the reimbursement is paid. */
   paidFromLedgerId: string;
-  /** Optional employee payable liability ledger used to accrue unposted approved claims before paying. */
+  /** Optional employee payable liability ledger used to accrue unposted draft claims before paying. */
   payableLedgerId?: string | null;
-  /** Default expense ledger for lines on unposted approved claims that lack an assigned ledger. */
+  /** Default expense ledger for lines on unposted draft claims that lack an assigned ledger. */
   defaultExpenseLedgerId?: string | null;
   narration?: string;
   /** One or more open payable claims of this employee to pay in full. */
@@ -126,7 +126,7 @@ export function nextReimbursementNumber(existing: readonly string[]): string {
 
 /**
  * Returns true when an out-of-pocket TA/DA claim still has a positive net amount owed to the employee:
- * - `'approved'` claims awaiting posting/payment (`totalPaise - advanceAppliedPaise > 0`), or
+ * - `'draft'` claims awaiting posting/payment (`totalPaise - advanceAppliedPaise > 0`), or
  * - `'posted'` claims accrued against an employee payable liability ledger (claims posted directly
  *   against a Cash/Bank asset ledger in F4.04 were already paid out of Cash/Bank when posted).
  */
@@ -139,7 +139,7 @@ export function isClaimReimbursementPayable(claim: {
 }): boolean {
   const payablePaise = claimSettlementPayablePaise(claim);
   if (payablePaise <= 0) return false;
-  if (claim.status === 'approved') return true;
+  if (claim.status === 'draft') return true;
   if (claim.status === 'posted') {
     return (claim.paidFromLedgerNature ?? 'liability') === 'liability';
   }
@@ -314,7 +314,7 @@ export function validateEmployeeReimbursement(
         errors.paymentDate =
           'Payment date cannot be earlier than the travel start date of a selected claim.';
       }
-      if (claim.status === 'approved' && claim.anyLineMissingLedger) {
+      if (claim.status === 'draft' && claim.anyLineMissingLedger) {
         needsDefaultExpenseLedger = true;
       }
       totalPaise += claim.payablePaise;
@@ -347,7 +347,7 @@ export interface ReimbursementPaymentPostingClaim {
   payablePaise: number;
   /** Liability ledger where this claim's payable is accrued (either previously posted or newly accrued). */
   payableLedgerId: string | null;
-  /** Direct expense lines when paying an approved claim in one step without accruing to a liability ledger. */
+  /** Direct expense lines when paying a draft claim in one step without accruing to a liability ledger. */
   directExpenseLines?: {
     departmentId: string | null;
     projectId: string | null;
@@ -359,7 +359,7 @@ export interface ReimbursementPaymentPostingClaim {
 /**
  * Builds the balanced payment voucher (`PV/...`) lines for an employee reimbursement:
  * - Debits each accrued liability payable ledger against `employeeId` (clearing the employee's Party Ledger payable)
- * - Debits expense lines directly if an approved claim is paid without a liability accrual step
+ * - Debits expense lines directly if a draft claim is paid without a liability accrual step
  * - Credits the Cash/Bank (`asset`) ledger for the total reimbursement paid
  */
 export function reimbursementPaymentPostingLines(params: {

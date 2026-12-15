@@ -45,7 +45,6 @@ test.describe('F2.15 Customer receipts and allocation', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let revenue: Ledger;
@@ -58,7 +57,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
   let first: Invoice;
   let second: Invoice;
 
-  /** A one-line invoice for `amount` rupees without GST, taken through approval and posting. */
+  /** A one-line invoice for `amount` rupees without GST, posted directly. */
   const postedInvoice = async (party: Party, amount: number) => {
     const created = await accountantApi.post(`/api/c/${company.id}/invoices`, {
       data: {
@@ -82,16 +81,8 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     });
     expect(created.status()).toBe(201);
     const invoice = (await created.json()) as Invoice;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/submit`)
-    ).json()) as Invoice;
-    const approved = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approved.status()).toBe(200);
     const posted = await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/post`, {
-      data: { receivableLedgerId: debtors.id, taxLedgerId: null },
+      data: { receivableLedgerId: debtors.id, taxLedgerId: null, retentionLedgerId: null },
     });
     expect(posted.status()).toBe(200);
     return (await posted.json()) as Invoice;
@@ -114,9 +105,7 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     company = await createCompanyViaApi(ownerApi, 'Customer receipts');
     accountant = createUser('rcpt-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('rcpt-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -146,7 +135,6 @@ test.describe('F2.15 Customer receipts and allocation', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('Ex 14: ₹75,000 received on a ₹2,00,000 invoice leaves ₹1,25,000 receivable', async ({

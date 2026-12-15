@@ -17,7 +17,6 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { postDraftVoucherPageWithApproval } from '../support/approvals';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
@@ -135,7 +134,6 @@ test.describe('F3.07 Offline time limits', () => {
         data: {
           companyId: company.id,
           role: 'accountant',
-          approvalLimitPaise: rupees(100_000),
         },
       });
       expect(memberRes.status(), await memberRes.text()).toBe(200);
@@ -419,7 +417,7 @@ test.describe('F3.07 Offline time limits', () => {
         await expect(page.getByRole('button', { name: 'Delete draft' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
 
-        // Purchase Bills & attachments: readable, but New purchase bill / Edit bill / Submit / Upload are disabled.
+        // Purchase Bills & attachments: readable, but New purchase bill / Edit bill / Confirm / Upload are disabled.
         await openCompanySection(page, company, 'Purchase Bills');
         await expect(page.getByRole('button', { name: 'New purchase bill' })).toBeDisabled();
         await page
@@ -430,7 +428,7 @@ test.describe('F3.07 Offline time limits', () => {
           page.getByRole('heading', { level: 1, name: `Bill ${seededBill.supplierInvoiceNumber}` }),
         ).toBeVisible();
         await expect(page.getByRole('button', { name: 'Edit bill' })).toBeDisabled();
-        await expect(page.getByRole('button', { name: 'Submit for approval' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Confirm (Post to accounts)' })).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Upload document' })).toBeDisabled();
 
         // Client invoices: New client invoice is disabled.
@@ -518,8 +516,9 @@ test.describe('F3.07 Offline time limits', () => {
           .getByRole('row', { name: new RegExp(day7DraftNarration) })
           .click();
         await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
-        // Online, an accountant's draft goes to the Owner for approval before it posts.
-        await postDraftVoucherPageWithApproval(page, ownerApi, company.id);
+        await expect(page.getByRole('button', { name: 'Post voucher' })).toBeEnabled();
+        await page.getByRole('button', { name: 'Post voucher' }).click();
+        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
       } finally {
         await desktop.close();
       }

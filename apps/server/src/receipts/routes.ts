@@ -37,7 +37,6 @@ import {
   type ReceiptSummary,
 } from '@ledgerworks/domain';
 import type { Database, FileStore } from '../services';
-import { findReceiptBillLockInTx } from '../client-bills/lock';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import {
   decodeUpload,
@@ -64,7 +63,7 @@ const allocationItem = z.object({
 
 const receiptBody = z.object({
   partyId: z.string().max(100).default(''),
-  projectId: z.string().max(100).nullable().default(null),
+  projectId: z.string().max(100).nullable().optional(),
   receiptDate: z.string().max(30).default(''),
   mode: z.string().max(30).default(''),
   reference: z.string().max(200).default(''),
@@ -86,7 +85,6 @@ const attachmentParams = receiptParams.extend({ attachmentId: z.uuid() });
 const openInvoicesQuery = z.object({ partyId: z.uuid() });
 const listReceiptsQuery = z.object({
   partyId: z.uuid().optional(),
-  projectId: z.uuid().optional(),
   unallocatedOnly: z.enum(['true', 'false']).optional(),
 });
 
@@ -129,14 +127,15 @@ function parseReceipt(body: unknown): ReceiptInput {
     };
   }
   const rawChequeDate = parsed.data.chequeDate?.trim() || null;
+  const rawProjectId = parsed.data.projectId?.trim() || null;
   return {
     ...parsed.data,
+    projectId: rawProjectId,
     mode: parsed.data.mode as ReceiptInput['mode'],
     reference: parsed.data.reference.trim(),
     bankReference: parsed.data.bankReference.trim(),
     chequeDate: parsed.data.mode === 'cheque' ? rawChequeDate : null,
     receivableLedgerId: parsed.data.receivableLedgerId || null,
-    projectId: parsed.data.projectId?.trim() || null,
     narration: parsed.data.narration.trim(),
   };
 }
@@ -286,7 +285,7 @@ const toSummary = ({
   id: receipt.id,
   partyId: receipt.partyId,
   partyName: partyLabel({ code: partyCode, name: partyName }),
-  projectId: receipt.projectId,
+  projectId: receipt.projectId ?? null,
   receiptDate: receipt.receiptDate,
   mode: receipt.mode,
   reference: receipt.reference,
@@ -373,7 +372,6 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
   app.get(base, allowed('view'), async (request) => {
     const query = listReceiptsQuery.safeParse(request.query);
     const partyId = query.success ? query.data.partyId : undefined;
-    const projectId = query.success ? query.data.projectId : undefined;
     const unallocatedOnly = query.success && query.data.unallocatedOnly === 'true';
     return withCompany(db, request.company!.id, async (tx) => {
       const rows = await tx
@@ -381,12 +379,7 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
         .from(customerReceipts)
         .innerJoin(parties, eq(parties.id, customerReceipts.partyId))
         .innerJoin(vouchers, eq(vouchers.id, customerReceipts.voucherId))
-        .where(
-          and(
-            partyId ? eq(customerReceipts.partyId, partyId) : undefined,
-            projectId ? eq(customerReceipts.projectId, projectId) : undefined,
-          ),
-        )
+        .where(partyId ? eq(customerReceipts.partyId, partyId) : undefined)
         .orderBy(desc(customerReceipts.receiptDate), desc(customerReceipts.createdAt));
       const attachmentCounts = await loadReceiptAttachmentCounts(
         tx,
@@ -470,25 +463,15 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
             errors.receivableLedgerId = 'Choose an asset ledger for the customer receivable.';
           }
         }
-        if (input.projectId && !errors.projectId) {
-          const [project] = uuid.safeParse(input.projectId).success
-            ? await tx
-                .select({ clientId: projects.clientId })
-                .from(projects)
-                .where(eq(projects.id, input.projectId))
+        if (input.projectId) {
+          const [proj] = uuid.safeParse(input.projectId).success
+            ? await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, input.projectId))
             : [];
-          if (!project) errors.projectId = 'Choose a project.';
-          else if (project.clientId && project.clientId !== input.partyId) {
-            errors.projectId = 'This project belongs to another client.';
+          if (!proj) {
+            errors.projectId = 'Choose a valid project from this company.';
           }
         }
         if (Object.keys(errors).length > 0) throw invalid(errors);
-        const billLock = await findReceiptBillLockInTx(tx, request.company!.role, {
-          partyId: party!.id,
-          projectId: input.projectId ?? null,
-          date: input.receiptDate,
-        });
-        if (billLock) throw new ReceiptError(409, billLock);
 
         const allocations = input.allocations.filter((allocation) => allocation.amountPaise > 0);
         const allocatedPaise = receiptAllocatedTotal(allocations);

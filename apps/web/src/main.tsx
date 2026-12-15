@@ -87,8 +87,6 @@ import {
   listPayables,
   getPayment,
   getPaymentHistory,
-  listEditRequests,
-  listOwnerApprovals,
   getInvoice,
   getInvoiceDefaults,
   getInvoiceHistory,
@@ -138,21 +136,20 @@ import {
   listChequeRegister,
   listPaymentAttachments,
   listReceiptAttachments,
-  listTaxCodes,
-  listTdsSections,
-  getPartyTdsSummary,
-  getTaxReport,
-  getTaxSignoff,
+  // Tax API imports hidden — tax features disabled
+  // listTaxCodes,
+  // listTdsSections,
+  // getPartyTdsSummary,
+  // getTaxReport,
+  // getTaxSignoff,
   getNotifications,
   globalSearch,
   getMcpCatalog,
   listMcpTokens,
 } from './api';
 import { AppLayout, type LayoutData } from './layout/AppLayout';
-import {
-  McpConnectionsPage,
-  type McpConnectionsData,
-} from './pages/mcp/McpConnectionsPage';
+import { filterCashAndBankLedgers } from './components/defaultLedgers';
+import { McpConnectionsPage, type McpConnectionsData } from './pages/mcp/McpConnectionsPage';
 import {
   NotificationsPage,
   type NotificationsPageData,
@@ -176,7 +173,6 @@ import { DevicesPage, type DevicesData } from './pages/devices/DevicesPage';
 import { DeviceRegistrationRoute } from './pages/devices/DeviceRegistrationRoute';
 import {
   can,
-  canPostClaim,
   canManagePettyCashFund,
   canRecordPettyCash,
   currentPeriod,
@@ -185,7 +181,8 @@ import {
   isClaimEditable,
   isExpenseReportStatus,
   isInvoiceableParty,
-  isLabourParty,
+  isPettyCashCustodianPartyType,
+  isAttendanceParty,
   isSearchEntityType,
   MIN_SEARCH_QUERY_LENGTH,
   todayInIndia,
@@ -202,11 +199,6 @@ import {
   DocumentTemplatesPage,
   type DocumentTemplatesData,
 } from './pages/documents/DocumentTemplatesPage';
-import { ApprovalsPage, type ApprovalsData } from './pages/approvals/ApprovalsPage';
-import {
-  OwnerApprovalsPage,
-  type OwnerApprovalsData,
-} from './pages/approvals/OwnerApprovalsPage';
 import { BillFormPage, type BillFormData } from './pages/bills/BillFormPage';
 import { BillPage, type BillData } from './pages/bills/BillPage';
 import { BillsPage, type BillsData } from './pages/bills/BillsPage';
@@ -280,6 +272,10 @@ import { PaymentPage, type PaymentData } from './pages/payments/PaymentPage';
 import { PaymentsPage, type PaymentsData } from './pages/payments/PaymentsPage';
 import { PayablesPage, type PayablesData } from './pages/payables/PayablesPage';
 import {
+  ReceivablePayablePage,
+  type ReceivablePayableData,
+} from './pages/receivable-payable/ReceivablePayablePage';
+import {
   RetentionPayablePage,
   type RetentionPayableData,
 } from './pages/bills/RetentionPayablePage';
@@ -293,10 +289,7 @@ import { CompanyFormPage } from './pages/companies/CompanyFormPage';
 import { ErrorPage } from './pages/ErrorPage';
 import { ForgotPasswordRoute } from './pages/ForgotPasswordRoute';
 import { HomePage, type HomeCompanyCardSummary, type HomeData } from './pages/HomePage';
-import {
-  CompanyOverviewPage,
-  type CompanyOverviewData,
-} from './pages/company/CompanyOverviewPage';
+import { CompanyOverviewPage, type CompanyOverviewData } from './pages/company/CompanyOverviewPage';
 import { LedgerPage, type LedgerData } from './pages/ledgers/LedgerPage';
 import { LedgersPage, type LedgersData } from './pages/ledgers/LedgersPage';
 import { BankAccountsPage, type BankAccountsData } from './pages/banking/BankAccountsPage';
@@ -319,10 +312,7 @@ import {
   ConsolidatedReportsPage,
   type ConsolidatedReportsPageData,
 } from './pages/group/ConsolidatedReportsPage';
-import {
-  OwnerDashboardPage,
-  type OwnerDashboardPageData,
-} from './pages/group/OwnerDashboardPage';
+import { OwnerDashboardPage, type OwnerDashboardPageData } from './pages/group/OwnerDashboardPage';
 import { ReconciliationPage, type ReconciliationData } from './pages/banking/ReconciliationPage';
 import { LoginRoute } from './pages/LoginRoute';
 import {
@@ -353,9 +343,10 @@ import {
 } from './pages/reports/ProjectReportsPage';
 import { GeneralLedgerPage, type GeneralLedgerData } from './pages/reports/GeneralLedgerPage';
 import { PeriodClosePage, type PeriodCloseData } from './pages/period-close/PeriodClosePage';
-import { TaxCodesPage, type TaxCodesData } from './pages/tax/TaxCodesPage';
-import { TdsPage, type TdsPageData } from './pages/tax/TdsPage';
-import { TaxReportsPage, type TaxReportsPageData } from './pages/reports/TaxReportsPage';
+// Tax pages hidden — tax features disabled
+// import { TaxCodesPage, type TaxCodesData } from './pages/tax/TaxCodesPage';
+// import { TdsPage, type TdsPageData } from './pages/tax/TdsPage';
+// import { TaxReportsPage, type TaxReportsPageData } from './pages/reports/TaxReportsPage';
 import { ResetPasswordRoute } from './pages/ResetPasswordRoute';
 import { SecurityPage } from './pages/SecurityPage';
 import { StatusPage } from './pages/StatusPage';
@@ -413,9 +404,6 @@ async function billFormData(
     ledgers,
     dimensionValues,
     defaults,
-    taxCodes,
-    tdsSections,
-    taxSignoff,
     draft,
     copyOfBill,
     lastBill,
@@ -425,15 +413,12 @@ async function billFormData(
     listLedgers(companyId),
     listDimensionValues(companyId),
     getBillDefaults(companyId).catch(() => ({ companyStateCode: '', companyGstin: '' })),
-    listTaxCodes(companyId).catch(() => []),
-    listTdsSections(companyId).catch(() => []),
-    getTaxSignoff(companyId).catch(() => null),
     billId ? getBill(companyId, billId) : null,
     !billId && copyOfId ? getBill(companyId, copyOfId).catch(() => null) : Promise.resolve(null),
     !billId
       ? listBills(companyId, { limit: 1 })
-        .then((rows) => (rows[0] ? getBill(companyId, rows[0].id) : null))
-        .catch(() => null)
+          .then((rows) => (rows[0] ? getBill(companyId, rows[0].id) : null))
+          .catch(() => null)
       : Promise.resolve(null),
   ]);
   const [projects, materials, bankAccounts] = await Promise.all([
@@ -446,7 +431,9 @@ async function billFormData(
       : [],
   ]);
   const sourceBill = draft ?? copyOfBill;
-  const draftClientIds = new Set(sourceBill?.lines.map((line) => line.clientId).filter(Boolean) ?? []);
+  const draftClientIds = new Set(
+    sourceBill?.lines.map((line) => line.clientId).filter(Boolean) ?? [],
+  );
   return {
     company,
     companyStateCode: defaults.companyStateCode,
@@ -463,9 +450,9 @@ async function billFormData(
     sites: dimensionValues.filter((value) => value.kind === 'site' && value.active),
     materials,
     bankAccounts,
-    taxCodes,
-    tdsSections,
-    taxSignoff,
+    taxCodes: [],
+    tdsSections: [],
+    taxSignoff: null,
     draft,
     copyOfBill,
     lastBill,
@@ -477,25 +464,31 @@ async function invoiceFormData(
   invoiceId: string | null,
   copyOfId: string | null = null,
 ): Promise<InvoiceFormData> {
-  const [company, parties, ledgers, dimensionValues, defaults, taxCodes, taxSignoff, draft, copyOfInvoice, lastInvoice] =
-    await Promise.all([
-      getCompanySummary(companyId),
-      listParties(companyId),
-      listLedgers(companyId),
-      listDimensionValues(companyId),
-      getInvoiceDefaults(companyId),
-      listTaxCodes(companyId).catch(() => []),
-      getTaxSignoff(companyId).catch(() => null),
-      invoiceId ? getInvoice(companyId, invoiceId) : null,
-      !invoiceId && copyOfId
-        ? getInvoice(companyId, copyOfId).catch(() => null)
-        : Promise.resolve(null),
-      !invoiceId
-        ? listInvoices(companyId, { limit: 1 })
+  const [
+    company,
+    parties,
+    ledgers,
+    dimensionValues,
+    defaults,
+    draft,
+    copyOfInvoice,
+    lastInvoice,
+  ] = await Promise.all([
+    getCompanySummary(companyId),
+    listParties(companyId),
+    listLedgers(companyId),
+    listDimensionValues(companyId),
+    getInvoiceDefaults(companyId),
+    invoiceId ? getInvoice(companyId, invoiceId) : null,
+    !invoiceId && copyOfId
+      ? getInvoice(companyId, copyOfId).catch(() => null)
+      : Promise.resolve(null),
+    !invoiceId
+      ? listInvoices(companyId, { limit: 1 })
           .then((rows) => (rows[0] ? getInvoice(companyId, rows[0].id) : null))
           .catch(() => null)
-        : Promise.resolve(null),
-    ]);
+      : Promise.resolve(null),
+  ]);
   const [projects, bankAccounts] = await Promise.all([
     projectsFor(company),
     !invoiceId && company.role === null
@@ -510,15 +503,16 @@ async function invoiceFormData(
     companyStateCode: defaults.companyStateCode,
     companyGstin: defaults.companyGstin ?? '',
     customers: parties.filter(
-      (party) => (party.active && isInvoiceableParty(party.type)) || party.id === sourceInvoice?.partyId,
+      (party) =>
+        (party.active && isInvoiceableParty(party.type)) || party.id === sourceInvoice?.partyId,
     ),
     ledgers: ledgers.filter((ledger) => ledger.nature === 'income'),
     allLedgers: ledgers,
     projects,
     sites: dimensionValues.filter((value) => value.kind === 'site' && value.active),
     bankAccounts,
-    taxCodes,
-    taxSignoff,
+    taxCodes: [],
+    taxSignoff: null,
     draft,
     copyOfInvoice,
     lastInvoice,
@@ -538,7 +532,6 @@ async function officeExpenseFormData(
     parties,
     dimensionValues,
     defaults,
-    taxCodes,
     draft,
     copyOfExpense,
   ] = await Promise.all([
@@ -549,7 +542,6 @@ async function officeExpenseFormData(
     listParties(companyId),
     listDimensionValues(companyId),
     getExpenseDefaults(companyId).catch(() => ({ companyStateCode: '', companyGstin: '' })),
-    listTaxCodes(companyId).catch(() => []),
     expenseId ? getOfficeExpense(companyId, expenseId) : null,
     !expenseId && copyOfId
       ? getOfficeExpense(companyId, copyOfId).catch(() => null)
@@ -578,7 +570,7 @@ async function officeExpenseFormData(
     sites: dimensionValues.filter(
       (value) => value.kind === 'site' && (value.active || value.id === sourceExpense?.siteId),
     ),
-    taxCodes,
+    taxCodes: [],
     draft,
     copyOfExpense,
   };
@@ -596,8 +588,8 @@ async function claimFormData(companyId: string, claimId: string | null): Promise
       claimId ? getExpenseClaim(companyId, claimId) : null,
       !claimId
         ? listExpenseClaims(companyId)
-          .then((rows) => (rows[0] ? getExpenseClaim(companyId, rows[0].id) : null))
-          .catch(() => null)
+            .then((rows) => (rows[0] ? getExpenseClaim(companyId, rows[0].id) : null))
+            .catch(() => null)
         : Promise.resolve(null),
     ]);
   const projects = await projectsFor(company);
@@ -740,7 +732,6 @@ const routes: RouteObject[] = [
                       toCollectPaise: item.receivablesPaise,
                       toPayPaise: item.payablesPaise,
                       activeProjectCount: item.activeProjectCount,
-                      pendingApprovalsCount: item.pendingApprovalsCount,
                     };
                   }
                 }
@@ -765,7 +756,6 @@ const routes: RouteObject[] = [
                         activeProjectCount: projects
                           ? projects.filter((p) => p.status === 'active').length
                           : null,
-                        pendingApprovalsCount: null,
                       };
                     }
                   }),
@@ -791,11 +781,11 @@ const routes: RouteObject[] = [
                 listMyCompanies(),
                 initialQuery.length >= MIN_SEARCH_QUERY_LENGTH
                   ? globalSearch({
-                    q: initialQuery,
-                    companyId: initialCompanyId || null,
-                    type: initialType,
-                    limit: 100,
-                  })
+                      q: initialQuery,
+                      companyId: initialCompanyId || null,
+                      type: initialType,
+                      limit: 100,
+                    })
                   : Promise.resolve({ query: initialQuery, results: [], totalCount: 0 }),
               ]);
               return {
@@ -927,29 +917,14 @@ const routes: RouteObject[] = [
                 companyIdsParam === null
                   ? null
                   : companyIdsParam
-                    .split(',')
-                    .map((id) => id.trim())
-                    .filter(Boolean);
+                      .split(',')
+                      .map((id) => id.trim())
+                      .filter(Boolean);
               const from = search.get('from') || null;
               const to = search.get('to') || null;
               const asAt = search.get('asAt') || null;
               const dashboard = await getOwnerDashboard({ companyIds, from, to, asAt });
               return { dashboard };
-            },
-          },
-          {
-            path: '/owner-approvals',
-            element: <OwnerApprovalsPage />,
-            loader: async (): Promise<OwnerApprovalsData> => {
-              await requireOwner();
-              const [companies, approvals] = await Promise.all([
-                listMyCompanies(),
-                listOwnerApprovals(),
-              ]);
-              return {
-                companies: companies.filter((c) => c.status === 'active'),
-                approvals,
-              };
             },
           },
           {
@@ -981,9 +956,9 @@ const routes: RouteObject[] = [
                 companyIdsParam === null
                   ? null
                   : companyIdsParam
-                    .split(',')
-                    .map((id) => id.trim())
-                    .filter(Boolean);
+                      .split(',')
+                      .map((id) => id.trim())
+                      .filter(Boolean);
               const report = await getConsolidatedCashPosition({ asAt, companyIds });
               return { report };
             },
@@ -1022,9 +997,9 @@ const routes: RouteObject[] = [
                 companyIdsParam === null
                   ? null
                   : companyIdsParam
-                    .split(',')
-                    .map((id) => id.trim())
-                    .filter(Boolean);
+                      .split(',')
+                      .map((id) => id.trim())
+                      .filter(Boolean);
               const data = await getGroupAccountMappings({ companyIds });
               return { data };
             },
@@ -1040,9 +1015,9 @@ const routes: RouteObject[] = [
                 companyIdsParam === null
                   ? null
                   : companyIdsParam
-                    .split(',')
-                    .map((id) => id.trim())
-                    .filter(Boolean);
+                      .split(',')
+                      .map((id) => id.trim())
+                      .filter(Boolean);
               const includeInactive = search.get('includeInactive') === 'true';
               const from = search.get('from') || null;
               const to = search.get('to') || null;
@@ -1133,9 +1108,9 @@ const routes: RouteObject[] = [
                 companyIdsParam === null
                   ? null
                   : companyIdsParam
-                    .split(',')
-                    .map((id) => id.trim())
-                    .filter(Boolean);
+                      .split(',')
+                      .map((id) => id.trim())
+                      .filter(Boolean);
               const from = search.get('from') || null;
               const to = search.get('to') || null;
               const report = await getConsolidatedCashFlow({ companyIds, from, to });
@@ -1147,66 +1122,66 @@ const routes: RouteObject[] = [
             element: <ChartPage />,
             loader: async ({ params }): Promise<ChartData> => {
               await requireSession();
-              const [company, groups, ledgers, taxCodes] = await Promise.all([
+              const [company, groups, ledgers] = await Promise.all([
                 getCompanySummary(params.companyId!),
                 listLedgerGroups(params.companyId!),
                 listLedgers(params.companyId!),
-                listTaxCodes(params.companyId!).catch(() => []),
               ]);
-              return { company, groups, ledgers, taxCodes };
+              return { company, groups, ledgers, taxCodes: [] };
             },
           },
-          {
-            path: '/c/:companyId/tax-codes',
-            element: <TaxCodesPage />,
-            loader: async ({ params }): Promise<TaxCodesData> => {
-              await requireSession();
-              const id = params.companyId!;
-              const [company, taxCodes, taxSignoff] = await Promise.all([
-                getCompanySummary(id),
-                listTaxCodes(id),
-                getTaxSignoff(id).catch(() => null),
-              ]);
-              return { company, taxCodes, taxSignoff };
-            },
-          },
-          {
-            path: '/c/:companyId/tds',
-            element: <TdsPage />,
-            loader: async ({ params }): Promise<TdsPageData> => {
-              await requireSession();
-              const id = params.companyId!;
-              const [company, sections, parties, summary, taxSignoff] = await Promise.all([
-                getCompanySummary(id),
-                listTdsSections(id),
-                listParties(id),
-                getPartyTdsSummary(id),
-                getTaxSignoff(id).catch(() => null),
-              ]);
-              return { company, sections, parties, summary, taxSignoff };
-            },
-          },
-          {
-            path: '/c/:companyId/tax-reports',
-            element: <TaxReportsPage />,
-            loader: async ({ params, request }): Promise<TaxReportsPageData> => {
-              await requireSession();
-              const id = params.companyId!;
-              const search = new URL(request.url).searchParams;
-              const initialFilters = {
-                from: search.get('from'),
-                to: search.get('to'),
-                periodId: search.get('periodId'),
-              };
-              const [company, years, report, taxSignoff] = await Promise.all([
-                getCompanySummary(id),
-                listFinancialYears(id),
-                getTaxReport(id, initialFilters),
-                getTaxSignoff(id).catch(() => null),
-              ]);
-              return { company, years, report, taxSignoff, initialFilters };
-            },
-          },
+          // Tax routes hidden — tax features disabled
+          // {
+          //   path: '/c/:companyId/tax-codes',
+          //   element: <TaxCodesPage />,
+          //   loader: async ({ params }): Promise<TaxCodesData> => {
+          //     await requireSession();
+          //     const id = params.companyId!;
+          //     const [company, taxCodes, taxSignoff] = await Promise.all([
+          //       getCompanySummary(id),
+          //       listTaxCodes(id),
+          //       getTaxSignoff(id).catch(() => null),
+          //     ]);
+          //     return { company, taxCodes, taxSignoff };
+          //   },
+          // },
+          // {
+          //   path: '/c/:companyId/tds',
+          //   element: <TdsPage />,
+          //   loader: async ({ params }): Promise<TdsPageData> => {
+          //     await requireSession();
+          //     const id = params.companyId!;
+          //     const [company, sections, parties, summary, taxSignoff] = await Promise.all([
+          //       getCompanySummary(id),
+          //       listTdsSections(id),
+          //       listParties(id),
+          //       getPartyTdsSummary(id),
+          //       getTaxSignoff(id).catch(() => null),
+          //     ]);
+          //     return { company, sections, parties, summary, taxSignoff };
+          //   },
+          // },
+          // {
+          //   path: '/c/:companyId/tax-reports',
+          //   element: <TaxReportsPage />,
+          //   loader: async ({ params, request }): Promise<TaxReportsPageData> => {
+          //     await requireSession();
+          //     const id = params.companyId!;
+          //     const search = new URL(request.url).searchParams;
+          //     const initialFilters = {
+          //       from: search.get('from'),
+          //       to: search.get('to'),
+          //       periodId: search.get('periodId'),
+          //     };
+          //     const [company, years, report, taxSignoff] = await Promise.all([
+          //       getCompanySummary(id),
+          //       listFinancialYears(id),
+          //       getTaxReport(id, initialFilters),
+          //       getTaxSignoff(id).catch(() => null),
+          //     ]);
+          //     return { company, years, report, taxSignoff, initialFilters };
+          //   },
+          // },
           {
             path: '/c/:companyId/financial-years',
             element: <FinancialYearsPage />,
@@ -1347,7 +1322,7 @@ const routes: RouteObject[] = [
                 window.ledgerworks ? getSyncStatus().catch(() => null) : null,
               ]);
               if (
-                draft.status === 'posted' ||
+                draft.status !== 'draft' ||
                 !can(company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${company.id}/vouchers/${draft.id}`);
@@ -1391,17 +1366,25 @@ const routes: RouteObject[] = [
                   template,
                 };
               }
-              const [session, company, voucher, history, ledgers, ledgerGroups, syncStatus, template] =
-                await Promise.all([
-                  requireSession(),
-                  getCompanySummary(id),
-                  getVoucher(id, voucherId),
-                  getVoucherHistory(id, voucherId),
-                  listLedgers(id, { includeBalances: false }),
-                  listLedgerGroups(id),
-                  window.ledgerworks ? getSyncStatus().catch(() => null) : null,
-                  getDocumentTemplate(id, 'voucher').catch(() => null),
-                ]);
+              const [
+                session,
+                company,
+                voucher,
+                history,
+                ledgers,
+                ledgerGroups,
+                syncStatus,
+                template,
+              ] = await Promise.all([
+                requireSession(),
+                getCompanySummary(id),
+                getVoucher(id, voucherId),
+                getVoucherHistory(id, voucherId),
+                listLedgers(id, { includeBalances: false }),
+                listLedgerGroups(id),
+                window.ledgerworks ? getSyncStatus().catch(() => null) : null,
+                getDocumentTemplate(id, 'voucher').catch(() => null),
+              ]);
               return {
                 company,
                 voucher,
@@ -1589,9 +1572,9 @@ const routes: RouteObject[] = [
               const tabParam = search.get('tab');
               const initialTab: ProjectReportTabKey =
                 tabParam === 'variance' ||
-                  tabParam === 'billing' ||
-                  tabParam === 'contractors' ||
-                  tabParam === 'profitability'
+                tabParam === 'billing' ||
+                tabParam === 'contractors' ||
+                tabParam === 'profitability'
                   ? tabParam
                   : 'costs';
               const company = await getCompanySummary(id);
@@ -1625,11 +1608,11 @@ const routes: RouteObject[] = [
               const ledger = ledgers.find((option) => option.id === search.get('ledger')) ?? null;
               const statement = ledger
                 ? await getLedgerStatement(id, ledger.id, {
-                  from: search.get('from'),
-                  to: search.get('to'),
-                  dimension: search.get('dimension'),
-                  value: search.get('value'),
-                })
+                    from: search.get('from'),
+                    to: search.get('to'),
+                    dimension: search.get('dimension'),
+                    value: search.get('value'),
+                  })
                 : null;
               return { company, ledgers, projects, dimensionValues, ledger, statement };
             },
@@ -1654,7 +1637,6 @@ const routes: RouteObject[] = [
               const companyId = params.companyId!;
               const company = await getCompanySummary(companyId);
               const canViewAcct = can(company.role, 'accounting', 'view');
-              const canApprove = can(company.role, 'accounting', 'approve');
               const canViewProj = can(company.role, 'projects', 'view');
               const isPm = false;
               const today = todayInIndia();
@@ -1664,13 +1646,10 @@ const routes: RouteObject[] = [
                 bills,
                 invoices,
                 projects,
-                approvals,
                 recurringReminders,
                 bankAccountsRes,
                 parties,
                 ledgers,
-                taxCodes,
-                tdsSections,
                 financialYears,
               ] = await Promise.all([
                 canViewAcct
@@ -1683,9 +1662,6 @@ const routes: RouteObject[] = [
                   ? listInvoices(companyId, { limit: 200 }).catch(() => [])
                   : Promise.resolve([]),
                 canViewProj ? listProjects(companyId).catch(() => []) : Promise.resolve([]),
-                canApprove
- ? listEditRequests(companyId, { status: 'pending' }).catch(() => [])
- : Promise.resolve([]),
                 canViewAcct && !isPm
                   ? listRecurringReminders(companyId, today).catch(() => [])
                   : Promise.resolve([]),
@@ -1696,10 +1672,6 @@ const routes: RouteObject[] = [
                 canViewAcct
                   ? listLedgers(companyId, { includeBalances: false }).catch(() => [])
                   : Promise.resolve([]),
-                canViewAcct ? listTaxCodes(companyId).catch(() => []) : Promise.resolve([]),
-                canViewAcct
-                  ? listTdsSections(companyId, true).catch(() => [])
-                  : Promise.resolve([]),
                 canViewAcct ? listFinancialYears(companyId).catch(() => []) : Promise.resolve([]),
               ]);
 
@@ -1709,13 +1681,12 @@ const routes: RouteObject[] = [
                 bills,
                 invoices,
                 projects,
-                approvals,
                 recurringReminders,
                 bankAccounts: bankAccountsRes.accounts,
                 parties,
                 ledgers,
-                taxCodes,
-                tdsSections,
+                taxCodes: [],
+                tdsSections: [],
                 financialYears,
               };
             },
@@ -1725,13 +1696,12 @@ const routes: RouteObject[] = [
             element: <LedgersPage />,
             loader: async ({ params }): Promise<LedgersData> => {
               await requireSession();
-              const [company, ledgers, groups, taxCodes] = await Promise.all([
+              const [company, ledgers, groups] = await Promise.all([
                 getCompanySummary(params.companyId!),
                 listLedgers(params.companyId!),
                 listLedgerGroups(params.companyId!),
-                listTaxCodes(params.companyId!).catch(() => []),
               ]);
-              return { company, ledgers, groups, taxCodes };
+              return { company, ledgers, groups, taxCodes: [] };
             },
           },
           {
@@ -1746,8 +1716,8 @@ const routes: RouteObject[] = [
                 listAccountTransfers(params.companyId!),
               ]);
               const linkedIds = new Set(listResponse.accounts.map((account) => account.ledgerId));
-              const availableAssetLedgers = ledgers.filter(
-                (ledger) => ledger.nature === 'asset' && !linkedIds.has(ledger.id),
+              const availableAssetLedgers = filterCashAndBankLedgers(ledgers).filter(
+                (ledger) => !linkedIds.has(ledger.id),
               );
               return {
                 company,
@@ -1825,17 +1795,16 @@ const routes: RouteObject[] = [
               await requireSession();
               const company = await getCompanySummary(params.companyId!);
               const search = new URL(request.url).searchParams;
-              const [ledger, groups, taxCodes, history, statement] = await Promise.all([
+              const [ledger, groups, history, statement] = await Promise.all([
                 getLedger(company.id, params.ledgerId!),
                 listLedgerGroups(company.id),
-                listTaxCodes(company.id).catch(() => []),
                 getLedgerHistory(company.id, params.ledgerId!),
                 getLedgerStatement(company.id, params.ledgerId!, {
                   from: search.get('from'),
                   to: search.get('to'),
                 }),
               ]);
-              return { company, ledger, groups, taxCodes, history, statement };
+              return { company, ledger, groups, taxCodes: [], history, statement };
             },
           },
           {
@@ -1925,6 +1894,26 @@ const routes: RouteObject[] = [
             },
           },
           {
+            path: '/c/:companyId/receivable-payable',
+            element: <ReceivablePayablePage />,
+            loader: async ({ params }): Promise<ReceivablePayableData> => {
+              await requireSession();
+              const id = params.companyId!;
+              const company = await getCompanySummary(id);
+              if (!can(company.role, 'accounting', 'view')) {
+                throw redirect(`/c/${company.id}/overview`);
+              }
+              const [parties, invoices, payables, payableClaims, receipts] = await Promise.all([
+                listParties(id),
+                listInvoices(id),
+                listPayables(id),
+                listPayableClaims(id).catch(() => []),
+                listReceipts(id).catch(() => []),
+              ]);
+              return { company, parties, invoices, payables, payableClaims, receipts };
+            },
+          },
+          {
             path: '/c/:companyId/payments/new',
             element: <PaymentFormPage />,
             loader: async ({ params, request }): Promise<PaymentFormData> => {
@@ -1951,10 +1940,10 @@ const routes: RouteObject[] = [
                 ledgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
                 preset: presetSupplier
                   ? {
-                    supplier: presetSupplier,
-                    openBills: await listOpenBills(id, presetSupplier.id),
-                    billId: search.get('billId'),
-                  }
+                      supplier: presetSupplier,
+                      openBills: await listOpenBills(id, presetSupplier.id),
+                      billId: search.get('billId'),
+                    }
                   : null,
               };
             },
@@ -1994,7 +1983,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await billFormData(params.companyId!, params.billId!);
               if (
-                data.draft?.status === 'posted' ||
+                data.draft?.status !== 'draft' ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/bills/${params.billId}`);
@@ -2008,16 +1997,15 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<BillData> => {
               const session = await requireSession();
               const id = params.companyId!;
-              const [company, bill, history, attachments, tdsSections] = await Promise.all([
+              const [company, bill, history, attachments] = await Promise.all([
                 getCompanySummary(id),
                 getBill(id, params.billId!),
                 getBillHistory(id, params.billId!),
                 listBillAttachments(id, params.billId!),
-                listTdsSections(id).catch(() => []),
               ]);
               const [ledgers, postedVoucher] = await Promise.all([
-                bill.status !== 'rejected' &&
-                  can(company.role, 'accounting', 'post')
+                (bill.status === 'draft' || bill.status === 'posted') &&
+                can(company.role, 'accounting', 'post')
                   ? listLedgers(id)
                   : [],
                 bill.status === 'posted' && bill.voucher?.id
@@ -2031,7 +2019,7 @@ const routes: RouteObject[] = [
                 attachments,
                 userId: session.user.id,
                 ledgers,
-                tdsSections,
+                tdsSections: [],
                 reversedBy: postedVoucher?.reversedBy ?? null,
               };
             },
@@ -2076,7 +2064,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await invoiceFormData(params.companyId!, params.invoiceId!);
               if (
-                data.draft?.status === 'posted' ||
+                data.draft?.status !== 'draft' ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/invoices/${params.invoiceId}`);
@@ -2100,8 +2088,8 @@ const routes: RouteObject[] = [
                   listBankAccounts(id, { activeOnly: true, accountType: 'bank' }).catch(() => null),
                 ]);
               const [ledgers, unallocatedReceipts, postedVoucher] = await Promise.all([
-                invoice.status !== 'rejected' &&
-                  can(company.role, 'accounting', 'post')
+                (invoice.status === 'draft' || invoice.status === 'posted') &&
+                can(company.role, 'accounting', 'post')
                   ? listLedgers(id)
                   : [],
                 invoice.status === 'posted' && can(company.role, 'accounting', 'post')
@@ -2158,11 +2146,10 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<ReceiptFormData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, parties, ledgers, projects] = await Promise.all([
+              const [company, parties, ledgers] = await Promise.all([
                 getCompanySummary(id),
                 listParties(id),
                 listLedgers(id),
-                listProjects(id).catch(() => []),
               ]);
               if (!can(company.role, 'accounting', 'post')) {
                 throw redirect(`/c/${company.id}/receipts`);
@@ -2176,14 +2163,12 @@ const routes: RouteObject[] = [
                 company,
                 customers,
                 ledgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
-                projects: projects.filter((project) => project.status !== 'closed'),
-                presetProjectId: search.get('projectId'),
                 preset: presetCustomer
                   ? {
-                    customer: presetCustomer,
-                    openInvoices: await listOpenInvoices(id, presetCustomer.id),
-                    invoiceId: search.get('invoiceId'),
-                  }
+                      customer: presetCustomer,
+                      openInvoices: await listOpenInvoices(id, presetCustomer.id),
+                      invoiceId: search.get('invoiceId'),
+                    }
                   : null,
               };
             },
@@ -2256,7 +2241,7 @@ const routes: RouteObject[] = [
                 getNetting(id, params.nettingId!),
               ]);
               if (
-                draft.status === 'posted' ||
+                draft.status !== 'draft' ||
                 !can(company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${company.id}/netting/${params.nettingId}`);
@@ -2291,14 +2276,13 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<OfficeExpensesData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, expenses, categories, ledgers, dimensionValues, taxCodes] =
+              const [company, expenses, categories, ledgers, dimensionValues] =
                 await Promise.all([
                   getCompanySummary(id),
                   listOfficeExpenses(id, { limit: 200 }),
                   listExpenseCategories(id),
                   listLedgers(id),
                   listDimensionValues(id),
-                  listTaxCodes(id).catch(() => []),
                 ]);
               const projects = await projectsFor(company);
               return {
@@ -2311,7 +2295,7 @@ const routes: RouteObject[] = [
                 ),
                 projects,
                 sites: dimensionValues.filter((value) => value.kind === 'site' && value.active),
-                taxCodes,
+                taxCodes: [],
               };
             },
           },
@@ -2321,12 +2305,11 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<ExpenseCategoriesData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, categories, ledgers, dimensionValues, taxCodes] = await Promise.all([
+              const [company, categories, ledgers, dimensionValues] = await Promise.all([
                 getCompanySummary(id),
                 listExpenseCategories(id),
                 listLedgers(id),
                 listDimensionValues(id),
-                listTaxCodes(id).catch(() => []),
               ]);
               const projects = await projectsFor(company);
               return {
@@ -2338,7 +2321,7 @@ const routes: RouteObject[] = [
                 ),
                 projects,
                 sites: dimensionValues.filter((value) => value.kind === 'site' && value.active),
-                taxCodes,
+                taxCodes: [],
               };
             },
           },
@@ -2377,7 +2360,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await officeExpenseFormData(params.companyId!, params.expenseId!);
               if (
-                data.draft?.status === 'posted' ||
+                data.draft?.status !== 'draft' ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/expenses/${params.expenseId}`);
@@ -2488,7 +2471,7 @@ const routes: RouteObject[] = [
                 getDocumentTemplate(id, 'expense_claim').catch(() => null),
               ]);
               const employeeAdvances =
-                canPost && canPostClaim(claim.status)
+                canPost && claim.status === 'draft'
                   ? await listEmployeeAdvances(id, { employeeId: claim.employeeId })
                   : [];
               return {
@@ -2671,7 +2654,7 @@ const routes: RouteObject[] = [
               return {
                 company,
                 funds,
-                employees: parties.filter((party) => party.type === 'employee'),
+                employees: parties.filter((party) => isPettyCashCustodianPartyType(party.type)),
                 assetLedgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
                 departments: dimensionValues.filter(
                   (value) => value.kind === 'department' && value.active,
@@ -2703,7 +2686,7 @@ const routes: RouteObject[] = [
                 projects,
               ] = await Promise.all([
                 getPettyCashFund(id, fundId),
-                canManagePettyCashFund(company.role) ? listPettyCashFunds(id) : [],
+                needsFormLookups ? listPettyCashFunds(id) : [],
                 getPettyCashFundHistory(id, fundId),
                 listPettyCashFundAttachments(id, fundId).catch(() => ({})),
                 needsFormLookups ? listParties(id) : [],
@@ -2718,7 +2701,7 @@ const routes: RouteObject[] = [
                 allFunds,
                 history,
                 attachmentsByEntry,
-                employees: parties.filter((party) => party.type === 'employee'),
+                employees: parties.filter((party) => isPettyCashCustodianPartyType(party.type)),
                 clients: parties.filter((party) => party.active && isInvoiceableParty(party.type)),
                 ledgers,
                 categories,
@@ -2765,19 +2748,6 @@ const routes: RouteObject[] = [
                 incomeLedgers: ledgers.filter((ledger) => ledger.nature === 'income'),
                 companyStateCode: defaults.companyStateCode,
               };
-            },
-          },
-          {
-            path: '/c/:companyId/approvals',
-            element: <ApprovalsPage />,
-            loader: async ({ params }): Promise<ApprovalsData> => {
-              await requireSession();
-              const companyId = params.companyId!;
-              const [company, editRequests] = await Promise.all([
-                getCompanySummary(companyId),
-                listEditRequests(companyId),
-              ]);
-              return { company, editRequests };
             },
           },
           {
@@ -2828,11 +2798,9 @@ const routes: RouteObject[] = [
             element: <PartyFormPage />,
             loader: async ({ params }): Promise<PartyData> => {
               await requireSession();
-              const [company, grades, taxCodes, tdsSections] = await Promise.all([
+              const [company, grades] = await Promise.all([
                 getCompanySummary(params.companyId!),
                 listEmployeeGrades(params.companyId!),
-                listTaxCodes(params.companyId!).catch(() => []),
-                listTdsSections(params.companyId!).catch(() => []),
               ]);
               return {
                 company,
@@ -2845,8 +2813,8 @@ const routes: RouteObject[] = [
                 payableClaims: [],
                 reimbursements: [],
                 grades,
-                taxCodes,
-                tdsSections,
+                taxCodes: [],
+                tdsSections: [],
               };
             },
           },
@@ -2856,7 +2824,7 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<PartyData> => {
               await requireSession();
               const company = await getCompanySummary(params.companyId!);
-              const [party, history, ledger, nettings, documents, grades, taxCodes, tdsSections] =
+              const [party, history, ledger, nettings, documents, grades] =
                 await Promise.all([
                   getParty(company.id, params.partyId!),
                   getPartyHistory(company.id, params.partyId!),
@@ -2866,16 +2834,14 @@ const routes: RouteObject[] = [
                     ? listPartyDocuments(company.id, params.partyId!)
                     : null,
                   listEmployeeGrades(company.id),
-                  listTaxCodes(company.id).catch(() => []),
-                  listTdsSections(company.id).catch(() => []),
                 ]);
               const [advances, payableClaims, reimbursements] =
                 party.type === 'employee'
                   ? await Promise.all([
-                    listEmployeeAdvances(company.id, { employeeId: party.id }),
-                    listPayableClaims(company.id, { employeeId: party.id }),
-                    listEmployeeReimbursements(company.id, { employeeId: party.id }),
-                  ])
+                      listEmployeeAdvances(company.id, { employeeId: party.id }),
+                      listPayableClaims(company.id, { employeeId: party.id }),
+                      listEmployeeReimbursements(company.id, { employeeId: party.id }),
+                    ])
                   : [[], [], []];
               return {
                 company,
@@ -2888,8 +2854,8 @@ const routes: RouteObject[] = [
                 reimbursements,
                 documents,
                 grades,
-                taxCodes,
-                tdsSections,
+                taxCodes: [],
+                tdsSections: [],
               };
             },
           },
@@ -2935,7 +2901,6 @@ const routes: RouteObject[] = [
                 bills,
                 ledgers,
                 defaults,
-                taxCodes,
               ] = await Promise.all([
                 getProject(company.id, params.projectId!),
                 getProjectCosts(company.id, params.projectId!),
@@ -2946,14 +2911,15 @@ const routes: RouteObject[] = [
                   : [],
                 getProjectHistory(company.id, params.projectId!),
                 canEdit ? listMaterials(company.id).catch(() => []) : [],
-                canEdit && canViewAccounting ? listBills(company.id, { limit: 200 }).catch(() => []) : [],
+                canEdit && canViewAccounting
+                  ? listBills(company.id, { limit: 200 }).catch(() => [])
+                  : [],
                 (canEdit || canBill) && canViewAccounting
                   ? listLedgers(company.id).catch(() => [])
                   : [],
                 canBill
                   ? getInvoiceDefaults(company.id).catch(() => ({ companyStateCode: '' }))
                   : Promise.resolve({ companyStateCode: '' }),
-                canEdit && canViewAccounting ? listTaxCodes(company.id).catch(() => []) : [],
               ]);
               return {
                 company,
@@ -2966,13 +2932,15 @@ const routes: RouteObject[] = [
                     (party.active && isInvoiceableParty(party.type)) ||
                     party.id === project.clientId,
                 ),
-                contractors: parties.filter((party) => party.active && isLabourParty(party)),
+                contractors: parties.filter((party) => party.active && isAttendanceParty(party)),
                 materials,
                 suppliers: parties.filter((party) => party.active && party.type === 'supplier'),
                 bills,
                 incomeLedgers: ledgers.filter((ledger) => ledger.nature === 'income'),
+                expenseLedgers: ledgers.filter((ledger) => ledger.nature === 'expense'),
+                assetLedgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
                 companyStateCode: defaults.companyStateCode,
-                taxCodes,
+                taxCodes: [],
                 history,
               };
             },

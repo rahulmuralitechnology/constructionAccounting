@@ -1,4 +1,11 @@
-import { BILL_STATUS_LABELS, GST_RATES, QUANTITY_SCALE, type Bill, type BillLine } from './bill';
+import {
+  BILL_STATUS_LABELS,
+  formatQuantityCompact,
+  GST_RATES,
+  QUANTITY_SCALE,
+  type Bill,
+  type BillLine,
+} from './bill';
 import { CLAIM_METHOD_LABELS, CLAIM_STATUS_LABELS, type ExpenseClaimSummary } from './claim';
 import type { EquipmentHire } from './equipment';
 import { OFFICE_EXPENSE_STATUS_LABELS, type OfficeExpenseSummary } from './expense';
@@ -126,13 +133,14 @@ export interface BillableCostItem {
   categoryOrType: string;
   description: string;
   payeeLabel: string;
+  quantityLabel?: string;
   /** Pre-tax recoverable cost amount in paise. */
   amountPaise: number;
   taxPaise: number;
   totalPaise: number;
   status: string;
   statusLabel: string;
-  /** True when billable, approved/posted/settled, linked to client+project, and not yet billed (F5.10). */
+  /** True when billable, posted/settled, linked to client+project, and not yet billed (F5.10). */
   readyToBill: boolean;
   billableStatus: BillableStatus;
   clientId: string | null;
@@ -172,7 +180,7 @@ export interface ClassifyBillableCostInput {
 
 export function isDocumentReadyToBill(status: string, billedInvoiceId: string | null): boolean {
   if (billedInvoiceId) return false;
-  return status === 'approved' || status === 'posted' || status === 'settled';
+  return status === 'posted' || status === 'settled';
 }
 
 function isItemReadyToBill(params: {
@@ -195,7 +203,6 @@ function isItemReadyToBill(params: {
 export function officeExpenseToBillableCostItem(
   expense: OfficeExpenseSummary,
 ): BillableCostItem | null {
-  if (expense.status === 'rejected') return null;
   const billableStatus = normalizeBillableStatus(expense.billableStatus);
   const billedInvoiceId = expense.billedInvoiceId ?? null;
   const clientId = expense.clientId ?? null;
@@ -239,7 +246,6 @@ export function officeExpenseToBillableCostItem(
 export function expenseClaimToBillableCostItem(
   claim: ExpenseClaimSummary,
 ): BillableCostItem | null {
-  if (claim.status === 'rejected') return null;
   const billableStatus = normalizeBillableStatus(claim.billableStatus);
   const billedInvoiceId = claim.billedInvoiceId ?? null;
   const clientId = claim.clientId ?? null;
@@ -332,9 +338,9 @@ export function billLineToBillableCostItem(
     'id' | 'supplierInvoiceNumber' | 'invoiceDate' | 'partyName' | 'status' | 'voucher'
   >,
   line: BillLine,
-  labels?: { projectName?: string | null; siteName?: string | null },
+  labels?: { projectName?: string | null; siteName?: string | null; quantityLabel?: string },
 ): BillableCostItem | null {
-  if (bill.status === 'rejected' || !line.id || line.amountPaise <= 0) return null;
+  if (!line.id || line.amountPaise <= 0) return null;
   const billableStatus = normalizeBillableStatus(line.billableStatus);
   const billedInvoiceId = line.billedInvoiceId ?? null;
   const clientId = line.clientId ?? null;
@@ -350,6 +356,9 @@ export function billLineToBillableCostItem(
     categoryOrType: line.ledgerName,
     description: line.description,
     payeeLabel: bill.partyName,
+    quantityLabel:
+      labels?.quantityLabel ??
+      (line.quantityMilli !== QUANTITY_SCALE ? formatQuantityCompact(line.quantityMilli) : ''),
     amountPaise: line.amountPaise,
     taxPaise: line.taxPaise,
     totalPaise: line.amountPaise + line.taxPaise,
@@ -385,6 +394,7 @@ function projectCostRecordToBillableItem(params: {
   categoryOrType: string;
   description: string;
   payeeLabel: string;
+  quantityLabel?: string;
   amountPaise: number;
   statusLabel: string;
   isBillable: boolean;
@@ -412,6 +422,7 @@ function projectCostRecordToBillableItem(params: {
     categoryOrType: params.categoryOrType,
     description: params.description,
     payeeLabel: params.payeeLabel,
+    quantityLabel: params.quantityLabel ?? '',
     amountPaise: params.amountPaise,
     taxPaise: 0,
     totalPaise: params.amountPaise,
@@ -456,6 +467,7 @@ export function materialIssueToBillableCostItem(
       ? `${movement.materialName} — ${movement.activity}`
       : movement.materialName,
     payeeLabel: movement.supplierName || siteLabel,
+    quantityLabel: `${formatQuantityCompact(movement.quantityMilli)} ${movement.unit.toUpperCase()}`,
     amountPaise: movement.valuePaise,
     statusLabel: 'Issued',
     isBillable: Boolean(movement.isBillable),
@@ -485,6 +497,7 @@ export function equipmentHireToBillableCostItem(
     categoryOrType: 'Equipment hire',
     description: `${hire.equipment} (per ${hire.rateBasis})`,
     payeeLabel: hire.supplierName || siteLabel,
+    quantityLabel: `${formatQuantityCompact(hire.durationMilli)} ${hire.rateBasis === 'hour' ? 'HRS' : 'DAYS'}`,
     amountPaise: hire.amountPaise,
     statusLabel: 'Recorded',
     isBillable: Boolean(hire.isBillable),
@@ -693,7 +706,7 @@ export function buildBillableCostsResponse(
 /**
  * F5.10 Exact-cost billing (Req 7.2, Ex 8).
  *
- * Selects eligible approved/posted/settled unbilled billable costs for a single client,
+ * Selects eligible posted/settled unbilled billable costs for a single client,
  * generates a draft client invoice at exact pre-tax cost (quantity 1 × amountPaise, tax added
  * separately), and locks the source cost records via `billedInvoiceId`.
  */
@@ -776,7 +789,7 @@ export function summarizeExactCostSelection(
 
   let validationError: string | null = null;
   if (hasIneligibleItems) {
-    validationError = 'Only approved, unbilled billable costs can be included.';
+    validationError = 'Only confirmed, unbilled billable costs can be included.';
   } else if (hasMixedClients || !singleClientId) {
     validationError = 'All selected costs must belong to the same client.';
   }
@@ -831,7 +844,7 @@ export function validateExactCostSelection(
   let conflictMessage: string | null = null;
 
   if (refs.length === 0) {
-    fieldErrors.items = 'Select at least one approved billable cost to invoice.';
+    fieldErrors.items = 'Select at least one billable cost to invoice.';
     return {
       fieldErrors,
       conflictMessage,
@@ -897,7 +910,7 @@ export function validateExactCostSelection(
       break;
     }
     if (!item.readyToBill) {
-      conflictMessage = `${item.documentNumber} is ${item.statusLabel.toLowerCase()} and must be approved or posted before billing.`;
+      conflictMessage = `${item.documentNumber} is ${item.statusLabel.toLowerCase()} and must be posted before billing.`;
       fieldErrors.items = conflictMessage;
       break;
     }
@@ -1063,7 +1076,7 @@ export function validateExactCostBilling(
 /**
  * F5.11 Cost-plus-markup billing (Req 7.3, Ex 7).
  *
- * Applies a contract percentage or fixed markup on selected approved billable costs,
+ * Applies a contract percentage or fixed markup on selected billable costs,
  * producing an invoice where GST is calculated on the post-markup pre-tax amount.
  */
 export interface CostPlusMarkupConfig {

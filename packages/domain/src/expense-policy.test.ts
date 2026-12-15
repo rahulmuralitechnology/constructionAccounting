@@ -48,7 +48,7 @@ describe('expense policy domain', () => {
     );
     expect(claimResult).toEqual({
       flags: [],
-      canSubmit: true,
+      canPost: true,
       blockingReasons: [],
     });
 
@@ -59,7 +59,7 @@ describe('expense policy domain', () => {
     );
     expect(expenseResult).toEqual({
       flags: [],
-      canSubmit: true,
+      canPost: true,
       blockingReasons: [],
     });
   });
@@ -139,7 +139,7 @@ describe('expense policy domain', () => {
       rules,
     );
 
-    expect(unreceiptedEval.canSubmit).toBe(false);
+    expect(unreceiptedEval.canPost).toBe(false);
     expect(unreceiptedEval.flags).toHaveLength(2);
     expect(unreceiptedEval.flags[0]).toMatchObject({
       code: 'over_limit',
@@ -173,7 +173,7 @@ describe('expense policy domain', () => {
       rules,
     );
 
-    expect(receiptedEval.canSubmit).toBe(true);
+    expect(receiptedEval.canPost).toBe(true);
     expect(receiptedEval.blockingReasons).toHaveLength(0);
     expect(receiptedEval.flags).toHaveLength(1);
     expect(receiptedEval.flags[0]).toMatchObject({
@@ -201,7 +201,7 @@ describe('expense policy domain', () => {
       rules,
       0,
     );
-    expect(missingReceipt.canSubmit).toBe(false);
+    expect(missingReceipt.canPost).toBe(false);
     expect(missingReceipt.flags.map((f) => f.code)).toEqual([
       'over_limit',
       'missing_required_receipt',
@@ -212,7 +212,7 @@ describe('expense policy domain', () => {
       rules,
       1,
     );
-    expect(withReceipt.canSubmit).toBe(true);
+    expect(withReceipt.canPost).toBe(true);
     expect(withReceipt.flags.map((f) => f.code)).toEqual(['over_limit']);
     expect(withReceipt.flags[0]?.message).toBe(
       'Supplies ₹6,200.00 exceeds policy limit of ₹5,000.00',

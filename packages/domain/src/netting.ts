@@ -1,16 +1,12 @@
-import type { ApprovalRequest } from './approval';
 import type { LineDimensions } from './dimension';
 import type { IsoDate } from './financial-year';
 import { formatPaise } from './money';
 import { MAX_LINE_PAISE, type VoucherLineInput } from './voucher';
 
-export type NettingStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'posted';
+export type NettingStatus = 'draft' | 'posted';
 
 export const NETTING_STATUS_LABELS: Record<NettingStatus, string> = {
   draft: 'Draft',
-  submitted: 'Draft',
-  approved: 'Ready to post',
-  rejected: 'Cancelled',
   posted: 'Posted',
 };
 
@@ -131,7 +127,6 @@ export interface Netting extends Omit<NettingSummary, 'payable' | 'receivable'> 
   payable: NettingLinkedPayable;
   receivable: NettingLinkedReceivable;
   createdAt: string;
-  approval: ApprovalRequest | null;
 }
 
 /** A posted netting as it appears on the supplier bill it settles. */

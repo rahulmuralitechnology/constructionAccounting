@@ -12,7 +12,7 @@ export interface BudgetVsActualRow {
   label: string;
   budgetPaise: number;
   actualPaise: number;
-  /** Optional committed (unposted, approved/pending) amounts; 0 when not supplied. */
+  /** Optional committed (unposted, pending) amounts; 0 when not supplied. */
   committedPaise: number;
   /** actual − budget; positive means overspend. */
   variancePaise: number;

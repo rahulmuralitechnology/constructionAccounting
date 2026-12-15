@@ -17,8 +17,8 @@ describe('period close', () => {
         detail: '2 draft vouchers dated in April 2026',
       },
       {
-        key: 'tax_review',
-        label: 'GST and TDS reviewed',
+        key: 'bank_reconciliation',
+        label: 'Bank and cash accounts reconciled',
         automatic: false,
         done: false,
         detail: null,
@@ -32,13 +32,13 @@ describe('period close', () => {
       },
     ];
     expect(checklistMessage(checks)).toBe(
-      'Finish the close checklist first: 2 draft vouchers dated in April 2026; GST and TDS reviewed.',
+      'Finish the close checklist first: 2 draft vouchers dated in April 2026; Bank and cash accounts reconciled.',
     );
     expect(checklistMessage(checks.map((check) => ({ ...check, done: true })))).toBeNull();
   });
 
   it('knows which checks are confirmed by hand', () => {
-    expect(isManualCheck('tax_review')).toBe(true);
+    expect(isManualCheck('bank_reconciliation')).toBe(true);
     expect(isManualCheck('drafts')).toBe(false);
     expect(isManualCheck('nonsense')).toBe(false);
   });

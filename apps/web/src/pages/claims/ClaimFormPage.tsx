@@ -523,13 +523,10 @@ export function ClaimFormPage() {
           });
         }
       }
-
       navigate(`/c/${company.id}/claims/${saved.id}`, {
         replace: true,
         state: {
-          notice: draft
-              ? 'Travel & Site Claim saved.'
-              : 'Travel & Site Claim created.',
+          notice: draft ? 'Travel & Site Claim saved.' : 'Travel & Site Claim created.',
         },
       });
     } catch (error) {
@@ -614,12 +611,6 @@ export function ClaimFormPage() {
     return null;
   })();
 
-  const returnedEvent =
-    draft?.status === 'returned' && draft.approval?.status === 'returned'
-      ? ([...draft.approval.events].reverse().find((event) => event.action === 'return') ??
-        draft.approval.events.at(-1))
-      : undefined;
-
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 2.5, sm: 4 } }}>
       <Box component="form" onSubmit={handleSubmit} noValidate>
@@ -669,15 +660,6 @@ export function ClaimFormPage() {
             </Stack>
             <PageHelpLine />
           </Box>
-
-          {returnedEvent && (
-            <Alert severity="warning" aria-label="Returned for correction">
-              Returned by {returnedEvent.actorName}
-              {returnedEvent.stepName ? ` at ${returnedEvent.stepName}` : ''}: “
-              {returnedEvent.comment}”. Update the claim details below, save, and resubmit for
-              approval.
-            </Alert>
-          )}
 
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
@@ -977,7 +959,7 @@ export function ClaimFormPage() {
           <FormStepBadge
             step={2}
             title="Trip expenses & review"
-            subtitle="Enter allowances or actual bills with receipts, then save or submit."
+            subtitle="Enter allowances or actual bills with receipts, then save."
           />
 
           {method === 'rate' ? (
@@ -1450,7 +1432,7 @@ export function ClaimFormPage() {
           </Paper>
 
           {effectiveTotalPaise > 0 && (
-            <PlainMoneySummary hint="Once approved and confirmed, this claim can be reimbursed to the employee or adjusted against an advance.">
+            <PlainMoneySummary hint="Once saved, this claim can be confirmed into accounts, adjusted against an advance, or paid as a reimbursement.">
               Claim total for <strong>{employee?.name || 'this employee'}</strong>:{' '}
               <strong>{formatPaise(effectiveTotalPaise)}</strong> (
               {method === 'rate' ? 'fixed daily / km allowance' : `${lines.length} actual expense line(s)`}

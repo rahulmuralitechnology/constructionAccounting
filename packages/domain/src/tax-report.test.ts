@@ -625,7 +625,7 @@ describe('taxReportToCsv & taxReportToXlsx', () => {
     const outputSheet = workbook.sheets[1]!.rows;
     expect(outputSheet).toHaveLength(5); // header + 3 rows + total
     expect(outputSheet[2]![1]).toBe('CN-00001');
-    expect(outputSheet[2]![8]).toBe('-20000');
+    expect(outputSheet[2]![7]).toBe('-20000');
 
     const inputSheet = workbook.sheets[2]!.rows;
     expect(inputSheet).toHaveLength(8); // header + 4 rows + 3 total/subtotal rows

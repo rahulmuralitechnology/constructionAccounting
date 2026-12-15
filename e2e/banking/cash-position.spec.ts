@@ -59,7 +59,6 @@ test.describe('F6.05 Cash position reporting', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
 
   let owner: TestUser;
   let accountant: TestUser;
@@ -92,10 +91,7 @@ test.describe('F6.05 Cash position reporting', () => {
     accountant = createUser('cp-accountant');
     grantCompany(accountant.email, compA.code, 'accountant');
 
-    const approver = createUser('cp-approver', { owner: true });
-
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const yearsA = (await (
       await ownerApi.get(`/api/c/${compA.id}/financial-years`)
@@ -157,16 +153,8 @@ test.describe('F6.05 Cash position reporting', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const inv = (await created.json()) as Invoice;
-      const submitted = (await (
-        await ownerApi.post(`/api/c/${companyId}/invoices/${inv.id}/submit`)
-      ).json()) as Invoice;
-      const approved = await approverApi.post(
-        `/api/c/${companyId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status()).toBe(200);
       const posted = await ownerApi.post(`/api/c/${companyId}/invoices/${inv.id}/post`, {
-        data: { receivableLedgerId: debtorsLedgerId, taxLedgerId: null },
+        data: { receivableLedgerId: debtorsLedgerId, taxLedgerId: null, retentionLedgerId: null },
       });
       expect(posted.status(), await posted.text()).toBe(200);
       return (await posted.json()) as Invoice;
@@ -200,19 +188,13 @@ test.describe('F6.05 Cash position reporting', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
       const bill = (await created.json()) as Bill;
-      const submitted = (await (
-        await ownerApi.post(`/api/c/${companyId}/bills/${bill.id}/submit`)
-      ).json()) as Bill;
-      const approved = await approverApi.post(
-        `/api/c/${companyId}/approvals/${submitted.approval!.id}/decisions`,
-        { data: { decision: 'approve', comment: '' } },
-      );
-      expect(approved.status()).toBe(200);
       const posted = await ownerApi.post(`/api/c/${companyId}/bills/${bill.id}/post`, {
-        data: { payableLedgerId: creditorsLedgerId, taxLedgerId: null },
+        data: { payableLedgerId: creditorsLedgerId, taxLedgerId: null, tdsLedgerId: null },
       });
       expect(posted.status(), await posted.text()).toBe(200);
-      return (await posted.json()) as Bill;
+      const loaded = (await posted.json()) as Bill;
+      expect(loaded.status).toBe('posted');
+      return loaded;
     };
 
     const postReceipt = async (
@@ -394,7 +376,6 @@ test.describe('F6.05 Cash position reporting', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('non-owner cannot view group cash position and Company A cash position matches Cash & bank balances', async ({

@@ -16,7 +16,7 @@ import Typography from '@mui/material/Typography';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   formatPaise,
-  GST_RATES,
+  // GST_RATES,
   partyLabel,
   projectOptionLabel,
   RECURRING_ACTION_LABELS,
@@ -72,7 +72,7 @@ export function RecurringBillDialog({
   const [projectId, setProjectId] = useState(template?.projectId ?? '');
   const [description, setDescription] = useState(template?.description ?? '');
   const [amount, setAmount] = useState(template ? (template.amountPaise / 100).toFixed(2) : '');
-  const [taxRate, setTaxRate] = useState<number>(template?.taxRate ?? 18);
+  const taxRate = 0;
   const [frequency, setFrequency] = useState<RecurringFrequency>(template?.frequency ?? 'monthly');
   const [startDate, setStartDate] = useState<Dayjs | null>(
     dayjs(template?.startDate ?? todayInIndia()),
@@ -230,7 +230,7 @@ export function RecurringBillDialog({
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
-              label="Amount before GST (₹)"
+              label="Amount (₹)"
               required
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
@@ -239,21 +239,7 @@ export function RecurringBillDialog({
               slotProps={{ htmlInput: { inputMode: 'decimal' } }}
               sx={{ flexGrow: 1 }}
             />
-            <TextField
-              select
-              label="GST rate"
-              value={taxRate}
-              onChange={(event) => setTaxRate(Number(event.target.value))}
-              error={Boolean(errors.taxRate)}
-              helperText={errors.taxRate}
-              sx={{ minWidth: 140 }}
-            >
-              {GST_RATES.map((rate) => (
-                <MenuItem key={rate} value={rate}>
-                  {rate}%
-                </MenuItem>
-              ))}
-            </TextField>
+            {/* GST rate field hidden — tax features disabled */}
             <TextField
               select
               label="Frequency"
@@ -308,7 +294,7 @@ export function RecurringBillDialog({
               helperText={
                 errors.action ??
                 (action === 'draft'
-                  ? 'A draft bill is created for review and approval.'
+                  ? 'A draft bill is created ready to confirm into accounts.'
                   : 'A reminder is shown until the bill is entered.')
               }
               sx={{ flexGrow: 1 }}

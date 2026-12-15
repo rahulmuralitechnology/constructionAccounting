@@ -88,7 +88,7 @@ const baseClaim = (overrides: Partial<ExpenseClaimSummary> = {}): ExpenseClaimSu
   advanceAppliedPaise: 0,
   lineCount: 2,
   missingReceiptCount: 0,
-  status: 'approved',
+  status: 'posted',
   voucher: null,
   settlementVoucher: null,
   ...overrides,
@@ -266,15 +266,15 @@ describe('billable expense flag & cost list (F4.11, Req 8.13, Ex 11)', () => {
       }),
     );
 
-    const rejectedExpense = officeExpenseToBillableCostItem(
+    const draftExpense = officeExpenseToBillableCostItem(
       baseOfficeExpense({
-        id: 'exp-rejected',
-        status: 'rejected',
+        id: 'exp-draft',
+        status: 'draft',
         amountPaise: 500_000,
         totalPaise: 500_000,
       }),
     );
-    expect(rejectedExpense).toBeNull();
+    expect(draftExpense?.readyToBill).toBe(false);
 
     const billableClaim = expenseClaimToBillableCostItem(baseClaim());
     const billablePettyCash = pettyCashEntryToBillableCostItem(basePettyCashEntry(), {
@@ -291,7 +291,6 @@ describe('billable expense flag & cost list (F4.11, Req 8.13, Ex 11)', () => {
       billableTesting,
       nonBillableMeeting,
       pendingPrintouts,
-      rejectedExpense,
       billableClaim,
       billablePettyCash,
     ]);
@@ -346,7 +345,6 @@ const baseBill = (overrides: Partial<Bill> = {}): Bill => ({
   tdsRateBp: 0,
   recurringBillId: null,
   createdAt: '2026-11-09T00:00:00Z',
-  approval: null,
   voucher: { id: 'v-bill-1', number: 'JV/26-27/0009' },
   payments: [],
   deductions: {
@@ -593,9 +591,7 @@ describe('exact-cost billing (F5.10, Req 7.2, Ex 8)', () => {
     );
 
     const resEmpty = validateExactCostBilling([], baseOpts);
-    expect(resEmpty.fieldErrors.items).toBe(
-      'Select at least one approved billable cost to invoice.',
-    );
+    expect(resEmpty.fieldErrors.items).toBe('Select at least one billable cost to invoice.');
   });
 
   it('truncates long exact-cost line descriptions safely to 300 characters', () => {

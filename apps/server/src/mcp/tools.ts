@@ -241,35 +241,35 @@ const DOMAIN_KNOWLEDGE_ENTRIES = [
     title: 'Indian Financial Year (April to March) and Period Closing',
     keywords: ['financial year', 'fy', 'april', 'march', 'period', 'soft close', 'hard close', 'lock', 'reopen'],
     summary:
-      'Default Indian financial years run from 1 April to 31 March with 12 monthly accounting periods. Monthly soft close requires clearing the close checklist (bank reconciliations, pending approvals, unsynced devices, inter-company matches, tax review) and can be reopened by a Company Admin with an audited reason. Year-end hard close is Owner-only, transfers net profit/loss to retained earnings, carries forward balances, and starts a new voucher numbering year.',
+      'Default Indian financial years run from 1 April to 31 March with 12 monthly accounting periods. Monthly soft close requires clearing the close checklist (bank reconciliations, unsynced devices, inter-company matches) and can be reopened by a Company Admin with an audited reason. Year-end hard close is Owner-only, transfers net profit/loss to retained earnings, carries forward balances, and starts a new voucher numbering year.',
   },
   {
     id: 'domain-separate-ap-ar',
     title: 'Separate Payables (AP) and Receivables (AR) — Never Auto-Offset',
     keywords: ['payable', 'receivable', 'ap', 'ar', 'netting', 'offset', 'party ledger', 'contractor'],
     summary:
-      'When a party is both a supplier/contractor and a customer, LedgerWorks always tracks Payables (AP) and Receivables (AR) separately and never auto-offsets them. Settling AP against AR requires an explicit Party Netting document that goes through approval.',
+      'When a party is both a supplier/contractor and a customer, LedgerWorks always tracks Payables (AP) and Receivables (AR) separately and never auto-offsets them. Settling AP against AR requires an explicit Party Netting document.',
   },
   {
     id: 'domain-tds-and-retention',
-    title: 'TDS Withholding and Subcontractor Retention',
-    keywords: ['tds', 'withholding', 'retention', 'holdback', 'deduction', 'subcontractor', 'bill'],
+    title: 'Subcontractor Retention & Deductions',
+    keywords: ['withholding', 'retention', 'holdback', 'deduction', 'subcontractor', 'bill'],
     summary:
-      'Supplier and subcontractor bills can deduct TDS (Section 194C, 194J, etc.) and hold retention/recoveries/advances. Net payable equals Gross minus TDS minus Deductions; supplier payments are capped at net payable while withheld retention is tracked separately until released on its release date.',
+      'Supplier and subcontractor bills can hold retention, recoveries, and advances. Net payable equals Gross minus Deductions; supplier payments are capped at net payable while withheld retention is tracked separately until released on its release date.',
   },
   {
     id: 'domain-offline-desktop',
     title: 'Windows Desktop Offline Mode & Time Limits (3 / 7 / 14 days)',
     keywords: ['offline', 'desktop', 'sync', '3 days', '7 days', '14 days', 'device', 'wipe', 'windows'],
     summary:
-      'The Windows Electron desktop app uses an encrypted SQLite (SQLCipher) cache and idempotent outbox queue. Offline posting uses per-device voucher number prefixes and respects user role and approval limits (Cashier limited to petty cash). Offline time limits: reminder banner at 3 days, posting blocked at 7 days, read-only mode at 14 days; de-registered devices wipe local data on next start or sync.',
+      'The Windows Electron desktop app uses an encrypted SQLite (SQLCipher) cache and idempotent outbox queue. Offline posting uses per-device voucher number prefixes and respects user role. Offline time limits: reminder banner at 3 days, posting blocked at 7 days, read-only mode at 14 days; de-registered devices wipe local data on next start or sync.',
   },
   {
-    id: 'domain-approvals-and-permissions',
-    title: 'Two-Role Permissions (Owner & Accountant) and Approval Routing',
-    keywords: ['role', 'permission', 'owner', 'accountant', 'approval', 'edit request'],
+    id: 'domain-two-role-permissions',
+    title: 'Two-Role Permissions (Owner & Accountant)',
+    keywords: ['role', 'permission', 'owner', 'accountant', 'company'],
     summary:
-      'Access is enforced by two roles: Owner (unrestricted access across all companies, exclusive approval authority for entries and edit requests, and user/device administration) and Accountant (full operational accounting, project, and document access strictly scoped to assigned companies). Accountants cannot approve entries/edit requests or access unassigned companies.',
+      'Access is enforced by two roles: Owner (unrestricted access across all companies, group management, and user/device administration) and Accountant (full operational accounting, project, and document access strictly scoped to assigned companies). Accountants cannot access unassigned companies.',
   },
   {
     id: 'domain-mcp-security',
@@ -317,7 +317,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     category: 'Workspace & Discovery',
     title: 'List Accessible Companies',
     description:
-      'Lists all companies accessible to this MCP connection along with each company’s UUID, code, legal name, active status, your role, and approval limit.',
+      'Lists all companies accessible to this MCP connection along with each company’s UUID, code, legal name, active status, and your role.',
     schema: z.object({}),
     handler: async (ctx) => okResult({ companies: ctx.auth.companies }),
   }),
@@ -403,7 +403,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     category: 'Workspace & Discovery',
     title: 'Get Period Close Checklist & Status',
     description:
-      'Returns the monthly close checklist (bank recs, pending approvals, unsynced devices, inter-company match, tax review) and lock status for a period.',
+      'Returns the monthly close checklist (bank recs, unsynced devices, inter-company match) and lock status for a period.',
     schema: z.object({
       companyId: companyIdSchema,
       periodId: z.string().describe('Accounting period UUID (from list_financial_years)'),
@@ -570,7 +570,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Lists receipt, payment, journal, and adjustment vouchers for a company, with optional filters by status, type, or date range.',
     schema: z.object({
       companyId: companyIdSchema,
-      status: z.string().optional().describe('Optional status filter (e.g. draft, submitted, posted, reversed)'),
+      status: z.string().optional().describe('Optional status filter (e.g. draft, posted, reversed)'),
       type: z.string().optional().describe('Optional voucher type filter (receipt, payment, journal, adjustment)'),
       from: z.string().optional().describe(`Start voucherDate (${isoDateDesc})`),
       to: z.string().optional().describe(`End voucherDate (${isoDateDesc})`),
@@ -624,7 +624,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
         .optional()
         .describe('Optional party type filter'),
       activeOnly: z.boolean().optional().describe('If true, return only active parties'),
-      search: z.string().optional().describe('Case-insensitive substring match on code, name, PAN, or GSTIN'),
+      search: z.string().optional().describe('Case-insensitive substring match on code or name'),
     }),
     handler: async (ctx, args) => {
       const check = assertCompanyInScope(ctx, args.companyId);
@@ -678,7 +678,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Lists supplier and subcontractor bills for a company with optional status or party filter.',
     schema: z.object({
       companyId: companyIdSchema,
-      status: z.string().optional().describe('Optional bill status (draft, submitted, approved, posted, rejected)'),
+      status: z.string().optional().describe('Optional bill status (draft, posted)'),
       partyId: z.string().optional().describe('Optional supplier/contractor party UUID'),
       limit: z.number().int().min(1).max(200).optional().describe('Max bills to return (default 100)'),
     }),
@@ -701,7 +701,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     category: 'Parties, Payables & Receivables',
     title: 'Get Supplier Bill Detail',
     description:
-      'Returns full supplier/contractor bill details including line items, taxes, TDS withholding, subcontractor deductions, retention, and payment allocations.',
+      'Returns full supplier/contractor bill details including line items, subcontractor deductions, retention, and payment allocations.',
     schema: z.object({
       companyId: companyIdSchema,
       billId: z.string().describe('Bill UUID'),
@@ -788,7 +788,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     category: 'Parties, Payables & Receivables',
     title: 'Get Client Invoice Detail',
     description:
-      'Returns complete details of a client invoice including billing mode, lines, taxes, credit notes, retention, and receipt allocations.',
+      'Returns complete details of a client invoice including billing mode, lines, credit notes, retention, and receipt allocations.',
     schema: z.object({
       companyId: companyIdSchema,
       invoiceId: z.string().describe('Invoice UUID'),
@@ -854,7 +854,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Lists office expenses (rent, utilities, stationery, repairs, etc.) for a company with optional status filter.',
     schema: z.object({
       companyId: companyIdSchema,
-      status: z.enum(['draft', 'submitted', 'approved', 'rejected', 'posted']).optional(),
+      status: z.enum(['draft', 'posted']).optional(),
       limit: z.number().int().min(1).max(200).optional(),
     }),
     handler: async (ctx, args) => {
@@ -877,7 +877,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       companyId: companyIdSchema,
       employeeId: z.string().optional().describe('Optional employee party UUID'),
       status: z
-        .enum(['draft', 'submitted', 'returned', 'approved', 'rejected', 'posted', 'settled'])
+        .enum(['draft', 'posted', 'settled'])
         .optional(),
       limit: z.number().int().min(1).max(200).optional(),
     }),
@@ -1054,7 +1054,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       readyOnly: z
         .boolean()
         .optional()
-        .describe('If true, return only approved unbilled billable costs ready to invoice'),
+        .describe('If true, return only unbilled billable costs ready to invoice'),
     }),
     handler: async (ctx, args) => {
       const check = assertCompanyInScope(ctx, args.companyId);
@@ -1075,10 +1075,10 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     },
   }),
 
-  // 6. Banking, Cash & Tax
+  // 6. Banking & Cash
   defineTool({
     name: 'get_cash_and_bank',
-    category: 'Banking, Cash & Tax',
+    category: 'Banking & Cash',
     title: 'Get Cash, Bank Accounts, Cheques & Reconciliation',
     description:
       'Returns company cash & bank accounts and cash position, plus optional single-account transaction history, bank reconciliation view, or cheque register.',
@@ -1129,69 +1129,27 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     },
   }),
 
-  defineTool({
-    name: 'get_tax_and_tds_summary',
-    category: 'Banking, Cash & Tax',
-    title: 'Get GST Tax Report & TDS Summary',
-    description:
-      'Returns the GST input/output tax report, configured tax codes, and party TDS deduction summary for a company.',
-    schema: z.object({
-      companyId: companyIdSchema,
-      from: z.string().optional().describe(`Start date (${isoDateDesc})`),
-      to: z.string().optional().describe(`End date (${isoDateDesc})`),
-      periodId: z.string().optional().describe('Optional period UUID'),
-    }),
-    handler: async (ctx, args) => {
-      const check = assertCompanyInScope(ctx, args.companyId);
-      if (!check.ok) return check.result;
-      const [taxReportRes, taxCodesRes, tdsSummaryRes] = await Promise.all([
-        fetchLedgerWorksGet(ctx, `/c/${check.company.id}/tax-reports`, {
-          from: args.from,
-          to: args.to,
-          periodId: args.periodId,
-        }),
-        fetchLedgerWorksGet(ctx, `/c/${check.company.id}/tax-codes`),
-        fetchLedgerWorksGet(ctx, `/c/${check.company.id}/tds/summary`, {
-          from: args.from,
-          to: args.to,
-        }),
-      ]);
-      if (!taxReportRes.ok) return taxReportRes.result;
-      if (!taxCodesRes.ok) return taxCodesRes.result;
-      if (!tdsSummaryRes.ok) return tdsSummaryRes.result;
-      return okResult({
-        taxReport: taxReportRes.data,
-        taxCodes: taxCodesRes.data,
-        tdsSummary: tdsSummaryRes.data,
-      });
-    },
-  }),
+  // Tax MCP tool hidden while tax is disabled
+  // defineTool({
+  //   name: 'get_tax_and_tds_summary',
+  //   ...
+  // }),
 
-  // 7. Approvals, Notifications, Group & Audit
+  // 7. Notifications, Group & Audit
   defineTool({
-    name: 'list_approvals_and_notifications',
-    category: 'Approvals, Group & Audit',
-    title: 'List Pending Approvals & Alerts',
+    name: 'list_notifications',
+    category: 'Notifications, Group & Audit',
+    title: 'List Alerts & Notifications',
     description:
-      'Returns pending approval requests for a company and/or live alerts (overdue bills/invoices, budget overruns, low petty cash, pending approvals) scoped to accessible companies.',
+      'Returns live alerts (overdue bills/invoices, budget overruns, low petty cash) scoped to accessible companies.',
     schema: z.object({
-      companyId: z.string().optional().describe('Optional company UUID to inspect its approval inbox & alerts'),
+      companyId: z.string().optional().describe('Optional company UUID to inspect alerts for'),
     }),
     handler: async (ctx, args) => {
       if (args.companyId) {
         const check = assertCompanyInScope(ctx, args.companyId);
         if (!check.ok) return check.result;
-        const [approvalsRes, notifRes] = await Promise.all([
-          fetchLedgerWorksGet(ctx, `/c/${check.company.id}/edit-requests?status=pending`),
-          fetchLedgerWorksGet(ctx, '/notifications', { companyId: check.company.id }),
-        ]);
-        if (!approvalsRes.ok) return approvalsRes.result;
-        if (!notifRes.ok) return notifRes.result;
-        return okResult({
-          companyId: check.company.id,
-          pendingApprovals: approvalsRes.data,
-          notifications: notifRes.data,
-        });
+        return invokeLedgerWorksGet(ctx, '/notifications', { companyId: check.company.id });
       }
 
       const scope = resolveGroupCompanyIds(ctx);
@@ -1204,7 +1162,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
 
   defineTool({
     name: 'get_group_overview',
-    category: 'Approvals, Group & Audit',
+    category: 'Notifications, Group & Audit',
     title: 'Get Owner & Group Consolidation Overview',
     description:
       'Fetches multi-company Owner/Group views (owner_dashboard, cash_position, consolidation, consolidated_cash_flow, or intercompany) strictly bounded by this MCP connection’s company scope.',
@@ -1271,7 +1229,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
 
   defineTool({
     name: 'get_record_audit_history',
-    category: 'Approvals, Group & Audit',
+    category: 'Notifications, Group & Audit',
     title: 'Get Record Audit History',
     description:
       'Returns the append-only audit log (who, when, action, before/after field changes) for a specific business record.',
@@ -1323,12 +1281,12 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     category: 'Help & Domain Knowledge',
     title: 'Search Help Guides & LedgerWorks Rules',
     description:
-      'Searches built-in role-based Help Centre guides and LedgerWorks accounting/construction rules (INR paise, Indian FY, separate AP/AR, TDS, subcontractor retention, offline limits, approvals, period close) to answer any workflow or policy doubt.',
+      'Searches built-in role-based Help Centre guides and LedgerWorks accounting/construction rules (INR paise, Indian FY, separate AP/AR, subcontractor retention, offline limits, period close) to answer any workflow or policy doubt.',
     schema: z.object({
       query: z
         .string()
         .optional()
-        .describe('Keywords or question (e.g. "offline", "TDS", "netting", "period close", "retention")'),
+        .describe('Keywords or question (e.g. "offline", "netting", "period close", "retention")'),
       role: z
         .enum(['owner', 'accountant'])
         .optional()

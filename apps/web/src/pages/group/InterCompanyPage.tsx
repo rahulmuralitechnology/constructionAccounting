@@ -27,12 +27,11 @@ import {
   INTERCOMPANY_STATUS_LABELS,
   can,
   canEditIntercompany,
+  canPostIntercompany,
   formatBalance,
   formatIsoDate,
   formatPaise,
-  intercompanyApprovalBlocker,
   intercompanyTypeLabel,
-  validateRejectionReason,
   type CompanySummary,
   type IntercompanyStatus,
   type IntercompanyTransaction,
@@ -42,9 +41,8 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import {
   ApiError,
-  approveIntercompanyTransaction,
   getIntercompanyTransaction,
-  rejectIntercompanyTransaction,
+  postIntercompanyTransaction,
 } from '../../api';
 import { InterCompanyDialog } from './InterCompanyDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
@@ -63,12 +61,7 @@ const messageOf = (error: unknown) => (error instanceof ApiError ? error.message
 function statusChipColor(status: IntercompanyStatus) {
   switch (status) {
     case 'posted':
-    case 'approved':
       return 'success';
-    case 'submitted':
-      return 'warning';
-    case 'rejected':
-      return 'error';
     default:
       return 'default';
   }
@@ -184,7 +177,7 @@ export function InterCompanyPage() {
       sortable: false,
       filterable: false,
       renderCell: ({ row }) => {
-        if (!row.sourceVoucher && !row.targetVoucher) return 'Not posted';
+        if (!row.sourceVoucher && !row.targetVoucher) return 'Draft';
         return (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
             {row.sourceVoucher && (
@@ -234,8 +227,8 @@ export function InterCompanyPage() {
               </Typography>
               <PageHelpLine />
               <Typography color="text.secondary">
-                Shared expenses, loans, transfers, and cross-charges posted to both companies upon
-                approval.
+                Shared expenses, loans, transfers, and cross-charges posted directly into both
+                companies&apos; books.
               </Typography>
             </Box>
             {canCreate && (
@@ -273,7 +266,7 @@ export function InterCompanyPage() {
               sx={{ minWidth: { xs: 0, sm: 190 } }}
             >
               <MenuItem value="">All statuses</MenuItem>
-              {(['draft', 'submitted', 'posted', 'rejected'] as const).map((status) => (
+              {(['draft', 'posted'] as const).map((status) => (
                 <MenuItem key={status} value={status}>
                   {INTERCOMPANY_STATUS_LABELS[status]}
                 </MenuItem>
@@ -377,9 +370,6 @@ function InterCompanyDetailDialog({
   const [loading, setLoading] = useState(!initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rejecting, setRejecting] = useState(false);
-  const [rejectionReason, setRejectionReason] = useState('');
-  const [reasonError, setReasonError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -414,50 +404,22 @@ function InterCompanyDetailDialog({
     detail?.status === 'draft' &&
     Boolean(srcSummary && tgtSummary) &&
     (session.user.isOwner || canEditIntercompany(srcSummary!.role, tgtSummary!.role));
-  const approvalBlocker = detail
-    ? intercompanyApprovalBlocker({
-        status: detail.status,
-        sourceRole: srcSummary?.role,
-        targetRole: tgtSummary?.role,
-        submittedById: detail.submittedBy,
-        actorId: session.user.id,
-        isOwner: session.user.isOwner,
-      })
-    : null;
+  const canPost =
+    detail?.status === 'draft' &&
+    Boolean(srcSummary && tgtSummary) &&
+    (session.user.isOwner || canPostIntercompany(srcSummary!.role, tgtSummary!.role));
 
-  async function handleApproveAndPost() {
+  async function handlePost() {
     if (!detail) return;
     setBusy(true);
     setError(null);
     try {
-      const updated = await approveIntercompanyTransaction(detail.id);
+      const updated = await postIntercompanyTransaction(detail.id);
       setDetail(updated);
       onUpdated(
         updated,
         `${updated.documentNumber} posted (${updated.sourceVoucher?.number ?? ''} & ${updated.targetVoucher?.number ?? ''}).`,
       );
-    } catch (err) {
-      setError(messageOf(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleReject() {
-    if (!detail) return;
-    const problem = validateRejectionReason(rejectionReason);
-    if (problem) {
-      setReasonError(problem);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    setReasonError(null);
-    try {
-      const updated = await rejectIntercompanyTransaction(detail.id, rejectionReason);
-      setDetail(updated);
-      setRejecting(false);
-      onUpdated(updated, `${updated.documentNumber} rejected.`);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -501,18 +463,6 @@ function InterCompanyDetailDialog({
           )}
           {detail && (
             <>
-              {detail.status === 'rejected' && detail.rejectionReason && (
-                <Alert severity="error" aria-label="Rejection reason">
-                  Rejected: {detail.rejectionReason}
-                </Alert>
-              )}
-
-              {detail.status === 'submitted' && approvalBlocker && (
-                <Alert severity="info" aria-label="Approval notice">
-                  {approvalBlocker.message}
-                </Alert>
-              )}
-
               <Paper variant="outlined" sx={{ p: 2 }}>
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, sm: 4 }}>
@@ -547,22 +497,6 @@ function InterCompanyDetailDialog({
                     </Typography>
                     <Typography>{detail.createdByName}</Typography>
                   </Grid>
-                  {detail.submittedByName && (
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        Submitted by
-                      </Typography>
-                      <Typography>{detail.submittedByName}</Typography>
-                    </Grid>
-                  )}
-                  {detail.approvedByName && (
-                    <Grid size={{ xs: 12, sm: 4 }}>
-                      <Typography variant="body2" color="text.secondary">
-                        Approved by
-                      </Typography>
-                      <Typography>{detail.approvedByName}</Typography>
-                    </Grid>
-                  )}
                 </Grid>
               </Paper>
 
@@ -701,47 +635,6 @@ function InterCompanyDetailDialog({
                 </Grid>
               </Grid>
 
-              {rejecting && (
-                <Paper variant="outlined" sx={{ p: 2 }}>
-                  <Stack spacing={1.5}>
-                    <TextField
-                      label="Rejection reason"
-                      value={rejectionReason}
-                      onChange={(event) => {
-                        setRejectionReason(event.target.value);
-                        setReasonError(null);
-                      }}
-                      required
-                      fullWidth
-                      multiline
-                      minRows={2}
-                      error={Boolean(reasonError)}
-                      helperText={reasonError}
-                    />
-                    <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'flex-end' }}>
-                      <Button
-                        onClick={() => {
-                          setRejecting(false);
-                          setRejectionReason('');
-                          setReasonError(null);
-                        }}
-                        disabled={busy}
-                      >
-                        Cancel rejection
-                      </Button>
-                      <Button
-                        variant="contained"
-                        color="error"
-                        onClick={() => void handleReject()}
-                        disabled={busy}
-                      >
-                        Confirm rejection
-                      </Button>
-                    </Stack>
-                  </Stack>
-                </Paper>
-              )}
-
               {detail.history.length > 0 && <RecordHistory entries={detail.history} />}
             </>
           )}
@@ -761,26 +654,16 @@ function InterCompanyDetailDialog({
             Edit draft
           </Button>
         )}
-        {detail && !approvalBlocker && !rejecting && (
-          <>
-            <Button
-              variant="outlined"
-              color="error"
-              onClick={() => setRejecting(true)}
-              disabled={busy}
-            >
-              Cancel transaction
-            </Button>
-            <Button
-              variant="contained"
-              color="success"
-              startIcon={<CheckCircleIcon />}
-              onClick={() => void handleApproveAndPost()}
-              disabled={busy}
-            >
-              Post to both companies
-            </Button>
-          </>
+        {canPost && detail && (
+          <Button
+            variant="contained"
+            color="success"
+            startIcon={<CheckCircleIcon />}
+            onClick={() => void handlePost()}
+            disabled={busy}
+          >
+            Post
+          </Button>
         )}
       </DialogActions>
     </Dialog>

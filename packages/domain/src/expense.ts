@@ -1,4 +1,3 @@
-import type { ApprovalRequest } from './approval';
 import { GST_RATES, lineTax } from './bill';
 import { validateBillableFields, type BillableStatus } from './billable';
 import type { LineDimensions } from './dimension';
@@ -78,13 +77,10 @@ export type ExpenseCategoryDefaultsSource = Pick<
   'defaultLedgerId' | 'defaultDepartmentId' | 'defaultProjectId' | 'defaultSiteId'
 >;
 
-export type OfficeExpenseStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'posted';
+export type OfficeExpenseStatus = 'draft' | 'posted';
 
 export const OFFICE_EXPENSE_STATUS_LABELS: Record<OfficeExpenseStatus, string> = {
   draft: 'Draft',
-  submitted: 'Draft',
-  approved: 'Ready to post',
-  rejected: 'Cancelled',
   posted: 'Posted',
 };
 
@@ -172,7 +168,6 @@ export interface OfficeExpense extends OfficeExpenseSummary {
   taxLedgerName: string | null;
   createdAt: string;
   updatedAt?: string;
-  approval: ApprovalRequest | null;
 }
 
 export interface OfficeExpensePostingAccounts {
@@ -260,17 +255,6 @@ export function expensePayeeLabel(input: {
   vendorName?: string | null;
 }): string {
   return input.partyName?.trim() || input.vendorName?.trim() || '';
-}
-
-export function expenseApprovalTitle(expense: {
-  expenseNumber: string;
-  categoryName: string;
-  description: string;
-  payeeLabel?: string;
-}): string {
-  const payee = expense.payeeLabel?.trim();
-  const detail = payee ? `${expense.description} (${payee})` : expense.description;
-  return `${expense.expenseNumber} — ${expense.categoryName}: ${detail}`;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -500,8 +484,8 @@ export function validateOfficeExpensePosting(
   if (expense.status === 'posted') {
     return { statusError: 'This office expense is already posted.', fieldErrors: {} };
   }
-  if (expense.status !== 'approved') {
-    return { statusError: 'Approve the office expense before posting it.', fieldErrors: {} };
+  if (expense.status !== 'draft') {
+    return { statusError: 'Only draft office expenses can be posted.', fieldErrors: {} };
   }
 
   const fieldErrors: Record<string, string> = {};
@@ -545,7 +529,7 @@ export function officeExpenseVoucherNarration(
 }
 
 /**
- * Balanced voucher lines for posting an approved office expense:
+ * Balanced voucher lines for posting a draft office expense:
  * - Debits `expenseLedgerId` for `amountPaise` with optional department/project/site dimensions.
  * - Debits `taxLedgerId` for `taxPaise` when GST applies.
  * - Credits `paidFromLedgerId` for `totalPaise` (tagging `partyId` when settled against a liability ledger).

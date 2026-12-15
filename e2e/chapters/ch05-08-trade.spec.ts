@@ -33,8 +33,8 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
     try {
       await rec.step(
         'negative',
-        'Empty bill validation & Draft post 409 guard',
-        'Submitting an empty bill catches required supplier, invoice number, and line fields before posting.',
+        'Empty bill validation',
+        'Submitting an empty bill catches required supplier, invoice number, and line fields before saving.',
         async () => {
           await signInUi(page, fx.accountant);
           await openRoute(page, `/c/${fx.company.id}/bills/new`);
@@ -67,39 +67,21 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           await page.getByRole('button', { name: 'Save bill' }).click();
           await expect(page).toHaveURL(new RegExp(`/c/${fx.company.id}/bills/[0-9a-f-]+$`));
           firstBillId = page.url().split('/').at(-1)!;
-          await page.getByRole('button', { name: 'Submit for approval' }).click();
-          await expect(page.getByLabel('Bill status')).toHaveText('Submitted');
-
-          // Accountant cannot post or approve
-          const acctPost = await fx.acctApi.post(`/api/c/${fx.company.id}/bills/${firstBillId}/post`, {
-            data: { payableLedgerId: fx.tradePayables.id, taxLedgerId: fx.inputGst.id },
-          });
-          expect(acctPost.status()).toBe(409);
+          await expect(page.getByLabel('Bill status')).toHaveText('Draft');
         },
       );
 
       await rec.step(
         'positive',
-        'Owner approves & posts via Use recommended accounts + Debit Note & Cancel & Fix',
-        'Owner approves the bill, clicks Use recommended accounts to post, raises a Debit Note, and checks Retention Payable.',
+        'Confirm into accounts + Debit Note & Cancel & Fix',
+        'Owner confirms the bill into accounts as Confirmed, raises a Debit Note, and checks Retention Payable.',
         async () => {
           await signOutUi(page);
           await signInUi(page, fx.owner);
           await openCompanyCard(page, fx.company);
           await openRoute(page, `/c/${fx.company.id}/bills/${firstBillId}`);
 
-          await page.getByRole('button', { name: 'Approve' }).click();
-          const approveDlg = page.getByRole('dialog', { name: /Approve/ });
-          if (await approveDlg.isVisible()) {
-            await approveDlg.getByRole('button', { name: 'Approve' }).click();
-            await expect(approveDlg).toHaveCount(0);
-          }
-          await expect(page.getByLabel('Bill status')).toHaveText('Approved');
-          await page.getByRole('button', { name: 'Post bill' }).click();
-          const postDlg = page.getByRole('dialog', { name: `Post bill ${billNo}` });
-          await postDlg.getByRole('button', { name: 'Use recommended accounts' }).click();
-          await postDlg.getByRole('button', { name: 'Post' }).click();
-          await expect(postDlg).toHaveCount(0);
+          await page.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
           await expect(page.getByLabel('Bill status')).toHaveText('Confirmed');
 
           // Debit note

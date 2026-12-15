@@ -23,7 +23,7 @@ describe('Help centre and role-based guidance (F8.04)', () => {
     expect(new Set(values).size).toBe(values.length);
 
     expect(sets.get('owner')).toContain('owner-group-consolidation');
-    expect(sets.get('owner')).toContain('approver-workflow-limits');
+    expect(sets.get('owner')).toContain('owner-backups-governance');
     expect(sets.get('owner')).not.toContain('cashier-petty-cash');
     expect(sets.get('accountant')).toContain('cashier-petty-cash');
     expect(sets.get('accountant')).not.toContain('owner-backups-governance');
@@ -41,7 +41,7 @@ describe('Help centre and role-based guidance (F8.04)', () => {
 
     expect(resolveContextualHelpGuide('/c/1234/vouchers')?.id).toBe('accountant-vouchers-ledgers');
     expect(resolveContextualHelpGuide('/c/1234/petty-cash')?.id).toBe('cashier-petty-cash');
-    expect(resolveContextualHelpGuide('/c/1234/approvals')?.id).toBe('approver-workflow-limits');
+    expect(resolveContextualHelpGuide('/c/1234/approvals')).toBeNull();
     expect(resolveContextualHelpGuide('/backups')?.id).toBe('owner-backups-governance');
   });
 

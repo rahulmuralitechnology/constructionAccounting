@@ -48,9 +48,9 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
 
       await guide.explainAndFill(page.getByLabel('Password'), owner.password, {
         label: 'Password',
-        why: 'Keep at least 12 characters so construction financials and approvals stay protected.',
+        why: 'Keep at least 12 characters so construction financials and company books stay protected.',
         narration:
-          'Next, type your account password carefully. Keep passwords strong because financial ledgers and approvals depend on them.',
+          'Next, type your account password carefully. Keep passwords strong because financial ledgers and company books depend on them.',
         slowType: false,
       });
 
@@ -289,7 +289,7 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
 
       await guide.section(
         'Step 1 · Open Team & Users',
-        'Keep every accountant on their own login instead of sharing one password so approvals and audit logs stay trustworthy.',
+        'Keep every accountant on their own login instead of sharing one password so audit logs stay trustworthy.',
       );
 
       await guide.explainAndClick(page.getByRole('link', { name: 'Users' }), {
@@ -306,13 +306,13 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
 
       await guide.section(
         'Step 2 · Assign Company & Role',
-        'Choose the exact company and role so duties like data entry and final approval stay separated.',
+        'Choose the exact company so each accountant only accesses their assigned company books.',
       );
 
       const dlg = page.getByRole('dialog', { name: 'Invite user' });
       await guide.explainAndFill(dlg.getByLabel(/^Full name/), 'Sneha Kulkarni', {
         label: 'Full name',
-        why: 'Displayed in audit trails, approval logs, and petty cash custodians.',
+        why: 'Displayed in audit trails and petty cash custodians.',
         narration: 'Enter the staff member’s full name, Sneha Kulkarni.',
       });
 
@@ -343,9 +343,9 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
         {
           label: 'Role',
           valueDisplay: 'Accountant',
-          why: 'Accountants can enter and post vouchers but cannot approve their own bills above Owner policy.',
+          why: 'Accountants manage daily billing, vouchers, and reports inside their assigned companies.',
           narration:
-            'Choose Accountant. Accountants manage daily billing and books while Owner approvals remain protected.',
+            'Choose Accountant. Accountants manage daily billing and books while Owner-only group controls remain separate.',
         },
       );
 

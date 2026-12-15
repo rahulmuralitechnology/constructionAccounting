@@ -53,20 +53,20 @@ interface PreviewGridRow extends BulkImportPreviewRow {
 const HiddenFileInput = styled('input')({
   clip: 'rect(0 0 0 0)',
   clipPath: 'inset(50%)',
-  height: '1px',
+  height: 1,
   overflow: 'hidden',
   position: 'absolute',
   bottom: 0,
   left: 0,
   whiteSpace: 'nowrap',
-  width: '1px',
+  width: 1,
 });
 
 const KIND_DESCRIPTIONS: Record<BulkImportKind, string> = {
   parties:
-    'Import customers, suppliers, subcontractors, labour contractors, and employees with Indian GSTIN, PAN, state code, payment terms, and TDS defaults.',
+    'Import customers, suppliers, subcontractors, labour contractors, and employees with state code and payment terms.',
   ledgers:
-    'Import chart-of-accounts ledgers mapped to ledger groups, required cost dimensions, project cost categories, and default tax codes.',
+    'Import chart-of-accounts ledgers mapped to ledger groups, required cost dimensions, and project cost categories.',
   opening_balances:
     'Import brought-forward Trial Balance opening debits and credits for the company’s opening financial year. Total debits must equal total credits.',
   projects:

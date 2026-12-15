@@ -6,6 +6,7 @@ import {
   bills,
   equipmentHires,
   expenseClaims,
+  labourAttendance,
   ledgers,
   materialMovements,
   officeExpenses,
@@ -52,6 +53,7 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { ensureDefaultIncomeLedgerInTx } from '../chart/chart';
 import { listBillableBillLineItemsInTx } from '../bills/routes';
 import { listExpenseClaimsInTx, loadExpenseClaim } from '../claims/routes';
 import { listOfficeExpensesInTx, loadOfficeExpense } from '../expenses/routes';
@@ -341,12 +343,6 @@ export async function classifyBillableCostInTx(
       .where(eq(officeExpenses.id, sourceId))
       .for('update');
     if (!locked) throw new BillableCostError(404, NOT_FOUND);
-    if (locked.status === 'rejected') {
-      throw new BillableCostError(409, {
-        code: 'CONFLICT',
-        message: 'Rejected office expenses cannot be classified.',
-      });
-    }
     if (locked.billedInvoiceId) {
       throw new BillableCostError(409, {
         code: 'CONFLICT',
@@ -417,12 +413,6 @@ export async function classifyBillableCostInTx(
       .where(eq(expenseClaims.id, sourceId))
       .for('update');
     if (!locked) throw new BillableCostError(404, NOT_FOUND);
-    if (locked.status === 'rejected') {
-      throw new BillableCostError(409, {
-        code: 'CONFLICT',
-        message: 'Rejected TA/DA claims cannot be classified.',
-      });
-    }
     if (locked.billedInvoiceId) {
       throw new BillableCostError(409, {
         code: 'CONFLICT',
@@ -497,11 +487,8 @@ export async function classifyBillableCostInTx(
       .select({ status: bills.status, supplierInvoiceNumber: bills.supplierInvoiceNumber })
       .from(bills)
       .where(eq(bills.id, locked.billId));
-    if (!parentBill || parentBill.status === 'rejected') {
-      throw new BillableCostError(409, {
-        code: 'CONFLICT',
-        message: 'Rejected supplier bills cannot be classified.',
-      });
+    if (!parentBill) {
+      throw new BillableCostError(404, NOT_FOUND);
     }
     if (locked.billedInvoiceId) {
       throw new BillableCostError(409, {
@@ -544,6 +531,10 @@ export async function classifyBillableCostInTx(
         projectId: nextProjectId,
       })
       .where(eq(billLines.id, locked.id));
+    await tx
+      .update(labourAttendance)
+      .set({ isBillable: nextStatus === 'billable' })
+      .where(eq(labourAttendance.billedBillLineId, locked.id));
     await tx.update(bills).set({ updatedAt: new Date() }).where(eq(bills.id, locked.billId));
 
     const [updatedItem] = await listBillableBillLineItemsInTx(tx, { billLineIds: [locked.id] });
@@ -824,7 +815,7 @@ async function createBillableCostInvoiceInTx(
     refs.push({ sourceType: item.sourceType, sourceId: item.sourceId });
   }
   if (refs.length === 0) {
-    throw invalid({ items: 'Select at least one approved billable cost to invoice.' });
+    throw invalid({ items: 'Select at least one billable cost to invoice.' });
   }
 
   const expenseIds = [
@@ -975,16 +966,20 @@ async function createBillableCostInvoiceInTx(
     throw invalid(selection.fieldErrors);
   }
 
-  const incomeLedgerId = data.incomeLedgerId.trim();
-  if (!incomeLedgerId || !uuid.safeParse(incomeLedgerId).success) {
-    throw invalid({ incomeLedgerId: 'Choose an income ledger.' });
-  }
-  const [incomeLedger] = await tx
-    .select({ id: ledgers.id, nature: ledgers.nature })
-    .from(ledgers)
-    .where(eq(ledgers.id, incomeLedgerId));
-  if (!incomeLedger || incomeLedger.nature !== 'income') {
-    throw invalid({ incomeLedgerId: 'Choose an income ledger.' });
+  let incomeLedgerId = data.incomeLedgerId.trim();
+  if (!incomeLedgerId) {
+    incomeLedgerId = (await ensureDefaultIncomeLedgerInTx(tx, companyId)).id;
+  } else {
+    if (!uuid.safeParse(incomeLedgerId).success) {
+      throw invalid({ incomeLedgerId: 'Choose an income ledger.' });
+    }
+    const [incomeLedger] = await tx
+      .select({ id: ledgers.id, nature: ledgers.nature })
+      .from(ledgers)
+      .where(eq(ledgers.id, incomeLedgerId));
+    if (!incomeLedger || incomeLedger.nature !== 'income') {
+      throw invalid({ incomeLedgerId: 'Choose an income ledger.' });
+    }
   }
 
   const markupLedgerId = data.markupLedgerId?.trim() || null;

@@ -1,21 +1,18 @@
 import type { APIRequestContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
 import {
   defaultVoucherPrefix,
-  EMPTY_PARTY,
   financialYearDates,
   financialYearStartFor,
   formatPaise,
   todayInIndia,
   type Ledger,
-  type Party,
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
-import { openCompanySection, openHome, signInUi, signOutUi } from '../support/ui';
+import { openCompanySection, openHome, signInUi } from '../support/ui';
 
 const UNREACHABLE_LAN = 'https://127.0.0.1:9';
 
@@ -53,31 +50,23 @@ async function fillLine(
   await lines.getByLabel(`${side} for line ${n}`).fill(amount);
 }
 
-async function approveAndSyncDesktop(
+async function registerAndSyncDesktop(
   playwright: PlaywrightWorkerArgs['playwright'],
-  ownerApi: APIRequestContext,
   user: TestUser,
-  numberPrefix: string,
-): Promise<{ profileDir: string; deviceId: string }> {
+): Promise<{ profileDir: string; deviceId: string; numberPrefix: string }> {
   const profileDir = newProfileDir();
   const desktop = await launchDesktop(playwright, { profileDir });
   try {
     await signInUi(desktop.page, user);
     await openHome(desktop.page);
     const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
-    await expect(deviceCard).toContainText('Waiting for approval');
-    const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
-
-    const approveRes = await ownerApi.post(`/api/devices/${deviceId}/approve`, {
-      data: { numberPrefix },
-    });
-    expect(approveRes.status(), await approveRes.text()).toBe(200);
-
-    await desktop.page.getByRole('button', { name: 'Check again' }).click();
-    await expect(deviceCard).toContainText('Approved');
+    await expect(deviceCard).toContainText('Active');
     await expect(deviceCard).toContainText('Offline ready');
-    await expect(deviceCard).toContainText('Offline database synced (1 company cached)');
-    return { profileDir, deviceId };
+    await expect(deviceCard).toContainText(/Offline database synced \(\d+ compan/);
+    const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
+    const numberPrefix = (await deviceCard.getByLabel('Number prefix').textContent())!.trim();
+    expect(numberPrefix).toMatch(/^D\d{2,}$/);
+    return { profileDir, deviceId, numberPrefix };
   } finally {
     await desktop.close();
   }
@@ -115,70 +104,27 @@ test.describe('F3.04 Offline posting with device number series', () => {
   );
   test.slow();
 
-  test('posts vouchers offline with device numbers, restricts cashiers to petty cash, and queues over-limit entries for approval', async ({
+  test('posts vouchers offline with device numbers across restarts and isolates central server sequence', async ({
     playwright,
-    headless,
-    baseURL,
-    ignoreHTTPSErrors,
   }) => {
     const owner = createUser('offpost-owner', { owner: true });
     const accountant = createUser('offpost-acc');
-    const cashier = createUser('offpost-cash');
-    const approver = createUser('offpost-appr', { owner: true });
-    const admin = createUser('offpost-adm', { owner: true });
-
-    const accDevicePrefix = `DA${randomDigits(3)}`;
-    const cashDevicePrefix = `DC${randomDigits(3)}`;
 
     const ownerApi = await loginApi(playwright, owner);
     const accountantApi = await loginApi(playwright, accountant);
-    const cashierApi = await loginApi(playwright, cashier);
 
     try {
-      // 1. Seed company, roles with offline approval limits, ledgers, party, and journal workflow.
+      // 1. Seed company, Accountant membership, and ledgers.
       const company = await createCompanyViaApi(ownerApi, 'Offline Posting Infra');
-
       const accountantId = await userIdOf(accountantApi);
-      const cashierId = await userIdOf(cashierApi);
 
       const accMemberRes = await ownerApi.put(`/api/users/${accountantId}/memberships`, {
         data: {
           companyId: company.id,
           role: 'accountant',
-          approvalLimitPaise: rupees(50_000),
         },
       });
       expect(accMemberRes.status(), await accMemberRes.text()).toBe(200);
-
-      const cashMemberRes = await ownerApi.put(`/api/users/${cashierId}/memberships`, {
-        data: {
-          companyId: company.id,
-          role: 'accountant',
-          approvalLimitPaise: rupees(15_000),
-        },
-      });
-      expect(cashMemberRes.status(), await cashMemberRes.text()).toBe(200);
-
-      // Configure journal approval workflow with escalation above ₹50,000.
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/journal`, {
-        data: {
-          steps: [
-            {
-              name: 'Accounts head review',
-              approverRole: 'owner',
-              minAmountPaise: null,
-              projectId: null,
-            },
-            {
-              name: 'Director escalation',
-              approverRole: 'owner',
-              minAmountPaise: rupees(50_000),
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.status(), await wfRes.text()).toBe(200);
 
       const createLedger = async (name: string, nature: string): Promise<Ledger> => {
         const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -192,36 +138,13 @@ test.describe('F3.04 Offline posting with device number series', () => {
       const payables = await createLedger(`Trade Payables ${randomDigits(4)}`, 'liability');
       const pettyCash = await createLedger(`Site Petty Cash Float ${randomDigits(4)}`, 'asset');
 
-      const supplierRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
-        data: {
-          ...EMPTY_PARTY,
-          code: 'SUP-CRN',
-          name: 'Sahyadri Tower Cranes LLP',
-          type: 'supplier',
-          paymentTermsDays: 30,
-        },
-      });
-      expect(supplierRes.status(), await supplierRes.text()).toBe(201);
-      const supplier = (await supplierRes.json()) as Party;
+      // 2. Provision and sync two distinct active Desktop devices (Accountant laptop & Owner desk).
+      const accDevice = await registerAndSyncDesktop(playwright, accountant);
+      const ownerDevice = await registerAndSyncDesktop(playwright, owner);
 
-      // 2. Provision and sync two distinct approved Desktop devices (Accountant laptop & Cashier desk).
-      const accDevice = await approveAndSyncDesktop(
-        playwright,
-        ownerApi,
-        accountant,
-        accDevicePrefix,
-      );
-      const cashDevice = await approveAndSyncDesktop(
-        playwright,
-        ownerApi,
-        cashier,
-        cashDevicePrefix,
-      );
-
-      const expectedAccJv1 = `${accDevicePrefix}-${jvPrefix}0001`;
-      const expectedAccJv2 = `${accDevicePrefix}-${jvPrefix}0002`;
-      const expectedCashPv1 = `${cashDevicePrefix}-${pvPrefix}0001`;
-      const overLimitNarration = `Tower crane mobilization accrual ${randomDigits(4)}`;
+      const expectedAccJv1 = `${accDevice.numberPrefix}-${jvPrefix}0001`;
+      const expectedAccJv2 = `${accDevice.numberPrefix}-${jvPrefix}0002`;
+      const expectedOwnerPv1 = `${ownerDevice.numberPrefix}-${pvPrefix}0001`;
 
       // 3. SCENARIO A: Accountant posts first voucher offline with device number, restarts app
       //    while still offline, posts second voucher with next sequential device number, and
@@ -255,8 +178,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await accDesktop.close();
       }
 
-      // Relaunch Accountant desktop STILL offline to verify device sequence persists across restarts,
-      // and also test Scenario C (over-limit queued for approval) in the same offline session.
+      // Relaunch Accountant desktop STILL offline to verify device sequence persists across restarts.
       accDesktop = await launchDesktop(playwright, {
         profileDir: accDevice.profileDir,
         servers: { lan: UNREACHABLE_LAN, tailscale: '' },
@@ -266,7 +188,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await signInUi(page, accountant);
         await openCompanySection(page, company, 'Vouchers');
 
-        // Second within-limit offline journal (₹8,000 <= ₹50,000) gets consecutive number 0002.
+        // Second offline journal (₹8,000) gets consecutive device number 0002.
         await page.getByRole('button', { name: 'New voucher' }).click();
         await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
         await page.getByLabel('Narration').fill('Bar-bending yard consumables');
@@ -291,86 +213,44 @@ test.describe('F3.04 Offline posting with device number series', () => {
             .getByRole('grid', { name: 'Trial balance' })
             .getByRole('row', { name: new RegExp(siteExpense.name) }),
         ).toContainText(money(20_000));
-
-        // 4. SCENARIO C (offline half): Accountant creates over-limit voucher (₹75,000 > ₹50,000)
-        //    and clicks Post voucher -> queued for approval without assigning a device number.
-        await openCompanySection(page, company, 'Vouchers');
-        await page.getByRole('button', { name: 'New voucher' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
-        await page.getByLabel('Narration').fill(overLimitNarration);
-        await fillLine(page, 1, siteExpense, 'Debit', '75000');
-        await fillLine(page, 2, payables, 'Credit', '75000');
-
-        const linesTable = page.getByRole('table', { name: 'Voucher lines' });
-        await linesTable.getByRole('combobox', { name: 'Party for line 2' }).click();
-        await page.getByRole('option', { name: new RegExp(supplier.name) }).click();
-
-        await expect(
-          page.getByText(
-            `This amount exceeds your offline approval limit of ${money(50_000)}. Posting will queue this voucher for approval instead of assigning a device voucher number.`,
-          ),
-        ).toBeVisible();
-
-        await page.getByRole('button', { name: 'Post voucher' }).click();
-
-        await expect(
-          page.getByRole('heading', { level: 1, name: 'Submitted voucher' }),
-        ).toBeVisible();
-        await expect(page.getByLabel('Status', { exact: true })).toHaveText('Submitted');
-        await expect(page.getByRole('note', { name: 'Queued for approval' })).toBeVisible();
-        await expect(
-          page.getByRole('region', { name: 'Approval' }).getByLabel('Approval status'),
-        ).toHaveText('Pending Approval');
-
-        // Over-limit queued voucher does NOT move offline Trial Balance (still ₹20,000, not ₹95,000).
-        await openCompanySection(page, company, 'Trial Balance');
-        const tbRow = page
-          .getByRole('grid', { name: 'Trial balance' })
-          .getByRole('row', { name: new RegExp(siteExpense.name) });
-        await expect(tbRow).toContainText(money(20_000));
-        await expect(tbRow).not.toContainText(money(95_000));
       } finally {
         await accDesktop.close();
       }
 
-      // 5. SCENARIO B: a second accountant posts a petty cash Payment voucher offline with the
-      //    device prefix of their own device.
-      const cashDesktop = await launchDesktop(playwright, {
-        profileDir: cashDevice.profileDir,
+      // 4. SCENARIO B: Owner signs in offline on a second device and posts a Payment voucher
+      //    with that device's independent prefix, then reconnects and syncs.
+      const ownerDesktop = await launchDesktop(playwright, {
+        profileDir: ownerDevice.profileDir,
         servers: { lan: UNREACHABLE_LAN, tailscale: '' },
       });
       try {
-        const { page } = cashDesktop;
+        const { page } = ownerDesktop;
         await expect(page.getByRole('region', { name: 'Server connection' })).toContainText(
           'Working offline — server unreachable',
         );
-        await signInUi(page, cashier);
+        await signInUi(page, owner);
         await openCompanySection(page, company, 'Vouchers');
-
-        // Two-role model: this second user is an accountant too, so offline posting is not limited
-        // to petty cash. A petty cash payment posts with this device's own number series.
         await page.getByRole('button', { name: 'New voucher' }).click();
-        await expect(page.getByRole('heading', { level: 1, name: 'New voucher' })).toBeVisible();
         await page.getByRole('combobox', { name: 'Voucher type' }).click();
         await page.getByRole('option', { name: 'Payment', exact: true }).click();
         await page.getByRole('button', { name: 'Switch to Debit / Credit view' }).click();
         await page.getByLabel('Narration').fill('Site drinking water and courier petty cash');
         await fillLine(page, 1, siteExpense, 'Debit', '3500');
         await fillLine(page, 2, pettyCash, 'Credit', '3500');
+
         await expect(page.getByRole('button', { name: 'Post voucher' })).toBeEnabled();
         await page.getByRole('button', { name: 'Post voucher' }).click();
 
-        await expect(page.getByRole('heading', { level: 1, name: expectedCashPv1 })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: expectedOwnerPv1 })).toBeVisible();
         await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
 
-        // Reconnect Cashier's desktop to live server and sync outbox.
+        // Reconnect Owner's desktop to live server and sync outbox.
         await reconnectAndSyncDesktop(page);
       } finally {
-        await cashDesktop.close();
+        await ownerDesktop.close();
       }
 
-      // 6. Reconnect Accountant's desktop to live server and sync outbox (2 device-posted JVs +
-      //    1 over-limit submitted JV).
+      // 5. Reconnect Accountant's desktop to live server and sync outbox (2 device-posted JVs).
       accDesktop = await launchDesktop(playwright, {
         profileDir: accDevice.profileDir,
         servers: { lan: UNREACHABLE_LAN, tailscale: '' },
@@ -383,10 +263,9 @@ test.describe('F3.04 Offline posting with device number series', () => {
         await accDesktop.close();
       }
 
-      // 7. Verify on server & Web UI:
+      // 6. Verify on server:
       //    - Device-numbered vouchers preserved their exact device numbers on the server.
       //    - Central server voucher sequence was NOT advanced (a new online JV gets JV/.../0001).
-      //    - The ₹75,000 over-limit voucher appears in Approver's inbox and completes 2-step approval.
       const serverVouchersRes = await ownerApi.get(`/api/c/${company.id}/vouchers`);
       expect(serverVouchersRes.status()).toBe(200);
       const serverVouchers = (await serverVouchersRes.json()) as Voucher[];
@@ -395,7 +274,7 @@ test.describe('F3.04 Offline posting with device number series', () => {
         .map((v) => v.number);
       expect(postedNumbers).toContain(expectedAccJv1);
       expect(postedNumbers).toContain(expectedAccJv2);
-      expect(postedNumbers).toContain(expectedCashPv1);
+      expect(postedNumbers).toContain(expectedOwnerPv1);
 
       const onlineDraftRes = await accountantApi.post(`/api/c/${company.id}/vouchers`, {
         data: {
@@ -410,76 +289,14 @@ test.describe('F3.04 Offline posting with device number series', () => {
       });
       expect(onlineDraftRes.status()).toBe(201);
       const onlineDraft = (await onlineDraftRes.json()) as Voucher;
-      const onlinePostedRes = await postVoucherWithApproval(accountantApi, ownerApi, company.id, onlineDraft.id);
+      const onlinePostedRes = await accountantApi.post(
+        `/api/c/${company.id}/vouchers/${onlineDraft.id}/post`,
+      );
       expect(onlinePostedRes.status()).toBe(200);
       expect(((await onlinePostedRes.json()) as Voucher).number).toBe(`${jvPrefix}0001`);
-
-      const browser = await playwright.chromium.launch({ headless });
-      const webPage = await browser.newPage({ baseURL, ignoreHTTPSErrors });
-      try {
-        await webPage.goto('/');
-        await signInUi(webPage, approver);
-        await openCompanySection(webPage, company, 'Approvals');
-
-        const inboxRow = webPage
-          .getByRole('grid', { name: 'Approval inbox' })
-          .getByRole('row', { name: new RegExp(overLimitNarration) });
-        await expect(inboxRow).toHaveCount(1);
-        await expect(inboxRow).toContainText(money(75_000));
-        await inboxRow.click();
-        await webPage
-          .getByRole('region', { name: 'Approval review drawer' })
-          .getByRole('link', { name: 'Open full document page' })
-          .click();
-
-        await expect(
-          webPage.getByRole('heading', { level: 1, name: 'Submitted voucher' }),
-        ).toBeVisible();
-        await webPage
-          .getByRole('region', { name: 'Approval' })
-          .getByRole('button', { name: 'Approve' })
-          .click();
-        await webPage
-          .getByRole('dialog', { name: 'Approve voucher' })
-          .getByRole('button', { name: 'Approve' })
-          .click();
-        await expect(webPage.getByText('Approved.', { exact: true })).toBeVisible();
-
-        // Step 2 (> ₹50,000) routes to Company Administrator.
-        await signOutUi(webPage);
-        await signInUi(webPage, admin);
-        await openCompanySection(webPage, company, 'Approvals');
-
-        const step2Row = webPage
-          .getByRole('grid', { name: 'Approval inbox' })
-          .getByRole('row', { name: new RegExp(overLimitNarration) });
-        await expect(step2Row).toHaveCount(1);
-        await step2Row.click();
-        await webPage
-          .getByRole('region', { name: 'Approval review drawer' })
-          .getByRole('link', { name: 'Open full document page' })
-          .click();
-
-        await webPage
-          .getByRole('region', { name: 'Approval' })
-          .getByRole('button', { name: 'Approve' })
-          .click();
-        await webPage
-          .getByRole('dialog', { name: 'Approve voucher' })
-          .getByRole('button', { name: 'Approve' })
-          .click();
-        await expect(webPage.getByText('Approved.', { exact: true })).toBeVisible();
-        await expect(
-          webPage.getByRole('heading', { level: 1, name: 'Approved voucher' }),
-        ).toBeVisible();
-        await expect(webPage.getByLabel('Status', { exact: true })).toHaveText('Approved');
-      } finally {
-        await browser.close();
-      }
     } finally {
       await ownerApi.dispose();
       await accountantApi.dispose();
-      await cashierApi.dispose();
     }
   });
 });

@@ -7,7 +7,6 @@ import {
   validateAgreedRateSelection,
   validateRateSchedule,
   validateWorkEntry,
-  workEntryApprovalError,
   type ProjectRateSchedule,
   type ProjectWorkEntry,
 } from './agreed-rate';
@@ -52,11 +51,9 @@ function makeWorkEntry(overrides: Partial<ProjectWorkEntry> = {}): ProjectWorkEn
     description: 'Sector 4 perimeter wall',
     quantityMilli,
     amountPaise: agreedRateAmountPaise(quantityMilli, ratePaise),
-    status: 'approved',
     isBillable: true,
     billedInvoiceId: null,
     billedInvoiceNumber: null,
-    approvedAt: '2026-11-19T01:00:00.000Z',
     createdAt: '2026-11-19T00:00:00.000Z',
     updatedAt: '2026-11-19T01:00:00.000Z',
     ...overrides,
@@ -165,9 +162,8 @@ describe('F5.12 agreed-rate billing domain logic', () => {
     });
   });
 
-  it('allows billing only approved, billable, unbilled entries', () => {
+  it('allows billing only billable, unbilled entries', () => {
     const okEntry = makeWorkEntry({ id: 'e-ok' });
-    const draftEntry = makeWorkEntry({ id: 'e-draft', status: 'draft' });
     const nonBillableEntry = makeWorkEntry({ id: 'e-nb', isBillable: false });
     const billedEntry = makeWorkEntry({
       id: 'e-billed',
@@ -176,23 +172,16 @@ describe('F5.12 agreed-rate billing domain logic', () => {
     });
 
     expect(isWorkEntryEligibleForBilling(okEntry)).toBe(true);
-    expect(isWorkEntryEligibleForBilling(draftEntry)).toBe(false);
     expect(isWorkEntryEligibleForBilling(nonBillableEntry)).toBe(false);
     expect(isWorkEntryEligibleForBilling(billedEntry)).toBe(false);
 
-    expect(workEntryApprovalError(draftEntry)).toBeNull();
-    expect(workEntryApprovalError(okEntry)).toBe('This work entry is already approved.');
-    expect(workEntryApprovalError(billedEntry)).toBe('This work entry is already billed.');
-
     const byId = new Map([
       ['e-ok', okEntry],
-      ['e-draft', draftEntry],
       ['e-nb', nonBillableEntry],
       ['e-billed', billedEntry],
     ]);
 
     expect(validateAgreedRateSelection([], byId).fieldErrors.workEntryIds).toBeTruthy();
-    expect(validateAgreedRateSelection(['e-draft'], byId).conflictMessage).toBeTruthy();
     expect(validateAgreedRateSelection(['e-nb'], byId).fieldErrors.workEntryIds).toContain(
       'non-billable',
     );

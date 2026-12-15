@@ -15,9 +15,9 @@ import { DeviceStatusChip } from './DeviceStatusChip';
 
 const MESSAGES = {
   pending:
-    'An administrator needs to approve this computer before it can work offline. You can keep working online meanwhile.',
+    'This computer is registered for offline work. Documents created offline are numbered with its prefix.',
   approved:
-    'This computer can work offline. Documents created offline are numbered with its prefix.',
+    'This computer is registered for offline work. Documents created offline are numbered with its prefix.',
   revoked: 'This computer is no longer allowed to work offline. Contact your administrator.',
   deregistered:
     'This computer has been de-registered by an administrator and its local offline data was wiped.',

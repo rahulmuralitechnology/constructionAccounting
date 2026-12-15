@@ -5,14 +5,6 @@ export function claimStatusChipProps(status: ClaimStatus): Pick<ChipProps, 'colo
   switch (status) {
     case 'draft':
       return { color: 'default', variant: 'outlined' };
-    case 'submitted':
-      return { color: 'info', variant: 'filled' };
-    case 'returned':
-      return { color: 'warning', variant: 'filled' };
-    case 'approved':
-      return { color: 'success', variant: 'outlined' };
-    case 'rejected':
-      return { color: 'error', variant: 'filled' };
     case 'posted':
       return { color: 'primary', variant: 'filled' };
     case 'settled':

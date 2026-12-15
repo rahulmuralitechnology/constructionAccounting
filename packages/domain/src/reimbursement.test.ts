@@ -22,14 +22,8 @@ describe('reimbursement domain', () => {
   });
 
   it('determines which claims are payable to the employee', () => {
-    // Draft and submitted claims are never payable yet
-    expect(isClaimReimbursementPayable({ status: 'draft', totalPaise: 640_000 })).toBe(false);
-    expect(isClaimReimbursementPayable({ status: 'submitted', totalPaise: 640_000 })).toBe(false);
-    expect(isClaimReimbursementPayable({ status: 'returned', totalPaise: 640_000 })).toBe(false);
-    expect(isClaimReimbursementPayable({ status: 'rejected', totalPaise: 640_000 })).toBe(false);
-
-    // Approved out-of-pocket claim is immediately payable
-    expect(isClaimReimbursementPayable({ status: 'approved', totalPaise: 640_000 })).toBe(true);
+    // Draft out-of-pocket claim is immediately payable
+    expect(isClaimReimbursementPayable({ status: 'draft', totalPaise: 640_000 })).toBe(true);
 
     // Posted claim accrued to a liability ledger is payable until settled
     expect(
@@ -75,7 +69,7 @@ describe('reimbursement domain', () => {
         purpose: 'Site inspection',
         origin: 'Bengaluru',
         destination: 'Mysuru',
-        status: 'approved',
+        status: 'draft',
         totalPaise: 640_000,
         advanceAppliedPaise: 0,
         payablePaise: 640_000,

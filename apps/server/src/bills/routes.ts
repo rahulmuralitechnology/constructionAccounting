@@ -9,6 +9,7 @@ import {
   debitNotes,
   dimensionValues,
   invoices,
+  labourAttendance,
   ledgers,
   payableRetentionReleases,
   parties,
@@ -65,6 +66,7 @@ import {
   type DebitNoteInput,
   type Bill,
   type BillInput,
+  type BillPostingAccounts,
   type BillSummary,
   type IsoDate,
   type PermissionAction,
@@ -82,7 +84,6 @@ import {
   storeAttachment,
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
-import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { listAllowedTdsSectionsInTx } from '../tax/tds';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
@@ -650,7 +651,25 @@ export async function listBillableBillLineItemsInTx(
       eq(billLineBilledInvoiceAlias.id, billLines.billedInvoiceId),
     )
     .leftJoin(vouchers, eq(vouchers.id, bills.voucherId))
-    .where(and(ne(bills.status, 'rejected'), filterByIds));
+    .where(filterByIds);
+
+  const lineIds = rows.map((row) => row.line.id);
+  const workersByLineId = new Map<string, number>();
+  if (lineIds.length > 0) {
+    const attRows = await tx
+      .select({
+        billedBillLineId: labourAttendance.billedBillLineId,
+        workers: sql<number>`coalesce(sum(${labourAttendance.workers}), 0)`.mapWith(Number),
+      })
+      .from(labourAttendance)
+      .where(inArray(labourAttendance.billedBillLineId, lineIds))
+      .groupBy(labourAttendance.billedBillLineId);
+    for (const att of attRows) {
+      if (att.billedBillLineId) {
+        workersByLineId.set(att.billedBillLineId, att.workers);
+      }
+    }
+  }
 
   const items: BillableCostItem[] = [];
   for (const row of rows) {
@@ -660,6 +679,7 @@ export async function listBillableBillLineItemsInTx(
     ) {
       continue;
     }
+    const totalWorkers = workersByLineId.get(row.line.id) ?? 0;
     const item = billLineToBillableCostItem(
       {
         id: row.bill.id,
@@ -696,6 +716,7 @@ export async function listBillableBillLineItemsInTx(
       {
         projectName: row.projectCode ? `${row.projectCode} · ${row.projectName}` : null,
         siteName: row.siteCode ? `${row.siteCode} · ${row.siteName}` : null,
+        quantityLabel: totalWorkers > 0 ? `${totalWorkers} NOS` : undefined,
       },
     );
     if (item) items.push(item);
@@ -756,7 +777,6 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
     recurringBillId: row.bill.recurringBillId,
     createdAt: row.bill.createdAt.toISOString(),
     updatedAt: row.bill.updatedAt.toISOString(),
-    approval: await latestRequest(tx, 'bill', billId),
     voucher: row.bill.voucherId
       ? {
           id: row.bill.voucherId,
@@ -923,32 +943,120 @@ const auditView = (
       : null,
 });
 
-const BILL_OUTCOMES = {
-  advanced: { status: null, action: 'approve' },
-  approved: { status: 'approved', action: 'approve' },
-  returned: { status: 'draft', action: 'return' },
-  rejected: { status: 'rejected', action: 'reject' },
-} as const;
-
-/** Moves the bill along with its approval: approved, back to draft, or rejected. */
-export const billApprovalEffect: ApprovalEffect = async (tx, context) => {
-  const { status, action } = BILL_OUTCOMES[context.outcome];
-  if (status) {
-    await tx
-      .update(bills)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(bills.id, context.documentId));
+/** Validates ledgers and posts a draft bill into a journal voucher inside `tx`. */
+export async function postBillInTx(
+  tx: Transaction,
+  companyId: string,
+  billId: string,
+  accounts: BillPostingAccounts,
+  actor: AuthUser,
+  attempt: { number: string } = { number: '' },
+): Promise<Bill> {
+  const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
+  if (!current) throw new BillError(404, NOT_FOUND);
+  if (current.status !== 'draft') {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message:
+        current.status === 'posted'
+          ? 'This bill is already posted.'
+          : 'Only draft bills can be posted.',
+    });
   }
-  const comment = context.comment ? `: ${context.comment}` : '';
-  await recordAudit(tx, {
-    companyId: context.companyId,
-    entityType: 'bill',
-    entityId: context.documentId,
-    action,
-    actor: context.actor,
-    summary: `${context.stepName}${comment}`,
+  const bill = (await loadBill(tx, current.id))!;
+  const closedBlock = await findClosedCostBlockInTx(tx, {
+    pairs: bill.lines.map((line) => ({ projectId: line.projectId, siteId: line.siteId })),
   });
-};
+  if (closedBlock) {
+    throw new BillError(409, { code: closedBlock.code, message: closedBlock.message });
+  }
+  const errors = validateBillPosting(bill, accounts);
+  if (Object.keys(errors).length > 0) {
+    throw new BillError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Choose the ledgers to post the bill to.',
+      fieldErrors: errors,
+    });
+  }
+  const uuid = z.uuid();
+  const chosen = [
+    accounts.payableLedgerId,
+    accounts.taxLedgerId,
+    accounts.tdsLedgerId,
+    ...DEDUCTION_KINDS.map((kind) =>
+      (bill.deductions?.[kind.key] ?? 0) > 0 ? accounts[kind.ledger] : null,
+    ),
+  ].filter((id): id is string => Boolean(id));
+  const found = chosen.every((id) => uuid.safeParse(id).success)
+    ? await tx
+        .select({ id: ledgers.id, nature: ledgers.nature })
+        .from(ledgers)
+        .where(inArray(ledgers.id, chosen))
+    : [];
+  const payable = found.find((ledger) => ledger.id === accounts.payableLedgerId);
+  if (!payable || payable.nature !== 'liability') {
+    throw invalid({ payableLedgerId: 'Choose a liability ledger for the supplier payable.' });
+  }
+  if (accounts.taxLedgerId && !found.some((ledger) => ledger.id === accounts.taxLedgerId)) {
+    throw invalid({ taxLedgerId: 'Choose the input GST ledger from this company.' });
+  }
+  if (bill.tdsPaise > 0) {
+    const tds = found.find((ledger) => ledger.id === accounts.tdsLedgerId);
+    if (tds?.nature !== 'liability') {
+      throw invalid({ tdsLedgerId: 'Choose a liability ledger for TDS payable.' });
+    }
+  }
+  for (const kind of DEDUCTION_KINDS) {
+    if ((bill.deductions?.[kind.key] ?? 0) === 0) continue;
+    const ledger = found.find((entry) => entry.id === accounts[kind.ledger]);
+    if (!ledger) {
+      throw invalid({ [kind.ledger]: 'Choose a ledger from this company.' });
+    }
+    if (kind.key === 'retentionPaise' && ledger.nature !== 'liability') {
+      throw invalid({
+        retentionLedgerId: 'Choose a liability ledger for retention payable.',
+      });
+    }
+    if (kind.key === 'advanceRecoveryPaise' && ledger.nature !== 'asset') {
+      throw invalid({
+        advanceLedgerId: 'Choose the asset ledger holding contractor advances.',
+      });
+    }
+  }
+
+  const voucherId = uuidv7();
+  await tx.insert(vouchers).values({
+    id: voucherId,
+    companyId,
+    type: 'journal',
+    status: 'draft',
+    voucherDate: bill.invoiceDate,
+    narration: `Bill ${bill.supplierInvoiceNumber} from ${bill.partyName}`,
+    createdBy: actor.id,
+  });
+  await insertLines(tx, companyId, voucherId, billPostingLines(bill, accounts));
+  const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+  const number = await postDraft(tx, draft!, actor, attempt);
+  await tx
+    .update(bills)
+    .set({
+      status: 'posted',
+      voucherId,
+      retentionLedgerId:
+        (bill.deductions?.retentionPaise ?? 0) > 0 ? (accounts.retentionLedgerId ?? null) : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(bills.id, bill.id));
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: bill.id,
+    action: 'post',
+    actor,
+    summary: `Posted as voucher ${number}`,
+  });
+  return (await loadBill(tx, bill.id))!;
+}
 
 function validatedBill(body: unknown, allowedTdsSections?: readonly string[]) {
   const parsed = parseBill(body);
@@ -996,10 +1104,10 @@ export async function updateDraftBillInTx(
   if (!current) throw new BillError(404, NOT_FOUND);
   const allowedTdsSections = await listAllowedTdsSectionsInTx(tx, current.tdsSection);
   const { input, allowDuplicate } = validatedBill(body, allowedTdsSections);
-  if (current.status === 'posted') {
+  if (current.status !== 'draft') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Posted bills cannot be changed. Reverse the posting instead.',
+      message: 'Only draft bills can be edited.',
     });
   }
   const billedLines = await tx
@@ -1060,42 +1168,6 @@ export async function updateDraftBillInTx(
     summary: note,
   });
   return updated;
-}
-
-export async function submitDraftBillInTx(
-  tx: Transaction,
-  companyId: string,
-  billId: string,
-  actor: AuthUser,
-): Promise<Bill> {
-  const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
-  if (!current) throw new BillError(404, NOT_FOUND);
-  if (current.status === 'posted') {
-    throw new BillError(409, {
-      code: 'CONFLICT',
-      message: 'Posted bills cannot be changed. Reverse the posting instead.',
-    });
-  }
-  const bill = (await loadBill(tx, current.id))!;
-  const block = await findClosedCostBlockInTx(tx, {
-    pairs: bill.lines.map((line) => ({ projectId: line.projectId, siteId: line.siteId })),
-  });
-  if (block) {
-    throw new BillError(409, { code: block.code, message: block.message });
-  }
-  await tx
-    .update(bills)
-    .set({ status: 'approved', updatedAt: new Date() })
-    .where(eq(bills.id, bill.id));
-  await recordAudit(tx, {
-    companyId,
-    entityType: 'bill',
-    entityId: bill.id,
-    action: 'submit',
-    actor,
-    summary: 'Marked ready to post',
-  });
-  return (await loadBill(tx, bill.id))!;
 }
 
 export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptions) {
@@ -1211,21 +1283,7 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     });
   });
 
-  app.post('/c/:companyId/bills/:billId/submit', allowed('create'), async (request, reply) => {
-    const params = billParams.safeParse(request.params);
-    if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const companyId = request.company!.id;
-    const actor = request.auth!.user;
-    try {
-      return await withCompany(db, companyId, (tx) =>
-        submitDraftBillInTx(tx, companyId, params.data.billId, actor),
-      );
-    } catch (error) {
-      return fail(reply, error);
-    }
-  });
-
-  /** Posts an approved bill as a journal voucher: expenses and GST debited, the payable credited. */
+  /** Posts a draft bill as a journal voucher: expenses and GST debited, the payable credited. */
   app.post('/c/:companyId/bills/:billId/post', allowed('post'), async (request, reply) => {
     const params = billParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
@@ -1245,118 +1303,9 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     const actor = request.auth!.user;
     const attempt = { number: '' };
     try {
-      return await withCompany(db, companyId, async (tx) => {
-        const [current] = await tx
-          .select()
-          .from(bills)
-          .where(eq(bills.id, params.data.billId))
-          .for('update');
-        if (!current) throw new BillError(404, NOT_FOUND);
-        if (current.status === 'posted' || current.status === 'rejected') {
-          throw new BillError(409, {
-            code: 'CONFLICT',
-            message:
-              current.status === 'posted'
-                ? 'This bill is already posted.'
-                : 'This entry was cancelled. Edit it before posting.',
-          });
-        }
-        const bill = (await loadBill(tx, current.id))!;
-        const closedBlock = await findClosedCostBlockInTx(tx, {
-          pairs: bill.lines.map((line) => ({ projectId: line.projectId, siteId: line.siteId })),
-        });
-        if (closedBlock) {
-          throw new BillError(409, { code: closedBlock.code, message: closedBlock.message });
-        }
-        const errors = validateBillPosting(bill, accounts);
-        if (Object.keys(errors).length > 0) {
-          throw new BillError(400, {
-            code: 'VALIDATION_FAILED',
-            message: 'Choose the ledgers to post the bill to.',
-            fieldErrors: errors,
-          });
-        }
-        const uuid = z.uuid();
-        const chosen = [
-          accounts.payableLedgerId,
-          accounts.taxLedgerId,
-          accounts.tdsLedgerId,
-          ...DEDUCTION_KINDS.map((kind) =>
-            (bill.deductions?.[kind.key] ?? 0) > 0 ? accounts[kind.ledger] : null,
-          ),
-        ].filter((id): id is string => Boolean(id));
-        const found = chosen.every((id) => uuid.safeParse(id).success)
-          ? await tx
-              .select({ id: ledgers.id, nature: ledgers.nature })
-              .from(ledgers)
-              .where(inArray(ledgers.id, chosen))
-          : [];
-        const payable = found.find((ledger) => ledger.id === accounts.payableLedgerId);
-        if (!payable || payable.nature !== 'liability') {
-          throw invalid({ payableLedgerId: 'Choose a liability ledger for the supplier payable.' });
-        }
-        if (accounts.taxLedgerId && !found.some((ledger) => ledger.id === accounts.taxLedgerId)) {
-          throw invalid({ taxLedgerId: 'Choose the input GST ledger from this company.' });
-        }
-        if (bill.tdsPaise > 0) {
-          const tds = found.find((ledger) => ledger.id === accounts.tdsLedgerId);
-          if (tds?.nature !== 'liability') {
-            throw invalid({ tdsLedgerId: 'Choose a liability ledger for TDS payable.' });
-          }
-        }
-        for (const kind of DEDUCTION_KINDS) {
-          if ((bill.deductions?.[kind.key] ?? 0) === 0) continue;
-          const ledger = found.find((entry) => entry.id === accounts[kind.ledger]);
-          if (!ledger) {
-            throw invalid({ [kind.ledger]: 'Choose a ledger from this company.' });
-          }
-          if (kind.key === 'retentionPaise' && ledger.nature !== 'liability') {
-            throw invalid({
-              retentionLedgerId: 'Choose a liability ledger for retention payable.',
-            });
-          }
-          if (kind.key === 'advanceRecoveryPaise' && ledger.nature !== 'asset') {
-            throw invalid({
-              advanceLedgerId: 'Choose the asset ledger holding contractor advances.',
-            });
-          }
-        }
-
-        const voucherId = uuidv7();
-        await tx.insert(vouchers).values({
-          id: voucherId,
-          companyId,
-          type: 'journal',
-          status: 'draft',
-          voucherDate: bill.invoiceDate,
-          narration: `Bill ${bill.supplierInvoiceNumber} from ${bill.partyName}`,
-          createdBy: actor.id,
-        });
-        await insertLines(tx, companyId, voucherId, billPostingLines(bill, accounts));
-        const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
-        const number = await postDraft(tx, draft!, actor, attempt);
-        await tx
-          .update(bills)
-          .set({
-            status: 'posted',
-            voucherId,
-            retentionLedgerId:
-              (bill.deductions?.retentionPaise ?? 0) > 0
-                ? (accounts.retentionLedgerId ?? null)
-                : null,
-            updatedAt: new Date(),
-          })
-          .where(eq(bills.id, bill.id));
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'bill',
-          entityId: bill.id,
-          action: 'post',
-          actor,
-          summary: `Posted as voucher ${number}`,
-        });
-        return (await loadBill(tx, bill.id))!;
-      });
+      return await withCompany(db, companyId, (tx) =>
+        postBillInTx(tx, companyId, params.data.billId, accounts, actor, attempt),
+      );
     } catch (error) {
       if (error instanceof PostingError) {
         return reply

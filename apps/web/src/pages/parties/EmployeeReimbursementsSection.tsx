@@ -106,7 +106,7 @@ export function EmployeeReimbursementsSection({
                 Employee reimbursements
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Approved out-of-pocket TA/DA claims payable to this employee and reimbursements paid
+                Out-of-pocket TA/DA claims payable to this employee and reimbursements paid
               </Typography>
             </Box>
             {canPay && totals.payableClaimCount > 0 && (

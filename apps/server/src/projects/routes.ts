@@ -83,9 +83,8 @@ import { listPettyCashFundsInTx } from '../petty-cash/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import {
   AttendanceError,
-  approveAttendanceInTx,
-  changeAttendanceInTx,
   createAttendanceInTx,
+  createAttendanceWithBillsInTx,
   createLabourBillInTx,
   loadAttendanceByProjectInTx,
   toggleAttendanceBillableInTx,
@@ -95,7 +94,7 @@ import {
   listMaterialsInTx,
   loadMaterialMovementsByProjectInTx,
   MaterialError,
-  changeMaterialMovementInTx,
+  recordMaterialIssueInTx,
   recordMaterialReceiptInTx,
   toggleMaterialIssueBillableInTx,
   updateMaterialInTx,
@@ -103,7 +102,6 @@ import {
 import {
   EquipmentHireError,
   loadEquipmentHiresByProjectInTx,
-  changeEquipmentHireInTx,
   recordEquipmentHireInTx,
   toggleEquipmentHireBillableInTx,
 } from './equipment-hires';
@@ -115,7 +113,6 @@ import {
 } from './overheads';
 import {
   AgreedRateError,
-  approveWorkEntryInTx,
   createAgreedRateInvoiceInTx,
   createRateScheduleInTx,
   createWorkEntryInTx,
@@ -126,22 +123,23 @@ import {
   updateWorkEntryInTx,
 } from './agreed-rates';
 import {
-  approveMilestoneInTx,
   createMilestoneInTx,
   createMilestoneInvoiceInTx,
   loadMilestonesByProjectInTx,
   MilestoneError,
-  submitMilestoneClaimInTx,
   updateMilestoneInTx,
 } from './milestones';
 import {
-  approveVariationInTx,
   createVariationInTx,
   createVariationInvoiceInTx,
   loadVariationsByProjectInTx,
-  rejectVariationInTx,
   VariationError,
 } from './variations';
+import {
+  createProjectPeriodInvoiceInTx,
+  loadProjectPeriodPreviewInTx,
+  PeriodBillingError,
+} from './period-billing';
 
 export interface ProjectRouteOptions {
   db: Database;
@@ -1745,25 +1743,29 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
     }
   });
 
-  app.post(
-    '/c/:companyId/projects/:projectId/materials/receipts',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      try {
-        const detail = await withCompany(db, company.id, async (tx) => {
-          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-          return recordMaterialReceiptInTx(tx, company, request.auth!.user, fresh!, request.body);
-        });
-        return reply.code(201).send(detail);
-      } catch (error) {
-        if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
+  for (const kind of ['receipts', 'issues'] as const) {
+    app.post(
+      `/c/:companyId/projects/:projectId/materials/${kind}`,
+      allowed('edit'),
+      async (request, reply) => {
+        const project = await loadProject(request, reply);
+        if (!project) return reply;
+        const company = request.company!;
+        try {
+          const detail = await withCompany(db, company.id, async (tx) => {
+            const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+            return kind === 'receipts'
+              ? recordMaterialReceiptInTx(tx, company, request.auth!.user, fresh!, request.body)
+              : recordMaterialIssueInTx(tx, company, request.auth!.user, fresh!, request.body);
+          });
+          return reply.code(201).send(detail);
+        } catch (error) {
+          if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+          throw error;
+        }
+      },
+    );
+  }
 
   app.post(
     '/c/:companyId/projects/:projectId/equipment-hires',
@@ -1784,41 +1786,6 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
       }
     },
   );
-
-  /** Corrects (PUT) or removes (DELETE) a day's labour, material or equipment entry. */
-  for (const [path, change] of [
-    ['attendance', changeAttendanceInTx],
-    ['materials/movements', changeMaterialMovementInTx],
-    ['equipment-hires', changeEquipmentHireInTx],
-  ] as const) {
-    app.route({
-      method: ['PUT', 'DELETE'],
-      url: `/c/:companyId/projects/:projectId/${path}/:entryId`,
-      ...allowed('edit'),
-      handler: async (request, reply) => {
-        const project = await loadProject(request, reply);
-        if (!project) return reply;
-        const company = request.company!;
-        const { entryId } = request.params as { entryId: string };
-        const body = request.method === 'PUT' ? (request.body ?? {}) : undefined;
-        try {
-          return await withCompany(db, company.id, async (tx) => {
-            const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-            return change(tx, company, request.auth!.user, fresh!, entryId, body);
-          });
-        } catch (error) {
-          if (
-            error instanceof AttendanceError ||
-            error instanceof MaterialError ||
-            error instanceof EquipmentHireError
-          ) {
-            return reply.code(error.status).send(error.body);
-          }
-          throw error;
-        }
-      },
-    });
-  }
 
   app.patch(
     '/c/:companyId/projects/:projectId/attendance/:attendanceId/billable',
@@ -1925,26 +1892,6 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
   );
 
   app.post(
-    '/c/:companyId/projects/:projectId/attendance/:attendanceId/approve',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      const { attendanceId } = request.params as { attendanceId: string };
-      try {
-        const detail = await withCompany(db, company.id, (tx) =>
-          approveAttendanceInTx(tx, company, request.auth!.user, project, attendanceId),
-        );
-        return reply.send(detail);
-      } catch (error) {
-        if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
-
-  app.post(
     '/c/:companyId/projects/:projectId/labour-bills',
     { preHandler: [...companyAccess, requirePermission('accounting', 'create')] },
     async (request, reply) => {
@@ -1956,6 +1903,31 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
           createLabourBillInTx(tx, company, request.auth!.user, project, request.body),
         );
         return reply.code(201).send(bill);
+      } catch (error) {
+        if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    '/c/:companyId/projects/:projectId/attendance/with-bills',
+    {
+      preHandler: [
+        ...companyAccess,
+        requirePermission('projects', 'edit'),
+        requirePermission('accounting', 'create'),
+      ],
+    },
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      try {
+        const result = await withCompany(db, company.id, (tx) =>
+          createAttendanceWithBillsInTx(tx, company, request.auth!.user, project, request.body),
+        );
+        return reply.code(201).send(result);
       } catch (error) {
         if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
         throw error;
@@ -2088,27 +2060,6 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
   );
 
   app.post(
-    '/c/:companyId/projects/:projectId/work-entries/:entryId/approve',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      const { entryId } = request.params as { entryId: string };
-      try {
-        const detail = await withCompany(db, company.id, async (tx) => {
-          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-          return approveWorkEntryInTx(tx, company, request.auth!.user, fresh!, entryId);
-        });
-        return reply.send(detail);
-      } catch (error) {
-        if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
-
-  app.post(
     '/c/:companyId/projects/:projectId/agreed-rate-invoices',
     { preHandler: [...companyAccess, requirePermission('accounting', 'create')] },
     async (request, reply) => {
@@ -2177,55 +2128,6 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
   );
 
   app.post(
-    '/c/:companyId/projects/:projectId/milestones/:milestoneId/submit-claim',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      const { milestoneId } = request.params as { milestoneId: string };
-      try {
-        const detail = await withCompany(db, company.id, async (tx) => {
-          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-          return submitMilestoneClaimInTx(
-            tx,
-            company,
-            request.auth!.user,
-            fresh!,
-            milestoneId,
-            request.body,
-          );
-        });
-        return reply.send(detail);
-      } catch (error) {
-        if (error instanceof MilestoneError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
-
-  app.post(
-    '/c/:companyId/projects/:projectId/milestones/:milestoneId/approve',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      const { milestoneId } = request.params as { milestoneId: string };
-      try {
-        const detail = await withCompany(db, company.id, async (tx) => {
-          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-          return approveMilestoneInTx(tx, company, request.auth!.user, fresh!, milestoneId);
-        });
-        return reply.send(detail);
-      } catch (error) {
-        if (error instanceof MilestoneError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
-
-  app.post(
     '/c/:companyId/projects/:projectId/milestone-invoices',
     { preHandler: [...companyAccess, requirePermission('accounting', 'create')] },
     async (request, reply) => {
@@ -2266,55 +2168,6 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
   );
 
   app.post(
-    '/c/:companyId/projects/:projectId/variations/:variationId/approve',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      const { variationId } = request.params as { variationId: string };
-      try {
-        const detail = await withCompany(db, company.id, async (tx) => {
-          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-          return approveVariationInTx(tx, company, request.auth!.user, fresh!, variationId);
-        });
-        return reply.send(detail);
-      } catch (error) {
-        if (error instanceof VariationError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
-
-  app.post(
-    '/c/:companyId/projects/:projectId/variations/:variationId/reject',
-    allowed('edit'),
-    async (request, reply) => {
-      const project = await loadProject(request, reply);
-      if (!project) return reply;
-      const company = request.company!;
-      const { variationId } = request.params as { variationId: string };
-      try {
-        const detail = await withCompany(db, company.id, async (tx) => {
-          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
-          return rejectVariationInTx(
-            tx,
-            company,
-            request.auth!.user,
-            fresh!,
-            variationId,
-            request.body,
-          );
-        });
-        return reply.send(detail);
-      } catch (error) {
-        if (error instanceof VariationError) return reply.code(error.status).send(error.body);
-        throw error;
-      }
-    },
-  );
-
-  app.post(
     '/c/:companyId/projects/:projectId/variation-invoices',
     { preHandler: [...companyAccess, requirePermission('accounting', 'create')] },
     async (request, reply) => {
@@ -2329,6 +2182,59 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(invoice);
       } catch (error) {
         if (error instanceof VariationError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.get(
+    '/c/:companyId/projects/:projectId/period-billing/preview',
+    { preHandler: [...companyAccess, requirePermission('accounting', 'view')] },
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      try {
+        const preview = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return loadProjectPeriodPreviewInTx(
+            tx,
+            company.role,
+            request.auth!.user,
+            fresh!,
+            request.query,
+          );
+        });
+        return reply.send(preview);
+      } catch (error) {
+        if (error instanceof PeriodBillingError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    '/c/:companyId/projects/:projectId/period-billing/invoices',
+    { preHandler: [...companyAccess, requirePermission('accounting', 'create')] },
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      try {
+        const invoice = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return createProjectPeriodInvoiceInTx(
+            tx,
+            company,
+            company.role,
+            request.auth!.user,
+            fresh!,
+            request.body,
+          );
+        });
+        return reply.code(201).send(invoice);
+      } catch (error) {
+        if (error instanceof PeriodBillingError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },

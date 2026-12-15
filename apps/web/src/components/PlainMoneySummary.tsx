@@ -20,8 +20,8 @@ export function PlainMoneySummary({ children, hint }: PlainMoneySummaryProps) {
       sx={{
         p: 2,
         borderRadius: 1.5,
-        borderColor: 'primary.light',
-        bgcolor: 'rgba(47, 43, 74, 0.025)',
+        borderColor: (theme) => theme.palette.pastel.lavenderBorder,
+        bgcolor: (theme) => theme.palette.pastel.lavender,
       }}
     >
       <Stack direction="row" spacing={1.25} sx={{ alignItems: 'flex-start' }}>

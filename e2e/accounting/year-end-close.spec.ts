@@ -14,7 +14,7 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, randomDigits, grantCompany } from '../support/companies';
+import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi as signIn } from '../support/ui';
 
@@ -62,7 +62,7 @@ test.describe('F1.13 Year-end hard close', () => {
     ownerApi = await login(owner);
     company = await createCompanyViaApi(ownerApi, 'Year End');
     admin = createUser('ye-admin');
-    grantCompany(admin.email, company.code);
+    grantCompany(admin.email, company.code, 'company_admin');
     adminApi = await login(admin);
 
     const years = (await (
@@ -247,14 +247,9 @@ test.describe('F1.13 Year-end hard close', () => {
       code: 'YEAR_CLOSED',
       message: lockedPeriodMessage(previous.periods[5]!.label, formatIsoDate(lateDate)),
     });
-    const lateEntry = await ownerApi.post(
-      `/api/c/${company.id}/vouchers/${lateVoucher.id}/late-entry`,
-      { data: { reason: 'Bill found after the close' } },
-    );
-    expect(lateEntry.status()).toBe(409);
     expect(() =>
       sql(
-        `update vouchers set status = 'posted', late_entry_approved_at = now() where id = '${lateVoucher.id}'`,
+        `update vouchers set status = 'posted' where id = '${lateVoucher.id}'`,
       ),
     ).toThrow(/locked by the year-end close/);
     const monthReopen = await ownerApi.post(

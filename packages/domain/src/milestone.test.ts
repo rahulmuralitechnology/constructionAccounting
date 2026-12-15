@@ -4,8 +4,6 @@ import {
   calculateMilestoneAmountPaise,
   formatMilestonePercentage,
   isMilestoneEligibleForBilling,
-  milestoneApprovalError,
-  milestoneClaimError,
   milestoneEditError,
   parseMilestonePercentage,
   summarizeProjectMilestones,
@@ -30,12 +28,7 @@ function makeMilestone(overrides: Partial<ProjectMilestone> = {}): ProjectMilest
     percentageBp,
     amountPaise: calculateMilestoneAmountPaise(contractValuePaise, percentageBp),
     dueDate: '2026-12-01',
-    claimSubmittedAt: '2026-11-18T10:00:00.000Z',
-    claimNotes: 'Plinth cube test passed',
-    status: 'approved',
-    approvedBy: 'user-approver',
-    approvedByName: 'Approver',
-    approvedAt: '2026-11-19T01:00:00.000Z',
+    status: 'pending',
     billedInvoiceId: null,
     billedInvoiceNumber: null,
     createdAt: '2026-11-15T00:00:00.000Z',
@@ -133,10 +126,8 @@ describe('F5.13 fixed / lump-sum and milestone billing domain logic', () => {
     });
   });
 
-  it('blocks unapproved billing, already-billed re-billing, and edits after approval', () => {
-    const approved = makeMilestone({ id: 'm-ok', status: 'approved' });
-    const pending = makeMilestone({ id: 'm-pend', status: 'pending', claimSubmittedAt: null });
-    const claimSubmitted = makeMilestone({ id: 'm-claim', status: 'claim_submitted' });
+  it('blocks billed re-billing and edits after billing', () => {
+    const pending = makeMilestone({ id: 'm-ok', status: 'pending' });
     const billed = makeMilestone({
       id: 'm-billed',
       status: 'billed',
@@ -144,43 +135,21 @@ describe('F5.13 fixed / lump-sum and milestone billing domain logic', () => {
       billedInvoiceNumber: 'INV-00001',
     });
 
-    expect(isMilestoneEligibleForBilling(approved)).toBe(true);
-    expect(isMilestoneEligibleForBilling(pending)).toBe(false);
-    expect(isMilestoneEligibleForBilling(claimSubmitted)).toBe(false);
+    expect(isMilestoneEligibleForBilling(pending)).toBe(true);
     expect(isMilestoneEligibleForBilling(billed)).toBe(false);
-    expect(isMilestoneEligibleForBilling({ ...approved, amountPaise: 0 })).toBe(false);
+    expect(isMilestoneEligibleForBilling({ ...pending, amountPaise: 0 })).toBe(false);
 
     expect(milestoneEditError(pending)).toBeNull();
-    expect(milestoneEditError(claimSubmitted)).toBeNull();
-    expect(milestoneEditError(approved)).toContain('Approved');
     expect(milestoneEditError(billed)).toContain('Billed');
 
-    expect(milestoneClaimError(pending)).toBeNull();
-    expect(milestoneClaimError(claimSubmitted)).toContain('already been submitted');
-    expect(milestoneClaimError(approved)).toContain('already approved');
-    expect(milestoneClaimError(billed)).toContain('already billed');
-
-    expect(milestoneApprovalError(pending)).toBeNull();
-    expect(milestoneApprovalError(claimSubmitted)).toBeNull();
-    expect(milestoneApprovalError(approved)).toContain('already approved');
-    expect(milestoneApprovalError(billed)).toContain('already billed');
-
     const byId = new Map([
-      ['m-ok', approved],
-      ['m-pend', pending],
-      ['m-claim', claimSubmitted],
+      ['m-ok', pending],
       ['m-billed', billed],
     ]);
 
     expect(
       validateMilestoneSelection([], byId, rupee(1_200_000)).fieldErrors.milestoneIds,
     ).toBeTruthy();
-    expect(
-      validateMilestoneSelection(['m-pend'], byId, rupee(1_200_000)).conflictMessage,
-    ).toContain('must be approved');
-    expect(
-      validateMilestoneSelection(['m-claim'], byId, rupee(1_200_000)).conflictMessage,
-    ).toContain('must be approved');
     expect(
       validateMilestoneSelection(['m-billed'], byId, rupee(1_200_000)).conflictMessage,
     ).toContain('INV-00001');
@@ -204,14 +173,14 @@ describe('F5.13 fixed / lump-sum and milestone billing domain logic', () => {
       sequenceNo: 2,
       title: 'Superstructure',
       percentageBp: 3000,
-      status: 'approved',
+      status: 'pending',
     });
     const m3 = makeMilestone({
       id: 'ms-3',
       sequenceNo: 3,
       title: 'Finishing',
       percentageBp: 2000,
-      status: 'claim_submitted',
+      status: 'pending',
     });
 
     const summary = summarizeProjectMilestones(contract, [m1, m2, m3]);
@@ -222,16 +191,14 @@ describe('F5.13 fixed / lump-sum and milestone billing domain logic', () => {
     expect(summary.unscheduledPaise).toBe(rupee(300_000));
     expect(summary.billedCount).toBe(1);
     expect(summary.billedPaise).toBe(rupee(300_000));
-    expect(summary.approvedUnbilledCount).toBe(1);
-    expect(summary.approvedUnbilledPaise).toBe(rupee(360_000));
-    expect(summary.claimSubmittedCount).toBe(1);
-    expect(summary.claimSubmittedPaise).toBe(rupee(240_000));
+    expect(summary.pendingCount).toBe(2);
+    expect(summary.pendingPaise).toBe(rupee(600_000));
     expect(summary.remainingUnbilledPaise).toBe(rupee(900_000));
 
-    // Released milestone (returned from rejected invoice back to approved with null billedInvoiceId) is eligible again
+    // Released milestone (returned from deleted draft invoice back to pending with null billedInvoiceId) is eligible again
     const releasedM2 = makeMilestone({
       ...m2,
-      status: 'approved',
+      status: 'pending',
       billedInvoiceId: null,
       billedInvoiceNumber: null,
     });

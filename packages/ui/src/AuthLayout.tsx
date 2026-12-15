@@ -22,10 +22,7 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
         justifyContent: 'center',
         px: 2,
         py: 4,
-        background: (theme) =>
-          `radial-gradient(circle at 18% 15%, rgba(217, 119, 6, 0.09) 0%, transparent 45%),
-           radial-gradient(circle at 82% 85%, rgba(15, 23, 42, 0.08) 0%, transparent 48%),
-           linear-gradient(180deg, ${theme.palette.background.default} 0%, #e9eef5 100%)`,
+        background: (theme) => theme.palette.pastel.authGradient,
       }}
     >
       <Paper
@@ -34,17 +31,18 @@ export function AuthLayout({ title, description, children }: AuthLayoutProps) {
           width: '100%',
           maxWidth: 420,
           overflow: 'hidden',
-          borderRadius: 2,
-          boxShadow: '0 20px 50px rgba(15, 23, 42, 0.1), 0 4px 12px rgba(15, 23, 42, 0.04)',
-          borderColor: 'rgba(15, 23, 42, 0.09)',
+          borderRadius: 2.5,
+          bgcolor: 'rgba(255, 255, 255, 0.94)',
+          backdropFilter: 'blur(14px)',
+          boxShadow: (theme) => theme.palette.pastel.shadowElevated,
+          borderColor: (theme) => theme.palette.pastel.lavenderBorder,
         }}
       >
         <Box
           aria-hidden="true"
           sx={{
             height: 4,
-            background: (theme) =>
-              `linear-gradient(90deg, ${theme.palette.primary.main} 0%, ${theme.palette.secondary.light} 100%)`,
+            background: (theme) => theme.palette.pastel.accentBar,
           }}
         />
         <Box sx={{ p: { xs: 3, sm: 4.5 } }}>

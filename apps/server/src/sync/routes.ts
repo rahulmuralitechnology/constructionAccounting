@@ -7,7 +7,6 @@ import {
   accountingPeriods,
   advanceReturns,
   advanceSettlements,
-  approvalWorkflows,
   attachments,
   auditLog,
   billLines,
@@ -55,10 +54,8 @@ import {
   type SessionInfo,
 } from '@ledgerworks/core';
 import {
-  APPROVAL_DOCUMENT_TYPES,
   can,
   canExecuteSyncCommand,
-  DEFAULT_APPROVAL_STEPS,
   documentCategoryLabel,
   forbiddenMessage,
   isAdvanceInProjectScope,
@@ -77,8 +74,6 @@ import {
   SYNC_ATTACHMENT_ENTITIES,
   SYNC_COMMAND_TYPES,
   syncCommandPermission,
-  type ApprovalRequest,
-  type ApprovalWorkflow,
   type AuditEntityType,
   type CompanySummary,
   type DeviceInfo,
@@ -105,7 +100,6 @@ import { loadEmployeeAdvance } from '../advances/routes';
 import { loadUserAlertPreferences } from '../notifications/routes';
 import { loadPettyCashFund } from '../petty-cash/routes';
 import { loadEmployeeReimbursement } from '../reimbursements/routes';
-import { allRequests } from '../approvals/engine';
 import {
   decodeUpload,
   listAttachments,
@@ -118,7 +112,6 @@ import {
   BillError,
   createDraftBillInTx,
   loadBill,
-  submitDraftBillInTx,
   updateDraftBillInTx,
 } from '../bills/routes';
 import {
@@ -128,7 +121,6 @@ import {
   listEmployeeGradesInTx,
   loadEmployeeGrade,
   loadExpenseClaim,
-  submitDraftClaimInTx,
   updateDraftClaimInTx,
   updateEmployeeGradeInTx,
 } from '../claims/routes';
@@ -149,7 +141,6 @@ import {
   listExpenseCategoriesInTx,
   loadExpenseCategory,
   loadOfficeExpense,
-  submitDraftExpenseInTx,
   updateDraftExpenseInTx,
   updateExpenseCategoryInTx,
 } from '../expenses/routes';
@@ -166,13 +157,18 @@ import {
   InvoiceError,
   loadInvoice,
   loadRetentionRelease,
-  submitDraftInvoiceInTx,
   updateDraftInvoiceInTx,
 } from '../invoices/routes';
 import { ledgerBalances, toLedger } from '../ledgers/routes';
 import { loadNetting } from '../netting/routes';
 import { loadOpeningBalances } from '../opening-balances/routes';
-import { createPartyInTx, PartyError, toParty, updatePartyInTx } from '../parties/routes';
+import {
+  createPartyInTx,
+  listPartiesInTx,
+  loadPartyInTx,
+  PartyError,
+  updatePartyInTx,
+} from '../parties/routes';
 import { loadPayment } from '../payments/routes';
 import { loadPeriodClose } from '../periods/routes';
 import { companyPeople, loadProjectDetailsInTx } from '../projects/routes';
@@ -186,7 +182,6 @@ import {
   loadVoucher,
   PostingError,
   postVoucherFromDeviceInTx,
-  submitDraftVoucherInTx,
   updateDraftVoucherInTx,
   VoucherValidationError,
 } from '../vouchers/routes';
@@ -321,8 +316,6 @@ async function loadCompanySyncData(
         reimbursementPayments: [],
         pettyCashFunds: [],
         pettyCashAttachments: {},
-        approvalWorkflows: [],
-        approvalRequests: [],
         auditEntries: [],
       };
     }
@@ -336,7 +329,7 @@ async function loadCompanySyncData(
       periodRows,
       openingBalancesData,
       dimRows,
-      partyRows,
+      syncedParties,
       voucherIdRows,
       billIdRows,
       paymentIdRows,
@@ -353,8 +346,6 @@ async function loadCompanySyncData(
       advanceIdRows,
       reimbursementIdRows,
       pettyCashFundIdRows,
-      workflowRows,
-      requests,
       auditRows,
     ] = await Promise.all([
       tx.select().from(ledgerGroups).orderBy(asc(ledgerGroups.name)),
@@ -365,7 +356,7 @@ async function loadCompanySyncData(
       tx.select().from(accountingPeriods).orderBy(asc(accountingPeriods.periodNo)),
       loadOpeningBalances(tx),
       loadDimensionValuesInTx(tx),
-      tx.select().from(parties).orderBy(asc(parties.name)),
+      listPartiesInTx(tx, summary.id, 'name'),
       tx
         .select({ id: vouchers.id })
         .from(vouchers)
@@ -421,8 +412,6 @@ async function loadCompanySyncData(
         .select({ id: pettyCashFunds.id })
         .from(pettyCashFunds)
         .orderBy(desc(pettyCashFunds.active), asc(pettyCashFunds.name)),
-      tx.select().from(approvalWorkflows),
-      allRequests(tx),
       tx.select().from(auditLog).orderBy(desc(auditLog.occurredAt), desc(auditLog.id)),
     ]);
 
@@ -453,7 +442,9 @@ async function loadCompanySyncData(
       loadedReimbursements,
       loadedPettyCashFunds,
     ] = await Promise.all([
-      Promise.all(voucherIdRows.map((row) => loadVoucher(tx, row.id))).then(nonNull),
+      Promise.all(
+        voucherIdRows.map((row) => loadVoucher(tx, row.id, { includePartyBalances: false })),
+      ).then(nonNull),
       Promise.all(billIdRows.map((row) => loadBill(tx, row.id))).then(nonNull),
       Promise.all(paymentIdRows.map((row) => loadPayment(tx, row.id))).then(nonNull),
       Promise.all(templateIdRows.map((row) => loadTemplate(tx, row.id))).then(nonNull),
@@ -472,9 +463,9 @@ async function loadCompanySyncData(
 
     const partyDocuments: Record<string, StoredDocument[]> = {};
     if (canViewDocuments) {
-      for (const partyRow of partyRows) {
-        const docs = await listAttachments(tx, 'party', partyRow.id);
-        if (docs.length > 0) partyDocuments[partyRow.id] = docs;
+      for (const party of syncedParties) {
+        const docs = await listAttachments(tx, 'party', party.id);
+        if (docs.length > 0) partyDocuments[party.id] = docs;
       }
     }
 
@@ -510,15 +501,6 @@ async function loadCompanySyncData(
       }
     }
 
-    const workflows: ApprovalWorkflow[] = APPROVAL_DOCUMENT_TYPES.map(({ value }) => {
-      const configured = workflowRows.find((row) => row.documentType === value);
-      return {
-        documentType: value,
-        steps: configured?.steps ?? DEFAULT_APPROVAL_STEPS,
-        configured: Boolean(configured),
-      };
-    });
-
     const auditEntries: SyncedAuditRecord[] = auditRows.map((row) => ({
       id: row.id,
       entityType: row.entityType as AuditEntityType,
@@ -546,7 +528,7 @@ async function loadCompanySyncData(
       dimensionValues: dimRows,
       projects: visibleProjects,
       people,
-      parties: partyRows.map(toParty),
+      parties: syncedParties,
       partyDocuments,
       vouchers: loadedVouchers,
       bills: loadedBills,
@@ -569,8 +551,6 @@ async function loadCompanySyncData(
       reimbursementPayments: loadedReimbursements,
       pettyCashFunds: loadedPettyCashFunds,
       pettyCashAttachments,
-      approvalWorkflows: workflows,
-      approvalRequests: requests,
       auditEntries,
     });
   });
@@ -990,7 +970,6 @@ async function loadCompanyMetaInTx(
       expenseAttachments: {},
       claimAttachments: {},
       pettyCashAttachments: {},
-      approvalWorkflows: [],
     };
   }
 
@@ -1003,7 +982,6 @@ async function loadCompanyMetaInTx(
     expenseIdRows,
     claimIdRows,
     pettyCashEntryIdRows,
-    workflowRows,
   ] = await Promise.all([
     tx.select().from(financialYears).orderBy(asc(financialYears.startDate)),
     loadOpeningBalances(tx),
@@ -1013,7 +991,6 @@ async function loadCompanyMetaInTx(
     tx.select({ id: officeExpenses.id }).from(officeExpenses),
     tx.select({ id: expenseClaims.id }).from(expenseClaims),
     tx.select({ id: pettyCashEntries.id }).from(pettyCashEntries),
-    tx.select().from(approvalWorkflows),
   ]);
 
   const numberingRules: Record<string, NumberingRule[]> = {};
@@ -1073,15 +1050,6 @@ async function loadCompanyMetaInTx(
     if (docs.length > 0) pettyCashAttachments[row.id] = docs;
   }
 
-  const workflows: ApprovalWorkflow[] = APPROVAL_DOCUMENT_TYPES.map(({ value }) => {
-    const configured = workflowRows.find((row) => row.documentType === value);
-    return {
-      documentType: value,
-      steps: configured?.steps ?? DEFAULT_APPROVAL_STEPS,
-      configured: Boolean(configured),
-    };
-  });
-
   return {
     profile: toCompany(companyRow),
     openingBalances,
@@ -1092,7 +1060,6 @@ async function loadCompanyMetaInTx(
     expenseAttachments,
     claimAttachments,
     pettyCashAttachments,
-    approvalWorkflows: workflows,
   };
 }
 
@@ -1193,7 +1160,6 @@ async function collectCompanyIncrementalChanges(
     let cachedBalances: Map<string, number> | null = null;
     let cachedYears: FinancialYear[] | null = null;
     let cachedPeople: ProjectMember[] | null = null;
-    let cachedApprovalRequests: ApprovalRequest[] | null = null;
 
     const getBalances = async () => {
       cachedBalances ??= await ledgerBalances(tx);
@@ -1206,10 +1172,6 @@ async function collectCompanyIncrementalChanges(
     const getPeople = async () => {
       cachedPeople ??= await companyPeople(tx, summary.id);
       return cachedPeople;
-    };
-    const getApprovalRequests = async () => {
-      cachedApprovalRequests ??= await allRequests(tx);
-      return cachedApprovalRequests;
     };
 
     const changes: SyncEntityChange[] = [];
@@ -1331,13 +1293,13 @@ async function collectCompanyIncrementalChanges(
           break;
         }
         case 'parties': {
-          const [row] = await tx.select().from(parties).where(eq(parties.id, entityId));
-          if (!row) emitUnavailable(collection, entityId, createdSinceLastSync);
-          else emitUpsert(collection, entityId, toParty(row));
+          const party = await loadPartyInTx(tx, summary.id, entityId);
+          if (!party) emitUnavailable(collection, entityId, createdSinceLastSync);
+          else emitUpsert(collection, entityId, party);
           break;
         }
         case 'vouchers': {
-          const voucher = await loadVoucher(tx, entityId);
+          const voucher = await loadVoucher(tx, entityId, { includePartyBalances: false });
           if (
             !voucher ||
             (assignedSet &&
@@ -1481,37 +1443,6 @@ async function collectCompanyIncrementalChanges(
           }
           break;
         }
-        case 'approvalRequests': {
-          const approvalReq = (await getApprovalRequests()).find(
-            (candidate) => candidate.id === entityId,
-          );
-          if (!approvalReq) {
-            emitUnavailable(collection, entityId, createdSinceLastSync);
-            break;
-          }
-          if (assignedSet && scopeSets) {
-            const reqInScope =
-              approvalReq.documentType === 'bill'
-                ? scopeSets.billIds.has(approvalReq.documentId)
-                : approvalReq.documentType === 'invoice'
-                  ? scopeSets.invoiceIds.has(approvalReq.documentId)
-                  : approvalReq.documentType === 'netting'
-                    ? scopeSets.nettingIds.has(approvalReq.documentId)
-                    : approvalReq.documentType === 'journal'
-                      ? scopeSets.voucherIds.has(approvalReq.documentId)
-                      : approvalReq.documentType === 'payment'
-                        ? scopeSets.paymentIds.has(approvalReq.documentId)
-                        : approvalReq.documentType === 'expense'
-                          ? scopeSets.expenseIds.has(approvalReq.documentId)
-                          : scopeSets.claimIds.has(approvalReq.documentId);
-            if (!reqInScope) {
-              emitUnavailable(collection, entityId, createdSinceLastSync);
-              break;
-            }
-          }
-          emitUpsert(collection, entityId, approvalReq);
-          break;
-        }
         case 'auditEntries': {
           const [auditRow] = await tx.select().from(auditLog).where(eq(auditLog.id, entityId));
           if (!auditRow) {
@@ -1561,7 +1492,6 @@ async function collectCompanyIncrementalChanges(
                 case 'intercompany':
                   return false;
                 case 'accounting_period':
-                case 'approval_workflow':
                 case 'company':
                 case 'dimension_value':
                 case 'employee_grade':
@@ -1696,7 +1626,7 @@ async function checkBaseUpdatedAtConflict(
   const baseUpdatedAt = typeof rawBase === 'string' && rawBase.length > 0 ? rawBase : null;
   if (!baseUpdatedAt) return;
 
-  if (command.commandType === 'bill.update' || command.commandType === 'bill.submit') {
+  if (command.commandType === 'bill.update') {
     const [row] = await tx.select().from(bills).where(eq(bills.id, command.entityId)).for('update');
     if (!row) return;
     if (row.status !== 'draft') {
@@ -1714,7 +1644,7 @@ async function checkBaseUpdatedAtConflict(
     return;
   }
 
-  if (command.commandType === 'voucher.update' || command.commandType === 'voucher.submit') {
+  if (command.commandType === 'voucher.update') {
     const [row] = await tx
       .select()
       .from(vouchers)
@@ -1724,19 +1654,19 @@ async function checkBaseUpdatedAtConflict(
     if (row.status !== 'draft') {
       throw new DraftConflictError(
         `This voucher was already ${row.status} on the server while this device was offline.`,
-        await loadVoucher(tx, row.id),
+        await loadVoucher(tx, row.id, { includePartyBalances: false }),
       );
     }
     if (row.updatedAt.toISOString() !== baseUpdatedAt) {
       throw new DraftConflictError(
         'This draft voucher was edited on the server while this device was offline.',
-        await loadVoucher(tx, row.id),
+        await loadVoucher(tx, row.id, { includePartyBalances: false }),
       );
     }
     return;
   }
 
-  if (command.commandType === 'invoice.update' || command.commandType === 'invoice.submit') {
+  if (command.commandType === 'invoice.update') {
     const [row] = await tx
       .select()
       .from(invoices)
@@ -1768,7 +1698,7 @@ async function checkBaseUpdatedAtConflict(
     if (row.updatedAt.toISOString() !== baseUpdatedAt) {
       throw new DraftConflictError(
         'This party was edited on the server while this device was offline.',
-        toParty(row),
+        await loadPartyInTx(tx, command.companyId, row.id),
       );
     }
     return;
@@ -1822,7 +1752,7 @@ async function checkBaseUpdatedAtConflict(
     return;
   }
 
-  if (command.commandType === 'expense.update' || command.commandType === 'expense.submit') {
+  if (command.commandType === 'expense.update') {
     const [row] = await tx
       .select()
       .from(officeExpenses)
@@ -1844,7 +1774,7 @@ async function checkBaseUpdatedAtConflict(
     return;
   }
 
-  if (command.commandType === 'claim.update' || command.commandType === 'claim.submit') {
+  if (command.commandType === 'claim.update') {
     const [row] = await tx
       .select()
       .from(expenseClaims)
@@ -1874,7 +1804,7 @@ async function loadCurrentEntitySnapshot(
     return loadBill(tx, command.entityId);
   }
   if (command.commandType.startsWith('voucher.') && command.commandType !== 'voucher.create') {
-    return loadVoucher(tx, command.entityId);
+    return loadVoucher(tx, command.entityId, { includePartyBalances: false });
   }
   if (command.commandType.startsWith('invoice.') && command.commandType !== 'invoice.create') {
     return loadInvoice(tx, command.entityId);
@@ -1895,8 +1825,7 @@ async function loadCurrentEntitySnapshot(
     return loadEmployeeGrade(tx, command.entityId);
   }
   if (command.commandType === 'party.update') {
-    const [row] = await tx.select().from(parties).where(eq(parties.id, command.entityId));
-    return row ? toParty(row) : null;
+    return loadPartyInTx(tx, command.companyId, command.entityId);
   }
   return null;
 }
@@ -1913,8 +1842,6 @@ async function executeOutboxCommand(
       return createDraftBillInTx(tx, command.companyId, actor, command.payload, command.entityId);
     case 'bill.update':
       return updateDraftBillInTx(tx, command.companyId, command.entityId, actor, command.payload);
-    case 'bill.submit':
-      return submitDraftBillInTx(tx, command.companyId, command.entityId, actor);
     case 'voucher.create':
       return createDraftVoucherInTx(
         tx,
@@ -1944,8 +1871,6 @@ async function executeOutboxCommand(
         device,
         command.payload,
       );
-    case 'voucher.submit':
-      return submitDraftVoucherInTx(tx, command.companyId, command.entityId, actor);
     case 'invoice.create':
       return createDraftInvoiceInTx(
         tx,
@@ -1962,8 +1887,6 @@ async function executeOutboxCommand(
         actor,
         command.payload,
       );
-    case 'invoice.submit':
-      return submitDraftInvoiceInTx(tx, command.companyId, command.entityId, actor);
     case 'party.create':
       return createPartyInTx(tx, command.companyId, actor, command.payload, command.entityId);
     case 'party.update':
@@ -2032,14 +1955,10 @@ async function executeOutboxCommand(
         actor,
         command.payload,
       );
-    case 'expense.submit':
-      return submitDraftExpenseInTx(tx, command.companyId, command.entityId, actor);
     case 'claim.create':
       return createDraftClaimInTx(tx, command.companyId, actor, command.payload, command.entityId);
     case 'claim.update':
       return updateDraftClaimInTx(tx, command.companyId, command.entityId, actor, command.payload);
-    case 'claim.submit':
-      return submitDraftClaimInTx(tx, command.companyId, command.entityId, actor);
     case 'attendance.create':
       return createAttendanceInTx(tx, membership, actor, command.payload, command.entityId);
   }
@@ -2050,7 +1969,7 @@ async function verifyApprovedDevice(db: Database, request: FastifyRequest, reply
   if (!parsedHeaders.success) {
     await reply.code(403).send({
       code: 'FORBIDDEN',
-      message: 'Only an approved LedgerWorks desktop installation can sync offline data.',
+      message: 'Only an active LedgerWorks desktop installation can sync offline data.',
     } satisfies ApiErrorBody);
     return null;
   }
@@ -2067,7 +1986,7 @@ async function verifyApprovedDevice(db: Database, request: FastifyRequest, reply
   if (!deviceRow) {
     await reply.code(403).send({
       code: 'DEVICE_NOT_APPROVED',
-      message: 'An administrator needs to approve this computer before it can work offline.',
+      message: 'This computer is not active for offline work.',
     } satisfies ApiErrorBody);
     return null;
   }
@@ -2096,7 +2015,7 @@ async function verifyApprovedDevice(db: Database, request: FastifyRequest, reply
   if (deviceRow.device.status !== 'approved') {
     await reply.code(403).send({
       code: 'DEVICE_NOT_APPROVED',
-      message: 'An administrator needs to approve this computer before it can work offline.',
+      message: 'This computer is not active for offline work.',
     } satisfies ApiErrorBody);
     return null;
   }

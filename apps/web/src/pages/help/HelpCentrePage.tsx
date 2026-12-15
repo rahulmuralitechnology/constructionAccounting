@@ -167,7 +167,7 @@ export function HelpCentrePage() {
               onChange={(e) => setQuery(e.target.value)}
               size="small"
               fullWidth
-              placeholder="Search vouchers, claims, petty cash, TDS, migration, approvals…"
+              placeholder="Search vouchers, claims, petty cash, billing, migration…"
             />
           </Stack>
         </Paper>

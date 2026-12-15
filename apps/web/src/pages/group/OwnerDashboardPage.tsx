@@ -20,12 +20,6 @@ import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -36,7 +30,6 @@ import {
   formatIsoDate,
   formatPaise,
   formatUnsyncedReportMessage,
-  intercompanyTypeLabel,
   projectStatusLabel,
   type OwnerDashboardCompanyMetrics,
   type OwnerDashboardCompanyOption,
@@ -56,16 +49,6 @@ interface DashboardProjectRow extends OwnerDashboardProjectSummary {
   companyId: string;
   companyCode: string;
   companyName: string;
-}
-
-interface PendingItemRow {
-  key: string;
-  companyLabel: string;
-  typeLabel: string;
-  title: string;
-  subtitle: string;
-  amountPaise: number | null;
-  path: string;
 }
 
 const numSx = { fontVariantNumeric: 'tabular-nums' } as const;
@@ -93,8 +76,14 @@ function KpiCard({
       <Box
         aria-hidden="true"
         sx={{
-          height: 3,
-          bgcolor: tone === 'text.primary' ? 'primary.main' : tone,
+          height: 4,
+          background: (theme) => {
+            if (tone === 'success.main') return theme.palette.pastel.mintBorder;
+            if (tone === 'error.main') return theme.palette.pastel.blushBorder;
+            if (tone === 'warning.dark') return theme.palette.pastel.butterBorder;
+            if (tone === 'primary.main') return theme.palette.pastel.accentBar;
+            return theme.palette.pastel.lavenderBorder;
+          },
         }}
       />
       <CardContent sx={{ p: 2.5, '&:last-child': { pb: 2.5 } }}>
@@ -134,12 +123,6 @@ function moneyColumn(
     headerAlign: 'right',
     valueFormatter: (value: number) => formatPaise(value ?? 0),
   };
-}
-
-function formatActionKind(kind: 'approval' | 'variation' | 'milestone'): string {
-  if (kind === 'approval') return 'Approval';
-  if (kind === 'variation') return 'Variation';
-  return 'Milestone claim';
 }
 
 export function OwnerDashboardPage() {
@@ -284,14 +267,6 @@ export function OwnerDashboardPage() {
       moneyColumn('projectCostsPaise', 'Project costs'),
       moneyColumn('projectMarginPaise', 'Project margin'),
       {
-        field: 'pendingActionsCount',
-        headerName: 'Pending actions',
-        type: 'number',
-        width: 130,
-        align: 'right',
-        headerAlign: 'right',
-      },
-      {
         field: 'drilldown',
         headerName: 'Drill-down',
         flex: 1.7,
@@ -353,15 +328,6 @@ export function OwnerDashboardPage() {
               variant="body2"
             >
               Project reports
-            </Link>
-            <Link
-              component={RouterLink}
-              to={`/c/${row.companyId}/approvals`}
-              onClick={(event) => event.stopPropagation()}
-              underline="hover"
-              variant="body2"
-            >
-              Approvals
             </Link>
           </Stack>
         ),
@@ -468,30 +434,6 @@ export function OwnerDashboardPage() {
     ],
     [],
   );
-
-  const pendingItems = useMemo<PendingItemRow[]>(() => {
-    const companyItems = dashboard.companies.flatMap((company) =>
-      company.pendingActions.map((action) => ({
-        key: `${company.companyId}:${action.kind}:${action.id}`,
-        companyLabel: `${company.companyCode} · ${company.legalName}`,
-        typeLabel: formatActionKind(action.kind),
-        title: action.title,
-        subtitle: action.subtitle,
-        amountPaise: action.amountPaise,
-        path: action.path,
-      })),
-    );
-    const icItems = dashboard.pendingIntercompany.map((ic) => ({
-      key: `ic:${ic.id}`,
-      companyLabel: `${ic.sourceCompanyCode} → ${ic.targetCompanyCode}`,
-      typeLabel: `Inter-company (${intercompanyTypeLabel(ic.txnType)})`,
-      title: ic.documentNumber,
-      subtitle: `${ic.sourceCompanyName} to ${ic.targetCompanyName} · ${formatIsoDate(ic.txnDate)}`,
-      amountPaise: ic.totalAmountPaise,
-      path: '/inter-company',
-    }));
-    return [...companyItems, ...icItems];
-  }, [dashboard.companies, dashboard.pendingIntercompany]);
 
   const { totals } = dashboard;
 
@@ -702,20 +644,6 @@ export function OwnerDashboardPage() {
               tone={totals.projectMarginPaise < 0 ? 'error.main' : 'success.main'}
             />
           </Grid>
-          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-            <KpiCard
-              label="Pending actions"
-              value={String(totals.pendingActionsCount)}
-              hint={`Approvals ${totals.pendingApprovalsCount} · Variations ${
-                totals.pendingVariationsCount
-              } · Inter-company ${totals.pendingIntercompanyCount}${
-                totals.pendingMilestonesCount > 0
-                  ? ` · Claims ${totals.pendingMilestonesCount}`
-                  : ''
-              }`}
-              tone={totals.pendingActionsCount > 0 ? 'warning.dark' : 'text.primary'}
-            />
-          </Grid>
         </Grid>
 
         <Paper
@@ -729,8 +657,8 @@ export function OwnerDashboardPage() {
               By company
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Per-company figures and direct drill-down into ledgers, cash position, ageing, project
-              reports, and approvals.
+              Per-company figures and direct drill-down into ledgers, cash position, ageing, and
+              project reports.
             </Typography>
           </Box>
           <DataGrid
@@ -753,62 +681,6 @@ export function OwnerDashboardPage() {
             }}
           />
         </Paper>
-
-        {pendingItems.length > 0 && (
-          <Paper
-            variant="outlined"
-            component="section"
-            aria-labelledby="owner-pending-heading"
-            sx={{ overflow: 'hidden' }}
-          >
-            <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2.5, pb: 1.5 }}>
-              <Typography id="owner-pending-heading" variant="h6" component="h2">
-                Pending items
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Submitted approvals, pending project variations, milestone claims, and submitted
-                inter-company entries awaiting action.
-              </Typography>
-            </Box>
-            <TableContainer>
-              <Table aria-label="Pending actions list" size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Company / Scope</TableCell>
-                    <TableCell>Type</TableCell>
-                    <TableCell>Item</TableCell>
-                    <TableCell align="right">Amount</TableCell>
-                    <TableCell align="right">Action</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {pendingItems.map((item) => (
-                    <TableRow key={item.key}>
-                      <TableCell>{item.companyLabel}</TableCell>
-                      <TableCell>{item.typeLabel}</TableCell>
-                      <TableCell>
-                        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                          {item.title}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {item.subtitle}
-                        </Typography>
-                      </TableCell>
-                      <TableCell align="right" sx={numSx}>
-                        {item.amountPaise !== null ? formatPaise(item.amountPaise) : '—'}
-                      </TableCell>
-                      <TableCell align="right">
-                        <Link component={RouterLink} to={item.path} underline="hover">
-                          Review
-                        </Link>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Paper>
-        )}
 
         {projectRows.length > 0 && (
           <Paper

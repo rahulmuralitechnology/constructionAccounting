@@ -239,7 +239,7 @@ async function searchCompanyInTx(
         union
         (
           ${invoiceSelect}
-          and p.company_id = ${company.id}::uuid
+          and (p.type <> 'customer' or p.company_id = ${company.id}::uuid)
           and (
             p.name ilike ${containsPattern}
             or p.code ilike ${containsPattern}
@@ -309,7 +309,7 @@ async function searchCompanyInTx(
         union
         (
           ${billSelect}
-          and p.company_id = ${company.id}::uuid
+          and (p.type <> 'customer' or p.company_id = ${company.id}::uuid)
           and (
             p.name ilike ${containsPattern}
             or p.code ilike ${containsPattern}
@@ -349,7 +349,7 @@ async function searchCompanyInTx(
           else 1090
         end)::integer as match_rank
       from parties p
-      where p.company_id = ${company.id}::uuid
+      where (p.type <> 'customer' or p.company_id = ${company.id}::uuid)
         and p.type <> 'employee'
         and (
           p.code ilike ${containsPattern}
@@ -390,8 +390,7 @@ async function searchCompanyInTx(
           else 1090
         end)::integer as match_rank
       from parties p
-      where p.company_id = ${company.id}::uuid
-        and p.type = 'employee'
+      where p.type = 'employee'
         and (
           p.code ilike ${containsPattern}
           or p.name ilike ${containsPattern}

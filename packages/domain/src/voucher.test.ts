@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildVoucherPartyBalanceSummaryLines,
   canRolePostOffline,
   checkOfflineVoucherRolePermission,
   defaultVoucherPrefix,
-  exceedsOfflineApprovalLimit,
   formatBalance,
   formatDeviceVoucherNumber,
   formatVoucherNumber,
   hasDeviceNumberPrefix,
   isPettyCashLedger,
   isPettyCashVoucher,
-  resolveOfflineApprovalLimit,
+  isVoucherBefore,
   reversalLines,
   reversalNarration,
   validateReversal,
   validateNumberingRule,
   validateVoucher,
-  voucherApprovalTitle,
+  voucherPartyBalanceMovementLabel,
+  voucherPartyHeader,
   voucherTotals,
 } from './voucher';
 
@@ -165,94 +166,289 @@ describe('offline device voucher numbering and posting policy', () => {
       checkOfflineVoucherRolePermission(null, 'payment', pettyPaymentLines, ledgers, groups),
     ).toBeNull();
   });
+});
 
-  it('caps offline posting at member approval limits and workflow escalation thresholds', () => {
-    const workflows = [
+describe('voucher party balance summary helpers', () => {
+  const fmtAmount = (paise: number) => `₹${(paise / 100).toFixed(2)}`;
+  const fmtBalance = (paise: number) => formatBalance(paise, fmtAmount);
+
+  it('orders posted vouchers strictly before target by posting chronology', () => {
+    const target = {
+      id: 'v-2',
+      status: 'posted' as const,
+      voucherDate: '2026-12-12',
+      postedAt: '2026-12-12T10:00:00.000Z',
+      number: 'RV/26-27/0012',
+    };
+    // Month-end period bill (voucherDate Dec 31) posted earlier (Dec 4) IS before Dec 12 receipt
+    expect(
+      isVoucherBefore(
+        {
+          id: 'v-period-bill',
+          status: 'posted',
+          voucherDate: '2026-12-31',
+          postedAt: '2026-12-04T10:51:12.155Z',
+          number: 'JV/26-27/0534',
+        },
+        target,
+      ),
+    ).toBe(true);
+    // Same-day receipt posted earlier IS before target
+    expect(
+      isVoucherBefore(
+        {
+          id: 'v-1b',
+          status: 'posted',
+          voucherDate: '2026-12-12',
+          postedAt: '2026-12-12T09:00:00.000Z',
+          number: 'RV/26-27/0011',
+        },
+        target,
+      ),
+    ).toBe(true);
+    // Missing postedAt falls back before timestamped vouchers and compares voucherDate/number/id
+    expect(
+      isVoucherBefore(
+        { id: 'v-nopost', status: 'posted', voucherDate: '2026-12-12', postedAt: null, number: 'INV-0' },
+        target,
+      ),
+    ).toBe(true);
+    expect(
+      isVoucherBefore(
+        { id: 'v-a', status: 'posted', voucherDate: '2026-12-10', postedAt: null, number: 'INV-1' },
+        { id: 'v-b', status: 'posted', voucherDate: '2026-12-11', postedAt: null, number: 'INV-2' },
+      ),
+    ).toBe(true);
+    expect(isVoucherBefore(target, target)).toBe(false);
+    expect(
+      isVoucherBefore(
+        { id: 'v-draft', status: 'draft', voucherDate: '2026-12-01', postedAt: null, number: null },
+        target,
+      ),
+    ).toBe(false);
+    expect(
+      isVoucherBefore(
+        { id: 'v-later', status: 'posted', voucherDate: '2026-12-13', postedAt: '2026-12-13T08:00:00.000Z', number: 'RV/26-27/0013' },
+        target,
+      ),
+    ).toBe(false);
+
+    const draftTarget = {
+      id: 'v-draft',
+      status: 'draft' as const,
+      voucherDate: '2026-12-12',
+      postedAt: null,
+      number: null,
+    };
+    expect(
+      isVoucherBefore(
+        { id: 'v-same-day', status: 'posted', voucherDate: '2026-12-12', postedAt: '2026-12-12T12:00:00.000Z', number: 'INV-3' },
+        draftTarget,
+      ),
+    ).toBe(true);
+    expect(
+      isVoucherBefore(
+        { id: 'v-month-end', status: 'posted', voucherDate: '2026-12-31', postedAt: '2026-12-04T10:51:12.155Z', number: 'JV/26-27/0534' },
+        draftTarget,
+      ),
+    ).toBe(true);
+  });
+
+  it('builds Old balance -> Received -> Total new balance lines for receipt scenarios', () => {
+    // Dr -> Dr (receivable reduced)
+    expect(
+      buildVoucherPartyBalanceSummaryLines(
+        {
+          type: 'receipt',
+          reversalOf: null,
+          partyBalances: [
+            {
+              partyId: 'p-1',
+              partyName: 'DR-JANEESH · Dr. JANEESH',
+              side: 'receivable',
+              oldBalancePaise: 50_000_000,
+              voucherDebitPaise: 0,
+              voucherCreditPaise: 25_000_000,
+              newBalancePaise: 25_000_000,
+            },
+          ],
+        },
+        fmtAmount,
+        fmtBalance,
+      ),
+    ).toEqual([
+      { label: 'Old balance', value: '₹500000.00 Dr' },
+      { label: 'Received', value: '₹250000.00' },
+      { label: 'Total new balance', value: '₹250000.00 Dr', bold: true },
+    ]);
+
+    // Cr -> Cr (advance receipt)
+    expect(
+      buildVoucherPartyBalanceSummaryLines(
+        {
+          type: 'receipt',
+          reversalOf: null,
+          partyBalances: [
+            {
+              partyId: 'p-1',
+              partyName: 'DR-JANEESH · Dr. JANEESH',
+              side: 'receivable',
+              oldBalancePaise: -10_000_000,
+              voucherDebitPaise: 0,
+              voucherCreditPaise: 5_000_000,
+              newBalancePaise: -15_000_000,
+            },
+          ],
+        },
+        fmtAmount,
+        fmtBalance,
+      ),
+    ).toEqual([
+      { label: 'Old balance', value: '₹100000.00 Cr' },
+      { label: 'Received', value: '₹50000.00' },
+      { label: 'Total new balance', value: '₹150000.00 Cr', bold: true },
+    ]);
+
+    // Dr -> Cr crossover
+    expect(
+      buildVoucherPartyBalanceSummaryLines(
+        {
+          type: 'receipt',
+          reversalOf: null,
+          partyBalances: [
+            {
+              partyId: 'p-1',
+              partyName: 'DR-JANEESH · Dr. JANEESH',
+              side: 'receivable',
+              oldBalancePaise: 10_000_000,
+              voucherDebitPaise: 0,
+              voucherCreditPaise: 25_000_000,
+              newBalancePaise: -15_000_000,
+            },
+          ],
+        },
+        fmtAmount,
+        fmtBalance,
+      ),
+    ).toEqual([
+      { label: 'Old balance', value: '₹100000.00 Dr' },
+      { label: 'Received', value: '₹250000.00' },
+      { label: 'Total new balance', value: '₹150000.00 Cr', bold: true },
+    ]);
+
+    // Dr -> 0 settled
+    expect(
+      buildVoucherPartyBalanceSummaryLines(
+        {
+          type: 'receipt',
+          reversalOf: null,
+          partyBalances: [
+            {
+              partyId: 'p-1',
+              partyName: 'DR-JANEESH · Dr. JANEESH',
+              side: 'receivable',
+              oldBalancePaise: 25_000_000,
+              voucherDebitPaise: 0,
+              voucherCreditPaise: 25_000_000,
+              newBalancePaise: 0,
+            },
+          ],
+        },
+        fmtAmount,
+        fmtBalance,
+      ),
+    ).toEqual([
+      { label: 'Old balance', value: '₹250000.00 Dr' },
+      { label: 'Received', value: '₹250000.00' },
+      { label: 'Total new balance', value: '₹0.00', bold: true },
+    ]);
+  });
+
+  it('handles payment vouchers, reversals, multi-party labels, and party headers', () => {
+    expect(
+      voucherPartyBalanceMovementLabel(
+        'receipt',
+        { voucherDebitPaise: 10_000, voucherCreditPaise: 0 },
+        true,
+      ),
+    ).toBe('Reversed (Receipt)');
+    expect(
+      voucherPartyBalanceMovementLabel(
+        'payment',
+        { voucherDebitPaise: 0, voucherCreditPaise: 10_000 },
+        true,
+      ),
+    ).toBe('Reversed (Payment)');
+
+    const paymentLines = buildVoucherPartyBalanceSummaryLines(
       {
-        documentType: 'journal' as const,
-        configured: true,
-        steps: [
+        type: 'payment',
+        reversalOf: null,
+        partyBalances: [
           {
-            name: 'Owner review',
-            approverRole: 'owner' as const,
-            minAmountPaise: null,
-            projectId: null,
+            partyId: 'sup-1',
+            partyName: 'SUP-01 · Apex Steel',
+            side: 'payable',
+            oldBalancePaise: -300_000,
+            voucherDebitPaise: 100_000,
+            voucherCreditPaise: 0,
+            newBalancePaise: -200_000,
           },
           {
-            name: 'Director sign-off',
-            approverRole: 'owner' as const,
-            minAmountPaise: 5_000_000,
-            projectId: null,
+            partyId: 'sup-2',
+            partyName: 'SUP-02 · Metro Cement',
+            side: 'payable',
+            oldBalancePaise: -500_000,
+            voucherDebitPaise: 200_000,
+            voucherCreditPaise: 0,
+            newBalancePaise: -300_000,
           },
         ],
       },
-    ];
-
-    // Owner is uncapped even when workflows or limits exist.
-    expect(
-      resolveOfflineApprovalLimit({
-        role: null,
-        memberApprovalLimitPaise: 1_000_000,
-        workflows,
-        voucherType: 'journal',
-      }),
-    ).toBeNull();
-
-    // Explicit member approval limit of ₹50,000 allows ₹50,000 and queues ₹50,000.01+ when no stricter workflow exists.
-    expect(
-      exceedsOfflineApprovalLimit({
-        role: 'accountant',
-        memberApprovalLimitPaise: 5_000_000,
-        workflows: [],
-        voucherType: 'journal',
-        amountPaise: 5_000_000,
-      }),
-    ).toBe(false);
-    expect(
-      exceedsOfflineApprovalLimit({
-        role: 'accountant',
-        memberApprovalLimitPaise: 5_000_000,
-        workflows: [],
-        voucherType: 'journal',
-        amountPaise: 5_000_001,
-      }),
-    ).toBe(true);
-
-    // Workflow step requiring owner from ₹50,000.00 up caps accountant below ₹50,000, while Owner is never capped.
-    expect(
-      exceedsOfflineApprovalLimit({
-        role: 'accountant',
-        memberApprovalLimitPaise: null,
-        workflows,
-        voucherType: 'journal',
-        amountPaise: 1_200_000,
-      }),
-    ).toBe(false);
-    expect(
-      exceedsOfflineApprovalLimit({
-        role: 'accountant',
-        memberApprovalLimitPaise: null,
-        workflows,
-        voucherType: 'journal',
-        amountPaise: 5_000_000,
-      }),
-    ).toBe(true);
-    expect(
-      exceedsOfflineApprovalLimit({
-        role: null,
-        memberApprovalLimitPaise: null,
-        workflows,
-        voucherType: 'journal',
-        amountPaise: 7_500_000,
-      }),
-    ).toBe(false);
+      fmtAmount,
+      fmtBalance,
+    );
+    expect(paymentLines.map((l) => l.label)).toEqual([
+      'Old balance (SUP-01 · Apex Steel)',
+      'Paid (SUP-01 · Apex Steel)',
+      'Total new balance (SUP-01 · Apex Steel)',
+      'Old balance (SUP-02 · Metro Cement)',
+      'Paid (SUP-02 · Metro Cement)',
+      'Total new balance (SUP-02 · Metro Cement)',
+    ]);
 
     expect(
-      voucherApprovalTitle({
-        type: 'journal',
-        voucherDate: '2026-11-14',
-        narration: 'Steel mobilization adjustment',
+      voucherPartyHeader({
+        type: 'receipt',
+        partyBalances: [
+          {
+            partyId: 'p-1',
+            partyName: 'DR-JANEESH · Dr. JANEESH',
+            side: 'receivable',
+            oldBalancePaise: 0,
+            voucherDebitPaise: 0,
+            voucherCreditPaise: 25_000_000,
+            newBalancePaise: -25_000_000,
+          },
+        ],
       }),
-    ).toBe('Journal voucher (2026-11-14) — Steel mobilization adjustment');
+    ).toEqual({ label: 'Received from', name: 'DR-JANEESH · Dr. JANEESH' });
+
+    expect(
+      voucherPartyHeader({
+        type: 'payment',
+        partyBalances: [
+          {
+            partyId: 'sup-1',
+            partyName: 'SUP-01 · Apex Steel',
+            side: 'payable',
+            oldBalancePaise: -300_000,
+            voucherDebitPaise: 100_000,
+            voucherCreditPaise: 0,
+            newBalancePaise: -200_000,
+          },
+        ],
+      }),
+    ).toEqual({ label: 'Paid to', name: 'SUP-01 · Apex Steel' });
   });
 });

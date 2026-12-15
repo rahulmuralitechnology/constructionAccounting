@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
@@ -19,6 +19,7 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/DeleteOutline';
@@ -34,6 +35,7 @@ import {
   formatPaise,
   missingDimensions,
   partyLabel,
+  partyTypeLabel,
   projectOptionLabel,
   rupeesToPaise,
   todayInIndia,
@@ -53,14 +55,20 @@ import {
   type VoucherInput,
   type VoucherType,
 } from '@ledgerworks/domain';
-import { ApiError, createVoucher, postVoucher, updateVoucher } from '../../api';
+import { ApiError, createVoucher, ensureDefaultLedgers, postVoucher, updateVoucher } from '../../api';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
-import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
+import { QuickAddContactDialog, QuickAddLedgerDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
 import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
 import { isTrackingTagEnabled } from '../../components/trackingTags';
+import {
+  NO_CASH_BANK_LEDGER_TEXT,
+  filterCashAndBankLedgers,
+  resolveGuidedAccountSuggestions,
+  type GuidedAccountOption,
+} from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { VoucherTotals } from './VoucherTotals';
 import { primeSavedVoucherNavigation } from './voucherHandoff';
@@ -97,6 +105,14 @@ const emptyLine = (): LineDraft => ({
   dimensions: {},
   partyId: '',
 });
+const EMPTY_FALLBACK_LINE: LineDraft = {
+  key: -1,
+  ledger: null,
+  debit: '',
+  credit: '',
+  dimensions: {},
+  partyId: '',
+};
 
 interface DimensionOption {
   id: string;
@@ -119,6 +135,20 @@ function linesFrom(source: Voucher | null, ledgers: Ledger[]): LineDraft[] {
 
 type GuidedKind = 'payment' | 'receipt' | 'transfer';
 
+type QuickAddLedgerTarget =
+  | { kind: 'line'; lineKey: number }
+  | { kind: 'guidedDebit' }
+  | { kind: 'guidedCredit' }
+  | { kind: 'any' };
+
+type GuidedContactOption =
+  | { kind: 'party'; party: Party; label: string }
+  | { kind: 'create'; inputValue: string; label: string };
+
+type GuidedCounterpartyOption =
+  | ({ kind: 'ledger' } & GuidedAccountOption)
+  | { kind: 'create'; inputValue: string; label: string; group: string };
+
 function resolveGuidedKind(voucherType: VoucherType, isTransfer: boolean): GuidedKind | null {
   if (isTransfer && voucherType === 'journal') return 'transfer';
   if (voucherType === 'payment' || voucherType === 'receipt') return voucherType;
@@ -131,7 +161,7 @@ const UNREACHABLE =
 export function VoucherFormPage() {
   const {
     company,
-    ledgers,
+    ledgers: initialLedgers,
     ledgerGroups,
     offline,
     projects,
@@ -141,8 +171,33 @@ export function VoucherFormPage() {
     copyOf,
   } = useLoaderData() as VoucherFormData;
 
-  const [partyList, setPartyList] = useState<Party[]>(initialParties);
-  useEffect(() => setPartyList(initialParties), [initialParties]);
+  const [addedLedgers, setAddedLedgers] = useState<Ledger[]>([]);
+  const ledgerList = useMemo(
+    () =>
+      addedLedgers.length === 0
+        ? initialLedgers
+        : [
+            ...initialLedgers.filter(
+              (item) => !addedLedgers.some((added) => added.id === item.id),
+            ),
+            ...addedLedgers,
+          ].sort((a, b) => a.name.localeCompare(b.name)),
+    [initialLedgers, addedLedgers],
+  );
+
+  const [addedParties, setAddedParties] = useState<Party[]>([]);
+  const partyList = useMemo(
+    () =>
+      addedParties.length === 0
+        ? initialParties
+        : [
+            ...addedParties,
+            ...initialParties.filter(
+              (item) => !addedParties.some((added) => added.id === item.id),
+            ),
+          ],
+    [initialParties, addedParties],
+  );
 
   const sites = dimensionValues.filter((v) => v.kind === 'site' && v.active);
 
@@ -161,7 +216,10 @@ export function VoucherFormPage() {
     ) as Record<DimensionKind, DimensionOption[]>),
   };
   const source = draft ?? copyOf;
-  const usedParties = new Set(source?.lines.map((line) => line.partyId) ?? []);
+  const usedParties = useMemo(
+    () => new Set(source?.lines.map((line) => line.partyId) ?? []),
+    [source],
+  );
   const partyOptions: DimensionOption[] = partyList
     .filter((party) => party.active || usedParties.has(party.id))
     .map((party) => ({
@@ -175,13 +233,29 @@ export function VoucherFormPage() {
   const [guidedTransfer, setGuidedTransfer] = useState(false);
   const [date, setDate] = useState<Dayjs | null>(dayjs(draft?.voucherDate ?? todayInIndia()));
   const [narration, setNarration] = useState(source?.narration ?? '');
-  const [lines, setLines] = useState<LineDraft[]>(() => linesFrom(source, ledgers));
+  const [lines, setLines] = useState<LineDraft[]>(() => linesFrom(source, initialLedgers));
   const [manualDebitCredit, setManualDebitCredit] = useState(() =>
     Boolean(source && source.lines.length > 2),
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [quickAddContactOpen, setQuickAddContactOpen] = useState(false);
+  const [quickAddContact, setQuickAddContact] = useState<{
+    open: boolean;
+    initialName?: string;
+  }>({ open: false });
+  const [quickAddLedger, setQuickAddLedger] = useState<{
+    target: QuickAddLedgerTarget;
+    initialName?: string;
+    initialGroupId?: string;
+  } | null>(null);
+  const [lineSearchText, setLineSearchText] = useState<Record<number, string>>({});
+  const guidedCounterpartySearchRef = useRef('');
+  const [userEditedCounterpartyLedger, setUserEditedCounterpartyLedger] = useState(() =>
+    Boolean(source),
+  );
+
+  const canQuickAddLedger = can(company.role, 'accounting', 'create') && ledgerGroups.length > 0;
+  const quickAddLedgerDisabled = saving || offline || isOfflineReadOnly;
 
   const amounts = lines.map((line) => ({
     debitPaise: rupeesToPaise(line.debit),
@@ -194,8 +268,8 @@ export function VoucherFormPage() {
   const totals = voucherTotals(counted);
   const canPost = offline
     ? canRolePostOffline(company.role)
-    : can(company.role, 'accounting', 'post');
-  const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
+    : company.role === null && can(company.role, 'accounting', 'post');
+  const ledgersById = new Map(ledgerList.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker = offline
     ? checkOfflineVoucherRolePermission(
         company.role,
@@ -225,7 +299,7 @@ export function VoucherFormPage() {
   const guidedDebitLine =
     lines.find((l) => Number(l.debit) > 0 || (l.debit.trim() !== '' && !l.credit.trim())) ??
     lines[0] ??
-    emptyLine();
+    EMPTY_FALLBACK_LINE;
   const guidedCreditLine =
     lines.find(
       (l) =>
@@ -233,7 +307,7 @@ export function VoucherFormPage() {
         (Number(l.credit) > 0 || (l.credit.trim() !== '' && !l.debit.trim())),
     ) ??
     lines.find((l) => l !== guidedDebitLine) ??
-    emptyLine();
+    EMPTY_FALLBACK_LINE;
   const guidedAmount = guidedDebitLine.debit || guidedCreditLine.credit || '';
   const guidedPartyId =
     type === 'payment'
@@ -244,6 +318,135 @@ export function VoucherFormPage() {
   const guidedProjectId =
     guidedDebitLine.dimensions.project ?? guidedCreditLine.dimensions.project ?? '';
   const guidedSiteId = guidedDebitLine.dimensions.site ?? guidedCreditLine.dimensions.site ?? '';
+
+  const activeGuidedParties = useMemo(
+    () => partyList.filter((party) => party.active || usedParties.has(party.id)),
+    [partyList, usedParties],
+  );
+  const selectedGuidedParty = partyList.find((party) => party.id === guidedPartyId) ?? null;
+  const guidedContactOptions = useMemo<GuidedContactOption[]>(
+    () =>
+      activeGuidedParties.map((party) => ({
+        kind: 'party',
+        party,
+        label: party.active ? partyLabel(party) : `${partyLabel(party)} (inactive)`,
+      })),
+    [activeGuidedParties],
+  );
+  const selectedGuidedContactOption: GuidedContactOption | null = selectedGuidedParty
+    ? (guidedContactOptions.find(
+        (opt) => opt.kind === 'party' && opt.party.id === selectedGuidedParty.id,
+      ) ?? {
+        kind: 'party',
+        party: selectedGuidedParty,
+        label: partyLabel(selectedGuidedParty),
+      })
+    : null;
+
+  const guidedSuggestions = useMemo(() => {
+    if (guidedKind !== 'payment' && guidedKind !== 'receipt') return null;
+    const debitLine =
+      lines.find((l) => Number(l.debit) > 0 || (l.debit.trim() !== '' && !l.credit.trim())) ??
+      lines[0];
+    const creditLine =
+      lines.find(
+        (l) =>
+          l !== debitLine &&
+          (Number(l.credit) > 0 || (l.credit.trim() !== '' && !l.debit.trim())),
+      ) ?? lines.find((l) => l !== debitLine);
+    const partyId =
+      type === 'payment'
+        ? (debitLine?.partyId ?? '')
+        : type === 'receipt'
+          ? (creditLine?.partyId ?? '')
+          : '';
+    const party = partyList.find((p) => p.id === partyId) ?? null;
+    return resolveGuidedAccountSuggestions({
+      voucherType: guidedKind,
+      party,
+      ledgers: ledgerList,
+      ledgerGroups,
+    });
+  }, [guidedKind, type, lines, partyList, ledgerList, ledgerGroups]);
+
+  const guidedCounterpartyOptions = useMemo<GuidedCounterpartyOption[]>(
+    () =>
+      guidedSuggestions
+        ? guidedSuggestions.options.map((opt) => ({ kind: 'ledger', ...opt }))
+        : [],
+    [guidedSuggestions],
+  );
+  const defaultGuidedGroupId = guidedSuggestions
+    ? ledgerGroups.find(
+        (g) => g.name.toLowerCase() === guidedSuggestions.defaultLedgerGroupName.toLowerCase(),
+      )?.id
+    : undefined;
+
+  const explicitCounterpartyLedger =
+    guidedKind === 'payment'
+      ? guidedDebitLine.ledger
+      : guidedKind === 'receipt'
+        ? guidedCreditLine.ledger
+        : null;
+  const effectiveCounterpartyLedger =
+    explicitCounterpartyLedger ?? guidedSuggestions?.defaultLedger ?? null;
+  const selectedCounterpartyOption: GuidedCounterpartyOption | null = explicitCounterpartyLedger
+    ? (guidedCounterpartyOptions.find(
+        (opt) => opt.kind === 'ledger' && opt.ledger.id === explicitCounterpartyLedger.id,
+      ) ?? {
+        kind: 'ledger',
+        ledger: explicitCounterpartyLedger,
+        group: 'All accounts',
+        badge: '',
+      })
+    : null;
+
+  function clearFieldErrors(...keys: string[]) {
+    setErrors((prev) => {
+      if (!keys.some((k) => k in prev)) return prev;
+      const next = { ...prev };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  }
+
+  function handleGuidedPartyChange(party: Party | null) {
+    clearFieldErrors('guidedPartyId', 'guidedCounterpartyLedger', 'form');
+    if (guidedKind !== 'payment' && guidedKind !== 'receipt') {
+      setGuidedFields({ partyId: party?.id ?? '' });
+      return;
+    }
+    if (!party) {
+      if (!userEditedCounterpartyLedger) {
+        if (guidedKind === 'payment') {
+          setGuidedFields({ partyId: '', debitLedger: null });
+        } else {
+          setGuidedFields({ partyId: '', creditLedger: null });
+        }
+      } else {
+        setGuidedFields({ partyId: '' });
+      }
+      return;
+    }
+
+    const nextSuggestions = resolveGuidedAccountSuggestions({
+      voucherType: guidedKind,
+      party,
+      ledgers: ledgerList,
+      ledgerGroups,
+    });
+    const shouldAutoFill = !userEditedCounterpartyLedger || explicitCounterpartyLedger === null;
+    if (shouldAutoFill) {
+      setUserEditedCounterpartyLedger(false);
+      if (guidedKind === 'payment') {
+        setGuidedFields({ partyId: party.id, debitLedger: nextSuggestions.defaultLedger });
+      } else {
+        setGuidedFields({ partyId: party.id, creditLedger: nextSuggestions.defaultLedger });
+      }
+    } else {
+      setGuidedFields({ partyId: party.id });
+    }
+  }
 
   function setGuidedFields({
     debitLedger = guidedDebitLine.ledger,
@@ -264,8 +467,9 @@ export function VoucherFormPage() {
       ...(projectId ? { project: projectId } : {}),
       ...(siteId ? { site: siteId } : {}),
     };
+    const debitKey = guidedDebitLine.key >= 0 ? guidedDebitLine.key : nextKey++;
     const nextDebit: LineDraft = {
-      key: guidedDebitLine.key,
+      key: debitKey,
       ledger: debitLedger,
       debit: amount,
       credit: '',
@@ -273,7 +477,10 @@ export function VoucherFormPage() {
       partyId: type === 'payment' ? partyId : '',
     };
     const nextCredit: LineDraft = {
-      key: guidedCreditLine.key === guidedDebitLine.key ? nextKey++ : guidedCreditLine.key,
+      key:
+        guidedCreditLine.key >= 0 && guidedCreditLine.key !== debitKey
+          ? guidedCreditLine.key
+          : nextKey++,
       ledger: creditLedger,
       debit: '',
       credit: amount,
@@ -283,15 +490,15 @@ export function VoucherFormPage() {
     setLines([nextDebit, nextCredit]);
   }
 
-  function toInput(): VoucherInput {
+  function toInput(sourceLines: readonly LineDraft[] = lines): VoucherInput {
     return {
       type,
       voucherDate: date?.isValid() ? date.format('YYYY-MM-DD') : '',
       narration: narration.trim(),
-      lines: lines.map((line, index) => ({
+      lines: sourceLines.map((line) => ({
         ledgerId: line.ledger?.id ?? '',
-        debitPaise: amounts[index]!.debitPaise,
-        creditPaise: amounts[index]!.creditPaise,
+        debitPaise: rupeesToPaise(line.debit),
+        creditPaise: rupeesToPaise(line.credit),
         dimensions: line.dimensions,
         partyId: line.partyId || null,
       })),
@@ -299,9 +506,9 @@ export function VoucherFormPage() {
   }
 
   /** Errors for lines missing a dimension their ledger requires, keyed like the fields. */
-  function missingTags(): Record<string, string> {
+  function missingTags(sourceLines: readonly LineDraft[] = lines): Record<string, string> {
     const missing: Record<string, string> = {};
-    lines.forEach((line, index) => {
+    sourceLines.forEach((line, index) => {
       if (!line.ledger) return;
       const keys = missingDimensions(line.ledger.requiredDimensions, line.dimensions);
       for (const key of keys) {
@@ -316,14 +523,95 @@ export function VoucherFormPage() {
   }
 
   async function save(post: boolean) {
-    const input = toInput();
+    let activeLedgers = ledgerList;
+    let resolvedLines = lines;
+
+    if (guidedActive && (guidedKind === 'payment' || guidedKind === 'receipt')) {
+      const guidedErrors: Record<string, string> = {};
+      if (!guidedPartyId) {
+        guidedErrors.guidedPartyId = 'Choose a contact.';
+      }
+      const bankLedger =
+        guidedKind === 'payment' ? guidedCreditLine.ledger : guidedDebitLine.ledger;
+      if (!bankLedger) {
+        guidedErrors.guidedBankLedger =
+          guidedKind === 'payment'
+            ? 'Choose the Bank or Cash account paid from.'
+            : 'Choose the Bank or Cash account received into.';
+      }
+      if (Object.keys(guidedErrors).length > 0) {
+        setErrors({
+          ...guidedErrors,
+          form: guidedErrors.guidedPartyId
+            ? 'Choose a contact before saving.'
+            : 'Check the highlighted fields.',
+        });
+        return;
+      }
+
+      let resolvedCounterparty = explicitCounterpartyLedger ?? guidedSuggestions?.defaultLedger ?? null;
+      if (!resolvedCounterparty && !offline && !isOfflineReadOnly) {
+        setSaving(true);
+        setErrors({});
+        try {
+          const ensured = await ensureDefaultLedgers(company.id);
+          setAddedLedgers((current) => {
+            const seen = new Set(ensured.map((l) => l.id));
+            return [...current.filter((item) => !seen.has(item.id)), ...ensured];
+          });
+          activeLedgers = [
+            ...initialLedgers.filter((item) => !ensured.some((l) => l.id === item.id)),
+            ...addedLedgers.filter((item) => !ensured.some((l) => l.id === item.id)),
+            ...ensured,
+          ].sort((a, b) => a.name.localeCompare(b.name));
+          resolvedCounterparty = resolveGuidedAccountSuggestions({
+            voucherType: guidedKind,
+            party: selectedGuidedParty,
+            ledgers: activeLedgers,
+            ledgerGroups,
+          }).defaultLedger;
+        } catch {
+          // Handled below if resolvedCounterparty remains null.
+        }
+      }
+
+      if (!resolvedCounterparty) {
+        setSaving(false);
+        setErrors({
+          guidedCounterpartyLedger: 'Choose or create an account.',
+          form: 'No default account found for this contact — choose or create one.',
+        });
+        return;
+      }
+
+      resolvedLines = [
+        guidedKind === 'payment'
+          ? { ...guidedDebitLine, ledger: resolvedCounterparty }
+          : guidedDebitLine,
+        guidedKind === 'receipt'
+          ? { ...guidedCreditLine, ledger: resolvedCounterparty }
+          : guidedCreditLine,
+      ];
+    }
+
+    const input = toInput(resolvedLines);
     const fieldErrors = validateVoucher(input);
     if (Object.keys(fieldErrors).length > 0) {
-      setErrors({ ...fieldErrors, form: fieldErrors.lines ?? 'Check the highlighted fields.' });
+      const guidedAmountError: Record<string, string> =
+        guidedActive && (fieldErrors['lines.0.amount'] || fieldErrors['lines.1.amount'])
+          ? { guidedAmount: 'Enter a valid amount.' }
+          : {};
+      setSaving(false);
+      setErrors({
+        ...fieldErrors,
+        ...guidedAmountError,
+        form: fieldErrors.lines ?? 'Check the highlighted fields.',
+      });
       return;
     }
-    const untagged = post ? missingTags() : {};
+    const untagged = post ? missingTags(resolvedLines) : {};
     if (Object.keys(untagged).length > 0) {
+      setSaving(false);
       setErrors(untagged);
       return;
     }
@@ -336,7 +624,7 @@ export function VoucherFormPage() {
         : await createVoucher(company.id, input);
       voucherId = saved.id;
       if (post) saved = await postVoucher(company.id, saved.id);
-      primeSavedVoucherNavigation({ company, voucher: saved, ledgers, ledgerGroups });
+      primeSavedVoucherNavigation({ company, voucher: saved, ledgers: activeLedgers, ledgerGroups });
       navigate(`/c/${company.id}/vouchers/${saved.id}`, { replace: true });
     } catch (error) {
       const message = error instanceof ApiError ? error.message : UNREACHABLE;
@@ -360,17 +648,7 @@ export function VoucherFormPage() {
     void save(false);
   }
 
-  const cashBankLedgers = ledgers.filter((l) => {
-    const grp = ledgerGroups.find((g) => g.id === l.groupId);
-    return (
-      l.nature === 'asset' &&
-      (grp?.name === 'Bank Accounts' ||
-        grp?.name === 'Cash-in-Hand' ||
-        /bank|cash|hdfc|icici|sbi|petty/i.test(l.name))
-    );
-  });
-  const bankCashOptions =
-    cashBankLedgers.length > 0 ? cashBankLedgers : ledgers.filter((l) => l.nature === 'asset');
+  const bankCashOptions = filterCashAndBankLedgers(ledgerList, ledgerGroups);
 
   function visibleDimensionsForLine(line: LineDraft): (typeof DIMENSIONS)[number][] {
     const required = line.ledger?.requiredDimensions ?? [];
@@ -437,6 +715,9 @@ export function VoucherFormPage() {
                 value={guidedTransfer ? 'transfer' : type}
                 onChange={(event) => {
                   const raw = event.target.value;
+                  setUserEditedCounterpartyLedger(false);
+                  guidedCounterpartySearchRef.current = '';
+                  setErrors({});
                   if (raw === 'transfer') {
                     setGuidedTransfer(true);
                     setType('journal');
@@ -505,85 +786,358 @@ export function VoucherFormPage() {
                 </Stack>
 
                 <Grid container spacing={2}>
-                  {type === 'payment' && (
-                    <>
-                      <Grid size={{ xs: 12, md: 6 }}>
-                        <Autocomplete
-                          options={bankCashOptions}
-                          value={guidedCreditLine.ledger}
-                          onChange={(_, ledger) => setGuidedFields({ creditLedger: ledger })}
-                          getOptionLabel={(ledger) => ledger.name}
-                          isOptionEqualToValue={(a, b) => a.id === b.id}
-                          renderInput={(params) => (
-                            <TextField
-                              {...params}
-                              required
-                              label="Paid from (Bank / Cash account)"
-                            />
-                          )}
-                        />
-                      </Grid>
-                      <Grid size={{ xs: 12, md: 6 }}>
-                        <Autocomplete
-                          options={ledgers}
-                          value={guidedDebitLine.ledger}
-                          onChange={(_, ledger) => setGuidedFields({ debitLedger: ledger })}
-                          getOptionLabel={(ledger) => ledger.name}
-                          isOptionEqualToValue={(a, b) => a.id === b.id}
-                          renderInput={(params) => (
-                            <TextField
-                              {...params}
-                              required
-                              label="Paid for (Expense or Contact account)"
-                            />
-                          )}
-                        />
-                      </Grid>
-                    </>
-                  )}
+                  {(guidedKind === 'payment' || guidedKind === 'receipt') && (() => {
+                    const isPayment = guidedKind === 'payment';
+                    const bankLedger = isPayment ? guidedCreditLine.ledger : guidedDebitLine.ledger;
+                    const counterpartyLabel = isPayment
+                      ? 'Paid for (Expense or Contact account, optional)'
+                      : 'Received from (Client or Income account, optional)';
+                    const isAutoSuggested =
+                      Boolean(selectedGuidedParty) &&
+                      Boolean(explicitCounterpartyLedger) &&
+                      explicitCounterpartyLedger?.id === guidedSuggestions?.defaultLedger?.id &&
+                      !userEditedCounterpartyLedger;
+                    const counterpartyHelperText = errors.guidedCounterpartyLedger
+                      ? errors.guidedCounterpartyLedger
+                      : selectedGuidedParty && isAutoSuggested
+                        ? `Auto-selected ${guidedSuggestions?.defaultReason ?? 'account'} for ${partyTypeLabel(selectedGuidedParty.type)} — optional to change, clear, or create new.`
+                        : selectedGuidedParty && !explicitCounterpartyLedger && guidedSuggestions?.defaultLedger
+                          ? `Optional — will automatically post to ${guidedSuggestions.defaultLedger.name} (${guidedSuggestions.defaultReason ?? 'default'}) when saved.`
+                          : selectedGuidedParty && explicitCounterpartyLedger
+                            ? `Using ${explicitCounterpartyLedger.name} for ${partyTypeLabel(selectedGuidedParty.type)} (optional — clear to use default).`
+                            : 'Optional — select a contact first to see recommended accounts, or pick/create any account.';
 
-                  {type === 'receipt' && (
-                    <>
-                      <Grid size={{ xs: 12, md: 6 }}>
-                        <Autocomplete
-                          options={bankCashOptions}
-                          value={guidedDebitLine.ledger}
-                          onChange={(_, ledger) => setGuidedFields({ debitLedger: ledger })}
-                          getOptionLabel={(ledger) => ledger.name}
-                          isOptionEqualToValue={(a, b) => a.id === b.id}
-                          renderInput={(params) => (
-                            <TextField
-                              {...params}
-                              required
-                              label="Received into (Bank / Cash account)"
+                    return (
+                      <>
+                        <Grid size={{ xs: 12, md: 6 }}>
+                          <Autocomplete
+                            options={bankCashOptions}
+                            noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
+                            value={bankLedger}
+                            onChange={(_, ledger) => {
+                              clearFieldErrors('guidedBankLedger', 'form');
+                              setGuidedFields(
+                                isPayment ? { creditLedger: ledger } : { debitLedger: ledger },
+                              );
+                            }}
+                            getOptionLabel={(ledger) => ledger.name}
+                            isOptionEqualToValue={(a, b) => a.id === b.id}
+                            renderInput={(params) => (
+                              <TextField
+                                {...params}
+                                required
+                                label={
+                                  isPayment
+                                    ? 'Paid from (Bank / Cash account)'
+                                    : 'Received into (Bank / Cash account)'
+                                }
+                                error={Boolean(errors.guidedBankLedger)}
+                                helperText={errors.guidedBankLedger}
+                              />
+                            )}
+                          />
+                        </Grid>
+
+                        <Grid size={{ xs: 12, md: 6 }}>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                            <Autocomplete<GuidedContactOption, false, false, false>
+                              options={guidedContactOptions}
+                              value={selectedGuidedContactOption}
+                              onChange={(_, option) => {
+                                if (!option) {
+                                  handleGuidedPartyChange(null);
+                                  return;
+                                }
+                                if (option.kind === 'create') {
+                                  setQuickAddContact({
+                                    open: true,
+                                    initialName: option.inputValue,
+                                  });
+                                  return;
+                                }
+                                handleGuidedPartyChange(option.party);
+                              }}
+                              filterOptions={(opts, params) => {
+                                const query = params.inputValue.trim().toLowerCase();
+                                const filtered = opts.filter((opt) => {
+                                  if (opt.kind === 'create') return false;
+                                  if (!query) return true;
+                                  return (
+                                    opt.label.toLowerCase().includes(query) ||
+                                    partyTypeLabel(opt.party.type).toLowerCase().includes(query)
+                                  );
+                                });
+                                if (!saving && !isOfflineReadOnly) {
+                                  const trimmed = params.inputValue.trim();
+                                  filtered.push({
+                                    kind: 'create',
+                                    inputValue: trimmed,
+                                    label: trimmed
+                                      ? `+ Create contact "${trimmed}"`
+                                      : '+ Create new contact',
+                                  });
+                                }
+                                return filtered;
+                              }}
+                              getOptionKey={(opt) =>
+                                opt.kind === 'create' ? '__create_contact__' : opt.party.id
+                              }
+                              getOptionLabel={(opt) => opt.label}
+                              isOptionEqualToValue={(a, b) =>
+                                a.kind === b.kind &&
+                                (a.kind === 'party' && b.kind === 'party'
+                                  ? a.party.id === b.party.id
+                                  : true)
+                              }
+                              renderOption={(props, option) => {
+                                const { key, ...rest } = props;
+                                if (option.kind === 'create') {
+                                  return (
+                                    <Box
+                                      component="li"
+                                      key={key}
+                                      {...rest}
+                                      sx={{ color: 'primary.main', fontWeight: 500 }}
+                                    >
+                                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                                        <AddIcon fontSize="small" />
+                                        <span>{option.label}</span>
+                                      </Stack>
+                                    </Box>
+                                  );
+                                }
+                                return (
+                                  <Box component="li" key={key} {...rest}>
+                                    <Stack
+                                      direction="row"
+                                      spacing={1}
+                                      sx={{
+                                        width: '100%',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                      }}
+                                    >
+                                      <span>{option.label}</span>
+                                      <Chip
+                                        size="small"
+                                        variant="outlined"
+                                        label={partyTypeLabel(option.party.type)}
+                                      />
+                                    </Stack>
+                                  </Box>
+                                );
+                              }}
+                              sx={{ flex: 1 }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  required
+                                  label="Contact"
+                                  placeholder="Search contact or type to create"
+                                  error={Boolean(errors.guidedPartyId)}
+                                  helperText={
+                                    errors.guidedPartyId ??
+                                    (selectedGuidedParty
+                                      ? `Type: ${partyTypeLabel(selectedGuidedParty.type)}`
+                                      : 'Required — select an existing contact or create a new one.')
+                                  }
+                                />
+                              )}
                             />
-                          )}
-                        />
-                      </Grid>
-                      <Grid size={{ xs: 12, md: 6 }}>
-                        <Autocomplete
-                          options={ledgers}
-                          value={guidedCreditLine.ledger}
-                          onChange={(_, ledger) => setGuidedFields({ creditLedger: ledger })}
-                          getOptionLabel={(ledger) => ledger.name}
-                          isOptionEqualToValue={(a, b) => a.id === b.id}
-                          renderInput={(params) => (
-                            <TextField
-                              {...params}
-                              required
-                              label="Received from (Client or Income account)"
+                            <Button
+                              type="button"
+                              size="small"
+                              variant="outlined"
+                              startIcon={<AddIcon />}
+                              disabled={saving || isOfflineReadOnly}
+                              onClick={() => setQuickAddContact({ open: true })}
+                              sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                            >
+                              Quick add contact
+                            </Button>
+                          </Stack>
+                        </Grid>
+
+                        <Grid size={{ xs: 12, sm: 4 }}>
+                          <TextField
+                            required
+                            fullWidth
+                            label="Amount (₹)"
+                            value={guidedAmount}
+                            onChange={(event) => {
+                              clearFieldErrors('guidedAmount', 'lines.0.amount', 'lines.1.amount', 'form');
+                              setGuidedFields({ amount: event.target.value });
+                            }}
+                            error={Boolean(errors.guidedAmount)}
+                            helperText={errors.guidedAmount}
+                            slotProps={{
+                              htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                            }}
+                          />
+                        </Grid>
+
+                        <Grid size={{ xs: 12, sm: 8 }}>
+                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start' }}>
+                            <Autocomplete<GuidedCounterpartyOption, false, false, false>
+                              options={guidedCounterpartyOptions}
+                              value={selectedCounterpartyOption}
+                              onInputChange={(_, value, reason) => {
+                                if (reason === 'input' || reason === 'clear') {
+                                  guidedCounterpartySearchRef.current = value;
+                                }
+                              }}
+                              onChange={(_, option) => {
+                                clearFieldErrors('guidedCounterpartyLedger', 'form');
+                                if (option?.kind === 'create') {
+                                  guidedCounterpartySearchRef.current = '';
+                                  setQuickAddLedger({
+                                    target: { kind: isPayment ? 'guidedDebit' : 'guidedCredit' },
+                                    initialName: option.inputValue,
+                                    initialGroupId: defaultGuidedGroupId,
+                                  });
+                                  return;
+                                }
+                                setUserEditedCounterpartyLedger(true);
+                                const nextLedger = option ? option.ledger : null;
+                                setGuidedFields(
+                                  isPayment
+                                    ? { debitLedger: nextLedger }
+                                    : { creditLedger: nextLedger },
+                                );
+                              }}
+                              filterOptions={(opts, params) => {
+                                const query = params.inputValue.trim().toLowerCase();
+                                const filtered = opts.filter((opt) => {
+                                  if (opt.kind === 'create') return false;
+                                  if (!query) return true;
+                                  return (
+                                    opt.ledger.name.toLowerCase().includes(query) ||
+                                    opt.badge.toLowerCase().includes(query) ||
+                                    opt.group.toLowerCase().includes(query)
+                                  );
+                                });
+                                if (canQuickAddLedger && !quickAddLedgerDisabled) {
+                                  const trimmed = params.inputValue.trim();
+                                  filtered.push({
+                                    kind: 'create',
+                                    inputValue: trimmed,
+                                    label: trimmed
+                                      ? `+ Create account "${trimmed}"`
+                                      : '+ Create new account',
+                                    group: 'Create new',
+                                  });
+                                }
+                                return filtered;
+                              }}
+                              groupBy={(opt) => opt.group}
+                              getOptionKey={(opt) =>
+                                opt.kind === 'create' ? '__create_ledger__' : opt.ledger.id
+                              }
+                              getOptionLabel={(opt) =>
+                                opt.kind === 'create' ? opt.label : opt.ledger.name
+                              }
+                              isOptionEqualToValue={(a, b) =>
+                                a.kind === b.kind &&
+                                (a.kind === 'ledger' && b.kind === 'ledger'
+                                  ? a.ledger.id === b.ledger.id
+                                  : true)
+                              }
+                              renderOption={(props, option) => {
+                                const { key, ...rest } = props;
+                                if (option.kind === 'create') {
+                                  return (
+                                    <Box
+                                      component="li"
+                                      key={key}
+                                      {...rest}
+                                      sx={{ color: 'primary.main', fontWeight: 500 }}
+                                    >
+                                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                                        <AddIcon fontSize="small" />
+                                        <span>{option.label}</span>
+                                      </Stack>
+                                    </Box>
+                                  );
+                                }
+                                return (
+                                  <Box component="li" key={key} {...rest}>
+                                    <Stack
+                                      direction="row"
+                                      spacing={1}
+                                      sx={{
+                                        width: '100%',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                      }}
+                                    >
+                                      <span>{option.ledger.name}</span>
+                                      {option.badge && (
+                                        <Chip
+                                          size="small"
+                                          variant="outlined"
+                                          color={
+                                            option.badge === 'Payable' ||
+                                            option.badge === 'Receivable'
+                                              ? 'primary'
+                                              : 'default'
+                                          }
+                                          label={option.badge}
+                                        />
+                                      )}
+                                    </Stack>
+                                  </Box>
+                                );
+                              }}
+                              sx={{ flex: 1 }}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  label={counterpartyLabel}
+                                  placeholder={
+                                    guidedSuggestions?.defaultLedger
+                                      ? `Optional — defaults to ${guidedSuggestions.defaultLedger.name}`
+                                      : 'Optional — select or create account'
+                                  }
+                                  error={Boolean(errors.guidedCounterpartyLedger)}
+                                  helperText={counterpartyHelperText}
+                                />
+                              )}
                             />
-                          )}
-                        />
-                      </Grid>
-                    </>
-                  )}
+                            {canQuickAddLedger && (
+                              <Tooltip title="Quick add ledger">
+                                <span>
+                                  <IconButton
+                                    size="small"
+                                    type="button"
+                                    aria-label="Quick add ledger"
+                                    disabled={quickAddLedgerDisabled}
+                                    onClick={() =>
+                                      setQuickAddLedger({
+                                        target: { kind: isPayment ? 'guidedDebit' : 'guidedCredit' },
+                                        initialName:
+                                          guidedCounterpartySearchRef.current.trim() || undefined,
+                                        initialGroupId: defaultGuidedGroupId,
+                                      })
+                                    }
+                                    sx={{ mt: 1 }}
+                                  >
+                                    <AddIcon fontSize="small" />
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
+                            )}
+                          </Stack>
+                        </Grid>
+                      </>
+                    );
+                  })()}
 
                   {guidedKind === 'transfer' && (
                     <>
                       <Grid size={{ xs: 12, md: 6 }}>
                         <Autocomplete
                           options={bankCashOptions}
+                          noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
                           value={guidedCreditLine.ledger}
                           onChange={(_, ledger) => setGuidedFields({ creditLedger: ledger })}
                           getOptionLabel={(ledger) => ledger.name}
@@ -596,6 +1150,7 @@ export function VoucherFormPage() {
                       <Grid size={{ xs: 12, md: 6 }}>
                         <Autocomplete
                           options={bankCashOptions}
+                          noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
                           value={guidedDebitLine.ledger}
                           onChange={(_, ledger) => setGuidedFields({ debitLedger: ledger })}
                           getOptionLabel={(ledger) => ledger.name}
@@ -605,54 +1160,19 @@ export function VoucherFormPage() {
                           )}
                         />
                       </Grid>
-                    </>
-                  )}
-
-                  <Grid size={{ xs: 12, sm: 4 }}>
-                    <TextField
-                      required
-                      fullWidth
-                      label="Amount (₹)"
-                      value={guidedAmount}
-                      onChange={(event) => setGuidedFields({ amount: event.target.value })}
-                      slotProps={{
-                        htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                      }}
-                    />
-                  </Grid>
-
-                  {guidedKind !== 'transfer' && (
-                    <Grid size={{ xs: 12, sm: 8 }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                      <Grid size={{ xs: 12, sm: 4 }}>
                         <TextField
-                          select
+                          required
                           fullWidth
-                          label="Contact (optional)"
-                          value={guidedPartyId}
-                          onChange={(event) => setGuidedFields({ partyId: event.target.value })}
-                        >
-                          <MenuItem value="">
-                            <em>None</em>
-                          </MenuItem>
-                          {partyOptions.map((option) => (
-                            <MenuItem key={option.id} value={option.id}>
-                              {option.label}
-                            </MenuItem>
-                          ))}
-                        </TextField>
-                        <Button
-                          type="button"
-                          size="small"
-                          variant="outlined"
-                          startIcon={<AddIcon />}
-                          disabled={saving || isOfflineReadOnly}
-                          onClick={() => setQuickAddContactOpen(true)}
-                          sx={{ mt: 1, whiteSpace: 'nowrap' }}
-                        >
-                          Quick add contact
-                        </Button>
-                      </Stack>
-                    </Grid>
+                          label="Amount (₹)"
+                          value={guidedAmount}
+                          onChange={(event) => setGuidedFields({ amount: event.target.value })}
+                          slotProps={{
+                            htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                          }}
+                        />
+                      </Grid>
+                    </>
                   )}
 
                   {guidedKind !== 'transfer' && options.project.length > 0 && (
@@ -708,167 +1228,239 @@ export function VoucherFormPage() {
                   <TableHead>
                     <TableRow>
                       <TableCell sx={{ minWidth: 240 }}>Ledger</TableCell>
-                      <TableCell align="right" sx={{ minWidth: 130 }}>Debit (₹)</TableCell>
-                      <TableCell align="right" sx={{ minWidth: 130 }}>Credit (₹)</TableCell>
+                      <TableCell align="right" sx={{ minWidth: 130 }}>
+                        Debit (₹)
+                      </TableCell>
+                      <TableCell align="right" sx={{ minWidth: 130 }}>
+                        Credit (₹)
+                      </TableCell>
                       <TableCell aria-label="Actions" sx={{ width: 48 }} />
                     </TableRow>
                   </TableHead>
-                <TableBody>
-                  {lines.map((line, index) => {
-                    const n = index + 1;
-                    const amountError = errors[`lines.${index}.amount`];
-                    const required = line.ledger?.requiredDimensions ?? [];
-                    const shown = visibleDimensionsForLine(line);
-                    const extras = shown.length > 0 || partyOptions.length > 0;
-                    const partyError = errors[`lines.${index}.partyId`];
-                    return (
-                      <Fragment key={line.key}>
-                        <TableRow sx={extras ? { '& > td': { borderBottom: 0 } } : undefined}>
-                          <TableCell>
-                            <Autocomplete
-                              options={ledgers}
-                              value={line.ledger}
-                              onChange={(_, ledger) => update(line.key, { ledger })}
-                              getOptionLabel={(ledger) => ledger.name}
-                              isOptionEqualToValue={(a, b) => a.id === b.id}
-                              renderInput={(params) => (
-                                <TextField
-                                  {...params}
-                                  size="small"
-                                  label={`Ledger for line ${n}`}
-                                  error={Boolean(errors[`lines.${index}.ledgerId`])}
-                                  helperText={errors[`lines.${index}.ledgerId`]}
-                                />
-                              )}
-                            />
-                          </TableCell>
-                          <TableCell align="right">
-                            <TextField
-                              size="small"
-                              label={`Debit for line ${n}`}
-                              value={line.debit}
-                              onChange={(event) => update(line.key, { debit: event.target.value })}
-                              error={
-                                Boolean(amountError) || Number.isNaN(amounts[index]!.debitPaise)
-                              }
-                              helperText={amountError}
-                              slotProps={{
-                                htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                              }}
-                            />
-                          </TableCell>
-                          <TableCell align="right">
-                            <TextField
-                              size="small"
-                              label={`Credit for line ${n}`}
-                              value={line.credit}
-                              onChange={(event) => update(line.key, { credit: event.target.value })}
-                              error={
-                                Boolean(amountError) || Number.isNaN(amounts[index]!.creditPaise)
-                              }
-                              slotProps={{
-                                htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                              }}
-                            />
-                          </TableCell>
-                          <TableCell align="right">
-                            <IconButton
-                              aria-label={`Remove line ${n}`}
-                              disabled={lines.length <= 2}
-                              onClick={() =>
-                                setLines((current) => current.filter((l) => l.key !== line.key))
-                              }
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          </TableCell>
-                        </TableRow>
-                        {extras && (
-                          <TableRow>
-                            <TableCell colSpan={4} sx={{ pt: 0 }}>
+                  <TableBody>
+                    {lines.map((line, index) => {
+                      const n = index + 1;
+                      const amountError = errors[`lines.${index}.amount`];
+                      const required = line.ledger?.requiredDimensions ?? [];
+                      const shown = visibleDimensionsForLine(line);
+                      const extras = shown.length > 0 || partyOptions.length > 0;
+                      const partyError = errors[`lines.${index}.partyId`];
+                      return (
+                        <Fragment key={line.key}>
+                          <TableRow sx={extras ? { '& > td': { borderBottom: 0 } } : undefined}>
+                            <TableCell>
                               <Stack
                                 direction="row"
-                                spacing={1.5}
-                                useFlexGap
-                                sx={{ flexWrap: 'wrap' }}
+                                spacing={0.5}
+                                sx={{ alignItems: 'flex-start' }}
                               >
-                                {partyOptions.length > 0 && (
-                                  <TextField
-                                    select
-                                    size="small"
-                                    label={`Party for line ${n}`}
-                                    value={line.partyId}
-                                    onChange={(event) =>
-                                      update(line.key, { partyId: event.target.value })
+                                <Autocomplete
+                                  options={ledgerList}
+                                  value={line.ledger}
+                                  onChange={(_, ledger) => update(line.key, { ledger })}
+                                  onInputChange={(_, value, reason) => {
+                                    if (reason === 'input' || reason === 'clear') {
+                                      setLineSearchText((prev) => ({
+                                        ...prev,
+                                        [line.key]: value,
+                                      }));
                                     }
-                                    error={Boolean(partyError)}
-                                    helperText={partyError}
-                                    sx={{ minWidth: 220 }}
-                                  >
-                                    <MenuItem value="">
-                                      <em>None</em>
-                                    </MenuItem>
-                                    {partyOptions.map((option) => (
-                                      <MenuItem key={option.id} value={option.id}>
-                                        {option.label}
-                                      </MenuItem>
-                                    ))}
-                                  </TextField>
-                                )}
-                                {shown.map(({ value: key, label }) => {
-                                  const error = errors[`lines.${index}.${key}`];
-                                  const lineOptions =
-                                    key === 'site' && line.dimensions.project
-                                      ? sitesForProject(line.dimensions.project, sites).map(
-                                          (s) => ({
-                                            id: s.id,
-                                            label: `${s.code} · ${s.name}`,
-                                          }),
-                                        )
-                                      : options[key];
-                                  return (
+                                  }}
+                                  getOptionLabel={(ledger) => ledger.name}
+                                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                                  noOptionsText={
+                                    canQuickAddLedger && !quickAddLedgerDisabled ? (
+                                      <Button
+                                        type="button"
+                                        size="small"
+                                        startIcon={<AddIcon />}
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onClick={() =>
+                                          setQuickAddLedger({
+                                            target: { kind: 'line', lineKey: line.key },
+                                            initialName: (lineSearchText[line.key] ?? '').trim(),
+                                          })
+                                        }
+                                      >
+                                        {(lineSearchText[line.key] ?? '').trim()
+                                          ? `Quick add "${(lineSearchText[line.key] ?? '').trim()}"`
+                                          : 'Quick add ledger'}
+                                      </Button>
+                                    ) : (
+                                      'No options'
+                                    )
+                                  }
+                                  sx={{ flex: 1, minWidth: 200 }}
+                                  renderInput={(params) => (
                                     <TextField
-                                      key={key}
+                                      {...params}
+                                      size="small"
+                                      label={`Ledger for line ${n}`}
+                                      error={Boolean(errors[`lines.${index}.ledgerId`])}
+                                      helperText={errors[`lines.${index}.ledgerId`]}
+                                    />
+                                  )}
+                                />
+                                {canQuickAddLedger && (
+                                  <Tooltip title="Quick add ledger">
+                                    <span>
+                                      <IconButton
+                                        size="small"
+                                        type="button"
+                                        aria-label={`Quick add ledger for line ${n}`}
+                                        disabled={quickAddLedgerDisabled}
+                                        onClick={() =>
+                                          setQuickAddLedger({
+                                            target: { kind: 'line', lineKey: line.key },
+                                            initialName: (lineSearchText[line.key] ?? '').trim(),
+                                          })
+                                        }
+                                        sx={{ mt: 0.5 }}
+                                      >
+                                        <AddIcon fontSize="small" />
+                                      </IconButton>
+                                    </span>
+                                  </Tooltip>
+                                )}
+                              </Stack>
+                            </TableCell>
+                            <TableCell align="right">
+                              <TextField
+                                size="small"
+                                label={`Debit for line ${n}`}
+                                value={line.debit}
+                                onChange={(event) =>
+                                  update(line.key, { debit: event.target.value })
+                                }
+                                error={
+                                  Boolean(amountError) || Number.isNaN(amounts[index]!.debitPaise)
+                                }
+                                helperText={amountError}
+                                slotProps={{
+                                  htmlInput: {
+                                    inputMode: 'decimal',
+                                    style: { textAlign: 'right' },
+                                  },
+                                }}
+                              />
+                            </TableCell>
+                            <TableCell align="right">
+                              <TextField
+                                size="small"
+                                label={`Credit for line ${n}`}
+                                value={line.credit}
+                                onChange={(event) =>
+                                  update(line.key, { credit: event.target.value })
+                                }
+                                error={
+                                  Boolean(amountError) || Number.isNaN(amounts[index]!.creditPaise)
+                                }
+                                slotProps={{
+                                  htmlInput: {
+                                    inputMode: 'decimal',
+                                    style: { textAlign: 'right' },
+                                  },
+                                }}
+                              />
+                            </TableCell>
+                            <TableCell align="right">
+                              <IconButton
+                                aria-label={`Remove line ${n}`}
+                                disabled={lines.length <= 2}
+                                onClick={() =>
+                                  setLines((current) => current.filter((l) => l.key !== line.key))
+                                }
+                              >
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            </TableCell>
+                          </TableRow>
+                          {extras && (
+                            <TableRow>
+                              <TableCell colSpan={4} sx={{ pt: 0 }}>
+                                <Stack
+                                  direction="row"
+                                  spacing={1.5}
+                                  useFlexGap
+                                  sx={{ flexWrap: 'wrap' }}
+                                >
+                                  {partyOptions.length > 0 && (
+                                    <TextField
                                       select
                                       size="small"
-                                      label={`${label} for line ${n}`}
-                                      required={required.includes(key)}
-                                      value={line.dimensions[key] ?? ''}
+                                      label={`Party for line ${n}`}
+                                      value={line.partyId}
                                       onChange={(event) =>
-                                        update(line.key, {
-                                          dimensions: {
-                                            ...line.dimensions,
-                                            [key]: event.target.value || undefined,
-                                            ...(key === 'project' ? { site: undefined } : {}),
-                                          },
-                                        })
+                                        update(line.key, { partyId: event.target.value })
                                       }
-                                      error={Boolean(error)}
-                                      helperText={error}
-                                      sx={{ minWidth: 190 }}
+                                      error={Boolean(partyError)}
+                                      helperText={partyError}
+                                      sx={{ minWidth: 220 }}
                                     >
                                       <MenuItem value="">
                                         <em>None</em>
                                       </MenuItem>
-                                      {lineOptions.map((option) => (
+                                      {partyOptions.map((option) => (
                                         <MenuItem key={option.id} value={option.id}>
                                           {option.label}
                                         </MenuItem>
                                       ))}
                                     </TextField>
-                                  );
-                                })}
-                              </Stack>
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                                  )}
+                                  {shown.map(({ value: key, label }) => {
+                                    const error = errors[`lines.${index}.${key}`];
+                                    const lineOptions =
+                                      key === 'site' && line.dimensions.project
+                                        ? sitesForProject(line.dimensions.project, sites).map(
+                                            (s) => ({
+                                              id: s.id,
+                                              label: `${s.code} · ${s.name}`,
+                                            }),
+                                          )
+                                        : options[key];
+                                    return (
+                                      <TextField
+                                        key={key}
+                                        select
+                                        size="small"
+                                        label={`${label} for line ${n}`}
+                                        required={required.includes(key)}
+                                        value={line.dimensions[key] ?? ''}
+                                        onChange={(event) =>
+                                          update(line.key, {
+                                            dimensions: {
+                                              ...line.dimensions,
+                                              [key]: event.target.value || undefined,
+                                              ...(key === 'project' ? { site: undefined } : {}),
+                                            },
+                                          })
+                                        }
+                                        error={Boolean(error)}
+                                        helperText={error}
+                                        sx={{ minWidth: 190 }}
+                                      >
+                                        <MenuItem value="">
+                                          <em>None</em>
+                                        </MenuItem>
+                                        {lineOptions.map((option) => (
+                                          <MenuItem key={option.id} value={option.id}>
+                                            {option.label}
+                                          </MenuItem>
+                                        ))}
+                                      </TextField>
+                                    );
+                                  })}
+                                </Stack>
+                              </TableCell>
+                            </TableRow>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               </TableContainer>
-              <Box sx={{ p: 2 }}>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ p: 2, flexWrap: 'wrap' }}>
                 <Button
                   startIcon={<AddIcon />}
                   disabled={saving || isOfflineReadOnly}
@@ -876,28 +1468,50 @@ export function VoucherFormPage() {
                 >
                   Add line
                 </Button>
-              </Box>
+                {canQuickAddLedger && (
+                  <Button
+                    type="button"
+                    startIcon={<AddIcon />}
+                    disabled={quickAddLedgerDisabled}
+                    onClick={() => setQuickAddLedger({ target: { kind: 'any' } })}
+                  >
+                    Quick add ledger
+                  </Button>
+                )}
+              </Stack>
             </Paper>
           )}
 
           <VoucherTotals lines={counted} />
 
           {(totals.debit > 0 || totals.credit > 0) && (
-            <PlainMoneySummary hint="Save draft keeps this entry editable until you post it to accounts.">
+            <PlainMoneySummary hint="Save draft keeps this entry editable; Post voucher records it directly in accounts.">
               {guidedActive ? (
                 guidedKind === 'payment' ? (
                   <>
                     Paying <strong>{formatPaise(totals.debit)}</strong> from{' '}
                     <strong>{guidedCreditLine.ledger?.name ?? 'selected account'}</strong> to{' '}
-                    <strong>{guidedDebitLine.ledger?.name ?? 'destination account'}</strong> —
-                    balanced automatically.
+                    <strong>{effectiveCounterpartyLedger?.name ?? 'destination account'}</strong>
+                    {selectedGuidedParty ? (
+                      <>
+                        {' '}
+                        for <strong>{partyLabel(selectedGuidedParty)}</strong>
+                      </>
+                    ) : null}{' '}
+                    — balanced automatically.
                   </>
                 ) : guidedKind === 'receipt' ? (
                   <>
                     Receiving <strong>{formatPaise(totals.debit)}</strong> into{' '}
                     <strong>{guidedDebitLine.ledger?.name ?? 'selected account'}</strong> from{' '}
-                    <strong>{guidedCreditLine.ledger?.name ?? 'source account'}</strong> —
-                    balanced automatically.
+                    <strong>{effectiveCounterpartyLedger?.name ?? 'source account'}</strong>
+                    {selectedGuidedParty ? (
+                      <>
+                        {' '}
+                        for <strong>{partyLabel(selectedGuidedParty)}</strong>
+                      </>
+                    ) : null}{' '}
+                    — balanced automatically.
                   </>
                 ) : (
                   <>
@@ -969,16 +1583,60 @@ export function VoucherFormPage() {
       </Box>
 
       <QuickAddContactDialog
-        open={quickAddContactOpen}
+        open={quickAddContact.open}
         companyId={company.id}
         defaultType={type === 'receipt' ? 'customer' : 'supplier'}
-        onClose={() => setQuickAddContactOpen(false)}
+        initialName={quickAddContact.initialName}
+        onClose={() => setQuickAddContact({ open: false })}
         onCreated={(created) => {
-          setQuickAddContactOpen(false);
-          setPartyList((current) => [created, ...current]);
-          if (guidedActive) {
-            setGuidedFields({ partyId: created.id });
+          setQuickAddContact({ open: false });
+          setAddedParties((current) => [
+            created,
+            ...current.filter((item) => item.id !== created.id),
+          ]);
+          if (guidedActive && (guidedKind === 'payment' || guidedKind === 'receipt')) {
+            handleGuidedPartyChange(created);
           }
+        }}
+      />
+
+      <QuickAddLedgerDialog
+        open={Boolean(quickAddLedger)}
+        companyId={company.id}
+        groups={ledgerGroups}
+        initialName={quickAddLedger?.initialName}
+        initialGroupId={quickAddLedger?.initialGroupId}
+        onClose={() => setQuickAddLedger(null)}
+        onCreated={(created) => {
+          setAddedLedgers((current) => [
+            ...current.filter((item) => item.id !== created.id),
+            created,
+          ]);
+          const target = quickAddLedger?.target;
+          if (target?.kind === 'line') {
+            update(target.lineKey, { ledger: created });
+            setLineSearchText((prev) => {
+              const next = { ...prev };
+              delete next[target.lineKey];
+              return next;
+            });
+          } else if (target?.kind === 'guidedDebit') {
+            setUserEditedCounterpartyLedger(true);
+            guidedCounterpartySearchRef.current = '';
+            clearFieldErrors('guidedCounterpartyLedger', 'form');
+            setGuidedFields({ debitLedger: created });
+          } else if (target?.kind === 'guidedCredit') {
+            setUserEditedCounterpartyLedger(true);
+            guidedCounterpartySearchRef.current = '';
+            clearFieldErrors('guidedCounterpartyLedger', 'form');
+            setGuidedFields({ creditLedger: created });
+          } else if (target?.kind === 'any') {
+            const firstEmpty = lines.find((line) => line.ledger === null);
+            if (firstEmpty) {
+              update(firstEmpty.key, { ledger: created });
+            }
+          }
+          setQuickAddLedger(null);
         }}
       />
     </Container>

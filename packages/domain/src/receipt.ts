@@ -10,7 +10,6 @@ export interface ReceiptAllocationInput {
 
 export interface ReceiptInput {
   partyId: string;
-  /** Project the money was received for; null when not for a specific project. */
   projectId?: string | null;
   receiptDate: IsoDate;
   mode: PaymentMode;
@@ -246,12 +245,7 @@ export function validateReceiptAllocation(
 export function receiptPostingLines(
   input: Pick<
     ReceiptInput,
-    | 'partyId'
-    | 'projectId'
-    | 'receivedIntoLedgerId'
-    | 'receivableLedgerId'
-    | 'amountPaise'
-    | 'allocations'
+    'partyId' | 'receivedIntoLedgerId' | 'receivableLedgerId' | 'amountPaise' | 'allocations'
   >,
   open: Pick<OpenInvoice, 'invoiceId' | 'receivableLedgerId'>[],
 ): VoucherLineInput[] {
@@ -271,20 +265,19 @@ export function receiptPostingLines(
       (byLedger.get(input.receivableLedgerId) ?? 0) + unallocated,
     );
   }
-  const dimensions = input.projectId ? { project: input.projectId } : {};
   return [
     {
       ledgerId: input.receivedIntoLedgerId,
       debitPaise: input.amountPaise,
       creditPaise: 0,
-      dimensions,
+      dimensions: {},
       partyId: null,
     },
     ...[...byLedger].map(([ledgerId, amount]) => ({
       ledgerId,
       debitPaise: 0,
       creditPaise: amount,
-      dimensions,
+      dimensions: {},
       partyId: input.partyId,
     })),
   ];

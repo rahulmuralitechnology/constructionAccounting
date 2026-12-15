@@ -214,7 +214,6 @@ async function makeBootstrap(
             postedAt: '2026-11-10T10:00:00.000Z',
             reversalOf: null,
             reversedBy: null,
-            lateEntry: null,
             lines: [
               {
                 lineNo: 1,
@@ -262,7 +261,6 @@ async function makeBootstrap(
             tdsRateBp: 0,
             recurringBillId: null,
             createdAt: '2026-11-10T10:00:00.000Z',
-            approval: null,
             voucher: { id: 'vch-1', number: 'PUR/26-27/0001' },
             payments: [],
             debitNotes: [],
@@ -303,8 +301,6 @@ async function makeBootstrap(
         reimbursementPayments: [],
         pettyCashFunds: [],
         pettyCashAttachments: {},
-        approvalWorkflows: [],
-        approvalRequests: [],
         auditEntries: [],
       },
     ],
@@ -398,6 +394,23 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     });
     expect(partyLedgerRes.status).toBe(200);
     expect(partyLedgerRes.body).toMatchObject({ payablePaise: 750_000 });
+
+    const partyLedgerExportRes = await localApi.handle({
+      method: 'GET',
+      path: `/c/${companyId}/exports/report?report=party-ledger&partyId=pty-1&format=pdf&delivery=base64`,
+    });
+    expect(partyLedgerExportRes.status).toBe(200);
+    const exportedPdfBody = partyLedgerExportRes.body as {
+      filename: string;
+      contentType: string;
+      contentBase64: string;
+    };
+    expect(exportedPdfBody.contentType).toBe('application/pdf');
+    expect(exportedPdfBody.filename).toMatch(/^party-ledger-.*\.pdf$/);
+    const pdfText = Buffer.from(exportedPdfBody.contentBase64, 'base64').toString('latin1');
+    expect(pdfText.startsWith('%PDF-1.4\n')).toBe(true);
+    expect(pdfText).toContain('Narmada Steel Rolling Mills');
+    expect(pdfText).toContain('7,500.00');
 
     const billsRes = await localApi.handle({
       method: 'GET',
@@ -832,18 +845,10 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     expect(() => parseRequest({ method: 'POST', path: '/sync/session', body: {} })).toThrow();
   });
 
-  it('posts within-limit vouchers offline with consecutive device numbers, and updates balances, whatever the amount', async () => {
+  it('posts vouchers offline with consecutive device numbers, updates balances, and posts across restarts', async () => {
     const dir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
     const companyId = bootstrap.companies[0]!.summary.id;
-    bootstrap.companies[0]!.summary.approvalLimitPaise = 5_000_000; // ₹50,000 limit
-    bootstrap.companies[0]!.approvalWorkflows = [
-      {
-        documentType: 'journal',
-        configured: true,
-        steps: [{ name: 'Owner review', approverRole: 'owner' }],
-      },
-    ];
 
     const store1 = new OfflineStore(dir);
     store1.saveBootstrap(bootstrap);
@@ -904,7 +909,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       body: { email: bootstrap.user.email, password: 'CorrectHorseBattery99!' },
     });
 
-    // 2. Over-limit voucher (₹75,000 > ₹50,000) posts like any other.
+    // 2. Large voucher (₹75,000) also posts directly offline with consecutive device number SITE04-JV/26-27/0002.
     const createOver = await api2.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
@@ -932,7 +937,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       number: 'SITE04-JV/26-27/0002',
     });
 
-    // 3. Second within-limit voucher gets consecutive number SITE04-JV/26-27/0003.
+    // 3. Third voucher gets consecutive number SITE04-JV/26-27/0003.
     const create2 = await api2.handle({
       method: 'POST',
       path: `/c/${companyId}/vouchers`,
@@ -960,7 +965,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       number: 'SITE04-JV/26-27/0003',
     });
 
-    // 4. Trial Balance includes initial ₹7,500 + ₹12,000 + ₹8,000 + ₹75,000 = ₹1,02,500.
+    // 4. Trial Balance includes initial ₹7,500 + ₹12,000 + ₹75,000 + ₹8,000 = ₹1,02,500 (10_250_000 paise).
     const tbRes = await api2.handle({
       method: 'GET',
       path: `/c/${companyId}/trial-balance?year=fy-1`,
@@ -970,7 +975,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     const steelRow = tb.rows.find((row) => row.ledgerId === 'led-steel');
     expect(steelRow?.debitPaise).toBe(10_250_000);
 
-    // 5. Outbox commands contain voucher.post with exact device numbers.
+    // 5. Outbox commands contain voucher.post with exact consecutive device numbers.
     const outbox = store2.listOutboxCommands();
     expect(outbox.map((cmd) => cmd.commandType)).toEqual([
       'voucher.create',
@@ -981,17 +986,17 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       'voucher.post',
     ]);
     expect(outbox[1]!.payload).toMatchObject({ number: 'SITE04-JV/26-27/0001' });
+    expect(outbox[3]!.payload).toMatchObject({ number: 'SITE04-JV/26-27/0002' });
     expect(outbox[5]!.payload).toMatchObject({ number: 'SITE04-JV/26-27/0003' });
 
     store2.close();
   });
 
-  it('allows accountants offline to post journals, bank vouchers, and petty cash within limit with device numbers', async () => {
+  it('allows accountants offline to post journals, bank vouchers, and petty cash with device numbers', async () => {
     const dir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
     const companyId = bootstrap.companies[0]!.summary.id;
     bootstrap.companies[0]!.summary.role = 'accountant';
-    bootstrap.companies[0]!.summary.approvalLimitPaise = 2_500_000; // ₹25,000 limit
     bootstrap.companies[0]!.ledgerGroups.push({
       id: 'grp-cash',
       companyId,
@@ -2499,7 +2504,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
         creditNotePaise: 5_900_000,
         nettedPaise: 0,
         createdAt: '2026-11-12T00:00:00.000Z',
-        approval: null,
         voucher: { id: 'vch-inv', number: 'JV/26-27/0099' },
         receipts: [],
         creditNotes: [
@@ -2554,7 +2558,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
         creditNotePaise: 0,
         nettedPaise: 0,
         createdAt: '2026-11-14T00:00:00.000Z',
-        approval: null,
         voucher: null,
         receipts: [],
         creditNotes: [],
@@ -2685,7 +2688,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       postedAt: '2026-05-01T00:00:00.000Z',
       reversalOf: null,
       reversedBy: null,
-      lateEntry: null,
       lines: [
         {
           lineNo: 1,
@@ -2736,21 +2738,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
         },
       ],
     };
-    compA.approvalRequests.push({
-      id: 'apr-1',
-      documentType: 'bill',
-      documentId: 'bill-pending',
-      title: 'Supplier bill B-101',
-      amountPaise: 250_000,
-      status: 'pending',
-      currentStep: 0,
-      steps: [],
-      submittedById: ownerBootstrap.user.id,
-      submittedByName: ownerBootstrap.user.displayName,
-      submittedAt: '2026-05-02T00:00:00.000Z',
-      events: [],
-    });
-
     const compB = structuredClone(compA);
     compB.summary = {
       id: companyBId,
@@ -2761,7 +2748,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     };
     compB.profile = { ...compB.profile, id: companyBId, code: 'BETA', legalName: 'Beta Infra Pvt Ltd' };
     compB.vouchers = [];
-    compB.approvalRequests = [];
     compB.openingBalances = {
       ...compB.openingBalances,
       lines: [
@@ -2797,7 +2783,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     // Alpha bank = 5,000,000 - 1,200,000 = 3,800,000; Beta bank = 2,000,000 -> total 5,800,000
     expect(dashboard.totals.cashAndBankPaise).toBe(5_800_000);
     expect(dashboard.totals.expensesPaise).toBe(1_200_000);
-    expect(dashboard.totals.pendingActionsCount).toBe(1);
 
     const singleRes = await ownerApi.handle({
       method: 'GET',
@@ -2812,7 +2797,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     ownerStore.close();
   });
 
-  it('evaluates offline alerts (low petty cash, budget overrun, overdue, pending approvals) and persists muted preferences across reload', async () => {
+  it('evaluates offline alerts (low petty cash, budget overrun, overdue) and persists muted preferences across reload', async () => {
     const userDataDir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
     const company = bootstrap.companies[0]!;
@@ -2927,29 +2912,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
           },
         ],
         createdAt: '2026-04-05T00:00:00.000Z',
-        approval: null,
         voucher: { id: 'vch-bill-1', number: 'JV/1' },
         payments: [],
         debitNotes: [],
         nettings: [],
         recurringBillId: null,
-      },
-    ];
-
-    company.approvalRequests = [
-      {
-        id: 'apr-off-1',
-        documentType: 'bill',
-        documentId: 'bill-pending',
-        title: 'SUP-1 · Pending Bill',
-        amountPaise: 125_000,
-        status: 'pending',
-        currentStep: 0,
-        steps: [{ name: 'Review', approverRole: 'owner' }],
-        submittedById: 'other-user-id',
-        submittedByName: 'Other User',
-        submittedAt: '2026-05-05T00:00:00.000Z',
-        events: [],
       },
     ];
 
@@ -2970,12 +2937,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     const initialRes = await localApi.handle({ method: 'GET', path: '/notifications' });
     expect(initialRes.status).toBe(200);
     const initial = initialRes.body as NotificationsResponse;
-    expect(initial.activeCount).toBe(4);
+    expect(initial.activeCount).toBe(3);
     expect(initial.alerts.map((a) => a.alertType).sort()).toEqual([
       'budget_overrun',
       'low_petty_cash',
       'overdue_payable',
-      'pending_approval',
     ]);
 
     // Mute low_petty_cash offline
@@ -2986,7 +2952,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     });
     expect(muteRes.status).toBe(200);
     const muted = muteRes.body as NotificationsResponse;
-    expect(muted.activeCount).toBe(3);
+    expect(muted.activeCount).toBe(2);
     expect(muted.mutedCount).toBe(1);
     expect(muted.alerts.some((a) => a.alertType === 'low_petty_cash')).toBe(false);
 
@@ -3010,7 +2976,7 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     const reloadedRes = await localApi.handle({ method: 'GET', path: '/notifications' });
     expect(reloadedRes.status).toBe(200);
     const reloaded = reloadedRes.body as NotificationsResponse;
-    expect(reloaded.activeCount).toBe(3);
+    expect(reloaded.activeCount).toBe(2);
     expect(reloaded.mutedCount).toBe(1);
     expect(
       reloaded.preferences.find((p) => p.alertType === 'low_petty_cash')?.inAppEnabled,
@@ -3146,7 +3112,6 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
         nettedPaise: 0,
         lines: [],
         createdAt: '2026-05-01T00:00:00.000Z',
-        approval: null,
         voucher: null,
         creditNotes: [],
         retentionReleases: [],
@@ -3193,6 +3158,134 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       'site-1',
       'site-2',
     ]);
+
+    syncManager.dispose();
+    store.close();
+  });
+
+  it('records offline attendance with 0 OT hours and optional OT rate per hour in outbox', async () => {
+    const userDataDir = createTempDir();
+    const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
+    const company = bootstrap.companies[0]!;
+    const projectId = '019a0000-0000-7000-8000-000000000701';
+    const siteId = '019a0000-0000-7000-8000-000000000702';
+    const contractorId = '019a0000-0000-7000-8000-000000000703';
+
+    company.parties.push({
+      id: contractorId,
+      code: 'LC-OT',
+      name: 'OT Labour Contractor',
+      type: 'labour_contractor',
+      contactName: '',
+      phone: '',
+      email: '',
+      address: '',
+      stateCode: '',
+      pincode: '',
+      pan: '',
+      gstin: '',
+      paymentTermsDays: 15,
+      creditLimitPaise: null,
+      gradeId: null,
+      active: true,
+      createdAt: '2026-12-08T00:00:00.000Z',
+    });
+
+    company.projects = [
+      {
+        id: projectId,
+        companyId: company.summary.id,
+        code: 'PRJ-OT',
+        name: 'OT Test Project',
+        status: 'active',
+        clientId: null,
+        clientName: null,
+        location: 'Pune',
+        managerUserId: null,
+        managerName: null,
+        contractValuePaise: 1_000_000,
+        startDate: '2026-12-01',
+        endDate: null,
+        notes: '',
+        budgets: {
+          labour: 0,
+          subcontractor: 0,
+          material: 0,
+          equipment: 0,
+          travel: 0,
+          other: 0,
+        },
+        totalBudgetPaise: 0,
+        siteCount: 1,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        members: [],
+        sites: [
+          {
+            id: siteId,
+            projectId,
+            code: 'S1',
+            name: 'Site 1',
+            location: 'Pune',
+            managerUserId: null,
+            managerName: null,
+            status: 'active',
+            active: true,
+            createdAt: '2026-12-01T00:00:00.000Z',
+          },
+        ],
+        attendance: [],
+      },
+    ];
+
+    const store = new OfflineStore(userDataDir);
+    store.saveBootstrap(bootstrap);
+    const syncManager = new SyncManager({
+      store,
+      isServerOffline: async () => true,
+      fetchFromServer: async () => ({ status: 503, body: null }),
+    });
+    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-12-08T10:00:00Z'));
+    await localApi.handle({
+      method: 'POST',
+      path: '/auth/login',
+      body: { email: bootstrap.user.email, password: 'CorrectHorseBattery99!' },
+    });
+
+    const resZeroOt = await localApi.handle({
+      method: 'POST',
+      path: `/c/${company.summary.id}/projects/${projectId}/attendance`,
+      body: {
+        siteId,
+        contractorId,
+        workDate: '2026-12-08',
+        activity: 'Shuttering',
+        workers: 5,
+        hoursCenti: 0,
+        otRatePaise: 0,
+      },
+    });
+    expect(resZeroOt.status).toBe(201);
+
+    const resWithOt = await localApi.handle({
+      method: 'POST',
+      path: `/c/${company.summary.id}/projects/${projectId}/attendance`,
+      body: {
+        siteId,
+        contractorId,
+        workDate: '2026-12-08',
+        activity: 'Bar bending',
+        workers: 6,
+        hoursCenti: 1250,
+        otRatePaise: 20_000,
+      },
+    });
+    expect(resWithOt.status).toBe(201);
+
+    const outbox = store.listOutboxCommands(bootstrap.user.id);
+    const attCmds = outbox.filter((c: OutboxCommand) => c.commandType === 'attendance.create');
+    expect(attCmds).toHaveLength(2);
+    expect(attCmds[0]!.payload).toMatchObject({ hoursCenti: 0, otRatePaise: 0 });
+    expect(attCmds[1]!.payload).toMatchObject({ hoursCenti: 1250, otRatePaise: 20_000 });
 
     syncManager.dispose();
     store.close();

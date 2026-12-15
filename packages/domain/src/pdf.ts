@@ -105,9 +105,12 @@ export interface BuildDocumentPdfInput {
   supplyTypeLabel?: string | null;
   narration?: string | null;
   metadataLines?: readonly DocumentPdfMetadataItem[];
+  tableTitle?: string;
   columns: readonly PdfTableColumn[];
   rows: readonly (readonly string[])[];
+  tableSummaryRows?: readonly (readonly string[])[];
   summaryLines: readonly DocumentPdfSummaryLine[];
+  extraSections?: readonly PdfReportSection[];
   template?: DocumentPdfTemplate;
 }
 
@@ -1282,8 +1285,10 @@ export function buildDocumentPdf(input: BuildDocumentPdfInput): Uint8Array {
   renderTableSection(
     doc,
     {
+      title: input.tableTitle,
       columns: input.columns,
       rows: input.rows,
+      summaryRows: input.tableSummaryRows,
       emptyMessage: 'No line items.',
     },
     {
@@ -1295,31 +1300,39 @@ export function buildDocumentPdf(input: BuildDocumentPdfInput): Uint8Array {
 
   // Summary totals block aligned to the right
   if (input.summaryLines.length > 0) {
-    const summaryWidth = 260;
+    const summaryWidth = Math.min(360, doc.contentWidth);
     const summaryX = doc.marginX + doc.contentWidth - summaryWidth;
-    const rowH = 17;
-    const needed = input.summaryLines.length * rowH + 12;
+    const measuredSummary = input.summaryLines.map((item) => {
+      const font: PdfFontKey = item.bold ? 'F2' : 'F1';
+      const fontSize = item.bold ? 9 : 8.5;
+      const valueWidth = measureTextWidth(pdfSafeText(item.value), font, fontSize);
+      const labelColMaxW = Math.max(140, summaryWidth - 28 - valueWidth);
+      const wrappedLabel = wrapLines(item.label, font, fontSize, labelColMaxW);
+      const lineH = fontSize + 3;
+      const height = Math.max(17, wrappedLabel.length * lineH + 6);
+      return { item, font, fontSize, wrappedLabel, lineH, height };
+    });
+    const needed = measuredSummary.reduce((sum, m) => sum + m.height, 0) + 8;
     doc.ensureSpace(needed, drawContinuationHeader);
 
     const boxTopY = doc.y;
-    for (let i = 0; i < input.summaryLines.length; i += 1) {
-      const item = input.summaryLines[i]!;
-      const rowBottomY = doc.y - rowH;
-      if (item.bold) {
+    for (const m of measuredSummary) {
+      const rowBottomY = doc.y - m.height;
+      if (m.item.bold) {
         doc.setFillRgb(0.94, 0.96, 0.98);
-        doc.fillRect(summaryX, rowBottomY, summaryWidth, rowH);
+        doc.fillRect(summaryX, rowBottomY, summaryWidth, m.height);
       }
-      const font: PdfFontKey = item.bold ? 'F2' : 'F1';
-      const fontSize = item.bold ? 9.5 : 8.5;
-      const baseline = doc.y - 12;
-      doc.drawText(item.label, summaryX + 8, baseline, {
-        font,
-        fontSize,
-        colorRgb: [0.06, 0.09, 0.16],
-      });
-      doc.drawText(item.value, summaryX + 8, baseline, {
-        font,
-        fontSize,
+      for (let li = 0; li < m.wrappedLabel.length; li += 1) {
+        const baseline = doc.y - 12 - li * m.lineH;
+        doc.drawText(m.wrappedLabel[li]!, summaryX + 8, baseline, {
+          font: m.font,
+          fontSize: m.fontSize,
+          colorRgb: [0.06, 0.09, 0.16],
+        });
+      }
+      doc.drawText(m.item.value, summaryX + 8, doc.y - 12, {
+        font: m.font,
+        fontSize: m.fontSize,
         align: 'right',
         maxWidth: summaryWidth - 16,
         colorRgb: [0.06, 0.09, 0.16],
@@ -1331,6 +1344,14 @@ export function buildDocumentPdf(input: BuildDocumentPdfInput): Uint8Array {
     doc.setStrokeRgb(0.8, 0.84, 0.89);
     doc.strokeRect(summaryX, doc.y, summaryWidth, boxTopY - doc.y, 0.7);
     doc.y -= 14;
+  }
+
+  for (const extraSection of input.extraSections ?? []) {
+    renderTableSection(doc, extraSection, {
+      fontSize: 8,
+      headerFontSize: 8,
+      onRepeatPageHeader: drawContinuationHeader,
+    });
   }
 
   if (showBankDetails && input.company.bankDetails && input.company.bankDetails.length > 0) {

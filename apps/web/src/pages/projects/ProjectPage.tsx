@@ -97,14 +97,12 @@ import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { AgreedRateSection } from './AgreedRateSection';
 import { AttendanceSection } from './AttendanceSection';
-import { DailyWorkBook } from './DailyWorkBook';
-import { ProjectReceiptsSection } from './ProjectReceiptsSection';
-import { ClientBillsSection } from '../../components/ClientBillsSection';
 import { BudgetVsActualSection } from './BudgetVsActualSection';
 import { MaterialsSection } from './MaterialsSection';
 import { EquipmentHireSection } from './EquipmentHireSection';
 import { MilestonesSection } from './MilestonesSection';
 import { ProfitabilitySection } from './ProfitabilitySection';
+import { ProjectPeriodBillingSection } from './ProjectPeriodBillingSection';
 import { formatProjectDate, ProjectFormDialog, ProjectStatusChip } from './ProjectFormDialog';
 import { VariationsSection } from './VariationsSection';
 import { PageHelpLine } from '../../components/PageHelpLine';
@@ -127,6 +125,10 @@ export interface ProjectData {
   bills?: BillSummary[];
   /** Income ledgers for rate schedules and agreed-rate billing (F5.12). */
   incomeLedgers?: Ledger[];
+  /** Expense ledgers for inline attendance billing. */
+  expenseLedgers?: Ledger[];
+  /** Asset ledgers (cash/bank & receivables) for recording client payments in period billing. */
+  assetLedgers?: Ledger[];
   /** Company state code for GST preview in agreed-rate billing (F5.12). */
   companyStateCode?: string;
   /** Company tax codes for material defaults (F6.06). */
@@ -241,6 +243,8 @@ export function ProjectPage() {
     suppliers,
     bills,
     incomeLedgers,
+    expenseLedgers,
+    assetLedgers,
     companyStateCode,
     taxCodes,
     history,
@@ -783,7 +787,7 @@ export function ProjectPage() {
             </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
               <DetailField
-                label="Approved variations"
+                label="Variations"
                 value={formatPaise(approvedVariationsPaise)}
               />
             </Grid>
@@ -1182,18 +1186,22 @@ export function ProjectPage() {
 
         {activeTab === 'billing' && (
           <Stack spacing={3} role="tabpanel" aria-label="Billing & Revenue">
-        <ProjectReceiptsSection
+        <ProjectPeriodBillingSection
           companyId={company.id}
+          companyCode={company.code}
+          companyLegalName={company.legalName}
           project={project}
-          canReceive={can(company.role, 'accounting', 'post')}
+          customers={customers}
+          incomeLedgers={incomeLedgers ?? []}
+          assetLedgers={assetLedgers ?? []}
+          companyStateCode={companyStateCode ?? ''}
+          canView={can(company.role, 'accounting', 'view')}
+          canBill={can(company.role, 'accounting', 'create')}
+          canExport={can(company.role, 'accounting', 'export')}
+          canRecordPayment={can(company.role, 'accounting', 'post')}
+          onUpdated={() => void revalidator.revalidate()}
         />
-        <ClientBillsSection
-          isOwner={company.role === null}
-          companyId={company.id}
-          partyId={project.clientId ?? null}
-          projectId={project.id}
-          canCreate={can(company.role, 'accounting', 'create')}
-        />
+
         <MilestonesSection
           companyId={company.id}
           project={project}
@@ -1201,7 +1209,6 @@ export function ProjectPage() {
           incomeLedgers={incomeLedgers ?? []}
           companyStateCode={companyStateCode ?? ''}
           canEdit={canEdit}
-          canApprove={canEdit}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
         />
@@ -1213,7 +1220,6 @@ export function ProjectPage() {
           incomeLedgers={incomeLedgers ?? []}
           companyStateCode={companyStateCode ?? ''}
           canEdit={canEdit}
-          canApprove={canEdit}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
         />
@@ -1225,7 +1231,6 @@ export function ProjectPage() {
           incomeLedgers={incomeLedgers ?? []}
           companyStateCode={companyStateCode ?? ''}
           canEdit={canEdit}
-          canApprove={canEdit}
           canBill={can(company.role, 'accounting', 'create')}
           onUpdated={() => void revalidator.revalidate()}
         />
@@ -1295,40 +1300,34 @@ export function ProjectPage() {
 
         {activeTab === 'operations' && (
           <Stack spacing={3} role="tabpanel" aria-label="Site Operations">
-        <DailyWorkBook
+        <AttendanceSection
+          companyId={company.id}
           project={project}
-          labour={
-            <AttendanceSection
-              companyId={company.id}
-              project={project}
-              contractors={contractors ?? []}
-              canRecord={canEdit}
-              canBill={can(company.role, 'accounting', 'create')}
-              onRecorded={() => revalidator.revalidate()}
-            />
-          }
-          materials={
-            <MaterialsSection
-              companyId={company.id}
-              project={project}
-              materials={materials ?? []}
-              suppliers={suppliers ?? []}
-              bills={bills ?? []}
-              taxCodes={taxCodes ?? []}
-              canRecord={canEdit}
-              onRecorded={() => revalidator.revalidate()}
-            />
-          }
-          equipment={
-            <EquipmentHireSection
-              companyId={company.id}
-              project={project}
-              suppliers={suppliers ?? []}
-              bills={bills ?? []}
-              canRecord={canEdit}
-              onRecorded={() => revalidator.revalidate()}
-            />
-          }
+          contractors={contractors ?? []}
+          expenseLedgers={expenseLedgers ?? []}
+          canRecord={canEdit}
+          canBill={can(company.role, 'accounting', 'create')}
+          onRecorded={() => revalidator.revalidate()}
+        />
+
+        <MaterialsSection
+          companyId={company.id}
+          project={project}
+          materials={materials ?? []}
+          suppliers={suppliers ?? []}
+          bills={bills ?? []}
+          taxCodes={taxCodes ?? []}
+          canRecord={canEdit}
+          onRecorded={() => revalidator.revalidate()}
+        />
+
+        <EquipmentHireSection
+          companyId={company.id}
+          project={project}
+          suppliers={suppliers ?? []}
+          bills={bills ?? []}
+          canRecord={canEdit}
+          onRecorded={() => revalidator.revalidate()}
         />
           </Stack>
         )}

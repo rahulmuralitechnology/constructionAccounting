@@ -13,4 +13,8 @@ blob-report/
 *.log
 .DS_Store
 release/
-.playwright-mcp/
+recordings/
+apps/desktop/dist-installer/
+demo/roles/
+demo/handover/
+docs/user-manual/

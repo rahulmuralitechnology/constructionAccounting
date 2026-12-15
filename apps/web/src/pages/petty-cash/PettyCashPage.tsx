@@ -11,9 +11,11 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
@@ -36,6 +38,10 @@ import {
   type Project,
 } from '@ledgerworks/domain';
 import { ApiError, createPettyCashFund } from '../../api';
+import {
+  NO_CASH_BANK_LEDGER_TEXT,
+  filterCashAndBankLedgers,
+} from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { SpendingChooserStrip } from '../../components/SpendingChooserStrip';
@@ -51,7 +57,8 @@ export interface PettyCashData {
   sites: DimensionValue[];
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function SummaryStat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
@@ -119,9 +126,23 @@ export function PettyCashPage() {
     {
       field: 'expectedBalancePaise',
       headerName: 'Expected balance',
-      width: 155,
+      width: 190,
       type: 'number',
-      valueFormatter: (value: number) => formatPaise(value),
+      renderCell: ({ row }) =>
+        row.expectedBalancePaise < 0 ? (
+          <Stack
+            direction="row"
+            spacing={0.75}
+            sx={{ alignItems: 'center', justifyContent: 'flex-end', width: '100%' }}
+          >
+            <Typography variant="body2" color="error.main" sx={{ fontWeight: 600 }}>
+              {formatPaise(row.expectedBalancePaise)}
+            </Typography>
+            <Chip size="small" color="error" variant="outlined" label="Due" />
+          </Stack>
+        ) : (
+          formatPaise(row.expectedBalancePaise)
+        ),
     },
     {
       field: 'imprestTopUpNeededPaise',
@@ -308,13 +329,9 @@ function NewPettyCashFundDialog({
   onClose: () => void;
   onCreated: (fundId: string) => void;
 }) {
-  const usedLedgerIds = useMemo(
-    () => new Set(existingFunds.map((f) => f.ledgerId)),
-    [existingFunds],
-  );
   const availableLedgers = useMemo(
-    () => assetLedgers.filter((l) => !usedLedgerIds.has(l.id)),
-    [assetLedgers, usedLedgerIds],
+    () => filterCashAndBankLedgers(assetLedgers),
+    [assetLedgers],
   );
 
   const [name, setName] = useState('');
@@ -323,6 +340,7 @@ function NewPettyCashFundDialog({
     () => availableLedgers.find((l) => isPettyCashLedger(l)) ?? null,
   );
   const [floatText, setFloatText] = useState('');
+  const [allowOverspend, setAllowOverspend] = useState(false);
   const [department, setDepartment] = useState<DimensionValue | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [site, setSite] = useState<DimensionValue | null>(null);
@@ -336,6 +354,7 @@ function NewPettyCashFundDialog({
       custodianId: custodian?.id ?? '',
       ledgerId: ledger?.id ?? '',
       authorizedFloatPaise: parsedFloat,
+      allowOverspend,
       departmentId: department?.id ?? null,
       projectId: project?.id ?? null,
       siteId: site?.id ?? null,
@@ -345,7 +364,6 @@ function NewPettyCashFundDialog({
       custodian: custodian ?? undefined,
       ledger: ledger ?? undefined,
       existingNames: existingFunds.map((f) => f.name),
-      existingLedgerIds: existingFunds.map((f) => f.ledgerId),
     });
     if (Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
@@ -378,8 +396,8 @@ function NewPettyCashFundDialog({
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           <DialogContentText>
-            Assign a dedicated petty cash asset ledger and employee custodian with an authorized
-            imprest float.
+            Assign a petty cash asset ledger and employee or site supervisor custodian with an
+            authorized imprest float. Multiple holders can share one Petty Cash control ledger.
           </DialogContentText>
 
           <TextField
@@ -388,7 +406,7 @@ function NewPettyCashFundDialog({
             value={name}
             onChange={(event) => setName(event.target.value)}
             error={Boolean(errors.name)}
-            helperText={errors.name ?? 'For example, Head Office Petty Cash or Site A Petty Cash'}
+            helperText={errors.name ?? 'For example, Head Office Petty Cash or Ravi — Site A'}
           />
 
           <Autocomplete
@@ -403,7 +421,9 @@ function NewPettyCashFundDialog({
                 label="Custodian"
                 required
                 error={Boolean(errors.custodianId)}
-                helperText={errors.custodianId ?? 'Employee responsible for the physical cash box'}
+                helperText={
+                  errors.custodianId ?? 'Employee or site supervisor holding this petty cash'
+                }
               />
             )}
           />
@@ -411,6 +431,7 @@ function NewPettyCashFundDialog({
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <Autocomplete
               options={availableLedgers}
+              noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
               value={ledger}
               onChange={(_event, next) => setLedger(next)}
               getOptionLabel={(option) => option.name}
@@ -422,7 +443,9 @@ function NewPettyCashFundDialog({
                   label="Petty cash ledger"
                   required
                   error={Boolean(errors.ledgerId)}
-                  helperText={errors.ledgerId}
+                  helperText={
+                    errors.ledgerId ?? 'Multiple holders can share one Petty Cash control ledger.'
+                  }
                 />
               )}
             />
@@ -436,6 +459,16 @@ function NewPettyCashFundDialog({
               sx={{ width: { sm: 210 } }}
             />
           </Stack>
+
+          <FormControlLabel
+            control={
+              <Switch
+                checked={allowOverspend}
+                onChange={(event) => setAllowOverspend(event.target.checked)}
+              />
+            }
+            label="Allow overspend (track due to holder)"
+          />
 
           {(projects.length > 0 || sites.length > 0 || departments.length > 0) && (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>

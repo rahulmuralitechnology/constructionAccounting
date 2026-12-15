@@ -10,12 +10,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  expandAccordion,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
 test.describe('F4.11 Billable expense flag', () => {
   test.describe.configure({ mode: 'serial' });
@@ -24,7 +19,6 @@ test.describe('F4.11 Billable expense flag', () => {
   let accountantApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let client: Party;
   let employee: Party;
   let project: Project;
@@ -52,7 +46,6 @@ test.describe('F4.11 Billable expense flag', () => {
 
     accountant = createUser('billflag-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('billflag-approver', { owner: true });
 
     accountantApi = await login(accountant);
 
@@ -96,23 +89,6 @@ test.describe('F4.11 Billable expense flag', () => {
     });
     expect(empRes.status()).toBe(201);
     employee = (await empRes.json()) as Party;
-
-    for (const docType of ['expense', 'claim'] as const) {
-      const wfRes = await ownerApi.put(`/api/c/${company.id}/approval-workflows/${docType}`, {
-        data: {
-          steps: [
-            {
-              name: `Approver ${docType} sign-off`,
-              approverRole: 'owner',
-              minAmountPaise: null,
-              maxAmountPaise: null,
-              projectId: null,
-            },
-          ],
-        },
-      });
-      expect(wfRes.ok()).toBe(true);
-    }
   });
 
   test.afterAll(async () => {
@@ -176,8 +152,12 @@ test.describe('F4.11 Billable expense flag', () => {
     await expect(appPage.getByLabel('Project')).toHaveText(`${project.code} · ${project.name}`);
     await expect(appPage.getByLabel('Client')).toHaveText(`${client.code} · ${client.name}`);
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
+    await appPage.getByRole('button', { name: 'Post expense' }).click();
+    const postExp1Dialog = appPage.getByRole('dialog', { name: /^Post office expense/ });
+    await postExp1Dialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: new RegExp(bankLedger.name) }).click();
+    await postExp1Dialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
 
     // 2. Ex 11: Record a ₹3,000 non-billable meeting expense (even tagged to the same Project).
     await openCompanySection(appPage, company, 'Office Expenses');
@@ -207,8 +187,12 @@ test.describe('F4.11 Billable expense flag', () => {
       appPage.getByRole('heading', { level: 1, name: /^Office expense EXP-/ }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Billable status')).toHaveText('Non-billable');
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Expense status')).toHaveText('Submitted');
+    await appPage.getByRole('button', { name: 'Post expense' }).click();
+    const postExp2Dialog = appPage.getByRole('dialog', { name: /^Post office expense/ });
+    await postExp2Dialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: new RegExp(bankLedger.name) }).click();
+    await postExp2Dialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
 
     // 3. Record two Pending review office expenses (₹1,800 and ₹950).
     for (const [desc, rupees] of [
@@ -278,57 +262,21 @@ test.describe('F4.11 Billable expense flag', () => {
     ).toBeVisible();
     await expect(appPage.getByLabel('Billable status')).toHaveText('Billable');
     await expect(appPage.getByLabel('Client')).toHaveText(`${client.code} · ${client.name}`);
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
+    await appPage.getByRole('button', { name: 'Post claim' }).click();
+    const postClaimDialog = appPage.getByRole('dialog', { name: /^Post TA\/DA claim/ });
+    await postClaimDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage.getByRole('option', { name: new RegExp(bankLedger.name) }).click();
+    await postClaimDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(postClaimDialog).toHaveCount(0);
+    await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
   });
 
   test('excludes Ex 11 ₹3,000 non-billable meeting expense from billable cost list and classifies pending-review items', async ({
     appPage,
   }) => {
-    // 1. Approve submitted items as approver.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-
-    for (let i = 0; i < 3; i += 1) {
-      await appPage
-        .getByRole('grid', { name: 'Approval inbox' })
-        .getByRole('row')
-        .nth(1)
-        .getByRole('gridcell')
-        .nth(2)
-        .click();
-      const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
-      await expect(drawer).toBeVisible();
-      await drawer.getByRole('link', { name: 'Open full document page' }).click();
-      await expect(drawer).toHaveCount(0);
-      await appPage.getByRole('button', { name: 'Approve', exact: true }).click();
-      const approveDialog = appPage.getByRole('dialog', { name: /^Approve / });
-      await approveDialog.getByRole('button', { name: 'Approve', exact: true }).click();
-      await expect(appPage.getByLabel('Approval status')).toHaveText('Approved');
-      await openCompanySection(appPage, company, 'Approvals');
-    }
-    await expect(appPage.getByText('No entries are waiting for approval.')).toBeVisible();
-
-    // 2. Post both approved office expenses (₹8,500 billable & ₹3,000 non-billable) as accountant.
-    await signOutUi(appPage);
     await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Office Expenses');
 
-    for (const desc of ['Site soil and cube testing', 'Internal team review meeting']) {
-      await appPage
-        .getByRole('grid', { name: 'Office expenses' })
-        .getByRole('row', { name: new RegExp(desc) })
-        .click();
-      await appPage.getByRole('button', { name: 'Post expense' }).click();
-      const postDialog = appPage.getByRole('dialog', { name: /^Post office expense/ });
-      await postDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
-      await appPage.getByRole('option', { name: new RegExp(bankLedger.name) }).click();
-      await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
-      await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
-      await openCompanySection(appPage, company, 'Office Expenses');
-    }
-
-    // 3. Open Costs to Bill Client -> verify Ex 11 exclusion and pending review workflow.
+    // Open Costs to Bill Client -> verify Ex 11 exclusion and pending review workflow.
     await openCompanySection(appPage, company, 'Costs to Bill Client');
 
     // Billable total = ₹8,500 + ₹4,200 = ₹12,700; Pending review = ₹1,800 + ₹950 = ₹2,750.

@@ -154,8 +154,7 @@ export function McpConnectionsPage() {
             <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               Connect any AI agent over Model Context Protocol (MCP) to query live SAAMS Accountings
-              accounts, project budgets, bills, taxes, and workflow rules using your own
-              permissions.
+              accounts, project budgets, bills, and invoices using your own permissions.
             </Typography>
           </Box>
           <Button

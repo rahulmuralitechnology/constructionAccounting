@@ -35,7 +35,6 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
 
@@ -43,9 +42,9 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
   let icici: BankAccount;
   let cement: Ledger;
   let bankCharges: Ledger;
-  let creditors: Ledger;
   let revenue: Ledger;
   let debtors: Ledger;
+  let creditors: Ledger;
   let supplier: Party;
   let customer: Party;
   let payment1: Payment;
@@ -69,9 +68,7 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     company = await createCompanyViaApi(ownerApi, 'Bank Reconciliation');
     accountant = createUser('rec-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('rec-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const createLedger = async (name: string, nature: string, exact = false) => {
       const res = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -82,9 +79,9 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     };
     cement = await createLedger('Cement purchases', 'expense');
     bankCharges = await createLedger('Bank Charges', 'expense', true);
-    creditors = await createLedger('Sundry creditors', 'liability');
     revenue = await createLedger('Contract revenue', 'income');
     debtors = await createLedger('Sundry debtors', 'asset');
+    creditors = await createLedger('Sundry creditors', 'liability');
 
     const createAccount = async (payload: Record<string, unknown>) => {
       const res = await accountantApi.post(`/api/c/${company.id}/bank-accounts`, {
@@ -141,18 +138,12 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     });
     expect(billRes.status()).toBe(201);
     const bill = (await billRes.json()) as Bill;
-    const submittedBill = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
-    ).json()) as Bill;
-    const approvedBill = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedBill.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approvedBill.status()).toBe(200);
     const postedBill = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-      data: { payableLedgerId: creditors.id, taxLedgerId: null },
+      data: { payableLedgerId: creditors.id, taxLedgerId: null, tdsLedgerId: null },
     });
-    expect(postedBill.status()).toBe(200);
+    expect(postedBill.status(), await postedBill.text()).toBe(200);
+    const loadedBill = (await postedBill.json()) as Bill;
+    expect(loadedBill.status).toBe('posted');
 
     const paymentRes = await accountantApi.post(`/api/c/${company.id}/payments`, {
       data: {
@@ -193,18 +184,10 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     });
     expect(invRes.status()).toBe(201);
     const invoice = (await invRes.json()) as Invoice;
-    const submittedInv = (await (
-      await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/submit`)
-    ).json()) as Invoice;
-    const approvedInv = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedInv.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approvedInv.status()).toBe(200);
     const postedInv = await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/post`, {
-      data: { receivableLedgerId: debtors.id, taxLedgerId: null },
+      data: { receivableLedgerId: debtors.id, taxLedgerId: null, retentionLedgerId: null },
     });
-    expect(postedInv.status()).toBe(200);
+    expect(postedInv.status(), await postedInv.text()).toBe(200);
 
     const receiptRes = await accountantApi.post(`/api/c/${company.id}/receipts`, {
       data: {
@@ -226,7 +209,6 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('Ex 17 — matches ₹24,000 statement line to payment voucher; keeps unmatched ₹590 line visible until adjusted', async ({

@@ -459,7 +459,12 @@ function TemplateEditor({
                 </Typography>
                 <FormGroup>
                   <Grid container spacing={1}>
-                    {DOCUMENT_TEMPLATE_FIELD_OPTIONS.map((option) => (
+                    {DOCUMENT_TEMPLATE_FIELD_OPTIONS.filter(
+                      (option) =>
+                        option.key !== 'showPlaceOfSupply' &&
+                        option.key !== 'showGstin' &&
+                        option.key !== 'showPan',
+                    ).map((option) => (
                       <Grid key={option.key} size={{ xs: 12, sm: 6 }}>
                         <FormControlLabel
                           control={
@@ -652,16 +657,7 @@ function TemplatePreviewCard({
                 <Typography variant="caption" color="text.secondary" display="block">
                   Code: {company.code}
                 </Typography>
-                {draft.fields.showGstin && (
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    GSTIN: 27AAACS1234F1Z5
-                  </Typography>
-                )}
-                {draft.fields.showPan && (
-                  <Typography variant="caption" color="text.secondary" display="block">
-                    PAN: AAACS1234F
-                  </Typography>
-                )}
+                {/* Company GSTIN & PAN hidden while tax is disabled */}
               </Box>
               <Box sx={{ textAlign: 'right' }}>
                 <Typography variant="subtitle1" color="primary.main" fontWeight={700}>
@@ -696,16 +692,7 @@ function TemplatePreviewCard({
                   <Typography variant="caption" color="text.secondary">
                     {partyRole}: <strong>{partyName}</strong>
                   </Typography>
-                  {draft.fields.showGstin && documentType !== 'expense_claim' && (
-                    <Typography variant="caption" color="text.secondary">
-                      Party GSTIN: 27AAACM9876E1Z2
-                    </Typography>
-                  )}
-                  {draft.fields.showPan && documentType !== 'expense_claim' && (
-                    <Typography variant="caption" color="text.secondary">
-                      Party PAN: AAACM9876E
-                    </Typography>
-                  )}
+                  {/* Party GSTIN & PAN hidden while tax is disabled */}
                 </>
               )}
               {draft.fields.showProject && (
@@ -718,13 +705,6 @@ function TemplatePreviewCard({
                   Site: Sector 4 Pier Yard
                 </Typography>
               )}
-              {draft.fields.showPlaceOfSupply &&
-                documentType !== 'voucher' &&
-                documentType !== 'expense_claim' && (
-                  <Typography variant="caption" color="text.secondary">
-                    Place of supply: Maharashtra (27) · Intra-state
-                  </Typography>
-                )}
             </Stack>
 
             {draft.headerNote.trim() && (

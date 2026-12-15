@@ -1,7 +1,7 @@
-import { todayInIndia, validateApprovalSteps, type Bill } from '@ledgerworks/domain';
+import { todayInIndia } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { randomDigits } from '../support/companies';
-import { openCompanyCard, signInUi, signOutUi } from '../support/ui';
+import { signInUi } from '../support/ui';
 import { startChapterRecording } from './recorder';
 import { createAndPostBillViaApi, openRoute, seedCompanyFixtures } from './seed';
 
@@ -10,7 +10,7 @@ function toDmy(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-test.describe('Chapters 16-19: Banking, Reconciliation, Approvals & General Ledger Vouchers', () => {
+test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers', () => {
   test.skip(({ target }) => target !== 'web', 'Recorded in headed web project.');
   test.describe.configure({ timeout: 240_000 });
 
@@ -201,142 +201,6 @@ test.describe('Chapters 16-19: Banking, Reconciliation, Approvals & General Ledg
     }
   });
 
-  test('Chapter 18: Approvals, Workflows & Locked-Entry Edit Requests', async ({ playwright }) => {
-    const fx = await seedCompanyFixtures(playwright, 'Ch18Approvals');
-    const billRes = await fx.acctApi.post(`/api/c/${fx.company.id}/bills`, {
-      data: {
-        partyId: fx.supplier.id,
-        supplierInvoiceNumber: `PB-APR-${randomDigits(4)}`,
-        invoiceDate: todayInIndia(),
-        dueDate: todayInIndia(),
-        placeOfSupply: '27',
-        supplierGstin: '',
-        inputTaxEligible: true,
-        narration: 'Approval loop demo',
-        lines: [
-          {
-            description: 'Sand load',
-            ledgerId: fx.materialPurchases.id,
-            quantityMilli: 1000,
-            ratePaise: 75_000,
-            taxRate: 0,
-          },
-        ],
-      },
-    });
-    expect(billRes.status()).toBe(201);
-    const bill = (await billRes.json()) as Bill;
-    const subRes = await fx.acctApi.post(`/api/c/${fx.company.id}/bills/${bill.id}/submit`);
-    expect(subRes.status()).toBe(200);
-    const submitted = (await subRes.json()) as Bill;
-
-    const rec = await startChapterRecording(playwright, {
-      id: 'ch18-approvals-edit-requests',
-      number: 18,
-      title: 'Approvals, Workflows & Locked-Entry Edit Requests',
-      category: 'Controls & GL',
-      routes: ['/c/:id/approvals', '/c/:id/approval-workflows', '/owner-approvals'],
-    });
-    const { page } = rec;
-
-    try {
-      await rec.step(
-        'negative',
-        'Accountant 403 on approve, blank return comment blocked & > 5 workflow steps rejected',
-        'Accountants receive 403 on approval decisions, blank return comments are refused, and workflows allow at most 5 steps.',
-        async () => {
-          const forbidden = await fx.acctApi.post(
-            `/api/c/${fx.company.id}/approvals/${submitted.approval!.id}/decisions`,
-            { data: { decision: 'approve', comment: 'Unauthorized' } },
-          );
-          expect(forbidden.status()).toBe(403);
-
-          const badSteps = validateApprovalSteps(
-            Array.from({ length: 6 }, (_, i) => ({
-              name: `Step ${i + 1}`,
-              approverRole: 'owner',
-              minAmountPaise: null,
-              maxAmountPaise: null,
-              projectId: null,
-            })),
-          );
-          expect(badSteps.steps).toBeTruthy();
-
-          await signInUi(page, fx.owner);
-          await openCompanyCard(page, fx.company);
-          await openRoute(page, `/c/${fx.company.id}/approval-workflows`);
-          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-
-          await openRoute(page, `/owner-approvals`);
-          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-
-          await openRoute(page, `/c/${fx.company.id}/approvals`);
-          await openRoute(page, `/c/${fx.company.id}/bills/${bill.id}`);
-          await page.getByRole('button', { name: 'Return for correction' }).click();
-          const retDlg = page.getByRole('dialog', { name: 'Return bill for correction' });
-          await retDlg.getByRole('button', { name: 'Return' }).click();
-          await expect(retDlg).toContainText(/Say what needs to be corrected/i);
-          await retDlg.getByLabel('Comment').fill('Check supplier quantity');
-          await retDlg.getByRole('button', { name: 'Return' }).click();
-          await expect(retDlg).toBeHidden();
-        },
-      );
-
-      await rec.step(
-        'positive',
-        'Accountant resubmits, Owner approves & posts, then Accountant raises Edit Request',
-        'After fixing and resubmitting, Owner posts the bill; Accountant sees why it is locked and submits an Edit Request.',
-        async () => {
-          await fx.acctApi.post(`/api/c/${fx.company.id}/bills/${bill.id}/submit`);
-          const reloaded = (await (
-            await fx.acctApi.get(`/api/c/${fx.company.id}/bills/${bill.id}`)
-          ).json()) as Bill;
-          await fx.ownerApi.post(
-            `/api/c/${fx.company.id}/approvals/${reloaded.approval!.id}/decisions`,
-            { data: { decision: 'approve', comment: 'Approved' } },
-          );
-          await fx.ownerApi.post(`/api/c/${fx.company.id}/bills/${bill.id}/post`, {
-            data: { payableLedgerId: fx.tradePayables.id, taxLedgerId: null, tdsLedgerId: null },
-          });
-
-          await signOutUi(page);
-          await signInUi(page, fx.accountant);
-          await openRoute(page, `/c/${fx.company.id}/bills/${bill.id}`);
-          await expect(page.getByText(/Why can’t I edit this directly\?/)).toBeVisible();
-          await page.getByRole('button', { name: 'Request edit' }).click();
-          const reqDlg = page.getByRole('dialog', {
-            name: new RegExp(`Request edit for ${bill.supplierInvoiceNumber}`),
-          });
-          await reqDlg.getByLabel(/^Reason for edit/).fill('Quantity typo');
-          await reqDlg.getByLabel(/^Requested changes/).fill('Change qty from 1 to 2 units');
-          await reqDlg.getByRole('button', { name: 'Submit edit request' }).click();
-          await expect(reqDlg).toHaveCount(0);
-        },
-      );
-
-      await rec.step(
-        'edge',
-        'Owner approves Edit Request cleanly inside Edit Requests panel',
-        'Owner reviews and approves the Edit Request, enabling a single audited Cancel & Fix amendment cycle.',
-        async () => {
-          await signOutUi(page);
-          await signInUi(page, fx.owner);
-          await openCompanyCard(page, fx.company);
-          await openRoute(page, `/c/${fx.company.id}/bills/${bill.id}`);
-          await page.getByRole('button', { name: 'Approve edit request' }).click();
-          const decDlg = page.getByRole('dialog', { name: 'Approve edit request?' });
-          await decDlg.getByLabel('Comment (optional)').fill('Approved for quantity fix');
-          await decDlg.getByRole('button', { name: 'Approve edit request' }).click();
-          await expect(decDlg).toHaveCount(0);
-        },
-      );
-    } finally {
-      await fx.acctApi.dispose();
-      await fx.ownerApi.dispose();
-      await rec.finish();
-    }
-  });
-
   test('Chapter 19: Chart of Accounts, Ledgers, Dimensions & Manual Vouchers', async ({
     playwright,
   }) => {
@@ -424,7 +288,7 @@ test.describe('Chapters 16-19: Banking, Reconciliation, Approvals & General Ledg
           await lines.getByLabel('Credit for line 2').fill('5000.50');
           await expect(page.getByRole('status', { name: 'Plain-English summary' })).toBeVisible();
           await page.getByRole('button', { name: 'Post voucher' }).click();
-          await expect(page.getByLabel('Status', { exact: true })).toHaveText('Confirmed');
+          await expect(page.getByLabel('Status')).toHaveText('Confirmed');
           await expect(page.getByRole('button', { name: 'Cancel & Fix Entry' })).toBeVisible();
         },
       );

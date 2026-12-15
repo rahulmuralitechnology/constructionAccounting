@@ -26,9 +26,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import {
   COMPANY_ROLES,
-  formatPaise,
   roleLabel,
-  rupeesToPaise,
   type CompanyRole,
   type CompanySummary,
   type ManagedUser,
@@ -59,7 +57,6 @@ export function UserPage() {
   const revalidator = useRevalidator();
   const [companyId, setCompanyId] = useState('');
   const [role, setRole] = useState<CompanyRole | ''>('');
-  const [approvalLimitRupees, setApprovalLimitRupees] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,25 +87,14 @@ export function UserPage() {
       setError('Choose a company and a role.');
       return;
     }
-    const trimmedLimit = approvalLimitRupees.trim();
-    let approvalLimitPaise: number | null = null;
-    if (trimmedLimit !== '') {
-      const parsedPaise = rupeesToPaise(trimmedLimit);
-      if (Number.isNaN(parsedPaise) || parsedPaise < 0) {
-        setError('Enter a valid non-negative approval limit in rupees.');
-        return;
-      }
-      approvalLimitPaise = parsedPaise;
-    }
     const company = companies.find((option) => option.id === companyId);
     const done = await run(
-      () => setMembership(user.id, companyId, role, approvalLimitPaise),
+      () => setMembership(user.id, companyId, role),
       `${user.displayName} is now ${roleLabel(role)} for ${company?.legalName ?? 'the company'}.`,
     );
     if (done) {
       setCompanyId('');
       setRole('');
-      setApprovalLimitRupees('');
     }
   }
 
@@ -168,7 +154,6 @@ export function UserPage() {
                   <TableRow>
                     <TableCell>Company</TableCell>
                     <TableCell>Role</TableCell>
-                    <TableCell align="right">Approval limit</TableCell>
                     {canEditAccess && (
                       <TableCell align="right" sx={{ position: 'relative' }}>
                         <Box component="span" sx={visuallyHidden}>
@@ -181,7 +166,7 @@ export function UserPage() {
                 <TableBody>
                   {user.memberships.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} sx={{ color: 'text.secondary' }}>
+                      <TableCell colSpan={canEditAccess ? 3 : 2} sx={{ color: 'text.secondary' }}>
                         No company access yet.
                       </TableCell>
                     </TableRow>
@@ -192,11 +177,6 @@ export function UserPage() {
                         {membership.companyName} ({membership.companyCode})
                       </TableCell>
                       <TableCell>{roleLabel(membership.role)}</TableCell>
-                      <TableCell align="right">
-                        {typeof membership.approvalLimitPaise === 'number'
-                          ? formatPaise(membership.approvalLimitPaise)
-                          : 'No limit'}
-                      </TableCell>
                       {canEditAccess && (
                         <TableCell align="right">
                           <IconButton
@@ -254,16 +234,6 @@ export function UserPage() {
                   </MenuItem>
                 ))}
               </TextField>
-              <TextField
-                label="Approval limit (₹)"
-                value={approvalLimitRupees}
-                onChange={(event) => setApprovalLimitRupees(event.target.value)}
-                placeholder="No limit"
-                slotProps={{
-                  htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                }}
-                sx={{ width: { sm: 180 } }}
-              />
               <Button type="submit" variant="outlined" disabled={busy} sx={{ height: 56 }}>
                 Save access
               </Button>
@@ -342,14 +312,17 @@ export function UserPage() {
   );
 }
 
-
-
-// Pixel strings, not numbers: in MUI's sx a bare 1 means 100%, which made this label full-width.
 const visuallyHidden = {
   position: 'absolute',
-  width: '1px',
-  height: '1px',
+  left: 0,
+  top: 0,
+  width: 1,
+  height: 1,
+  p: 0,
+  m: 0,
+  border: 0,
   overflow: 'hidden',
   clip: 'rect(0 0 0 0)',
+  clipPath: 'inset(50%)',
   whiteSpace: 'nowrap',
 } as const;

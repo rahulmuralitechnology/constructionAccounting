@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
-import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   accountingPeriods,
@@ -30,8 +30,10 @@ import {
   isVoucherDirectlyInProjectScope,
   partyLabel,
   missingDimensions,
+  partySide,
   type CompanySummary,
   type LineDimensions,
+  type PartyAccountSide,
   formatVoucherNumber,
   reversalLines,
   reversalNarration,
@@ -44,14 +46,13 @@ import {
   voucherTotals,
   type Voucher,
   type VoucherInput,
+  type VoucherPartyBalance,
   type VoucherSummary,
   voucherTypeLabel,
   type NumberingRuleInput,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
-import { latestRequest } from '../approvals/engine';
-import { findVoucherBillLockInTx } from '../client-bills/lock';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
@@ -70,8 +71,6 @@ const ruleBody = z.object({
   padding: z.number().default(Number.NaN),
   nextNumber: z.number().default(Number.NaN),
 });
-
-const lateEntryBody = z.object({ reason: z.string().max(2000).default('') });
 
 const reversalBody = z.object({
   reversalDate: z.string().max(30).default(''),
@@ -124,7 +123,7 @@ const toSummary = (row: VoucherRow, totalPaise: number): VoucherSummary => ({
 export async function loadVoucher(
   tx: Transaction,
   voucherId: string,
-  options?: { newlyCreatedDraft?: boolean },
+  options?: { newlyCreatedDraft?: boolean; includePartyBalances?: boolean },
 ): Promise<Voucher | null> {
   const [row] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
   if (!row) return null;
@@ -132,6 +131,7 @@ export async function loadVoucher(
     .select({
       line: voucherLines,
       ledgerName: ledgers.name,
+      ledgerNature: ledgers.nature,
       partyCode: parties.code,
       partyName: parties.name,
     })
@@ -153,9 +153,109 @@ export async function loadVoucher(
       partyName: partyCode && partyName ? partyLabel({ code: partyCode, name: partyName }) : null,
     })),
   );
+
+  let partyBalances: VoucherPartyBalance[] | undefined;
+  if (
+    options?.includePartyBalances !== false &&
+    (row.type === 'receipt' || row.type === 'payment')
+  ) {
+    const grouped = new Map<
+      string,
+      {
+        partyId: string;
+        partyName: string;
+        side: PartyAccountSide;
+        voucherDebitPaise: number;
+        voucherCreditPaise: number;
+      }
+    >();
+    rows.forEach(({ line, ledgerNature }, index) => {
+      if (!line.partyId) return;
+      const side = partySide(ledgerNature);
+      if (side !== 'receivable' && side !== 'payable') return;
+      const key = `${line.partyId}:${side}`;
+      const resolvedPartyName = lines[index]?.partyName ?? line.partyId;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.voucherDebitPaise += line.debitPaise;
+        existing.voucherCreditPaise += line.creditPaise;
+      } else {
+        grouped.set(key, {
+          partyId: line.partyId,
+          partyName: resolvedPartyName,
+          side,
+          voucherDebitPaise: line.debitPaise,
+          voucherCreditPaise: line.creditPaise,
+        });
+      }
+    });
+
+    if (grouped.size > 0) {
+      const partyIds = [...new Set([...grouped.values()].map((item) => item.partyId))];
+      const cutoffCondition =
+        row.status !== 'posted'
+          ? undefined
+          : and(
+              ne(vouchers.id, row.id),
+              sql`(
+                coalesce(${vouchers.postedAt}, '1970-01-01T00:00:00Z'::timestamptz),
+                ${vouchers.voucherDate},
+                coalesce(${vouchers.number}, ''),
+                ${vouchers.id}
+              ) < (
+                coalesce((select v2.posted_at from vouchers v2 where v2.id = ${row.id}::uuid), '1970-01-01T00:00:00Z'::timestamptz),
+                ${row.voucherDate}::date,
+                ${row.number ?? ''}::text,
+                ${row.id}::uuid
+              )`,
+            );
+      const priorRows = await tx
+        .select({
+          partyId: voucherLines.partyId,
+          ledgerNature: ledgers.nature,
+          netPaise: sql<number>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`.mapWith(
+            Number,
+          ),
+        })
+        .from(voucherLines)
+        .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+        .innerJoin(ledgers, eq(ledgers.id, voucherLines.ledgerId))
+        .where(
+          and(
+            inArray(voucherLines.partyId, partyIds),
+            eq(vouchers.status, 'posted'),
+            inArray(ledgers.nature, ['asset', 'liability']),
+            cutoffCondition,
+          ),
+        )
+        .groupBy(voucherLines.partyId, ledgers.nature);
+
+      const oldBalanceByKey = new Map<string, number>();
+      for (const prior of priorRows) {
+        if (!prior.partyId) continue;
+        const side = partySide(prior.ledgerNature);
+        const key = `${prior.partyId}:${side}`;
+        oldBalanceByKey.set(key, (oldBalanceByKey.get(key) ?? 0) + prior.netPaise);
+      }
+
+      partyBalances = [...grouped.entries()].map(([key, item]) => {
+        const oldBalancePaise = oldBalanceByKey.get(key) ?? 0;
+        return {
+          partyId: item.partyId,
+          partyName: item.partyName,
+          side: item.side,
+          oldBalancePaise,
+          voucherDebitPaise: item.voucherDebitPaise,
+          voucherCreditPaise: item.voucherCreditPaise,
+          newBalancePaise: oldBalancePaise + item.voucherDebitPaise - item.voucherCreditPaise,
+        };
+      });
+    }
+  }
+
   const link = { id: vouchers.id, number: vouchers.number };
-  const [reversalOf, reversedBy, approval] = options?.newlyCreatedDraft
-    ? [null, null, null]
+  const [reversalOf, reversedBy] = options?.newlyCreatedDraft
+    ? [null, null]
     : await Promise.all([
         row.reversalOfId
           ? tx
@@ -169,7 +269,6 @@ export async function loadVoucher(
           .from(vouchers)
           .where(eq(vouchers.reversalOfId, row.id))
           .then((r) => r[0] ?? null),
-        latestRequest(tx, 'journal', row.id),
       ]);
   return {
     ...toSummary(row, voucherTotals(lines).debit),
@@ -178,17 +277,7 @@ export async function loadVoucher(
     updatedAt: row.updatedAt.toISOString(),
     reversalOf,
     reversedBy,
-    lateEntry:
-      row.lateEntryReason && row.lateEntryRequestedBy && row.lateEntryRequestedAt
-        ? {
-            reason: row.lateEntryReason,
-            requestedBy: row.lateEntryRequestedBy,
-            requestedAt: row.lateEntryRequestedAt.toISOString(),
-            approvedBy: row.lateEntryApprovedBy,
-            approvedAt: row.lateEntryApprovedAt?.toISOString() ?? null,
-          }
-        : null,
-    approval,
+    ...(partyBalances ? { partyBalances } : {}),
   };
 }
 
@@ -478,28 +567,6 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
     }
   });
 
-  /** Submits a draft voucher into the journal approval workflow (e.g. when over an approval limit). */
-  app.post(
-    '/c/:companyId/vouchers/:voucherId/submit',
-    allowed('create'),
-    async (request, reply) => {
-      const params = voucherParams.safeParse(request.params);
-      if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
-      const companyId = request.company!.id;
-      try {
-        return await withCompany(db, companyId, (tx) =>
-          submitDraftVoucherInTx(tx, companyId, params.data.voucherId, request.auth!.user),
-        );
-      } catch (error) {
-        if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
-        if (error instanceof PostingError) {
-          return send(reply, error.status, error.code, error.message);
-        }
-        throw error;
-      }
-    },
-  );
-
   /** Posting checks the voucher and gives it the next number of its series. */
   app.post('/c/:companyId/vouchers/:voucherId/post', allowed('post'), async (request, reply) => {
     const params = voucherParams.safeParse(request.params);
@@ -561,8 +628,6 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
             'Only posted vouchers can be reversed. Edit or delete the draft instead.',
           );
         }
-        const billLock = await findVoucherBillLockInTx(tx, request.company!.role, original.id);
-        if (billLock) throw new PostingError(409, billLock.code, billLock.message);
         if (original.reversalOfId) {
           throw new PostingError(
             409,
@@ -652,77 +717,6 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
       return postingFailure(reply, error, attempt.number);
     }
   });
-
-  /** Records why a draft is being posted into a closed month, which allows it to be posted. */
-  app.post(
-    '/c/:companyId/vouchers/:voucherId/late-entry',
-    allowed('post'),
-    async (request, reply) => {
-      const params = voucherParams.safeParse(request.params);
-      if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
-      const reason = (lateEntryBody.safeParse(request.body).data?.reason ?? '').trim();
-      if (reason.length < 10) {
-        const message = 'Say why this entry is late (at least 10 characters).';
-        return invalid(reply, { reason: message, form: message });
-      }
-      const companyId = request.company!.id;
-      const actor = request.auth!.user;
-      try {
-        return await withCompany(db, companyId, async (tx) => {
-          const voucher = await lockDraft(tx, params.data.voucherId, 'edited');
-          const [period] = await tx
-            .select({ label: accountingPeriods.label, status: accountingPeriods.status })
-            .from(accountingPeriods)
-            .where(
-              and(
-                lte(accountingPeriods.startDate, voucher.voucherDate),
-                gte(accountingPeriods.endDate, voucher.voucherDate),
-              ),
-            );
-          if (period?.status === 'closed') {
-            throw new PostingError(
-              409,
-              'YEAR_CLOSED',
-              lockedPeriodMessage(period.label, formatIsoDate(voucher.voucherDate)),
-            );
-          }
-          if (!period || period.status === 'open') {
-            throw new PostingError(
-              409,
-              'PERIOD_NOT_CLOSED',
-              'The month is open, so the voucher can be posted without a late entry.',
-            );
-          }
-          await tx
-            .update(vouchers)
-            .set({
-              lateEntryReason: reason,
-              lateEntryRequestedBy: actor.displayName,
-              lateEntryRequestedById: actor.id,
-              lateEntryRequestedAt: new Date(),
-              lateEntryApprovedBy: actor.displayName,
-              lateEntryApprovedAt: new Date(),
-              updatedAt: new Date(),
-            })
-            .where(eq(vouchers.id, voucher.id));
-          await recordAudit(tx, {
-            companyId,
-            entityType: 'voucher',
-            entityId: voucher.id,
-            action: 'edit',
-            actor,
-            summary: `Late entry allowed: ${reason}`,
-          });
-          return (await loadVoucher(tx, voucher.id))!;
-        });
-      } catch (error) {
-        if (error instanceof PostingError) {
-          return send(reply, error.status, error.code, error.message);
-        }
-        throw error;
-      }
-    },
-  );
 
   app.get('/c/:companyId/vouchers/:voucherId/history', allowed('view'), async (request, reply) => {
     const params = voucherParams.safeParse(request.params);
@@ -902,6 +896,9 @@ async function lockDraft(tx: Transaction, voucherId: string, verb: 'edited' | 'd
       `Posted vouchers cannot be ${verb}. Reverse the voucher instead.`,
     );
   }
+  if (voucher.status !== 'draft') {
+    throw new PostingError(409, 'CONFLICT', `Only draft vouchers can be ${verb}.`);
+  }
   return voucher;
 }
 
@@ -960,7 +957,11 @@ async function validateLinesAndDimensionsForPosting(
   return { lines: orderedLines, debitTotalPaise: debit, ledgerById };
 }
 
-async function validatePeriodAndYearForPosting(tx: Transaction, voucher: VoucherRow) {
+async function validatePeriodAndYearForPosting(
+  tx: Transaction,
+  voucher: VoucherRow,
+  options: { system?: boolean } = {},
+) {
   const [period] = await tx
     .select({ label: accountingPeriods.label, status: accountingPeriods.status })
     .from(accountingPeriods)
@@ -977,7 +978,7 @@ async function validatePeriodAndYearForPosting(tx: Transaction, voucher: Voucher
       lockedPeriodMessage(period.label, formatIsoDate(voucher.voucherDate)),
     );
   }
-  if (period && period.status !== 'open' && !voucher.lateEntryApprovedAt) {
+  if (period && period.status !== 'open' && !options.system) {
     throw new PostingError(
       422,
       'PERIOD_CLOSED',
@@ -995,49 +996,6 @@ async function validatePeriodAndYearForPosting(tx: Transaction, voucher: Voucher
   return year;
 }
 
-export async function submitDraftVoucherInTx(
-  tx: Transaction,
-  companyId: string,
-  voucherId: string,
-  actor: AuthUser,
-): Promise<Voucher> {
-  const [voucher] = await tx
-    .select()
-    .from(vouchers)
-    .where(eq(vouchers.id, voucherId))
-    .for('update');
-  if (!voucher) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
-  if (voucher.status === 'approved') return (await loadVoucher(tx, voucher.id))!;
-  if (voucher.status === 'posted') {
-    throw new PostingError(
-      409,
-      'CONFLICT',
-      'This voucher is already posted.',
-    );
-  }
-  const { lines } = await validateLinesAndDimensionsForPosting(tx, voucher);
-  if (!voucher.reversalOfId) {
-    const closedBlock = await findClosedCostBlockInTx(tx, { pairs: lines });
-    if (closedBlock) {
-      throw new PostingError(409, closedBlock.code, closedBlock.message);
-    }
-  }
-  await validatePeriodAndYearForPosting(tx, voucher);
-  await tx
-    .update(vouchers)
-    .set({ status: 'approved', updatedAt: new Date() })
-    .where(eq(vouchers.id, voucher.id));
-  await recordAudit(tx, {
-    companyId,
-    entityType: 'voucher',
-    entityId: voucher.id,
-    action: 'submit',
-    actor,
-    summary: 'Marked ready to post',
-  });
-  return (await loadVoucher(tx, voucher.id))!;
-}
-
 const devicePostPayloadSchema = z.object({
   number: z.string().trim().min(1).max(64),
   postedAt: z.string().datetime().optional(),
@@ -1045,7 +1003,7 @@ const devicePostPayloadSchema = z.object({
 
 /**
  * Replays an offline `voucher.post` command from an approved desktop device, validating role,
- * cashier petty-cash rules, approval limits, balanced lines, dimensions, and open periods while
+ * cashier petty-cash rules, balanced lines, dimensions, and open periods while
  * keeping the device-assigned voucher number without advancing the server's central series.
  */
 export async function postVoucherFromDeviceInTx(
@@ -1080,6 +1038,13 @@ export async function postVoucherFromDeviceInTx(
       return (await loadVoucher(tx, voucher.id))!;
     }
     throw new PostingError(409, 'VOUCHER_ALREADY_POSTED', 'This voucher is already posted.');
+  }
+  if (voucher.status !== 'draft') {
+    throw new PostingError(
+      409,
+      'CONFLICT',
+      'Only draft vouchers can be posted from an offline device.',
+    );
   }
 
   const { lines, ledgerById } = await validateLinesAndDimensionsForPosting(
@@ -1166,11 +1131,14 @@ export async function postDraft(
   options: { system?: boolean } = {},
 ) {
   await validateLinesAndDimensionsForPosting(tx, voucher, options);
-  const year = await validatePeriodAndYearForPosting(tx, voucher);
+  const year = await validatePeriodAndYearForPosting(tx, voucher, options);
   const series = await lockSeries(tx, year, voucher.type);
   const number = formatVoucherNumber(series);
   attempt.number = number;
   await advanceSeries(tx, series);
+  if (options.system) {
+    await tx.execute(sql`select set_config('app.system_posting', 'true', true)`);
+  }
   await tx
     .update(vouchers)
     .set({ status: 'posted', number, postedAt: new Date(), updatedAt: new Date() })

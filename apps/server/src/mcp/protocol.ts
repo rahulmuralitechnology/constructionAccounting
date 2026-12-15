@@ -84,7 +84,7 @@ const MCP_PROMPTS = [
   {
     name: 'month-end-close-check',
     description:
-      'Verify open period close checklist items, pending approvals, GST/TDS summaries, and overdue items before closing a month.',
+      'Verify open period close checklist items, GST/TDS summaries, and overdue items before closing a month.',
     arguments: [
       {
         name: 'companyNameOrId',
@@ -354,7 +354,7 @@ export async function dispatchMcpMessage(
           'financial-health-check': `Use list_companies, get_trial_balance, get_profit_and_loss, get_balance_sheet, and get_cash_and_bank to summarize financial health in INR.${companyHint}`,
           'project-cost-review': `Use list_companies, list_projects, get_project_overview, and list_billable_costs_and_materials to review budget vs actuals, overruns, unbilled costs, and margin.${projectHint}`,
           'party-statement-review': `Use list_companies, list_parties, get_party_ledger, and get_ageing_report to review payables and receivables separately (never auto-offset) plus TDS/retention.${partyHint}`,
-          'month-end-close-check': `Use list_companies, list_financial_years, get_period_close_status, list_approvals_and_notifications, and get_tax_and_tds_summary to verify readiness for monthly soft close.${companyHint}`,
+          'month-end-close-check': `Use list_companies, list_financial_years, get_period_close_status, list_notifications, and get_tax_and_tds_summary to verify readiness for monthly soft close.${companyHint}`,
         };
 
         return jsonRpcResult(id, {

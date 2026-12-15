@@ -157,7 +157,7 @@ export function PeriodClosePage() {
           <Alert severity="info" role="status" aria-label="Checklist status">
             {period.label} was closed by {close.closedBy}
             {close.closedAt ? ` on ${formatIsoDate(close.closedAt.slice(0, 10))}` : ''}. Vouchers
-            dated in it need an approved late entry, or an administrator must reopen the month.
+            dated in it cannot be posted until an administrator reopens the month.
           </Alert>
         )}
 

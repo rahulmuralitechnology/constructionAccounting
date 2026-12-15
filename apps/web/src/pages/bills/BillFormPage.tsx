@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Accordion from '@mui/material/Accordion';
@@ -9,7 +9,7 @@ import AlertTitle from '@mui/material/AlertTitle';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
+// import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -39,25 +39,23 @@ import {
   dueDateFor,
   formatPaise,
   formatQuantity,
-  formatTaxRateBp,
-  GST_RATES,
-  gstinStateMismatchHint,
-  INDIAN_STATES,
-  isInterState,
+  // formatTaxRateBp,
+  // GST_RATES,
+  // isInterState,
   lineAmount,
   materialLabel,
-  normalizeGstin,
+  // normalizeGstin,
   parseQuantity,
-  parseTdsRate,
+  // parseTdsRate,
   partyLabel,
   PAYMENT_MODES,
   paymentReferenceLabel,
   PROJECT_COST_CATEGORIES,
   projectOptionLabel,
-  resolveDefaultTaxCodeId,
+  // resolveDefaultTaxCodeId,
   rupeesToPaise,
-  stateName,
-  taxCodeLabel,
+  // stateName,
+  // taxCodeLabel,
   todayInIndia,
   validateBill,
   type BankAccount,
@@ -81,19 +79,19 @@ import {
 import { parseSpreadsheetPaste } from '@ledgerworks/ui';
 import {
   ApiError,
-  checkTdsThreshold,
+  // checkTdsThreshold,
   createBill,
   createPayment,
   postBill,
   updateBill,
-  type TdsThresholdCheckResult,
+  // type TdsThresholdCheckResult,
 } from '../../api';
 import {
   findAdvanceAssetLedger,
-  findInputGstLedger,
+  // findInputGstLedger,
   findPayableLedger,
   findRetentionPayableLedger,
-  findTdsPayableLedger,
+  // findTdsPayableLedger,
 } from '../../components/defaultLedgers';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
@@ -112,9 +110,9 @@ import {
   sitesForProject,
 } from '../../components/smartClassification';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
-import { resolveFormTax } from '../tax/taxCodeUtils';
-import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
-import { formatTdsThresholdNotice, mergeTdsSectionOptions } from '../tax/tdsUtils';
+// import { resolveFormTax } from '../tax/taxCodeUtils';
+// import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
+// import { formatTdsThresholdNotice, mergeTdsSectionOptions } from '../tax/tdsUtils';
 import { BillTotals } from './BillTotals';
 
 export interface BillFormData {
@@ -157,24 +155,27 @@ interface LineDraft {
 }
 
 let nextKey = 0;
-const emptyLine = (defaultTaxCodeId = '', defaultProjectId = ''): LineDraft => ({
-  key: nextKey++,
-  classificationId: '',
-  description: '',
-  ledger: null,
-  materialId: '',
-  quantity: '',
-  rate: '',
-  taxCodeId: defaultTaxCodeId,
-  taxCodeManual: false,
-  taxRate: 18,
-  projectId: defaultProjectId,
-  siteId: '',
-  costCategory: '',
-  billableStatus: 'non_billable',
-  clientId: '',
-  overrideClient: false,
-});
+const emptyLine = (defaultTaxCodeId = '', defaultProjectId = ''): LineDraft => {
+  void defaultTaxCodeId;
+  return {
+    key: nextKey++,
+    classificationId: '',
+    description: '',
+    ledger: null,
+    materialId: '',
+    quantity: '',
+    rate: '',
+    taxCodeId: '',
+    taxCodeManual: false,
+    taxRate: 0,
+    projectId: defaultProjectId,
+    siteId: '',
+    costCategory: '',
+    billableStatus: 'non_billable',
+    clientId: '',
+    overrideClient: false,
+  };
+};
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
@@ -198,9 +199,9 @@ function linesFrom(draft: Bill | null, ledgers: Ledger[]): LineDraft[] {
     materialId: '',
     quantity: formatQuantity(line.quantityMilli),
     rate: (line.ratePaise / 100).toFixed(2),
-    taxCodeId: line.taxCodeId ?? '',
+    taxCodeId: '',
     taxCodeManual: true,
-    taxRate: line.taxRate,
+    taxRate: 0,
     projectId: line.projectId ?? '',
     siteId: line.siteId ?? '',
     costCategory: line.costCategory ?? '',
@@ -224,11 +225,17 @@ function inferHeaderProjectId(draft: Bill | null): string {
   return ids.length === 1 ? (ids[0] ?? '') : '';
 }
 
+function defaultModeForAccount(account?: BankAccount): PaymentMode {
+  return account?.accountType === 'cash' || account?.accountType === 'petty_cash'
+    ? 'cash'
+    : 'bank_transfer';
+}
+
 export function BillFormPage() {
   const {
     company,
     companyStateCode = '',
-    companyGstin = '',
+    // companyGstin = '',
     suppliers: initialSuppliers,
     clients: initialClients = [],
     ledgers,
@@ -238,7 +245,7 @@ export function BillFormPage() {
     bankAccounts = [],
     taxCodes = [],
     tdsSections = [],
-    taxSignoff: initialSignoff = null,
+    // taxSignoff: initialSignoff = null,
     draft,
     copyOfBill = null,
     lastBill = null,
@@ -254,10 +261,11 @@ export function BillFormPage() {
   useEffect(() => setClientOptions(initialClients), [initialClients]);
   useEffect(() => setProjectOptions(initialProjects), [initialProjects]);
 
-  const [signoff, setSignoff] = useState<TaxSignoffState | null>(initialSignoff);
-  useEffect(() => {
-    setSignoff(initialSignoff);
-  }, [initialSignoff]);
+  // Tax signoff disabled
+  // const [signoff, setSignoff] = useState<TaxSignoffState | null>(initialSignoff);
+  // useEffect(() => {
+  //   setSignoff(initialSignoff);
+  // }, [initialSignoff]);
 
   const [supplier, setSupplier] = useState<Party | null>(
     initialSuppliers.find((party) => party.id === initialSource?.partyId) ?? null,
@@ -276,29 +284,30 @@ export function BillFormPage() {
     initialSource ? dayjs(initialSource.dueDate) : null,
   );
   const [dueDateEdited, setDueDateEdited] = useState(Boolean(initialSource));
-  const [supplierGstin, setSupplierGstin] = useState(initialSource?.supplierGstin ?? '');
+  // Tax fields disabled
+  // const [supplierGstin, setSupplierGstin] = useState(initialSource?.supplierGstin ?? '');
   const [placeOfSupply, setPlaceOfSupply] = useState(
     initialSource?.placeOfSupply ?? companyStateCode ?? '',
   );
-  const [inputTaxEligible, setInputTaxEligible] = useState(initialSource?.inputTaxEligible ?? true);
-  const [inputTaxIneligibleReason, setInputTaxIneligibleReason] = useState(
-    initialSource?.inputTaxIneligibleReason ?? '',
-  );
+  // const [inputTaxEligible, setInputTaxEligible] = useState(initialSource?.inputTaxEligible ?? true);
+  // const [inputTaxIneligibleReason, setInputTaxIneligibleReason] = useState(
+  //   initialSource?.inputTaxIneligibleReason ?? '',
+  // );
   const [narration, setNarration] = useState(initialSource?.narration ?? '');
   const [lines, setLines] = useState<LineDraft[]>(() => linesFrom(initialSource, ledgers));
-  const [tdsSection, setTdsSection] = useState<string>(initialSource?.tdsSection ?? '');
-  const [tdsRate, setTdsRate] = useState(
-    initialSource?.tdsSection ? String(initialSource.tdsRateBp / 100) : '',
-  );
-  const [tdsRateManual, setTdsRateManual] = useState<boolean>(() =>
-    Boolean(initialSource?.tdsSection),
-  );
-  const tdsRateManualRef = useRef(tdsRateManual);
-  tdsRateManualRef.current = tdsRateManual;
-  const [thresholdInfo, setThresholdInfo] = useState<{
-    key: string;
-    result: TdsThresholdCheckResult;
-  } | null>(null);
+  // const [tdsSection, setTdsSection] = useState<string>(initialSource?.tdsSection ?? '');
+  // const [tdsRate, setTdsRate] = useState(
+  //   initialSource?.tdsSection ? String(initialSource.tdsRateBp / 100) : '',
+  // );
+  // const [tdsRateManual, setTdsRateManual] = useState<boolean>(() =>
+  //   Boolean(initialSource?.tdsSection),
+  // );
+  // const tdsRateManualRef = useRef(tdsRateManual);
+  // tdsRateManualRef.current = tdsRateManual;
+  // const [thresholdInfo, setThresholdInfo] = useState<{
+  //   key: string;
+  //   result: TdsThresholdCheckResult;
+  // } | null>(null);
   const [deductionText, setDeductionText] = useState<Record<DeductionKey, string>>(() => {
     const entries = DEDUCTION_KINDS.map((kind) => {
       const value = initialSource?.deductions?.[kind.key] ?? 0;
@@ -324,25 +333,20 @@ export function BillFormPage() {
   const defaultPayableLedger = useMemo(() => findPayableLedger(ledgers), [ledgers]);
   const canRecordInstantPayment =
     !draft &&
-    can(company.role, 'accounting', 'post') &&
+    company.role === null &&
     activeBankAccounts.length > 0 &&
     Boolean(defaultPayableLedger);
   const [alreadyPaid, setAlreadyPaid] = useState(false);
   const [paidFromLedgerId, setPaidFromLedgerId] = useState(
     () => activeBankAccounts[0]?.ledgerId ?? '',
   );
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>('bank_transfer');
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>(() =>
+    defaultModeForAccount(activeBankAccounts[0]),
+  );
   const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [paymentDateEdited, setPaymentDateEdited] = useState(false);
   const [paymentRef, setPaymentRef] = useState('');
 
-  const initialHasGstDetails = Boolean(
-    initialSource?.supplierGstin ||
-      initialSource?.inputTaxEligible === false ||
-      (initialSource?.placeOfSupply &&
-        companyStateCode &&
-        initialSource.placeOfSupply !== companyStateCode),
-  );
-  const initialHasTds = Boolean(initialSource?.tdsSection);
   const initialHasDeductions = Boolean(
     initialSource?.deductions &&
       (initialSource.deductions.advanceRecoveryPaise > 0 ||
@@ -352,37 +356,23 @@ export function BillFormPage() {
         initialSource.deductions.otherDeductionNote),
   );
 
-  const [gstExpanded, setGstExpanded] = useState(initialHasGstDetails);
-  const [tdsExpanded, setTdsExpanded] = useState(initialHasTds);
+  // const [gstExpanded, setGstExpanded] = useState(initialHasGstDetails);
+  // const [tdsExpanded, setTdsExpanded] = useState(initialHasTds);
   const [deductionsExpanded, setDeductionsExpanded] = useState(initialHasDeductions);
 
   const invoiceDateIso = toIso(invoiceDate);
-  const resolvedLines = lines.map((line) =>
-    resolveFormTax(taxCodes, line.taxCodeId, invoiceDateIso, line.taxRate),
-  );
-  const parsed = lines.map((line, index) => ({
+  const parsed = lines.map((line) => ({
     quantityMilli: parseQuantity(line.quantity),
     ratePaise: toPaise(line.rate),
-    taxCodeId: resolvedLines[index]!.taxCodeId,
-    taxRateBp: resolvedLines[index]!.taxRateBp,
-    taxRate: resolvedLines[index]!.taxRate,
+    taxCodeId: null,
+    taxRateBp: 0,
+    taxRate: 0,
   }));
   const counted = parsed.map((line) => ({
     ...line,
     quantityMilli: line.quantityMilli || 0,
     ratePaise: line.ratePaise || 0,
   }));
-  const tdsOptions = useMemo(
-    () => mergeTdsSectionOptions(tdsSections, draft?.tdsSection),
-    [tdsSections, draft?.tdsSection],
-  );
-  const selectedTdsOption = useMemo(
-    () => tdsOptions.find((option) => option.value === tdsSection) ?? null,
-    [tdsOptions, tdsSection],
-  );
-  const configuredTds = selectedTdsOption?.configured ?? null;
-
-  const tdsRateBp = tdsSection && tdsRate.trim() ? parseTdsRate(tdsRate) : 0;
   const deductions: BillDeductions = {
     advanceRecoveryPaise: deductionPaise(deductionText.advanceRecoveryPaise),
     retentionPaise: deductionPaise(deductionText.retentionPaise),
@@ -396,88 +386,14 @@ export function BillFormPage() {
       typeof value === 'number' && Number.isNaN(value) ? 0 : value,
     ]),
   ) as unknown as BillDeductions;
-  const interState = isInterState(companyStateCode, placeOfSupply);
-  const totals = billTotals(counted, Number.isNaN(tdsRateBp) ? 0 : tdsRateBp, countedDeductions, {
-    interState,
-    inputTaxEligible,
+  const totals = billTotals(counted, 0, countedDeductions, {
+    interState: false,
+    inputTaxEligible: true,
   });
-
-  const subtotalPaise = totals.subtotalPaise;
-  const thresholdKey =
-    configuredTds && invoiceDateIso
-      ? `${supplier?.id ?? ''}|${configuredTds.section}|${invoiceDateIso}|${subtotalPaise}`
-      : '';
-
-  useEffect(() => {
-    if (!configuredTds || !invoiceDateIso) {
-      setThresholdInfo(null);
-      return;
-    }
-    let cancelled = false;
-    const key = `${supplier?.id ?? ''}|${configuredTds.section}|${invoiceDateIso}|${subtotalPaise}`;
-    void checkTdsThreshold(company.id, {
-      partyId: supplier?.id || undefined,
-      section: configuredTds.section,
-      billDate: invoiceDateIso,
-      subtotalPaise,
-      excludeBillId: draft?.id,
-    })
-      .then((result) => {
-        if (cancelled) return;
-        setThresholdInfo({ key, result });
-        if (!tdsRateManualRef.current) {
-          setTdsRate(result.triggered ? String(result.suggestedRateBp / 100) : '');
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setThresholdInfo(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [company.id, supplier?.id, configuredTds, invoiceDateIso, subtotalPaise, draft?.id]);
-
-  const activeThreshold =
-    thresholdInfo && thresholdInfo.key === thresholdKey ? thresholdInfo.result : null;
-
-  function applyTdsSelection(nextSection: string) {
-    setTdsSection(nextSection);
-    setTdsRateManual(false);
-    tdsRateManualRef.current = false;
-    if (nextSection) setTdsExpanded(true);
-    if (!nextSection) {
-      setTdsRate('');
-      setThresholdInfo(null);
-      return;
-    }
-    const option = tdsOptions.find((opt) => opt.value === nextSection);
-    if (option && !option.configured) {
-      setTdsRate(String(option.rateBp / 100));
-      setThresholdInfo(null);
-    } else {
-      setTdsRate('');
-    }
-  }
 
   function followTerms(nextSupplier: Party | null, nextInvoiceDate: Dayjs | null) {
     if (dueDateEdited || !nextSupplier || !nextInvoiceDate?.isValid()) return;
     setDueDate(dayjs(dueDateFor(toIso(nextInvoiceDate), nextSupplier.paymentTermsDays)));
-  }
-
-  function defaultTaxForLine(
-    line: Pick<LineDraft, 'materialId' | 'ledger'>,
-    nextSupplier: Party | null = supplier,
-  ) {
-    const material = line.materialId
-      ? (materials.find((m) => m.id === line.materialId) ?? null)
-      : null;
-    return (
-      resolveDefaultTaxCodeId({
-        itemTaxCodeId: material?.defaultTaxCodeId,
-        ledgerTaxCodeId: line.ledger?.defaultTaxCodeId,
-        partyTaxCodeId: nextSupplier?.defaultTaxCodeId,
-      }) ?? ''
-    );
   }
 
   const update = (key: number, change: Partial<LineDraft>) =>
@@ -487,19 +403,8 @@ export function BillFormPage() {
 
   function selectSupplier(next: Party | null) {
     setSupplier(next);
-    setSupplierGstin(next?.gstin ?? '');
     setPlaceOfSupply(next?.stateCode || companyStateCode || '');
-    if (next?.gstin || (next?.stateCode && companyStateCode && next.stateCode !== companyStateCode)) {
-      setGstExpanded(true);
-    }
-    setErrors((current) => {
-      if (!current.supplierGstin) return current;
-      const nextErrors = { ...current };
-      delete nextErrors.supplierGstin;
-      return nextErrors;
-    });
     followTerms(next, invoiceDate);
-    applyTdsSelection(next?.defaultTdsSection ?? '');
 
     const savedDefaults = next ? readSupplierDefaults(company.id, next.id) : null;
     const savedClass = savedDefaults?.classificationId
@@ -520,23 +425,19 @@ export function BillFormPage() {
             classificationId: savedClass!.id,
             ledger: savedResolved.ledger,
             costCategory: savedResolved.costCategory,
-            taxCodeId: line.taxCodeManual
-              ? line.taxCodeId
-              : savedResolved.taxCodeId || defaultTaxForLine({ materialId: line.materialId, ledger: savedResolved.ledger }, next),
+            taxCodeId: '',
+            taxRate: 0,
           };
         }
         if (idx === 0 && !line.ledger && savedLedger) {
           return {
             ...line,
             ledger: savedLedger,
-            taxCodeId: line.taxCodeManual
-              ? line.taxCodeId
-              : defaultTaxForLine({ materialId: line.materialId, ledger: savedLedger }, next),
+            taxCodeId: '',
+            taxRate: 0,
           };
         }
-        return line.taxCodeManual
-          ? line
-          : { ...line, taxCodeId: defaultTaxForLine(line, next) };
+        return line;
       }),
     );
   }
@@ -581,8 +482,8 @@ export function BillFormPage() {
         ...(!line.description.trim() ? { description: mat.name } : {}),
         ledger: resolved.ledger ?? line.ledger,
         costCategory: resolved.costCategory,
-        taxCodeId: resolved.taxCodeId || line.taxCodeId,
-        taxCodeManual: Boolean(resolved.taxCodeId),
+        taxCodeId: '',
+        taxRate: 0,
       });
       return;
     }
@@ -595,12 +496,9 @@ export function BillFormPage() {
       materialId: '',
       ledger: resolved.ledger ?? line.ledger,
       costCategory: resolved.costCategory,
-      taxCodeId: resolved.taxCodeId || line.taxCodeId,
-      taxCodeManual: Boolean(resolved.taxCodeId),
+      taxCodeId: '',
+      taxRate: 0,
     });
-    if (resolved.tdsSection && !tdsSection) {
-      applyTdsSelection(resolved.tdsSection);
-    }
     if (supplier) {
       rememberSupplierDefaults(company.id, supplier.id, {
         classificationId: opt.id,
@@ -614,10 +512,7 @@ export function BillFormPage() {
     const matchedSupplier =
       supplierOptions.find((party) => party.id === lastBill.partyId) ?? null;
     setSupplier(matchedSupplier);
-    setSupplierGstin(lastBill.supplierGstin ?? matchedSupplier?.gstin ?? '');
     setPlaceOfSupply(lastBill.placeOfSupply ?? companyStateCode ?? '');
-    setInputTaxEligible(lastBill.inputTaxEligible ?? true);
-    setInputTaxIneligibleReason(lastBill.inputTaxIneligibleReason ?? '');
     // Safe Duplicate Last clears unique/one-off fields!
     setInvoiceNumber('');
     const today = dayjs(todayInIndia());
@@ -641,16 +536,6 @@ export function BillFormPage() {
     setLines(linesFrom(lastBill, ledgers));
     setHeaderProjectId(inferHeaderProjectId(lastBill));
 
-    if (lastBill.tdsSection) {
-      setTdsSection(lastBill.tdsSection);
-      setTdsRate(lastBill.tdsRateBp ? String(lastBill.tdsRateBp / 100) : '');
-      setTdsRateManual(true);
-      setTdsExpanded(true);
-    } else {
-      setTdsSection('');
-      setTdsRate('');
-      setTdsRateManual(false);
-    }
     setErrors({});
     setDuplicate(null);
     setDuplicatedBanner(true);
@@ -674,27 +559,17 @@ export function BillFormPage() {
         : current[0]?.ledger ?? null;
 
       for (const cells of matrix) {
-        const [desc = '', qty = '1', rate = '', gstCell] = cells;
+        const [desc = '', qty = '1', rate = ''] = cells;
         const rateClean = rate.replace(/[₹,\s]/g, '');
         const qtyClean = qty.replace(/[,\s]/g, '') || '1';
-        let nextTaxRate = 18;
-        let matchedTaxCodeId = supplier?.defaultTaxCodeId ?? '';
-        if (gstCell) {
-          const pct = Number(gstCell.replace(/%/g, '').trim());
-          if (Number.isFinite(pct) && GST_RATES.includes(pct as (typeof GST_RATES)[number])) {
-            nextTaxRate = pct;
-            const byRate = taxCodes.find((tc) => tc.active && tc.currentRateBp === pct * 100);
-            if (byRate) matchedTaxCodeId = byRate.id;
-          }
-        }
         const rowData: LineDraft = {
-          ...(next[cursor] ?? emptyLine(matchedTaxCodeId, headerProjectId)),
+          ...(next[cursor] ?? emptyLine('', headerProjectId)),
           description: desc,
           quantity: qtyClean,
           rate: rateClean,
           ledger: next[cursor]?.ledger ?? fallbackLedger,
-          taxCodeId: next[cursor]?.taxCodeId || matchedTaxCodeId,
-          taxRate: nextTaxRate,
+          taxCodeId: '',
+          taxRate: 0,
           projectId: next[cursor]?.projectId || headerProjectId,
         };
         if (cursor < next.length) {
@@ -708,23 +583,7 @@ export function BillFormPage() {
     });
   }
 
-  function toInput(latestThreshold: TdsThresholdCheckResult | null = activeThreshold): BillInput {
-    let resolvedTdsSection: string | null = tdsSection || null;
-    let resolvedTdsRateBp = tdsSection ? parseTdsRate(tdsRate) : 0;
-
-    if (configuredTds && !tdsRateManual) {
-      if (latestThreshold?.triggered) {
-        resolvedTdsSection = configuredTds.section;
-        resolvedTdsRateBp = latestThreshold.suggestedRateBp;
-      } else {
-        resolvedTdsSection = null;
-        resolvedTdsRateBp = 0;
-      }
-    } else if (configuredTds && tdsRateManual && !tdsRate.trim()) {
-      resolvedTdsSection = null;
-      resolvedTdsRateBp = 0;
-    }
-
+  function toInput(): BillInput {
     return {
       partyId: supplier?.id ?? '',
       supplierInvoiceNumber: invoiceNumber.trim(),
@@ -736,57 +595,29 @@ export function BillFormPage() {
         ledgerId: line.ledger?.id ?? '',
         quantityMilli: parsed[index]!.quantityMilli,
         ratePaise: parsed[index]!.ratePaise,
-        taxCodeId: parsed[index]!.taxCodeId,
-        taxRateBp: parsed[index]!.taxRateBp,
-        taxRate: parsed[index]!.taxRate,
+        taxCodeId: null,
+        taxRateBp: 0,
+        taxRate: 0,
         projectId: line.projectId || null,
         siteId: line.siteId || null,
         costCategory: line.costCategory || null,
         billableStatus: line.billableStatus,
         clientId: line.billableStatus === 'non_billable' ? null : line.clientId || null,
       })),
-      tdsSection: resolvedTdsSection,
-      tdsRateBp: resolvedTdsRateBp,
+      tdsSection: null,
+      tdsRateBp: 0,
       deductions,
-      supplierGstin: normalizeGstin(supplierGstin),
+      supplierGstin: '',
       placeOfSupply,
-      inputTaxEligible,
-      inputTaxIneligibleReason: inputTaxEligible ? '' : inputTaxIneligibleReason.trim(),
+      inputTaxEligible: true,
+      inputTaxIneligibleReason: '',
     };
   }
 
   async function save(allowDuplicate: boolean) {
-    let latestThreshold = activeThreshold;
-    if (configuredTds && invoiceDateIso && !tdsRateManual && !latestThreshold) {
-      latestThreshold = await checkTdsThreshold(company.id, {
-        partyId: supplier?.id || undefined,
-        section: configuredTds.section,
-        billDate: invoiceDateIso,
-        subtotalPaise,
-        excludeBillId: draft?.id,
-      }).catch(() => null);
-      if (latestThreshold) {
-        setThresholdInfo({ key: thresholdKey, result: latestThreshold });
-        setTdsRate(latestThreshold.triggered ? String(latestThreshold.suggestedRateBp / 100) : '');
-      }
-    }
-
-    const input = toInput(latestThreshold);
-    const fieldErrors = validateBill(input, {
-      allowedTdsSections: tdsOptions.map((option) => option.value),
-    });
-    resolvedLines.forEach((resolved, index) => {
-      if (resolved.missingForDate && resolved.helperText) {
-        fieldErrors[`lines.${index}.taxCodeId`] = resolved.helperText;
-      }
-    });
+    const input = toInput();
+    const fieldErrors = validateBill(input);
     if (Object.keys(fieldErrors).length > 0) {
-      if (fieldErrors.supplierGstin || fieldErrors.placeOfSupply || fieldErrors.inputTaxIneligibleReason) {
-        setGstExpanded(true);
-      }
-      if (fieldErrors.tdsSection || fieldErrors.tdsRateBp) {
-        setTdsExpanded(true);
-      }
       if (
         fieldErrors.deductions ||
         DEDUCTION_KINDS.some((k) => Boolean(fieldErrors[`deductions.${k.key}`])) ||
@@ -798,8 +629,6 @@ export function BillFormPage() {
       return;
     }
 
-    const defaultInputGstLedger = totals.taxPaise > 0 ? findInputGstLedger(ledgers) : null;
-    const defaultTdsLedger = totals.tdsPaise > 0 ? findTdsPayableLedger(ledgers) : null;
     const defaultRetentionLedger =
       (countedDeductions?.retentionPaise ?? 0) > 0 ? findRetentionPayableLedger(ledgers) : null;
     const defaultAdvanceLedger =
@@ -830,13 +659,11 @@ export function BillFormPage() {
       }
       if (
         !defaultPayableLedger ||
-        (totals.taxPaise > 0 && !defaultInputGstLedger) ||
-        (totals.tdsPaise > 0 && !defaultTdsLedger) ||
         ((countedDeductions?.retentionPaise ?? 0) > 0 && !defaultRetentionLedger) ||
         ((countedDeductions?.advanceRecoveryPaise ?? 0) > 0 && !defaultAdvanceLedger)
       ) {
         setErrors({
-          form: 'Starter payable/tax ledgers were not found automatically; save the bill and post it from the bill page.',
+          form: 'Starter payable ledgers were not found automatically; save the bill and post it from the bill page.',
         });
         return;
       }
@@ -853,8 +680,8 @@ export function BillFormPage() {
         try {
           const posted = await postBill(company.id, saved.id, {
             payableLedgerId: defaultPayableLedger.id,
-            taxLedgerId: totals.taxPaise > 0 ? (defaultInputGstLedger?.id ?? null) : null,
-            tdsLedgerId: totals.tdsPaise > 0 ? (defaultTdsLedger?.id ?? null) : null,
+            taxLedgerId: null,
+            tdsLedgerId: null,
             retentionLedgerId:
               (countedDeductions?.retentionPaise ?? 0) > 0
                 ? (defaultRetentionLedger?.id ?? null)
@@ -898,9 +725,7 @@ export function BillFormPage() {
       navigate(`/c/${company.id}/bills/${saved.id}`, {
         replace: true,
         state: {
-          notice: draft
-              ? 'Bill saved.'
-              : 'Bill created.',
+          notice: draft ? 'Bill saved.' : 'Bill created.',
         },
       });
     } catch (error) {
@@ -968,7 +793,8 @@ export function BillFormPage() {
             )}
           </Stack>
 
-          <TaxSignoffBanner company={company} signoff={signoff} onSignedOff={setSignoff} />
+          {/* Tax sign-off banner hidden — tax features disabled */}
+          {/* <TaxSignoffBanner company={company} signoff={signoff} onSignedOff={setSignoff} /> */}
 
           {copyOfBill && (
             <Alert severity="info">
@@ -979,9 +805,8 @@ export function BillFormPage() {
 
           {duplicatedBanner && (
             <Alert severity="info" onClose={() => setDuplicatedBanner(false)}>
-              Copied supplier, lines, and tax/TDS defaults from your last bill. Supplier invoice
-              number, dates, and one-off deductions were cleared — enter the new bill details before
-              saving.
+              Copied supplier and lines from your last bill. Supplier invoice number, dates, and
+              one-off deductions were cleared — enter the new bill details before saving.
             </Alert>
           )}
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
@@ -1070,6 +895,9 @@ export function BillFormPage() {
                   onChange={(next) => {
                     setInvoiceDate(next);
                     followTerms(supplier, next);
+                    if (!paymentDateEdited) {
+                      setPaymentDate(next);
+                    }
                   }}
                   format="DD/MM/YYYY"
                   slotProps={{
@@ -1144,7 +972,7 @@ export function BillFormPage() {
           <FormStepBadge
             step={2}
             title="What you bought"
-            subtitle="Pick a category or material — Account, GST, and TDS fill in automatically."
+            subtitle="Pick a category or material — Account and Cost Category fill in automatically."
           />
 
           <Paper variant="outlined" onPaste={handleLinesPaste}>
@@ -1153,22 +981,19 @@ export function BillFormPage() {
               sx={{ px: 2, pt: 1.5, pb: 0.5, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
             >
               <Typography variant="caption" color="text.secondary">
-                Tip: Pick a plain-English Category to auto-fill Account, Cost Category, GST &amp; TDS,
-                or paste rows directly from Excel / Google Sheets (Description, Qty, Rate, GST%).
+                Tip: Pick a plain-English Category to auto-fill Account &amp; Cost Category,
+                or paste rows directly from Excel / Google Sheets (Description, Qty, Rate).
               </Typography>
             </Stack>
             <TableContainer>
-              <Table aria-label="Bill lines" sx={{ minWidth: 960 }}>
+              <Table aria-label="Bill lines" sx={{ minWidth: 820 }}>
                 <TableHead>
                   <TableRow>
                     <TableCell sx={{ minWidth: 210 }}>Item</TableCell>
                     <TableCell sx={{ minWidth: 220 }}>Category &amp; Account</TableCell>
                     <TableCell align="right" sx={{ minWidth: 100 }}>Quantity</TableCell>
                     <TableCell align="right" sx={{ minWidth: 116 }}>Rate (₹)</TableCell>
-                    {(taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId))) && (
-                      <TableCell sx={{ minWidth: 130 }}>Tax code</TableCell>
-                    )}
-                    <TableCell sx={{ minWidth: 96 }}>GST</TableCell>
+                    {/* Tax code & GST columns hidden — tax features disabled */}
                     <TableCell align="right" sx={{ minWidth: 100 }}>Amount</TableCell>
                     <TableCell aria-label="Actions" sx={{ width: 48 }} />
                   </TableRow>
@@ -1177,9 +1002,6 @@ export function BillFormPage() {
                 {lines.map((line, index) => {
                   const n = index + 1;
                   const error = (field: string) => errors[`lines.${index}.${field}`];
-                  const resolved = resolvedLines[index]!;
-                  const showTaxCodeCol =
-                    taxCodes.length > 0 || lines.some((l) => Boolean(l.taxCodeId));
                   const lineProject = projectOptions.find((p) => p.id === line.projectId) ?? null;
                   const derivedClientName =
                     lineProject?.clientName ??
@@ -1222,7 +1044,7 @@ export function BillFormPage() {
                               }
                             >
                               <MenuItem value="">
-                                <em>Pick category (auto-fills Account &amp; GST)</em>
+                                <em>Pick category (auto-fills Account)</em>
                               </MenuItem>
                               {PURCHASE_CLASSIFICATIONS.map((opt) => (
                                 <MenuItem key={opt.id} value={opt.id}>
@@ -1240,20 +1062,7 @@ export function BillFormPage() {
                             <Autocomplete
                               options={ledgers}
                               value={line.ledger}
-                              onChange={(_, ledger) =>
-                                update(
-                                  line.key,
-                                  line.taxCodeManual
-                                    ? { ledger }
-                                    : {
-                                        ledger,
-                                        taxCodeId: defaultTaxForLine({
-                                          materialId: line.materialId,
-                                          ledger,
-                                        }),
-                                      },
-                                )
-                              }
+                              onChange={(_, ledger) => update(line.key, { ledger })}
                               getOptionLabel={(ledger) => ledger.name}
                               isOptionEqualToValue={(a, b) => a.id === b.id}
                               renderInput={(params) => (
@@ -1296,79 +1105,7 @@ export function BillFormPage() {
                             sx={{ width: 125 }}
                           />
                         </TableCell>
-                        {showTaxCodeCol && (
-                          <TableCell sx={{ verticalAlign: 'top' }}>
-                            <TextField
-                              select
-                              size="small"
-                              label={`Tax code for line ${n}`}
-                              value={line.taxCodeId}
-                              onChange={(event) =>
-                                update(line.key, {
-                                  taxCodeId: event.target.value,
-                                  taxCodeManual: true,
-                                })
-                              }
-                              error={Boolean(error('taxCodeId')) || resolved.missingForDate}
-                              helperText={
-                                error('taxCodeId') ??
-                                (resolved.missingForDate ? resolved.helperText : undefined)
-                              }
-                              sx={{ minWidth: 160 }}
-                            >
-                              <MenuItem value="">Manual</MenuItem>
-                              {taxCodes
-                                .filter((tc) => tc.active || tc.id === line.taxCodeId)
-                                .map((tc) => (
-                                  <MenuItem key={tc.id} value={tc.id}>
-                                    {taxCodeLabel(tc)}
-                                  </MenuItem>
-                                ))}
-                            </TextField>
-                          </TableCell>
-                        )}
-                        <TableCell sx={{ verticalAlign: 'top' }}>
-                          {line.taxCodeId ? (
-                            <TextField
-                              size="small"
-                              label={`GST for line ${n}`}
-                              value={
-                                resolved.taxRateBp !== null
-                                  ? formatTaxRateBp(resolved.taxRateBp)
-                                  : '—'
-                              }
-                              slotProps={{
-                                input: { readOnly: true },
-                                htmlInput: { style: { textAlign: 'right' } },
-                              }}
-                              error={Boolean(error('taxRate')) || resolved.missingForDate}
-                              helperText={
-                                error('taxRate') ??
-                                (!resolved.missingForDate ? resolved.helperText : undefined)
-                              }
-                              sx={{ width: 120 }}
-                            />
-                          ) : (
-                            <TextField
-                              select
-                              size="small"
-                              label={`GST for line ${n}`}
-                              value={line.taxRate}
-                              onChange={(event) =>
-                                update(line.key, { taxRate: Number(event.target.value) })
-                              }
-                              error={Boolean(error('taxRate'))}
-                              helperText={error('taxRate')}
-                              sx={{ width: 96 }}
-                            >
-                              {GST_RATES.map((rate) => (
-                                <MenuItem key={rate} value={rate}>
-                                  {rate}%
-                                </MenuItem>
-                              ))}
-                            </TextField>
-                          )}
-                        </TableCell>
+                        {/* Tax code & GST cells hidden — tax features disabled */}
                         <TableCell
                           align="right"
                           aria-label={`Amount for line ${n}`}
@@ -1390,7 +1127,7 @@ export function BillFormPage() {
                       </TableRow>
                       {extras && (
                         <TableRow>
-                          <TableCell colSpan={showTaxCodeCol ? 8 : 7} sx={{ pt: 0 }}>
+                          <TableCell colSpan={6} sx={{ pt: 0 }}>
                             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
                               {projectOptions.length > 0 && (
                                 <TextField
@@ -1574,202 +1311,7 @@ export function BillFormPage() {
             subtitle="Most simple bills can skip the optional panels below."
           />
 
-          {/* Progressive Disclosure 1: GST & Place of Supply */}
-          <Accordion
-            variant="outlined"
-            expanded={gstExpanded}
-            onChange={(_, expanded) => setGstExpanded(expanded)}
-          >
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                  GST &amp; Place of Supply Details
-                </Typography>
-                {!gstExpanded && <Chip size="small" variant="outlined" label="Optional" />}
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  color={interState ? 'info' : 'default'}
-                  aria-label="Supply type"
-                  label={interState ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}
-                />
-                {!inputTaxEligible && (
-                  <Chip size="small" color="warning" label="Ineligible ITC" />
-                )}
-              </Stack>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Stack spacing={2}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <HelpTip
-                    label="Place of supply and ITC"
-                    title={PLAIN_HELP.gstSection}
-                  />
-                  {(companyGstin || companyStateCode) && (
-                    <Typography variant="caption" color="text.secondary">
-                      Recipient (Company): {companyGstin ? `GSTIN ${companyGstin}` : 'Unregistered'}
-                      {companyStateCode
-                        ? ` · ${stateName(companyStateCode) ?? companyStateCode}`
-                        : ''}
-                    </Typography>
-                  )}
-                </Stack>
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                  <TextField
-                    label="Supplier GSTIN"
-                    value={supplierGstin}
-                    onChange={(event) => setSupplierGstin(event.target.value.toUpperCase())}
-                    slotProps={{ htmlInput: { maxLength: 15 } }}
-                    error={Boolean(errors.supplierGstin)}
-                    helperText={
-                      errors.supplierGstin ??
-                      gstinStateMismatchHint(supplierGstin, placeOfSupply) ??
-                      '15-character GSTIN if the supplier is registered.'
-                    }
-                    sx={{ minWidth: { xs: 0, sm: 250 } }}
-                  />
-                  <TextField
-                    select
-                    label="Place of supply"
-                    value={placeOfSupply}
-                    onChange={(event) => setPlaceOfSupply(event.target.value)}
-                    error={Boolean(errors.placeOfSupply)}
-                    helperText={
-                      errors.placeOfSupply ??
-                      (interState ? 'Another state: IGST applies.' : 'Same state: CGST and SGST.')
-                    }
-                    sx={{ minWidth: { xs: 0, sm: 250 } }}
-                  >
-                    <MenuItem value="">
-                      <em>Not recorded</em>
-                    </MenuItem>
-                    {INDIAN_STATES.map((state) => (
-                      <MenuItem key={state.code} value={state.code}>
-                        {state.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                </Stack>
-                <FormControlLabel
-                  control={
-                    <Checkbox
-                      checked={inputTaxEligible}
-                      onChange={(event) => setInputTaxEligible(event.target.checked)}
-                    />
-                  }
-                  label="Claimable GST (ITC) eligible"
-                />
-                {!inputTaxEligible && (
-                  <Stack spacing={1.5}>
-                    <Alert severity="warning" aria-label="Ineligible input tax notice">
-                      Claimable GST (ITC) will be marked ineligible and will NOT offset output GST.
-                    </Alert>
-                    <TextField
-                      label="Ineligible ITC reason"
-                      required
-                      value={inputTaxIneligibleReason}
-                      onChange={(event) => setInputTaxIneligibleReason(event.target.value)}
-                      error={Boolean(errors.inputTaxIneligibleReason)}
-                      helperText={
-                        errors.inputTaxIneligibleReason ??
-                        'e.g. Blocked credit under Section 17(5) or exempt supply.'
-                      }
-                    />
-                  </Stack>
-                )}
-              </Stack>
-            </AccordionDetails>
-          </Accordion>
-
-          {/* Progressive Disclosure 2: TDS */}
-          <Accordion
-            variant="outlined"
-            expanded={tdsExpanded}
-            onChange={(_, expanded) => setTdsExpanded(expanded)}
-          >
-            <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                  TDS (Tax Deducted at Source)
-                </Typography>
-                {!tdsSection && <Chip size="small" variant="outlined" label="Optional" />}
-                {tdsSection && (
-                  <Chip
-                    size="small"
-                    color="primary"
-                    variant="outlined"
-                    label={`${tdsSection}${totals.tdsPaise > 0 ? ` · ${formatPaise(totals.tdsPaise)}` : ''}`}
-                  />
-                )}
-              </Stack>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Stack spacing={2}>
-                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <HelpTip
-                    label="TDS deduction"
-                    title={PLAIN_HELP.tdsSection}
-                  />
-                  <Typography variant="body2" color="text.secondary">
-                    Withheld on the pre-GST amount. Auto-filled when you pick a matching Category.
-                  </Typography>
-                </Stack>
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-                  <TextField
-                    select
-                    label="TDS section"
-                    value={tdsSection}
-                    onChange={(event) => applyTdsSelection(event.target.value)}
-                    error={Boolean(errors.tdsSection)}
-                    helperText={errors.tdsSection ?? 'Withheld on the amount before GST.'}
-                    sx={{ minWidth: { xs: 0, sm: 320 } }}
-                  >
-                    <MenuItem value="">
-                      <em>No TDS</em>
-                    </MenuItem>
-                    {tdsOptions.map((section) => (
-                      <MenuItem key={section.value} value={section.value}>
-                        {section.label}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  {tdsSection && (
-                    <TextField
-                      label="TDS rate (%)"
-                      required={!configuredTds || Boolean(activeThreshold?.triggered)}
-                      value={tdsRate}
-                      onChange={(event) => {
-                        const nextRate = event.target.value;
-                        setTdsRate(nextRate);
-                        const isManual = configuredTds ? nextRate.trim() !== '' : true;
-                        setTdsRateManual(isManual);
-                        tdsRateManualRef.current = isManual;
-                      }}
-                      error={Boolean(errors.tdsRateBp)}
-                      helperText={
-                        errors.tdsRateBp ??
-                        (totals.tdsPaise > 0
-                          ? `${formatPaise(totals.tdsPaise)} deducted from what is payable.`
-                          : configuredTds
-                            ? 'Leave blank to use the threshold rule below, or enter an override %.'
-                            : undefined)
-                      }
-                      slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                      sx={{ maxWidth: 260 }}
-                    />
-                  )}
-                </Stack>
-                {activeThreshold && !tdsRateManual && (
-                  <Alert
-                    severity={activeThreshold.triggered ? 'info' : 'warning'}
-                    aria-label="TDS threshold status"
-                  >
-                    {formatTdsThresholdNotice(activeThreshold)}
-                  </Alert>
-                )}
-              </Stack>
-            </AccordionDetails>
-          </Accordion>
+          {/* Progressive Disclosure 1 (GST Details) & 2 (TDS) hidden — tax features disabled */}
 
           {/* Progressive Disclosure 3: Contractor Deductions & Retention */}
           <Accordion
@@ -1804,8 +1346,7 @@ export function BillFormPage() {
                     title={PLAIN_HELP.retentionSection}
                   />
                   <Typography variant="body2" color="text.secondary">
-                    Withheld from what is payable to the supplier; GST is still based on the gross
-                    bill.
+                    Withheld from what is payable to the supplier.
                   </Typography>
                 </Stack>
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -1848,8 +1389,8 @@ export function BillFormPage() {
           <BillTotals
             totals={totals}
             deductions={countedDeductions}
-            interState={interState}
-            inputTaxEligible={inputTaxEligible}
+            interState={false}
+            inputTaxEligible
           />
 
           {canRecordInstantPayment && (
@@ -1872,7 +1413,17 @@ export function BillFormPage() {
                       required
                       label="Paid from"
                       value={paidFromLedgerId}
-                      onChange={(event) => setPaidFromLedgerId(event.target.value)}
+                      onChange={(event) => {
+                        const nextLedgerId = event.target.value;
+                        setPaidFromLedgerId(nextLedgerId);
+                        const selected = activeBankAccounts.find((a) => a.ledgerId === nextLedgerId);
+                        const suggested = defaultModeForAccount(selected);
+                        if (suggested === 'cash') {
+                          setPaymentMode('cash');
+                        } else if (paymentMode === 'cash') {
+                          setPaymentMode('bank_transfer');
+                        }
+                      }}
                       sx={{ minWidth: { xs: 0, sm: 220 }, flex: 1 }}
                     >
                       {activeBankAccounts.map((account) => (
@@ -1897,7 +1448,10 @@ export function BillFormPage() {
                     <DatePicker
                       label="Payment date"
                       value={paymentDate}
-                      onChange={setPaymentDate}
+                      onChange={(next) => {
+                        setPaymentDateEdited(true);
+                        setPaymentDate(next);
+                      }}
                       format="DD/MM/YYYY"
                     />
                     <TextField
@@ -1918,18 +1472,16 @@ export function BillFormPage() {
               hint={
                 alreadyPaid
                   ? 'Saving confirms this bill into accounts and marks it Paid in one step.'
-                  : 'Saving keeps a draft you can still edit; post it to accounts from the next page.'
+                  : 'Saving as draft lets you edit details or confirm this bill into accounts on the next screen.'
               }
             >
               {alreadyPaid ? 'Recording & paying ' : 'You will owe '}
               <strong>{supplier?.name || 'this supplier'}</strong>{' '}
-              <strong>{formatPaise(Math.max(0, netPayablePaise))}</strong> (
-              {formatPaise(totals.subtotalPaise)} base + {formatPaise(totals.taxPaise)} GST
-              {totals.tdsPaise > 0 ? ` − ${formatPaise(totals.tdsPaise)} TDS` : ''}
+              <strong>{formatPaise(Math.max(0, netPayablePaise))}</strong>
               {(totals.deductionsPaise ?? 0) > 0
-                ? ` − ${formatPaise(totals.deductionsPaise ?? 0)} deductions/held back`
+                ? ` (${formatPaise(totals.subtotalPaise)} base − ${formatPaise(totals.deductionsPaise ?? 0)} deductions/held back)`
                 : ''}
-              ).
+              .
             </PlainMoneySummary>
           )}
 
@@ -1962,10 +1514,9 @@ export function BillFormPage() {
                     Save, confirm &amp; record payment
                   </Button>
                 ) : (
-                                      <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
-                      {draft ? 'Save changes' : 'Save bill'}
-                    </Button>
-
+                  <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
+                    {draft ? 'Save changes' : 'Save bill'}
+                  </Button>
                 )}
               </>
             }

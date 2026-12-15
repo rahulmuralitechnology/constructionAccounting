@@ -55,7 +55,6 @@ test.describe('F2.16 Credit notes and retention', () => {
   const scheduledReleaseDate = addDays(today, 10);
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let revenue: Ledger;
@@ -69,7 +68,7 @@ test.describe('F2.16 Credit notes and retention', () => {
   let invoice: Invoice;
 
   /** Raises an invoice for `customer`: 1,000 sq m at ₹500 with 18% GST = ₹5,90,000. */
-  const slabInvoice = async (stopAt: 'draft' | 'approved' | 'posted' = 'posted') => {
+  const slabInvoice = async (stopAt: 'draft' | 'posted' = 'posted') => {
     const created = await accountantApi.post(`/api/c/${company.id}/invoices`, {
       data: {
         partyId: customer.id,
@@ -93,18 +92,6 @@ test.describe('F2.16 Credit notes and retention', () => {
     expect(created.status()).toBe(201);
     const draft = (await created.json()) as Invoice;
     if (stopAt === 'draft') return draft;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/submit`)
-    ).json()) as Invoice;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: '' } },
-        )
-      ).status(),
-    ).toBe(200);
-    if (stopAt === 'approved') return submitted;
     const posted = await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/post`, {
       data: {
         receivableLedgerId: debtors.id,
@@ -133,9 +120,7 @@ test.describe('F2.16 Credit notes and retention', () => {
     company = await createCompanyViaApi(ownerApi, 'Credit notes and retention');
     accountant = createUser('cn-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('cn-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -168,7 +153,6 @@ test.describe('F2.16 Credit notes and retention', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('a credit note against an invoice reduces its receivable balance and appears in the party ledger', async ({
@@ -304,7 +288,6 @@ test.describe('F2.16 Credit notes and retention', () => {
     await expect(appPage.getByRole('heading', { level: 1, name: /^Invoice INV-/ })).toBeVisible();
     const headingText = await appPage.getByRole('heading', { level: 1 }).textContent();
     const invoiceNumber = headingText!.replace('Invoice ', '').trim();
-    const invoiceId = appPage.url().split('/').at(-1)!;
 
     const retention = appPage.getByRole('region', { name: 'Retention' });
     await expect(retention.getByLabel('Retention status')).toHaveText('Pending posting');
@@ -314,23 +297,7 @@ test.describe('F2.16 Credit notes and retention', () => {
     );
     await expect(retention.getByLabel('Retention held')).toHaveText(rupees(20_000));
 
-    // Submit, approve and post to both customer receivable and retention receivable ledgers.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    const submitted = (await (
-      await accountantApi.get(`/api/c/${company.id}/invoices/${invoiceId}`)
-    ).json()) as Invoice;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: '' } },
-        )
-      ).status(),
-    ).toBe(200);
-    await appPage.reload();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
-
+    // Post to both customer receivable and retention receivable ledgers.
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const postDialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
     await expect(postDialog).toContainText(
@@ -506,13 +473,11 @@ test.describe('F2.16 Credit notes and retention', () => {
         },
       });
 
-    for (const unposted of [await slabInvoice('draft'), await slabInvoice('approved')]) {
-      const refused = await raiseNote(unposted);
-      expect(refused.status()).toBe(409);
-      expect(await refused.json()).toMatchObject({
-        message: 'Credit notes can only be raised against posted invoices.',
-      });
-    }
+    const refused = await raiseNote(await slabInvoice('draft'));
+    expect(refused.status()).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      message: 'Credit notes can only be raised against posted invoices.',
+    });
 
     const earlyNote = await raiseNote(invoice, { noteDate: '2020-01-01' });
     expect(await earlyNote.json()).toMatchObject({
@@ -558,18 +523,6 @@ test.describe('F2.16 Credit notes and retention', () => {
       { data: { releaseDate: scheduledReleaseDate, amountPaise: 1_000_000, notes: '' } },
     );
     expect(draftRelease.status()).toBe(409);
-
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/invoices/${retentionDraft.id}/submit`)
-    ).json()) as Invoice;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: '' } },
-        )
-      ).status(),
-    ).toBe(200);
 
     const missingRetentionLedger = await accountantApi.post(
       `/api/c/${company.id}/invoices/${retentionDraft.id}/post`,

@@ -124,8 +124,8 @@ export async function allocateProjectOverheadInTx(
 
 /**
  * Computes full project profitability inside a company RLS transaction:
- * - Contract value (+ approved variations hook),
- * - Pre-tax posted project invoices minus linked credit notes (draft/submitted/approved/rejected excluded),
+ * - Contract value (+ active/billed variations hook),
+ * - Pre-tax posted project invoices minus linked credit notes (draft excluded),
  * - Direct project costs via `loadProjectCostsInTx` (NOT GL ledgers),
  * - Allocated project overheads from `project_overheads`.
  */

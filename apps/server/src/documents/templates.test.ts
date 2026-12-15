@@ -121,7 +121,6 @@ describe('server document template PDF integration', () => {
         },
       ],
       createdAt: '2026-10-15T00:00:00Z',
-      approval: null,
       voucher: { id: 'v-1', number: 'JV/26-27/0001' },
       receipts: [],
       creditNotes: [],

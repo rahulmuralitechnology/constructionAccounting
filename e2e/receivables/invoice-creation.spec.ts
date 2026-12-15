@@ -16,13 +16,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  expandAccordion,
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
 async function openLedger(page: Page, company: Company, ledger: Ledger) {
   await openCompanySection(page, company, 'Ledgers');
@@ -78,10 +72,8 @@ test.describe('F2.14 Client invoice creation', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let revenue: Ledger;
   let debtors: Ledger;
   let outputGst: Ledger;
@@ -109,9 +101,7 @@ test.describe('F2.14 Client invoice creation', () => {
     company = await createCompanyViaApi(ownerApi, 'Client invoices');
     accountant = createUser('invoice-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('invoice-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -166,7 +156,6 @@ test.describe('F2.14 Client invoice creation', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('an invoice totals quantity × rate with GST split into CGST and SGST, and posting it creates the receivable', async ({
@@ -318,38 +307,7 @@ test.describe('F2.14 Client invoice creation', () => {
     };
     await partyReceivable(0);
 
-    // Submitted for approval: it can no longer be edited or posted.
-    await openInvoice(appPage, company, invoiceNumber);
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.')).toBeVisible();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Submitted');
-    await expect(appPage.getByRole('button', { name: 'Edit invoice' })).toHaveCount(0);
-    await expect(appPage.getByRole('button', { name: 'Post invoice' })).toHaveCount(0);
-    await signOutUi(appPage);
-
-    // The approver finds it in the approval inbox and approves it.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const row = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(invoiceNumber) });
-    await expect(row).toContainText('Client invoices');
-    await expect(row).toContainText(money(695_855));
-    await openApprovalDocumentFromInbox(appPage, new RegExp(invoiceNumber), invoiceNumber);
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: `Invoice ${invoiceNumber}` }),
-    ).toBeVisible();
-    const approval = appPage.getByRole('region', { name: 'Approval' });
-    await approval.getByRole('button', { name: 'Approve' }).click();
-    const decision = appPage.getByRole('dialog', { name: 'Approve invoice' });
-    await decision.getByLabel('Comment').fill('Quantities match the measurement sheet.');
-    await decision.getByRole('button', { name: 'Approve' }).click();
-    await expect(appPage.getByLabel('Invoice status')).toHaveText('Approved');
-    await signOutUi(appPage);
-
-    // The accountant posts it to the receivable and output GST ledgers.
-    await signInUi(appPage, accountant);
-    await partyReceivable(0);
+    // The accountant posts the draft invoice directly to the receivable and output GST ledgers.
     await openInvoice(appPage, company, invoiceNumber);
     await appPage.getByRole('button', { name: 'Post invoice' }).click();
     const dialog = appPage.getByRole('dialog', { name: `Post invoice ${invoiceNumber}` });
@@ -374,8 +332,7 @@ test.describe('F2.14 Client invoice creation', () => {
     const partyLedger = await partyReceivable(rupees(695_855));
     const receivable = partyLedger
       .getByRole('grid', { name: 'Party transactions' })
-      .getByRole('row', { name: new RegExp(voucherNumber) });
-    await expect(receivable).toContainText(debtors.name);
+      .getByRole('row', { name: new RegExp(invoiceNumber) });
     await expect(receivable).toContainText('Receivable');
     await expect(receivable).toContainText(money(695_855));
 
@@ -409,7 +366,7 @@ test.describe('F2.14 Client invoice creation', () => {
     await expect(listed).toContainText(`${money(695_855)}${money(695_855)}`);
   });
 
-  test('the server computes totals and IGST itself and posts only approved invoices to an asset receivable', async () => {
+  test('the server computes totals and IGST itself and posts draft invoices to an asset receivable', async () => {
     const body = (partyId: string) => ({
       partyId,
       invoiceDate: today,
@@ -469,21 +426,13 @@ test.describe('F2.14 Client invoice creation', () => {
       interState: true,
     });
 
-    const accounts = { receivableLedgerId: debtors.id, taxLedgerId: outputGst.id };
+    const accounts = {
+      receivableLedgerId: debtors.id,
+      taxLedgerId: outputGst.id,
+      retentionLedgerId: null,
+    };
     const post = () =>
       accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/post`, { data: accounts });
-    const early = await post();
-    expect(early.status()).toBe(409);
-    expect(await early.json()).toMatchObject({ message: 'Only approved invoices can be posted.' });
-
-    const submitted = await accountantApi.post(`/api/c/${company.id}/invoices/${draft.id}/submit`);
-    expect(submitted.status()).toBe(200);
-    const request = ((await submitted.json()) as Invoice).approval!;
-    const approved = await approverApi.post(
-      `/api/c/${company.id}/approvals/${request.id}/decisions`,
-      { data: { decision: 'approve', comment: '' } },
-    );
-    expect(approved.status()).toBe(200);
 
     const wrongReceivable = await accountantApi.post(
       `/api/c/${company.id}/invoices/${draft.id}/post`,

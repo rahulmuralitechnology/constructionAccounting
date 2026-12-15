@@ -1,18 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildIntercompanyPostingPair,
-  canApproveIntercompany,
   canCreateIntercompany,
   canEditIntercompany,
-  canSubmitIntercompany,
+  canPostIntercompany,
   canViewIntercompany,
   describeIntercompanyPostingSide,
-  intercompanyApprovalBlocker,
   nextIntercompanyNumber,
   normalizeIntercompanyInput,
   validateIntercompanyInput,
   validateIntercompanyLedgerNatures,
-  validateRejectionReason,
   type IntercompanyInput,
 } from './intercompany';
 import { MAX_LINE_PAISE, voucherTotals } from './voucher';
@@ -375,66 +372,14 @@ describe('intercompany domain', () => {
     });
   });
 
-  describe('dual-company permissions and approval blockers', () => {
+  describe('dual-company permissions', () => {
     it('enforces dual-company accounting roles accurately', () => {
       expect(canViewIntercompany('accountant', 'accountant')).toBe(true);
       expect(canCreateIntercompany('accountant', 'accountant')).toBe(true);
       expect(canEditIntercompany('accountant', 'accountant')).toBe(true);
-      expect(canSubmitIntercompany('accountant', 'accountant')).toBe(true);
-      expect(canApproveIntercompany('accountant', 'accountant')).toBe(true);
-      expect(canApproveIntercompany(null, 'accountant')).toBe(true);
-      expect(canApproveIntercompany(null, null)).toBe(true);
-    });
-
-    it('lets anyone with both companies post, and blocks everyone else', () => {
-      expect(
-        intercompanyApprovalBlocker({
-          status: 'posted',
-          sourceRole: null,
-          targetRole: null,
-          submittedById: 'u1',
-          actorId: 'owner',
-          isOwner: true,
-        })?.code,
-      ).toBe('CONFLICT');
-
-      expect(
-        intercompanyApprovalBlocker({
-          status: 'submitted',
-          sourceRole: 'accountant',
-          targetRole: undefined,
-          submittedById: 'u1',
-          actorId: 'u2',
-          isOwner: false,
-        })?.code,
-      ).toBe('FORBIDDEN');
-
-      expect(
-        intercompanyApprovalBlocker({
-          status: 'submitted',
-          sourceRole: 'accountant',
-          targetRole: 'accountant',
-          submittedById: 'u1',
-          actorId: 'u1',
-          isOwner: false,
-        }),
-      ).toBeNull();
-
-      expect(
-        intercompanyApprovalBlocker({
-          status: 'submitted',
-          sourceRole: null,
-          targetRole: null,
-          submittedById: 'owner',
-          actorId: 'owner',
-          isOwner: true,
-        }),
-      ).toBeNull();
-
-      expect(validateRejectionReason('   ')).toBe(
-        'Enter a reason for rejecting this inter-company transaction.',
-      );
-      expect(validateRejectionReason('Wrong allocation')).toBeNull();
+      expect(canPostIntercompany('accountant', 'accountant')).toBe(true);
+      expect(canPostIntercompany(null, 'accountant')).toBe(true);
+      expect(canPostIntercompany(null, null)).toBe(true);
     });
   });
 });

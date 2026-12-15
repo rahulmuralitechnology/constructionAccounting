@@ -175,17 +175,11 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     });
     expect(billRes.status(), await billRes.text()).toBe(201);
     const createdBill = (await billRes.json()) as { id: string };
-    const subBill = await acctApi.post(`/api/c/${company.id}/bills/${createdBill.id}/submit`);
-    const subBillBody = (await subBill.json()) as { approval?: { id: string } };
-    if (subBillBody.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${subBillBody.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
     const postBillRes = await acctApi.post(`/api/c/${company.id}/bills/${createdBill.id}/post`, {
-      data: { payableLedgerId: apLedger.id, taxLedgerId: null },
+      data: { payableLedgerId: apLedger.id, taxLedgerId: null, tdsLedgerId: null },
     });
     expect(postBillRes.status(), await postBillRes.text()).toBe(200);
+    expect(((await postBillRes.json()) as { status: string }).status).toBe('posted');
 
     const invRes = await acctApi.post(`/api/c/${company.id}/invoices`, {
       data: {
@@ -213,16 +207,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     expect(invRes.status(), await invRes.text()).toBe(201);
     const createdInv = (await invRes.json()) as { id: string; invoiceNumber: string };
     postedInvoiceNumber = createdInv.invoiceNumber;
-    const subInv = await acctApi.post(`/api/c/${company.id}/invoices/${createdInv.id}/submit`);
-    const subInvBody = (await subInv.json()) as { approval?: { id: string } };
-    if (subInvBody.approval?.id) {
-      await ownerApi.post(`/api/c/${company.id}/approvals/${subInvBody.approval.id}/decisions`, {
-        data: { decision: 'approve', comment: '' },
-      });
-    }
     const postInvRes = await acctApi.post(
       `/api/c/${company.id}/invoices/${createdInv.id}/post`,
-      { data: { receivableLedgerId: arLedger.id, taxLedgerId: null } },
+      { data: { receivableLedgerId: arLedger.id, taxLedgerId: null, retentionLedgerId: null } },
     );
     expect(postInvRes.status(), await postInvRes.text()).toBe(200);
 
@@ -367,6 +354,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
 
     await appPage.getByRole('combobox', { name: /Paid from/ }).click();
     await appPage.getByRole('option', { name: /ICICI Ops Account/ }).click();
+    await appPage.getByRole('combobox', { name: /^Contact/ }).click();
+    await appPage.getByRole('option', { name: /Kaveri Earthmovers/ }).click();
+    await expect(appPage.getByRole('combobox', { name: /Paid for/ })).toHaveValue('Trade Payables');
     await appPage.getByRole('combobox', { name: /Paid for/ }).click();
     await appPage.getByRole('option', { name: /General Site Expenses/ }).click();
     await appPage.getByRole('textbox', { name: /Amount \(₹\)/ }).fill('1200');

@@ -190,6 +190,7 @@ test.describe('F7.11 Responsive interface', () => {
   let suppliesLedger: Ledger;
   let pettyCashLedger: Ledger;
   let bankLedger: Ledger;
+  let reimbPayableLedger: Ledger;
   let employee: Party;
   let contractor: Party;
   let project: ProjectDetail;
@@ -225,6 +226,7 @@ test.describe('F7.11 Responsive interface', () => {
     suppliesLedger = await createLedger('Site Supplies', 'expense');
     pettyCashLedger = await createLedger('Petty Cash Imprest Box', 'asset');
     bankLedger = await createLedger('HDFC Current Account', 'asset');
+    reimbPayableLedger = await createLedger('Employee Reimbursements Payable', 'liability');
 
     const empRes = await accountantApi.post(`/api/c/${companyA.id}/parties`, {
       data: { ...EMPTY_PARTY, code: 'EMP-01', name: 'Rajesh Kumar', type: 'employee' },
@@ -302,21 +304,6 @@ test.describe('F7.11 Responsive interface', () => {
       },
     );
     expect(floatRes.status(), await floatRes.text()).toBe(201);
-
-    const wfRes = await ownerApi.put(`/api/c/${companyA.id}/approval-workflows/claim`, {
-      data: {
-        steps: [
-          {
-            name: 'Owner sign-off',
-            approverRole: 'owner',
-            minAmountPaise: null,
-            maxAmountPaise: null,
-            projectId: null,
-          },
-        ],
-      },
-    });
-    expect(wfRes.ok(), await wfRes.text()).toBe(true);
   });
 
   test.afterAll(async () => {
@@ -325,7 +312,7 @@ test.describe('F7.11 Responsive interface', () => {
     await pmApi?.dispose();
   });
 
-  test('completes claim submission, approval, petty cash, attendance and dashboard at mobile (390×844)', async ({
+  test('completes claim posting, petty cash, attendance and dashboard at mobile (390×844)', async ({
     appPage,
   }) => {
     const vw = MOBILE_VIEWPORT.width;
@@ -399,9 +386,20 @@ test.describe('F7.11 Responsive interface', () => {
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
+    await appPage.getByRole('button', { name: 'Post claim' }).click();
+    const postDialog = appPage.getByRole('dialog', {
+      name: `Post TA/DA claim ${mobileClaimNumber}`,
+    });
+    await expect(postDialog).toBeVisible();
+    await expectNoHorizontalOverflow(appPage);
+    await postDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage
+      .getByRole('option', { name: new RegExp(reimbPayableLedger.name) })
+      .first()
+      .click();
+    await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(postDialog).toBeHidden();
+    await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
     await expectNoHorizontalOverflow(appPage);
 
     // Petty cash voucher on mobile.
@@ -441,44 +439,7 @@ test.describe('F7.11 Responsive interface', () => {
 
     await signOutViaDrawer(appPage, vw);
 
-    // 2. Owner approves the submitted claim via Approvals inbox on mobile.
-    await signIn(appPage, owner, vw);
-    await openCompany(appPage, companyA, vw, true);
-    await navigateViaDrawer(appPage, {
-      sectionTitle: 'Workspace',
-      linkName: 'Approvals',
-      heading: 'Approvals',
-      viewportWidth: vw,
-      insideCompany: true,
-      hasSwitcher: true,
-    });
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(mobileClaimNumber) });
-    await expect(inboxRow).toContainText(formatPaise(100_000));
-    await inboxRow.getByText(mobileClaimNumber).click();
-
-    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole('link', { name: 'Open full document page' }).click();
-
-    await expect(claimHeading).toBeVisible();
-    await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
-
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await approvalRegion.getByRole('button', { name: 'Approve' }).click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await expect(approveDialog).toBeVisible();
-    await expectNoHorizontalOverflow(appPage);
-    await approveDialog.getByLabel('Comment').fill('Verified mobile travel bills.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(approveDialog).toBeHidden();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await expectNoHorizontalOverflow(appPage);
-
-    await signOutViaDrawer(appPage, vw);
-
-    // 3. Project manager records labour attendance on mobile.
+    // 2. Second accountant records labour attendance on mobile.
     await signIn(appPage, pm, vw);
     await openCompany(appPage, companyA, vw, false);
     await navigateViaDrawer(appPage, {
@@ -505,7 +466,7 @@ test.describe('F7.11 Responsive interface', () => {
     await appPage.getByRole('option', { name: `${contractor.code} · ${contractor.name}` }).click();
     await attendanceSection.getByLabel('Activity row 1').fill('Shuttering');
     await attendanceSection.getByLabel('Workers row 1').fill('8');
-    await attendanceSection.getByLabel('Hours row 1', { exact: true }).fill('64');
+    await attendanceSection.getByLabel('Hours row 1').fill('64');
     await attendanceSection.getByRole('button', { name: 'Save attendance' }).click();
     await expect(appPage.getByText('Recorded 1 attendance entry.', { exact: true })).toBeVisible();
     await expectNoHorizontalOverflow(appPage);
@@ -532,7 +493,7 @@ test.describe('F7.11 Responsive interface', () => {
     await expect(searchDialog).toBeHidden();
   });
 
-  test('completes claim submission, approval, petty cash, attendance and dashboard at tablet (820×1180)', async ({
+  test('completes claim posting, petty cash, attendance and dashboard at tablet (820×1180)', async ({
     appPage,
   }) => {
     const vw = TABLET_VIEWPORT.width;
@@ -596,9 +557,20 @@ test.describe('F7.11 Responsive interface', () => {
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
 
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Submitted');
+    await appPage.getByRole('button', { name: 'Post claim' }).click();
+    const postDialog = appPage.getByRole('dialog', {
+      name: `Post TA/DA claim ${tabletClaimNumber}`,
+    });
+    await expect(postDialog).toBeVisible();
+    await expectNoHorizontalOverflow(appPage);
+    await postDialog.getByRole('combobox', { name: /^Paid from or payable ledger/ }).click();
+    await appPage
+      .getByRole('option', { name: new RegExp(reimbPayableLedger.name) })
+      .first()
+      .click();
+    await postDialog.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(postDialog).toBeHidden();
+    await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
     await expectNoHorizontalOverflow(appPage);
 
     // Petty cash view & voucher entry on tablet.
@@ -624,44 +596,7 @@ test.describe('F7.11 Responsive interface', () => {
 
     await signOutViaDrawer(appPage, vw);
 
-    // 2. Owner completes approval in Approvals on tablet.
-    await signIn(appPage, owner, vw);
-    await openCompany(appPage, companyA, vw, true);
-    await navigateViaDrawer(appPage, {
-      sectionTitle: 'Workspace',
-      linkName: 'Approvals',
-      heading: 'Approvals',
-      viewportWidth: vw,
-      insideCompany: true,
-      hasSwitcher: true,
-    });
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: new RegExp(tabletClaimNumber) });
-    await expect(inboxRow).toContainText(formatPaise(120_000));
-    await inboxRow.getByText(tabletClaimNumber).click();
-
-    const drawer = appPage.getByRole('region', { name: 'Approval review drawer' });
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole('link', { name: 'Open full document page' }).click();
-
-    await expect(claimHeading).toBeVisible();
-    await expectAppBarFitsViewport(appPage, vw, { insideCompany: true, hasSwitcher: true });
-
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await approvalRegion.getByRole('button', { name: 'Approve' }).click();
-    const approveDialog = appPage.getByRole('dialog', { name: 'Approve claim' });
-    await expect(approveDialog).toBeVisible();
-    await expectNoHorizontalOverflow(appPage);
-    await approveDialog.getByLabel('Comment').fill('Approved at tablet viewport.');
-    await approveDialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(approveDialog).toBeHidden();
-    await expect(appPage.getByLabel('Claim status')).toHaveText('Approved');
-    await expectNoHorizontalOverflow(appPage);
-
-    await signOutViaDrawer(appPage, vw);
-
-    // 3. Project manager verifies Labour attendance on tablet.
+    // 2. Second accountant verifies Labour attendance on tablet.
     await signIn(appPage, pm, vw);
     await openCompany(appPage, companyA, vw, false);
     await navigateViaDrawer(appPage, {

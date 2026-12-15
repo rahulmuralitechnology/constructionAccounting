@@ -221,8 +221,8 @@ function CompanyForm({
               </Button>
             }
           >
-            Company created with starter Accounts, GST slabs (0%–28%), common TDS sections, expense
-            categories, and current financial year ready to use.
+            Company created with starter Accounts, expense categories, and current financial year
+            ready to use.
           </Alert>
         )}
 
@@ -287,17 +287,9 @@ function CompanyForm({
           </Grid>
         </Section>
 
-        <Section title="Tax and registration">
-          <Grid size={{ xs: 12, sm: 6 }}>
-            {field('pan', 'PAN', { slotProps: { htmlInput: { maxLength: 10 } } })}
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            {field('gstin', 'GSTIN', { slotProps: { htmlInput: { maxLength: 15 } } })}
-          </Grid>
+        <Section title="Registration">
+          {/* PAN, GSTIN, and TAN hidden while tax is disabled */}
           <Grid size={{ xs: 12, sm: 6 }}>{field('cin', 'CIN or LLPIN')}</Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            {field('tan', 'TAN', { slotProps: { htmlInput: { maxLength: 10 } } })}
-          </Grid>
         </Section>
 
         <Section title="Contact">
@@ -315,9 +307,8 @@ function CompanyForm({
             <Grid size={12}>
               <Alert severity="info" variant="outlined">
                 Ready-to-use Indian construction defaults are applied automatically: starter
-                Accounts (Chart of Accounts), GST slabs (0%, 5%, 12%, 18%, 28%), common TDS
-                sections (194C, 194J, 194I, 194H, 194Q), standard expense categories, current
-                financial year, and voucher numbering.
+                Accounts (Chart of Accounts), standard expense categories, current financial year,
+                and voucher numbering.
               </Alert>
             </Grid>
           )}

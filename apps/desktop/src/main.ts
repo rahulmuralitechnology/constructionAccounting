@@ -23,6 +23,7 @@ function createMainWindow() {
     width: 1280,
     height: 800,
     title: 'SAAMS Accountings',
+    backgroundColor: '#F4F6FA',
     icon: path.join(currentDir, '../assets/saams-icon.png'),
     webPreferences: {
       preload: path.join(currentDir, 'preload.cjs'),

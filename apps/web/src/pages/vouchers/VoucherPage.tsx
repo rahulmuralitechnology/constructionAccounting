@@ -33,13 +33,17 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ReplayIcon from '@mui/icons-material/Replay';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
+  buildVoucherPartyBalanceSummaryLines,
   can,
   canRolePostOffline,
   checkOfflineVoucherRolePermission,
   dimensionLabel,
+  formatBalance,
   formatIsoDate,
   formatPaise,
   todayInIndia,
+  voucherPartyBalanceMovementLabel,
+  voucherPartyHeader,
   voucherTotals,
   voucherTypeLabel,
   VOUCHER_STATUS_LABELS,
@@ -52,7 +56,12 @@ import {
   type VoucherLink,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import { ApiError, deleteVoucher, postVoucher, requestLateEntry, reverseVoucher } from '../../api';
+import {
+  ApiError,
+  deleteVoucher,
+  postVoucher,
+  reverseVoucher,
+} from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
 import {
@@ -103,15 +112,14 @@ function VoucherView({
   const initial = location.state as { postError?: string; postErrorCode?: string } | null;
   const [error, setError] = useState<string | null>(initial?.postError ?? null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [periodClosed, setPeriodClosed] = useState(initial?.postErrorCode === 'PERIOD_CLOSED');
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<'delete' | 'reverse' | 'cancelFix' | 'late' | null>(null);
-  const isDraft = voucher.status !== 'posted' && voucher.status !== 'rejected';
+  const [dialog, setDialog] = useState<'delete' | 'reverse' | 'cancelFix' | null>(null);
+  const isDraft = voucher.status === 'draft';
   const isPosted = voucher.status === 'posted';
-  const isRejected = voucher.status === 'rejected';
   const balanced = voucherTotals(voucher.lines).balanced;
   const vouchersPath = `/c/${company.id}/vouchers`;
-  const allowed = (action: 'create' | 'edit' | 'post') => can(company.role, 'accounting', action);
+  const allowed = (action: 'create' | 'edit' | 'post') =>
+    can(company.role, 'accounting', action);
   const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker =
     offline && isDraft
@@ -126,17 +134,21 @@ function VoucherView({
   const canPostHere = offline
     ? isDraft && canRolePostOffline(company.role)
     : isDraft && allowed('post');
-  const lateEntry = voucher.lateEntry;
-  const canRequestLate =
-    !offline && isDraft && allowed('post') && !lateEntry?.approvedAt && periodClosed;
   const canReverse =
-    !offline && isPosted && !voucher.reversalOf && !voucher.reversedBy && allowed('post');
-  const headingText = isPosted
-    ? (voucher.number ?? 'Posted voucher')
-    : isRejected
-      ? 'Rejected voucher'
-      : 'Draft voucher';
-  const statusChipColor = isPosted ? 'success' : isRejected ? 'error' : 'default';
+    !offline &&
+    isPosted &&
+    !voucher.reversalOf &&
+    !voucher.reversedBy &&
+    allowed('post');
+  const headingText = isPosted ? (voucher.number ?? 'Posted voucher') : 'Draft voucher';
+  const statusChipColor = isPosted ? 'success' : 'default';
+  const partyHeader = voucherPartyHeader(voucher);
+  const partyBalances = voucher.partyBalances ?? [];
+  const partyBalanceSummaryLines = buildVoucherPartyBalanceSummaryLines(
+    voucher,
+    formatPaise,
+    (paise) => formatBalance(paise, formatPaise),
+  );
 
   async function post() {
     setBusy(true);
@@ -147,13 +159,12 @@ function VoucherView({
       await revalidator.revalidate();
     } catch (err) {
       setError(messageOf(err));
-      setPeriodClosed(err instanceof ApiError && err.code === 'PERIOD_CLOSED');
     } finally {
       setBusy(false);
     }
   }
 
-  const voucherActiveStep = isPosted ? 2 : 0;
+  const voucherActiveStep = isDraft ? 0 : 2;
   const voucherLinkedDocs: LinkedDocLink[] = [
     ...(voucher.reversalOf
       ? [
@@ -200,12 +211,7 @@ function VoucherView({
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack
-                direction="row"
-                spacing={1.5}
-                useFlexGap
-                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
-              >
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="h4" component="h1">
                   {headingText}
                 </Typography>
@@ -227,6 +233,8 @@ function VoucherView({
                 documentNumber={voucher.number ?? `DRAFT-${voucher.id.slice(0, 8)}`}
                 documentDate={formatIsoDate(voucher.voucherDate)}
                 statusLabel={VOUCHER_STATUS_LABELS[voucher.status]}
+                partyLabel={partyHeader?.label}
+                partyName={partyHeader?.name}
                 narration={voucher.narration}
                 template={template}
                 metadata={[
@@ -267,11 +275,12 @@ function VoucherView({
                         ? 'Balanced'
                         : `Difference ${formatPaise(vTotals.difference)}`,
                     },
+                    ...partyBalanceSummaryLines,
                   ];
                 })()}
                 onExported={() => void revalidator.revalidate()}
               />
-              {(isDraft || isRejected) && allowed('edit') && (
+              {isDraft && allowed('edit') && (
                 <>
                   <Button
                     color="error"
@@ -298,11 +307,6 @@ function VoucherView({
                   }
                 >
                   Post voucher
-                </Button>
-              )}
-              {canRequestLate && (
-                <Button variant="outlined" color="warning" onClick={() => setDialog('late')}>
-                  Allow late entry
                 </Button>
               )}
               {voucher.reversedBy && allowed('create') && (
@@ -338,7 +342,6 @@ function VoucherView({
         <DocumentFlowStepper
           steps={VOUCHER_LIFECYCLE_STEPS}
           activeStep={voucherActiveStep}
-          errorStep={isRejected ? 0 : null}
           statusSummary={
             voucher.reversedBy
               ? `Reversed by ${voucher.reversedBy.number ?? 'another voucher'}.`
@@ -346,9 +349,7 @@ function VoucherView({
                 ? `Confirmed reversal of ${voucher.reversalOf.number ?? 'original voucher'}.`
                 : isDraft
                   ? 'Draft voucher — review the lines and confirm (post to accounts) when ready.'
-                  : isRejected
-                    ? 'Cancelled. Edit it to bring it back.'
-                    : 'Confirmed (Posted to accounts) and included in ledger balances.'
+                  : 'Confirmed (Posted to accounts) and included in ledger balances.'
           }
           nextAction={
             canPostHere ? (
@@ -375,20 +376,9 @@ function VoucherView({
           }
           linkedDocs={voucherLinkedDocs}
         />
-        {isRejected && (
-          <Alert severity="error" role="note" aria-label="Rejected">
-            This voucher was cancelled. Edit it to bring it back.
-          </Alert>
-        )}
         {isPosted && (
           <Alert severity="info" role="note" aria-label="Read only">
             Posted vouchers are read-only. To correct one, reverse it and post a corrected copy.
-          </Alert>
-        )}
-        {lateEntry && (
-          <Alert severity="success" role="note" aria-label="Late entry">
-            Late entry by {lateEntry.requestedBy}: {lateEntry.reason}. It can be posted into the
-            closed month.
           </Alert>
         )}
         {voucher.reversalOf && (
@@ -454,6 +444,67 @@ function VoucherView({
         </Paper>
 
         <VoucherTotals lines={voucher.lines} />
+
+        {partyBalances.length > 0 && (
+          <Paper variant="outlined" sx={{ p: 2.5 }} component="section" aria-label="Party balance summary">
+            <Stack spacing={1.5}>
+              <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
+                Party balance summary
+              </Typography>
+              <TableContainer>
+                <Table size="small" aria-label="Party balance breakdown">
+                  <TableHead>
+                    <TableRow sx={{ bgcolor: 'action.hover' }}>
+                      <TableCell>Party</TableCell>
+                      <TableCell align="right">Old balance</TableCell>
+                      <TableCell align="right">
+                        {voucher.type === 'payment' ? 'Paid / movement' : 'Received / movement'}
+                      </TableCell>
+                      <TableCell align="right">Total new balance</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {partyBalances.map((balance) => {
+                      const moveLabel = voucherPartyBalanceMovementLabel(
+                        voucher.type,
+                        balance,
+                        Boolean(voucher.reversalOf),
+                      );
+                      const movementAmount = Math.abs(
+                        balance.voucherDebitPaise - balance.voucherCreditPaise,
+                      );
+                      return (
+                        <TableRow key={`${balance.partyId}:${balance.side}`}>
+                          <TableCell>
+                            {partyBalances.some(
+                              (other) =>
+                                other.partyId === balance.partyId && other.side !== balance.side,
+                            )
+                              ? `${balance.partyName} (${balance.side === 'receivable' ? 'Receivable' : 'Payable'})`
+                              : balance.partyName}
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {formatBalance(balance.oldBalancePaise, formatPaise)}
+                          </TableCell>
+                          <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                            {moveLabel}: {formatPaise(movementAmount)}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                          >
+                            {formatBalance(balance.newBalancePaise, formatPaise)}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </Stack>
+          </Paper>
+        )}
+
         <RecordHistory entries={history} />
       </Stack>
 
@@ -470,17 +521,6 @@ function VoucherView({
           onConfirm={async () => {
             await deleteVoucher(company.id, voucher.id);
             navigate(vouchersPath, { replace: true });
-          }}
-        />
-      )}
-      {dialog === 'late' && (
-        <LateEntryDialog
-          onClose={() => setDialog(null)}
-          onRequest={async (reason) => {
-            await requestLateEntry(company.id, voucher.id, reason);
-            setDialog(null);
-            setError(null);
-            await revalidator.revalidate();
           }}
         />
       )}
@@ -665,61 +705,6 @@ function ReverseDialog({
         </Button>
         <Button variant="contained" color="warning" onClick={() => void reverse()} disabled={busy}>
           Reverse voucher
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-function LateEntryDialog({
-  onClose,
-  onRequest,
-}: {
-  onClose: () => void;
-  onRequest: (reason: string) => Promise<void>;
-}) {
-  const [reason, setReason] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-
-  async function request() {
-    setBusy(true);
-    setErrors({});
-    try {
-      await onRequest(reason.trim());
-    } catch (err) {
-      setErrors({ ...(err instanceof ApiError ? err.fieldErrors : {}), form: messageOf(err) });
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog open onClose={onClose} aria-labelledby="late-entry-title" fullWidth maxWidth="sm">
-      <DialogTitle id="late-entry-title">Allow late entry</DialogTitle>
-      <DialogContent>
-        <Stack spacing={2.5} sx={{ pt: 1 }}>
-          {errors.form && <Alert severity="error">{errors.form}</Alert>}
-          <DialogContentText>
-            The voucher is dated in a closed month. Say why it is late, then post it.
-          </DialogContentText>
-          <TextField
-            label="Reason"
-            required
-            multiline
-            minRows={2}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            error={Boolean(errors.reason)}
-            helperText={errors.reason}
-          />
-        </Stack>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose} disabled={busy}>
-          Cancel
-        </Button>
-        <Button variant="contained" color="warning" onClick={() => void request()} disabled={busy}>
-          Allow late entry
         </Button>
       </DialogActions>
     </Dialog>

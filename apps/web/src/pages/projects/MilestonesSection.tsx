@@ -21,7 +21,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
 import IconButton from '@mui/material/IconButton';
-import MenuItem from '@mui/material/MenuItem';
+// import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
@@ -53,8 +53,7 @@ import {
   formatIsoDate,
   formatMilestonePercentage,
   formatPaise,
-  GST_RATES,
-  INDIAN_STATES,
+  // GST_RATES,
   invoiceTotals,
   isInterState,
   isMilestoneEligibleForBilling,
@@ -69,7 +68,6 @@ import {
   todayInIndia,
   validateMilestone,
   validateMilestoneBilling,
-  validateMilestoneClaim,
   type Invoice,
   type IsoDate,
   type Ledger,
@@ -81,10 +79,8 @@ import {
 } from '@ledgerworks/domain';
 import {
   ApiError,
-  approveProjectMilestone,
   createMilestoneInvoice,
   createProjectMilestone,
-  submitProjectMilestoneClaim,
   updateProjectMilestone,
 } from '../../api';
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
@@ -347,125 +343,6 @@ function MilestoneDialog({
   );
 }
 
-function SubmitClaimDialog({
-  open,
-  companyId,
-  projectId,
-  milestone,
-  onClose,
-  onSubmitted,
-}: {
-  open: boolean;
-  companyId: string;
-  projectId: string;
-  milestone: ProjectMilestone | null;
-  onClose: () => void;
-  onSubmitted: (message: string) => void;
-}) {
-  const [claimNotes, setClaimNotes] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setClaimNotes(milestone?.claimNotes ?? '');
-    setErrors({});
-    setSaving(false);
-  }, [open, milestone]);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!milestone) return;
-    const clientErrors = validateMilestoneClaim({ claimNotes });
-    if (Object.keys(clientErrors).length > 0) {
-      setErrors(clientErrors);
-      return;
-    }
-
-    setSaving(true);
-    setErrors({});
-    try {
-      await submitProjectMilestoneClaim(companyId, projectId, milestone.id, {
-        claimNotes: claimNotes.trim(),
-      });
-      onSubmitted(`Submitted progress claim for "${milestone.title}".`);
-    } catch (caught) {
-      setErrors(
-        caught instanceof ApiError
-          ? { ...caught.fieldErrors, form: caught.message }
-          : { form: UNREACHABLE_MESSAGE },
-      );
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onClose={() => !saving && onClose()}
-      fullWidth
-      maxWidth="sm"
-      aria-labelledby="submit-claim-dialog-title"
-    >
-      <Box component="form" onSubmit={(e) => void handleSubmit(e)} noValidate>
-        <DialogTitle id="submit-claim-dialog-title">Submit progress claim</DialogTitle>
-        <DialogContent dividers>
-          <Stack spacing={2}>
-            {errors.form && <Alert severity="error">{errors.form}</Alert>}
-            {milestone && (
-              <Paper variant="outlined" sx={{ p: 2 }}>
-                <Stack
-                  direction={{ xs: 'column', sm: 'row' }}
-                  spacing={1.5}
-                  sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-                >
-                  <Box>
-                    <Typography variant="subtitle2">
-                      #{milestone.sequenceNo} · {milestone.title}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Contract share: {formatMilestonePercentage(milestone.percentageBp)}
-                    </Typography>
-                  </Box>
-                  <Typography
-                    variant="subtitle1"
-                    fontWeight={700}
-                    sx={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {formatPaise(milestone.amountPaise)}
-                  </Typography>
-                </Stack>
-              </Paper>
-            )}
-            <TextField
-              label="Progress claim notes"
-              fullWidth
-              multiline
-              minRows={3}
-              autoFocus
-              value={claimNotes}
-              onChange={(e) => setClaimNotes(e.target.value)}
-              error={Boolean(errors.claimNotes)}
-              helperText={
-                errors.claimNotes ??
-                'Inspection certificate, completion percentage evidence, or measurement reference'
-              }
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="contained" disabled={saving}>
-            Submit claim
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
-  );
-}
-
 function MilestoneBillingDialog({
   open,
   companyId,
@@ -493,13 +370,12 @@ function MilestoneBillingDialog({
   );
   const [customer, setCustomer] = useState<Party | null>(null);
   const [incomeLedger, setIncomeLedger] = useState<Ledger | null>(null);
-  const [taxRate, setTaxRate] = useState<number>(18);
+  const taxRate = 0;
   const [invoiceDate, setInvoiceDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [dueDate, setDueDate] = useState<Dayjs | null>(
     dayjs(dueDateFor(todayInIndia(), DEFAULT_TERMS_DAYS)),
   );
   const [dueEdited, setDueEdited] = useState(false);
-  const [placeOfSupply, setPlaceOfSupply] = useState(companyStateCode || INDIAN_STATES[0].code);
   const [narration, setNarration] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -512,11 +388,9 @@ function MilestoneBillingDialog({
     const terms = resolvedCustomer?.paymentTermsDays ?? DEFAULT_TERMS_DAYS;
     setCustomer(resolvedCustomer);
     setIncomeLedger(incomeLedgers.length === 1 ? incomeLedgers[0]! : null);
-    setTaxRate(18);
     setInvoiceDate(dayjs(today));
     setDueDate(dayjs(dueDateFor(today, terms)));
     setDueEdited(false);
-    setPlaceOfSupply(resolvedCustomer?.stateCode || companyStateCode || INDIAN_STATES[0].code);
     setNarration('');
     setErrors({});
     setSubmitError(null);
@@ -524,15 +398,16 @@ function MilestoneBillingDialog({
   }, [open, projectClient, incomeLedgers, companyStateCode]);
 
   const effectiveCustomer = projectClient ?? customer;
+  const placeOfSupply = effectiveCustomer?.stateCode || companyStateCode || '';
   const interState = isInterState(companyStateCode, placeOfSupply);
   const preview = useMemo(
     () =>
       buildMilestoneBillingPreview(project.contractValuePaise, selectedMilestones, {
         incomeLedgerId: incomeLedger?.id ?? null,
-        taxRate,
-        interState,
+        taxRate: 0,
+        interState: false,
       }),
-    [project.contractValuePaise, selectedMilestones, incomeLedger?.id, taxRate, interState],
+    [project.contractValuePaise, selectedMilestones, incomeLedger?.id],
   );
   const previewTotals = useMemo(
     () =>
@@ -540,11 +415,11 @@ function MilestoneBillingDialog({
         preview.lines.map((line) => ({
           quantityMilli: QUANTITY_SCALE,
           ratePaise: line.amountPaise,
-          taxRate: line.taxRate,
+          taxRate: 0,
         })),
-        interState,
+        false,
       ),
-    [preview.lines, interState],
+    [preview.lines],
   );
 
   function handleInvoiceDateChange(next: Dayjs | null) {
@@ -573,7 +448,11 @@ function MilestoneBillingDialog({
     const validation = validateMilestoneBilling(
       project.contractValuePaise,
       selectedMilestones,
-      payload,
+      {
+        ...payload,
+        incomeLedgerId:
+          payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
+      },
       { id: project.id, clientId: project.clientId },
       { interState },
     );
@@ -621,14 +500,15 @@ function MilestoneBillingDialog({
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Approved milestones are billed at their contract percentage of{' '}
-              {formatPaise(project.contractValuePaise)} pre-tax, with GST calculated separately.
-              Selected milestones are locked to the resulting invoice.
+              Unbilled milestones are billed at their contract percentage of{' '}
+              {formatPaise(project.contractValuePaise)}. Selected milestones are locked to the
+              resulting invoice.
             </Typography>
 
             {incomeLedgers.length === 0 && (
-              <Alert severity="warning">
-                Create an active income ledger under Chart of accounts before billing.
+              <Alert severity="info">
+                No income account yet — default &quot;Contract Billing&quot; will be created
+                automatically.
               </Alert>
             )}
             {submitError && <Alert severity="error">{submitError}</Alert>}
@@ -656,13 +536,13 @@ function MilestoneBillingDialog({
                 </Stack>
                 <Stack spacing={0.5} sx={{ alignItems: { sm: 'flex-end' } }}>
                   <Typography variant="caption" color="text.secondary">
-                    Pre-tax milestone value
+                    Milestone value
                   </Typography>
                   <Typography
                     variant="h6"
                     fontWeight={700}
                     color="primary.main"
-                    aria-label="Pre-tax milestone value"
+                    aria-label="Milestone value"
                     sx={{ fontVariantNumeric: 'tabular-nums' }}
                   >
                     {formatPaise(preview.subtotalPaise)}
@@ -679,7 +559,6 @@ function MilestoneBillingDialog({
                     value={customer}
                     onChange={(_, next) => {
                       setCustomer(next);
-                      if (next?.stateCode) setPlaceOfSupply(next.stateCode);
                       if (!dueEdited && next && invoiceDate?.isValid()) {
                         setDueDate(
                           dayjs(
@@ -706,7 +585,7 @@ function MilestoneBillingDialog({
                 </Grid>
               )}
 
-              <Grid size={{ xs: 12, sm: 6 }}>
+              <Grid size={{ xs: 12 }}>
                 <Autocomplete
                   options={incomeLedgers}
                   value={incomeLedger}
@@ -717,49 +596,20 @@ function MilestoneBillingDialog({
                     <TextField
                       {...params}
                       label="Income ledger"
-                      required
+                      required={incomeLedgers.length > 0}
                       error={Boolean(errors.incomeLedgerId)}
-                      helperText={errors.incomeLedgerId}
+                      helperText={
+                        errors.incomeLedgerId ??
+                        (incomeLedgers.length === 0
+                          ? 'Default "Contract Billing" will be created automatically'
+                          : undefined)
+                      }
                     />
                   )}
                 />
               </Grid>
 
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="Place of supply"
-                  value={placeOfSupply}
-                  onChange={(e) => setPlaceOfSupply(e.target.value)}
-                  error={Boolean(errors.placeOfSupply)}
-                  helperText={errors.placeOfSupply}
-                  fullWidth
-                >
-                  {INDIAN_STATES.map((state) => (
-                    <MenuItem key={state.code} value={state.code}>
-                      {state.code} · {state.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  label="GST rate"
-                  value={String(taxRate)}
-                  onChange={(e) => setTaxRate(Number(e.target.value))}
-                  error={Boolean(errors.taxRate)}
-                  helperText={errors.taxRate ?? 'Calculated separately'}
-                  fullWidth
-                >
-                  {GST_RATES.map((rate) => (
-                    <MenuItem key={rate} value={String(rate)}>
-                      {rate}%
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
+              {/* GST rate field hidden — tax features disabled */}
 
               <Grid size={{ xs: 12, sm: 4 }}>
                 <DatePicker
@@ -818,8 +668,8 @@ function MilestoneBillingDialog({
                     <TableCell>#</TableCell>
                     <TableCell>Milestone</TableCell>
                     <TableCell align="right">Share (%)</TableCell>
-                    <TableCell align="right">Pre-tax amount</TableCell>
-                    <TableCell align="right">GST</TableCell>
+                    <TableCell align="right">Amount</TableCell>
+                    {/* GST column hidden — tax features disabled */}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -833,31 +683,25 @@ function MilestoneBillingDialog({
                       <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                         {formatPaise(line.amountPaise)}
                       </TableCell>
-                      <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                        {`${formatPaise(line.taxPaise)} (${line.taxRate}%)`}
-                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
                 <TableFooter>
                   <TableRow>
                     <TableCell colSpan={3} align="right">
-                      <Typography variant="subtitle2">Pre-tax invoice subtotal</Typography>
+                      <Typography variant="subtitle2">Invoice subtotal</Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="subtitle2" aria-label="Pre-tax invoice subtotal">
+                      <Typography variant="subtitle2" aria-label="Invoice subtotal">
                         {formatPaise(preview.subtotalPaise)}
                       </Typography>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Typography variant="subtitle2">{formatPaise(preview.taxPaise)}</Typography>
                     </TableCell>
                   </TableRow>
                 </TableFooter>
               </Table>
             </TableContainer>
 
-            <InvoiceTotals totals={previewTotals} interState={interState} />
+            <InvoiceTotals totals={previewTotals} interState={false} />
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -867,7 +711,7 @@ function MilestoneBillingDialog({
           <Button
             type="submit"
             variant="contained"
-            disabled={saving || selectedMilestones.length === 0 || incomeLedgers.length === 0}
+            disabled={saving || selectedMilestones.length === 0}
           >
             {saving ? 'Creating invoice...' : 'Create invoice'}
           </Button>
@@ -884,7 +728,6 @@ export function MilestonesSection({
   incomeLedgers,
   companyStateCode,
   canEdit,
-  canApprove,
   canBill,
   onUpdated,
 }: {
@@ -894,7 +737,6 @@ export function MilestonesSection({
   incomeLedgers: Ledger[];
   companyStateCode: string;
   canEdit: boolean;
-  canApprove: boolean;
   canBill: boolean;
   onUpdated: () => void;
 }) {
@@ -907,10 +749,8 @@ export function MilestonesSection({
 
   const [milestoneDialogOpen, setMilestoneDialogOpen] = useState(false);
   const [editingMilestone, setEditingMilestone] = useState<ProjectMilestone | null>(null);
-  const [claimDialogMilestone, setClaimDialogMilestone] = useState<ProjectMilestone | null>(null);
   const [billingDialogOpen, setBillingDialogOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [busyMilestoneId, setBusyMilestoneId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const apiRef = useGridApiRef();
 
@@ -940,19 +780,6 @@ export function MilestonesSection({
       return;
     }
     setSelectedIds(eligibleMilestones.map((m) => m.id).filter((id) => !model.ids.has(id)));
-  }
-
-  async function handleApprove(milestone: ProjectMilestone) {
-    setBusyMilestoneId(milestone.id);
-    try {
-      await approveProjectMilestone(companyId, project.id, milestone.id);
-      setToast(`Approved milestone "${milestone.title}".`);
-      onUpdated();
-    } catch (caught) {
-      setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
-    } finally {
-      setBusyMilestoneId(null);
-    }
   }
 
   const isOpen = project.status !== 'closed';
@@ -990,13 +817,6 @@ export function MilestonesSection({
       valueFormatter: (value: number) => formatPaise(value ?? 0),
     },
     {
-      field: 'claimNotes',
-      headerName: 'Progress claim',
-      flex: 1,
-      minWidth: 150,
-      valueGetter: (_v, row) => row.claimNotes || (row.claimSubmittedAt ? 'Claim submitted' : '—'),
-    },
-    {
       field: 'status',
       headerName: 'Status',
       width: 170,
@@ -1015,37 +835,29 @@ export function MilestonesSection({
         ) : (
           <Chip
             size="small"
-            color={
-              row.status === 'approved'
-                ? 'success'
-                : row.status === 'claim_submitted'
-                  ? 'info'
-                  : 'warning'
-            }
-            variant={row.status === 'approved' ? 'filled' : 'outlined'}
+            color="warning"
+            variant="outlined"
             label={MILESTONE_STATUS_LABELS[row.status]}
           />
         ),
     },
-    ...(canApprove || (canEdit && isOpen)
+    ...(canEdit && isOpen
       ? ([
         {
           field: 'actions',
           headerName: 'Actions',
-          width: 245,
+          width: 120,
           sortable: false,
           filterable: false,
           renderCell: ({ row }) => (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
               {!row.billedInvoiceId &&
-                row.status !== 'approved' &&
                 row.status !== 'billed' &&
                 canEdit &&
                 isOpen && (
                   <IconButton
                     size="small"
                     aria-label={`Edit milestone ${row.title}`}
-                    disabled={busyMilestoneId !== null}
                     onClick={(event) => {
                       event.stopPropagation();
                       setEditingMilestone(row);
@@ -1055,35 +867,6 @@ export function MilestonesSection({
                     <EditOutlinedIcon fontSize="small" />
                   </IconButton>
                 )}
-              {row.status === 'pending' && canEdit && isOpen && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={busyMilestoneId !== null}
-                  aria-label={`Submit progress claim for ${row.title}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setClaimDialogMilestone(row);
-                  }}
-                >
-                  Submit progress claim
-                </Button>
-              )}
-              {(row.status === 'pending' || row.status === 'claim_submitted') && canApprove && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  color="success"
-                  disabled={busyMilestoneId !== null}
-                  aria-label={`Approve ${row.title}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleApprove(row);
-                  }}
-                >
-                  Approve
-                </Button>
-              )}
             </Stack>
           ),
         },
@@ -1111,11 +894,11 @@ export function MilestonesSection({
       >
         <Box>
           <Typography variant="h6" component="h2" id="milestones-heading">
-            Milestones &amp; progress claims
+            Milestones
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Fixed / lump-sum contract milestones as percentages of contract value. Submit progress
-            claims and approve milestones before invoicing.
+            Fixed / lump-sum contract milestones as percentages of contract value. Bill milestones
+            directly into client invoices.
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -1175,10 +958,10 @@ export function MilestonesSection({
           </Grid>
           <Grid size={{ xs: 6, sm: 4, md: 2.4 }}>
             <SummaryMetric
-              label="Approved unbilled"
-              value={formatPaise(summary.approvedUnbilledPaise)}
-              ariaLabel="Approved unbilled milestones"
-              emphasis={summary.approvedUnbilledPaise > 0}
+              label="Unbilled milestones"
+              value={formatPaise(summary.pendingPaise)}
+              ariaLabel="Unbilled milestones"
+              emphasis={summary.pendingPaise > 0}
             />
           </Grid>
           <Grid size={{ xs: 6, sm: 6, md: 2.4 }}>
@@ -1221,13 +1004,13 @@ export function MilestonesSection({
           >
             {selectedMilestones.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                Select approved milestones to generate a milestone invoice.
+                Select milestones to generate a milestone invoice.
               </Typography>
             ) : (
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography variant="body2">
                   {selectedMilestones.length}{' '}
-                  {selectedMilestones.length === 1 ? 'milestone' : 'milestones'} selected · Pre-tax{' '}
+                  {selectedMilestones.length === 1 ? 'milestone' : 'milestones'} selected · Subtotal{' '}
                   <Typography
                     component="span"
                     variant="body2"
@@ -1278,19 +1061,6 @@ export function MilestonesSection({
         onSaved={(message) => {
           setMilestoneDialogOpen(false);
           setEditingMilestone(null);
-          setToast(message);
-          onUpdated();
-        }}
-      />
-
-      <SubmitClaimDialog
-        open={Boolean(claimDialogMilestone)}
-        companyId={companyId}
-        projectId={project.id}
-        milestone={claimDialogMilestone}
-        onClose={() => setClaimDialogMilestone(null)}
-        onSubmitted={(message) => {
-          setClaimDialogMilestone(null);
           setToast(message);
           onUpdated();
         }}

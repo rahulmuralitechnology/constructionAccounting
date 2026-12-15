@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -9,11 +9,13 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
+import Switch from '@mui/material/Switch';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
@@ -24,28 +26,40 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import AttachFileIcon from '@mui/icons-material/AttachFile';
 import CheckIcon from '@mui/icons-material/Check';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
-import { useNavigate } from 'react-router';
+import { Link as RouterLink, useNavigate } from 'react-router';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
+  attendanceEntryBillTotalPaise,
   attendanceManDays,
+  attendanceOtAmountPaise,
   billableAttendance,
   buildLabourBillLines,
+  DOCUMENT_EXTENSIONS,
+  formatFileSize,
   formatHoursCenti,
   formatIsoDate,
   formatPaise,
-  isLabourParty,
-  labourWages,
+  isAttendanceParty,
   parseHoursCenti,
+  partyTypeLabel,
+  resolveDocumentMimeType,
   rupeesToPaise,
   sortLabourAttendance,
   summarizeLabourAttendance,
   todayInIndia,
+  validateDocumentUpload,
   validateLabourBillRequest,
+  type AttendanceBillPricingMode,
+  type Bill,
   type LabourAttendance,
   type LabourAttendanceTotal,
+  type Ledger,
   type Party,
   type ProjectDetail,
 } from '@ledgerworks/domain';
@@ -54,10 +68,13 @@ import {
   ApiError,
   createLabourBill,
   recordProjectAttendance,
+  recordProjectAttendanceWithBills,
   toggleProjectAttendanceBillable,
+  uploadBillAttachment,
 } from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
-import { WorkEntryEditDialog, type WorkEntryEdit } from './WorkEntryEditDialog';
+import { CameraCaptureDialog } from '../attachments/CameraCaptureDialog';
+import { readBase64 } from '../attachments/file-utils';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -69,28 +86,11 @@ interface AttendanceEntryRow {
   activity: string;
   workers: string;
   hours: string;
-  rate: string;
-  otWorkers: string;
-  otHours: string;
-  otRate: string;
   isBillable: boolean;
-}
-
-const paiseToInputString = (amountPaise: number): string =>
-  amountPaise > 0 ? (amountPaise / 100).toFixed(2).replace(/\.00$/, '') : '';
-
-/** Parses a rupee input to paise; blank is 0, invalid is NaN. */
-const moneyInput = (text: string): number => (text.trim() ? rupeesToPaise(text) : 0);
-
-/** Wages for a grid row, or null while any number is still invalid. */
-function rowWages(row: AttendanceEntryRow) {
-  const workers = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : 0;
-  const otWorkers = /^\d+$/.test(row.otWorkers.trim()) ? Number(row.otWorkers.trim()) : 0;
-  const otHoursCenti = row.otHours.trim() ? parseHoursCenti(row.otHours) : 0;
-  const ratePaise = moneyInput(row.rate);
-  const otRatePaise = moneyInput(row.otRate);
-  if (![otHoursCenti, ratePaise, otRatePaise].every(Number.isFinite)) return null;
-  return labourWages({ workers, ratePaise, otWorkers, otHoursCenti, otRatePaise });
+  pricingMode: AttendanceBillPricingMode;
+  rate: string;
+  otRate: string;
+  billNumber: string;
 }
 
 let nextAttRowSeq = 1;
@@ -100,13 +100,16 @@ const makeAttendanceRow = (defaultSiteId = ''): AttendanceEntryRow => ({
   contractorId: '',
   activity: '',
   workers: '',
-  hours: '8',
-  rate: '',
-  otWorkers: '',
-  otHours: '',
-  otRate: '',
+  hours: '',
   isBillable: false,
+  pricingMode: 'per_day',
+  rate: '',
+  otRate: '',
+  billNumber: '',
 });
+
+const formatPaiseInput = (paiseVal: number): string =>
+  (paiseVal / 100).toFixed(2).replace(/\.?0+$/, '');
 
 function TotalsTable({
   label,
@@ -133,7 +136,7 @@ function TotalsTable({
             <TableCell>{heading}</TableCell>
             <TableCell align="right">Entries</TableCell>
             <TableCell align="right">Worker-days</TableCell>
-            <TableCell align="right">Hours</TableCell>
+            <TableCell align="right">Total OT hours</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -175,11 +178,13 @@ function LabourBillForm({
   companyId,
   project,
   records,
+  expenseLedgers = [],
   onClose,
 }: {
   companyId: string;
   project: ProjectDetail;
   records: LabourAttendance[];
+  expenseLedgers?: Ledger[];
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -205,9 +210,14 @@ function LabourBillForm({
   );
   const [selectedIds, setSelectedIds] = useState<string[]>(() => billable.map((r) => r.id));
   const [rate, setRate] = useState('');
+  const [otRate, setOtRate] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [billDate, setBillDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [dueDate, setDueDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [ledgerId, setLedgerId] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -217,14 +227,33 @@ function LabourBillForm({
     setErrors({});
   }
 
+  function addFiles(nextFiles: File[]) {
+    setFileError(null);
+    const accepted: File[] = [];
+    for (const file of nextFiles) {
+      const errs = validateDocumentUpload({
+        category: 'invoice',
+        fileName: file.name,
+        sizeBytes: file.size,
+      });
+      if (errs.file) setFileError(`${file.name}: ${errs.file}`);
+      else accepted.push(file);
+    }
+    if (accepted.length > 0) setFiles((prev) => [...prev, ...accepted]);
+  }
+
   function toggle(id: string) {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   const chosen = billable.filter((r) => selectedIds.includes(r.id));
   const ratePaise = rupeesToPaise(rate);
+  const otRatePaise = otRate.trim() === '' ? 0 : rupeesToPaise(otRate);
   const totalDays = chosen.reduce((sum, r) => sum + attendanceManDays(r), 0);
-  const gross = Number.isFinite(ratePaise) && ratePaise > 0 ? totalDays * ratePaise : 0;
+  const totalOtHoursCenti = chosen.reduce((sum, r) => sum + r.hoursCenti, 0);
+  const baseGross = Number.isFinite(ratePaise) && ratePaise > 0 ? totalDays * ratePaise : 0;
+  const otGross = attendanceOtAmountPaise(totalOtHoursCenti, otRatePaise);
+  const gross = baseGross + otGross;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -232,6 +261,7 @@ function LabourBillForm({
       contractorId,
       attendanceIds: selectedIds,
       ratePaise,
+      otRatePaise,
       supplierInvoiceNumber: billNumber.trim(),
       invoiceDate: billDate && billDate.isValid() ? billDate.format('YYYY-MM-DD') : '',
       dueDate: dueDate && dueDate.isValid() ? dueDate.format('YYYY-MM-DD') : '',
@@ -244,12 +274,30 @@ function LabourBillForm({
     setSaving(true);
     setErrors({});
     try {
-      const bill = await createLabourBill(companyId, project.id, request);
+      const bill = await createLabourBill(companyId, project.id, {
+        ...request,
+        ...(ledgerId ? { ledgerId } : {}),
+      });
+      if (files.length > 0) {
+        for (const file of files) {
+          try {
+            await uploadBillAttachment(companyId, bill.id, {
+              category: 'invoice',
+              fileName: file.name,
+              contentType:
+                file.type ||
+                resolveDocumentMimeType({ fileName: file.name, contentType: file.type }) ||
+                'application/octet-stream',
+              dataBase64: await readBase64(file),
+            });
+          } catch {
+            // Non-blocking: user lands on bill page and can retry attachment upload there.
+          }
+        }
+      }
       onClose();
       navigate(`/c/${companyId}/bills/${bill.id}`, {
-        state: {
-          notice: `Draft contractor bill created from ${chosen.length} attendance entries.`,
-        },
+        state: { notice: `Draft contractor bill created from ${chosen.length} attendance entries.` },
       });
     } catch (caught) {
       setErrors(
@@ -262,7 +310,9 @@ function LabourBillForm({
   }
 
   const previewLines =
-    Number.isFinite(ratePaise) && ratePaise > 0 ? buildLabourBillLines(chosen, ratePaise) : [];
+    Number.isFinite(ratePaise) && ratePaise > 0
+      ? buildLabourBillLines(chosen, ratePaise, Number.isFinite(otRatePaise) ? otRatePaise : 0)
+      : [];
   void previewLines;
 
   return (
@@ -272,7 +322,9 @@ function LabourBillForm({
         <Stack spacing={2}>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           {contractorOptions.length === 0 && (
-            <Alert severity="info">Record attendance first before raising a contractor bill.</Alert>
+            <Alert severity="info">
+              No unbilled attendance entries found for this project.
+            </Alert>
           )}
           <TextField
             select
@@ -299,6 +351,7 @@ function LabourBillForm({
                   <TableCell>Site</TableCell>
                   <TableCell>Activity</TableCell>
                   <TableCell align="right">Man-days</TableCell>
+                  <TableCell align="right">Total OT hours</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -308,13 +361,14 @@ function LabourBillForm({
                       <Checkbox
                         checked={selectedIds.includes(r.id)}
                         onChange={() => toggle(r.id)}
-                        aria-label={`Select ${r.workDate} ${r.activity}`}
+                        slotProps={{ input: { 'aria-label': `Select ${r.workDate} ${r.activity}` } }}
                       />
                     </TableCell>
                     <TableCell>{formatIsoDate(r.workDate)}</TableCell>
                     <TableCell>{`${r.siteCode} · ${r.siteName}`}</TableCell>
                     <TableCell>{r.activity}</TableCell>
                     <TableCell align="right">{attendanceManDays(r)}</TableCell>
+                    <TableCell align="right">{formatHoursCenti(r.hoursCenti)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -325,6 +379,9 @@ function LabourBillForm({
                   </TableCell>
                   <TableCell align="right" sx={{ fontWeight: 600 }}>
                     {totalDays}
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontWeight: 600 }}>
+                    {formatHoursCenti(totalOtHoursCenti)}
                   </TableCell>
                 </TableRow>
               </TableFooter>
@@ -342,6 +399,16 @@ function LabourBillForm({
             helperText={errors.ratePaise}
           />
           <TextField
+            label="OT rate per hour (₹)"
+            value={otRate}
+            onChange={(event) => setOtRate(event.target.value)}
+            fullWidth
+            placeholder="0.00"
+            slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+            error={Boolean(errors.otRatePaise)}
+            helperText={errors.otRatePaise}
+          />
+          <TextField
             label="Contractor bill number"
             value={billNumber}
             onChange={(event) => setBillNumber(event.target.value)}
@@ -350,6 +417,20 @@ function LabourBillForm({
             error={Boolean(errors.supplierInvoiceNumber)}
             helperText={errors.supplierInvoiceNumber}
           />
+          <TextField
+            select
+            label="Expense account"
+            value={ledgerId}
+            onChange={(event) => setLedgerId(event.target.value)}
+            fullWidth
+          >
+            <MenuItem value="">Auto (create default account if needed)</MenuItem>
+            {expenseLedgers.map((ledger) => (
+              <MenuItem key={ledger.id} value={ledger.id}>
+                {ledger.name}
+              </MenuItem>
+            ))}
+          </TextField>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <DatePicker
               label="Bill date"
@@ -380,6 +461,52 @@ function LabourBillForm({
               }}
             />
           </Stack>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+          >
+            <Button
+              component="label"
+              variant="outlined"
+              size="small"
+              startIcon={<AttachFileIcon />}
+              disabled={saving}
+            >
+              Attach bill (PDF / image)
+              <input
+                type="file"
+                hidden
+                multiple
+                accept={DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`).join(',')}
+                onChange={(event) => {
+                  const list = event.target.files ? [...event.target.files] : [];
+                  event.target.value = '';
+                  if (list.length > 0) addFiles(list);
+                }}
+              />
+            </Button>
+            <Button
+              type="button"
+              variant="outlined"
+              size="small"
+              startIcon={<PhotoCameraIcon />}
+              disabled={saving}
+              onClick={() => setCameraOpen(true)}
+            >
+              Take photo
+            </Button>
+            {files.map((file, idx) => (
+              <Chip
+                key={`${file.name}-${file.size}-${idx}`}
+                size="small"
+                label={`${file.name} (${formatFileSize(file.size)})`}
+                onDelete={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+              />
+            ))}
+          </Stack>
+          {fileError && <Alert severity="error">{fileError}</Alert>}
           <Stack direction="row" sx={{ justifyContent: 'space-between' }}>
             <Typography variant="subtitle1">Gross amount</Typography>
             <Typography variant="subtitle1" aria-label="Gross amount">
@@ -396,6 +523,12 @@ function LabourBillForm({
           Create bill
         </Button>
       </DialogActions>
+      <CameraCaptureDialog
+        open={cameraOpen}
+        title="Capture bill photo"
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => addFiles([file])}
+      />
     </Box>
   );
 }
@@ -404,6 +537,7 @@ export function AttendanceSection({
   companyId,
   project,
   contractors,
+  expenseLedgers = [],
   canRecord,
   canBill = false,
   onRecorded,
@@ -411,6 +545,7 @@ export function AttendanceSection({
   companyId: string;
   project: ProjectDetail;
   contractors: Party[];
+  expenseLedgers?: Ledger[];
   canRecord: boolean;
   canBill?: boolean;
   onRecorded: () => void;
@@ -427,7 +562,7 @@ export function AttendanceSection({
     const map = new Map<string, Party>();
     for (const c of contractors) map.set(c.id, c);
     for (const c of addedContractors) {
-      if (c.active && isLabourParty(c)) map.set(c.id, c);
+      if (c.active && isAttendanceParty(c)) map.set(c.id, c);
     }
     return [...map.values()];
   }, [contractors, addedContractors]);
@@ -440,25 +575,74 @@ export function AttendanceSection({
   const [batchError, setBatchError] = useState<string | null>(null);
   const [savingBatch, setSavingBatch] = useState(false);
 
+  const [createBillNow, setCreateBillNow] = useState(false);
+  const [billDate, setBillDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [dueDate, setDueDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
+  const [defaultBillNumber, setDefaultBillNumber] = useState('');
+  const [selectedLedgerId, setSelectedLedgerId] = useState('');
+  const [billFiles, setBillFiles] = useState<File[]>([]);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [createdBills, setCreatedBills] = useState<Bill[]>([]);
+
   const [billOpen, setBillOpen] = useState(false);
-  const [editing, setEditing] = useState<WorkEntryEdit | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const records = useMemo(() => sortLabourAttendance(project.attendance ?? []), [project]);
   const summary = useMemo(() => summarizeLabourAttendance(records), [records]);
   const unconfirmedCount = rows.filter((row) => reviewRows[row.id]).length;
-  const entryTotalPaise = rows.reduce((sum, row) => sum + (rowWages(row)?.totalPaise ?? 0), 0);
-  /** Register rows grouped by work date (newest first), with each day's wage total. */
-  const days = useMemo(() => {
-    const map = new Map<string, LabourAttendance[]>();
-    for (const r of records) map.set(r.workDate, [...(map.get(r.workDate) ?? []), r]);
-    return [...map.entries()].map(([date, list]) => ({
-      date,
-      list,
-      totalPaise: list.reduce((sum, r) => sum + (r.amountPaise ?? 0), 0),
-    }));
-  }, [records]);
+  const hasAnyRate =
+    canBill && rows.some((row) => row.rate.trim() !== '' || row.otRate.trim() !== '');
+  const billingActive = canBill && (createBillNow || hasAnyRate);
+
+  const totalBillPaise = useMemo(() => {
+    if (!billingActive) return 0;
+    let sum = 0;
+    for (const row of rows) {
+      const rawRate = rupeesToPaise(row.rate);
+      const ratePaise = Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 0;
+      const rawOtRate = rupeesToPaise(row.otRate);
+      const otRatePaise = Number.isFinite(rawOtRate) && rawOtRate > 0 ? rawOtRate : 0;
+      const workers = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : 0;
+      const rawHours = row.hours.trim() === '' ? 0 : parseHoursCenti(row.hours);
+      const hoursCenti = Number.isFinite(rawHours) && rawHours > 0 ? rawHours : 0;
+      sum += attendanceEntryBillTotalPaise({
+        workers,
+        hoursCenti,
+        pricingMode: row.pricingMode,
+        ratePaise,
+        otRatePaise,
+      });
+    }
+    return sum;
+  }, [billingActive, rows]);
+
+  function handleAddFiles(files: File[]) {
+    setAttachmentError(null);
+    const accepted: File[] = [];
+    for (const file of files) {
+      const errs = validateDocumentUpload({
+        category: 'invoice',
+        fileName: file.name,
+        sizeBytes: file.size,
+      });
+      if (errs.file) {
+        setAttachmentError(`${file.name}: ${errs.file}`);
+      } else {
+        accepted.push(file);
+      }
+    }
+    if (accepted.length > 0) {
+      setBillFiles((prev) => [...prev, ...accepted]);
+    }
+  }
+
+  function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const list = event.target.files ? [...event.target.files] : [];
+    event.target.value = '';
+    if (list.length > 0) handleAddFiles(list);
+  }
 
   function updateRow(
     index: number,
@@ -466,7 +650,9 @@ export function AttendanceSection({
     options?: { clearReview?: boolean },
   ) {
     const targetId = rows[index]?.id;
-    setRows((current) => current.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
+    setRows((current) =>
+      current.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+    );
     setRowErrors((current) => {
       if (!current[index]) return current;
       const next = { ...current };
@@ -474,6 +660,7 @@ export function AttendanceSection({
       for (const key of Object.keys(patch)) {
         delete updated[key];
         if (key === 'hours') delete updated.hoursCenti;
+        if (key === 'otRate') delete updated.otRatePaise;
       }
       if (Object.keys(updated).length === 0) delete next[index];
       else next[index] = updated;
@@ -490,21 +677,6 @@ export function AttendanceSection({
     setBatchError(null);
   }
 
-  /** Picks the person for a row and fills in the work and rates they had last time. */
-  function selectPerson(index: number, contractorId: string) {
-    const last = records.find((r) => r.contractorId === contractorId);
-    const row = rows[index];
-    const patch: Partial<AttendanceEntryRow> = { contractorId };
-    if (last && row) {
-      if (!row.activity.trim()) patch.activity = last.activity;
-      if (!row.rate.trim() && last.ratePaise) patch.rate = paiseToInputString(last.ratePaise);
-      if (!row.otRate.trim() && last.otRatePaise) {
-        patch.otRate = paiseToInputString(last.otRatePaise);
-      }
-    }
-    updateRow(index, patch);
-  }
-
   function handleCopyYesterday() {
     if (records.length === 0) return;
     const targetIso = workDate?.isValid() ? workDate.format('YYYY-MM-DD') : todayInIndia();
@@ -519,10 +691,7 @@ export function AttendanceSection({
       activity: entry.activity,
       workers: String(entry.workers),
       hours: formatHoursCenti(entry.hoursCenti),
-      rate: entry.ratePaise ? paiseToInputString(entry.ratePaise) : '',
-      otWorkers: '',
-      otHours: '',
-      otRate: entry.otRatePaise ? paiseToInputString(entry.otRatePaise) : '',
+      otRate: entry.otRatePaise && entry.otRatePaise > 0 ? formatPaiseInput(entry.otRatePaise) : '',
       isBillable: Boolean(entry.isBillable),
     }));
     const nextReview: Record<string, boolean> = {};
@@ -534,7 +703,7 @@ export function AttendanceSection({
     setRowErrors({});
     setBatchError(null);
     setNotice(
-      `Copied ${copied.length} attendance ${copied.length === 1 ? 'row' : 'rows'} from ${formatIsoDate(sourceDate)} — review workers & hours before saving.`,
+      `Copied ${copied.length} attendance ${copied.length === 1 ? 'row' : 'rows'} from ${formatIsoDate(sourceDate)} — review workers & OT hours before saving.`,
     );
   }
 
@@ -607,13 +776,27 @@ export function AttendanceSection({
       activity: string;
       workers: number;
       hoursCenti: number;
+      otRatePaise: number;
       notes: string;
       isBillable: boolean;
+      pricingMode: AttendanceBillPricingMode;
       ratePaise: number;
-      otWorkers: number;
-      otHoursCenti: number;
-      otRatePaise: number;
+      supplierInvoiceNumber: string;
+      ledgerId: string;
     }> = [];
+
+    const billIso = billDate && billDate.isValid() ? billDate.format('YYYY-MM-DD') : '';
+    const dueIso = dueDate && dueDate.isValid() ? dueDate.format('YYYY-MM-DD') : '';
+    if (billingActive) {
+      if (!billIso) {
+        setBatchError('Choose a valid bill date before saving.');
+        return;
+      }
+      if (!dueIso || dueIso < billIso) {
+        setBatchError('Due date must be on or after the bill date.');
+        return;
+      }
+    }
 
     rows.forEach((row, index) => {
       const fieldErrors: Record<string, string> = {};
@@ -621,31 +804,27 @@ export function AttendanceSection({
       if (showSite && !resolvedSiteId) fieldErrors.siteId = 'Choose site';
       if (!row.contractorId) fieldErrors.contractorId = 'Choose contractor';
       if (!row.activity.trim()) fieldErrors.activity = 'Enter activity';
-      const workerCount = /^\d+$/.test(row.workers.trim())
-        ? Number(row.workers.trim())
-        : Number.NaN;
+      const workerCount = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : Number.NaN;
       if (!Number.isInteger(workerCount) || workerCount < 1) {
         fieldErrors.workers = 'Workers >= 1';
       }
-      const hoursCenti = parseHoursCenti(row.hours);
-      if (!Number.isFinite(hoursCenti) || hoursCenti <= 0) {
-        fieldErrors.hours = 'Hours > 0';
+      const hoursCenti = row.hours.trim() === '' ? 0 : parseHoursCenti(row.hours);
+      if (!Number.isFinite(hoursCenti) || hoursCenti < 0) {
+        fieldErrors.hours = 'OT hours >= 0';
       }
-      const ratePaise = moneyInput(row.rate);
-      if (!Number.isFinite(ratePaise) || ratePaise < 0) fieldErrors.rate = 'Invalid rate';
-      const otWorkers = row.otWorkers.trim()
-        ? /^\d+$/.test(row.otWorkers.trim())
-          ? Number(row.otWorkers.trim())
-          : Number.NaN
-        : 0;
-      if (!Number.isInteger(otWorkers)) fieldErrors.otWorkers = 'Whole number';
-      else if (otWorkers > workerCount) fieldErrors.otWorkers = 'More than workers';
-      const otHoursCenti = row.otHours.trim() ? parseHoursCenti(row.otHours) : 0;
-      if (!Number.isFinite(otHoursCenti) || otHoursCenti > 2400)
-        fieldErrors.otHours = 'Invalid hours';
-      else if (otWorkers > 0 && otHoursCenti === 0) fieldErrors.otHours = 'Enter OT hours';
-      const otRatePaise = moneyInput(row.otRate);
-      if (!Number.isFinite(otRatePaise) || otRatePaise < 0) fieldErrors.otRate = 'Invalid rate';
+      const hasRowRate = row.rate.trim() !== '';
+      const ratePaise = hasRowRate ? rupeesToPaise(row.rate) : 0;
+      const hasRowOtRate = row.otRate.trim() !== '';
+      const otRatePaise = hasRowOtRate ? rupeesToPaise(row.otRate) : 0;
+      if (hasRowOtRate && (!Number.isSafeInteger(otRatePaise) || otRatePaise < 0)) {
+        fieldErrors.otRate = 'OT rate >= 0';
+      }
+      if (
+        (createBillNow || hasRowRate || hasRowOtRate) &&
+        (!Number.isSafeInteger(ratePaise) || ratePaise <= 0)
+      ) {
+        fieldErrors.rate = 'Enter rate / amount > 0';
+      }
       if (Object.keys(fieldErrors).length > 0) {
         nextErrors[index] = fieldErrors;
       } else {
@@ -656,12 +835,13 @@ export function AttendanceSection({
           activity: row.activity.trim(),
           workers: workerCount,
           hoursCenti,
+          otRatePaise,
           notes: '',
           isBillable: row.isBillable,
+          pricingMode: row.pricingMode,
           ratePaise,
-          otWorkers: otWorkers > 0 ? otWorkers : 0,
-          otHoursCenti: otWorkers > 0 ? otHoursCenti : 0,
-          otRatePaise,
+          supplierInvoiceNumber: row.billNumber.trim(),
+          ledgerId: selectedLedgerId,
         });
       }
     });
@@ -677,75 +857,79 @@ export function AttendanceSection({
 
     setSavingBatch(true);
     setBatchError(null);
+    setAttachmentError(null);
     setRowErrors({});
     try {
-      for (const payload of prepared) {
-        await recordProjectAttendance(companyId, project.id, payload);
+      const withRate = prepared.filter((p) => p.ratePaise > 0);
+      const withoutRate = prepared.filter((p) => p.ratePaise <= 0);
+
+      for (const payload of withoutRate) {
+        await recordProjectAttendance(companyId, project.id, {
+          siteId: payload.siteId,
+          contractorId: payload.contractorId,
+          workDate: payload.workDate,
+          activity: payload.activity,
+          workers: payload.workers,
+          hoursCenti: payload.hoursCenti,
+          otRatePaise: payload.otRatePaise,
+          notes: payload.notes,
+          isBillable: payload.isBillable,
+        });
+      }
+
+      if (withRate.length > 0) {
+        const result = await recordProjectAttendanceWithBills(companyId, project.id, {
+          entries: withRate,
+          supplierInvoiceNumber: defaultBillNumber.trim(),
+          invoiceDate: billIso,
+          dueDate: dueIso,
+        });
+
+        let attachFailed = 0;
+        if (billFiles.length > 0 && result.bills.length > 0) {
+          const encoded = await Promise.all(
+            billFiles.map(async (file) => ({
+              category: 'invoice' as const,
+              fileName: file.name,
+              contentType:
+                file.type ||
+                resolveDocumentMimeType({ fileName: file.name, contentType: file.type }) ||
+                'application/octet-stream',
+              dataBase64: await readBase64(file),
+            })),
+          );
+          for (const bill of result.bills) {
+            for (const upload of encoded) {
+              try {
+                await uploadBillAttachment(companyId, bill.id, upload);
+              } catch {
+                attachFailed += 1;
+              }
+            }
+          }
+        }
+
+        setDefaultBillNumber('');
+        setBillFiles([]);
+        setCreatedBills(result.bills);
+        setNotice(
+          attachFailed > 0
+            ? `Recorded ${prepared.length} attendance ${prepared.length === 1 ? 'entry' : 'entries'} and created ${result.bills.length} ${result.bills.length === 1 ? 'bill' : 'bills'} (${attachFailed} attachment upload failed — you can upload on the bill page).`
+            : `Recorded ${prepared.length} attendance ${prepared.length === 1 ? 'entry' : 'entries'} and created ${result.bills.length} ${result.bills.length === 1 ? 'bill' : 'bills'}.`,
+        );
+      } else {
+        setNotice(
+          `Recorded ${prepared.length} attendance ${prepared.length === 1 ? 'entry' : 'entries'}.`,
+        );
       }
       setRows([makeAttendanceRow(defaultSiteId)]);
       setReviewRows({});
-      setNotice(
-        `Recorded ${prepared.length} attendance ${prepared.length === 1 ? 'entry' : 'entries'}.`,
-      );
       onRecorded();
     } catch (caught) {
       setBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
     } finally {
       setSavingBatch(false);
     }
-  }
-
-  function editAttendance(record: LabourAttendance) {
-    const people = contractorOptions.some((c) => c.id === record.contractorId)
-      ? contractorOptions
-      : [
-          ...contractorOptions,
-          { id: record.contractorId, code: record.contractorCode, name: record.contractorName },
-        ];
-    setEditing({
-      title: 'Edit attendance',
-      path: 'attendance',
-      id: record.id,
-      fields: [
-        { key: 'workDate', label: 'Work date', value: record.workDate, type: 'date' },
-        {
-          key: 'siteId',
-          label: 'Site',
-          value: record.siteId,
-          options: project.sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` })),
-        },
-        {
-          key: 'contractorId',
-          label: 'Labour / contractor',
-          value: record.contractorId,
-          options: people.map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` })),
-        },
-        { key: 'activity', label: 'Work', value: record.activity },
-        { key: 'workers', label: 'Workers', value: String(record.workers) },
-        { key: 'hours', label: 'Hours', value: formatHoursCenti(record.hoursCenti) },
-        { key: 'rate', label: 'Rate per day', value: paiseToInputString(record.ratePaise ?? 0) },
-        { key: 'otWorkers', label: 'OT people', value: String(record.otWorkers ?? 0) },
-        { key: 'otHours', label: 'OT hours', value: formatHoursCenti(record.otHoursCenti ?? 0) },
-        {
-          key: 'otRate',
-          label: 'OT rate per hour',
-          value: paiseToInputString(record.otRatePaise ?? 0),
-        },
-      ],
-      toInput: (v) => ({
-        siteId: v.siteId,
-        contractorId: v.contractorId,
-        workDate: v.workDate,
-        activity: v.activity?.trim(),
-        workers: Number(v.workers),
-        hoursCenti: parseHoursCenti(v.hours ?? ''),
-        ratePaise: moneyInput(v.rate ?? ''),
-        otWorkers: Number(v.otWorkers || 0),
-        otHoursCenti: Number(v.otHours || 0) === 0 ? 0 : parseHoursCenti(v.otHours ?? ''),
-        otRatePaise: moneyInput(v.otRate ?? ''),
-        isBillable: Boolean(record.isBillable),
-      }),
-    });
   }
 
   async function toggleBillable(record: LabourAttendance) {
@@ -780,9 +964,7 @@ export function AttendanceSection({
                 onChange={(event) => updateRow(rowIndex, { siteId: event.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{
-                  select: { SelectDisplayProps: { 'aria-label': `Site row ${rowIndex + 1}` } },
-                }}
+                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Site row ${rowIndex + 1}` } } }}
               >
                 {activeSites.map((site) => (
                   <MenuItem key={site.id} value={site.id}>
@@ -796,7 +978,7 @@ export function AttendanceSection({
       : []),
     {
       key: 'contractorId',
-      label: 'Labour / contractor',
+      label: 'Contractor',
       minWidth: 190,
       required: true,
       renderCell: (row, rowIndex, ctx) => (
@@ -806,7 +988,7 @@ export function AttendanceSection({
           fullWidth
           value={row.contractorId}
           disabled={savingBatch}
-          onChange={(event) => selectPerson(rowIndex, event.target.value)}
+          onChange={(event) => updateRow(rowIndex, { contractorId: event.target.value })}
           error={Boolean(ctx.fieldErrors.contractorId)}
           helperText={ctx.fieldErrors.contractorId}
           slotProps={{
@@ -815,7 +997,7 @@ export function AttendanceSection({
         >
           {contractorOptions.map((party) => (
             <MenuItem key={party.id} value={party.id}>
-              {`${party.code} · ${party.name}`}
+              {`${party.code} · ${party.name} (${partyTypeLabel(party.type)})`}
             </MenuItem>
           ))}
         </TextField>
@@ -823,14 +1005,14 @@ export function AttendanceSection({
     },
     {
       key: 'activity',
-      label: 'Work',
-      minWidth: 150,
+      label: 'Activity',
+      minWidth: 170,
       required: true,
       renderCell: (row, rowIndex, ctx) => (
         <TextField
           size="small"
           fullWidth
-          placeholder="Mason / Shuttering"
+          placeholder="Shuttering / Brickwork"
           value={row.activity}
           disabled={savingBatch}
           onChange={(event) => updateRow(rowIndex, { activity: event.target.value })}
@@ -870,14 +1052,14 @@ export function AttendanceSection({
     },
     {
       key: 'hours',
-      label: 'Hours',
-      width: 110,
+      label: 'Total OT hours',
+      width: 125,
       align: 'right',
-      required: true,
       renderCell: (row, rowIndex, ctx) => (
         <TextField
           size="small"
           fullWidth
+          placeholder="0"
           value={row.hours}
           disabled={savingBatch}
           onChange={(event) =>
@@ -889,112 +1071,11 @@ export function AttendanceSection({
           slotProps={{
             htmlInput: {
               inputMode: 'decimal',
-              'aria-label': `Hours row ${rowIndex + 1}`,
+              'aria-label': `Total OT hours row ${rowIndex + 1}`,
             },
           }}
         />
       ),
-    },
-    {
-      key: 'rate',
-      label: 'Rate/day ₹',
-      width: 110,
-      align: 'right',
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.rate}
-          disabled={savingBatch}
-          onChange={(event) => updateRow(rowIndex, { rate: event.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.rate)}
-          helperText={ctx.fieldErrors.rate}
-          slotProps={{
-            htmlInput: { inputMode: 'decimal', 'aria-label': `Rate per day row ${rowIndex + 1}` },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'otWorkers',
-      label: 'OT people',
-      width: 95,
-      align: 'right',
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.otWorkers}
-          disabled={savingBatch}
-          onChange={(event) => updateRow(rowIndex, { otWorkers: event.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.otWorkers)}
-          helperText={ctx.fieldErrors.otWorkers}
-          slotProps={{
-            htmlInput: { inputMode: 'numeric', 'aria-label': `OT people row ${rowIndex + 1}` },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'otHours',
-      label: 'OT hrs',
-      width: 90,
-      align: 'right',
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.otHours}
-          disabled={savingBatch}
-          onChange={(event) => updateRow(rowIndex, { otHours: event.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.otHours)}
-          helperText={ctx.fieldErrors.otHours}
-          slotProps={{
-            htmlInput: { inputMode: 'decimal', 'aria-label': `OT hours row ${rowIndex + 1}` },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'otRate',
-      label: 'OT ₹/hr',
-      width: 100,
-      align: 'right',
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.otRate}
-          disabled={savingBatch}
-          onChange={(event) => updateRow(rowIndex, { otRate: event.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.otRate)}
-          helperText={ctx.fieldErrors.otRate}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'decimal',
-              'aria-label': `OT rate per hour row ${rowIndex + 1}`,
-            },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'total',
-      label: 'Total ₹',
-      width: 110,
-      align: 'right',
-      renderCell: (row) => {
-        const wages = rowWages(row);
-        return (
-          <Typography variant="body2" sx={{ fontWeight: 600, textAlign: 'right' }}>
-            {wages ? formatPaise(wages.totalPaise) : '—'}
-          </Typography>
-        );
-      },
     },
     {
       key: 'isBillable',
@@ -1023,6 +1104,137 @@ export function AttendanceSection({
         </Stack>
       ),
     },
+    ...(canBill
+      ? [
+          ...(billingActive
+            ? [
+                {
+                  key: 'pricingMode',
+                  label: 'Pricing',
+                  width: 135,
+                  renderCell: (row, rowIndex) => (
+                    <TextField
+                      select
+                      size="small"
+                      fullWidth
+                      value={row.pricingMode}
+                      disabled={savingBatch}
+                      onChange={(event) =>
+                        updateRow(rowIndex, {
+                          pricingMode: event.target.value as AttendanceBillPricingMode,
+                        })
+                      }
+                      slotProps={{
+                        select: { SelectDisplayProps: { 'aria-label': `Pricing row ${rowIndex + 1}` } },
+                      }}
+                    >
+                      <MenuItem value="per_day">Per man-day</MenuItem>
+                      <MenuItem value="fixed">Fixed amount</MenuItem>
+                    </TextField>
+                  ),
+                } satisfies QuickEntryColumn<AttendanceEntryRow>,
+              ]
+            : []),
+          {
+            key: 'rate',
+            label: 'Rate / Amount (₹)',
+            width: 145,
+            align: 'right',
+            required: createBillNow,
+            renderCell: (row, rowIndex, ctx) => {
+              const ratePaise = rupeesToPaise(row.rate);
+              const workers = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : 0;
+              const lineTotal =
+                Number.isFinite(ratePaise) && ratePaise > 0
+                  ? row.pricingMode === 'fixed'
+                    ? ratePaise
+                    : workers * ratePaise
+                  : 0;
+              return (
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder={createBillNow ? '0.00' : 'Optional'}
+                  value={row.rate}
+                  disabled={savingBatch}
+                  onChange={(event) => updateRow(rowIndex, { rate: event.target.value })}
+                  onKeyDown={ctx.onKeyDown}
+                  error={Boolean(ctx.fieldErrors.rate)}
+                  helperText={
+                    ctx.fieldErrors.rate ??
+                    (lineTotal > 0 ? `= ${formatPaise(lineTotal)}` : undefined)
+                  }
+                  slotProps={{
+                    htmlInput: {
+                      inputMode: 'decimal',
+                      'aria-label': `Rate or amount row ${rowIndex + 1}`,
+                    },
+                  }}
+                />
+              );
+            },
+          } satisfies QuickEntryColumn<AttendanceEntryRow>,
+          {
+            key: 'otRate',
+            label: 'OT rate per hour (₹)',
+            width: 155,
+            align: 'right',
+            renderCell: (row, rowIndex, ctx) => {
+              const otRatePaise = row.otRate.trim() === '' ? 0 : rupeesToPaise(row.otRate);
+              const rawHours = row.hours.trim() === '' ? 0 : parseHoursCenti(row.hours);
+              const otTotal =
+                Number.isFinite(otRatePaise) &&
+                otRatePaise > 0 &&
+                Number.isFinite(rawHours) &&
+                rawHours > 0
+                  ? attendanceOtAmountPaise(rawHours, otRatePaise)
+                  : 0;
+              return (
+                <TextField
+                  size="small"
+                  fullWidth
+                  placeholder={createBillNow ? '0.00' : 'Optional'}
+                  value={row.otRate}
+                  disabled={savingBatch}
+                  onChange={(event) => updateRow(rowIndex, { otRate: event.target.value })}
+                  onKeyDown={ctx.onKeyDown}
+                  error={Boolean(ctx.fieldErrors.otRate)}
+                  helperText={
+                    ctx.fieldErrors.otRate ?? (otTotal > 0 ? `+ ${formatPaise(otTotal)}` : undefined)
+                  }
+                  slotProps={{
+                    htmlInput: {
+                      inputMode: 'decimal',
+                      'aria-label': `OT rate per hour row ${rowIndex + 1}`,
+                    },
+                  }}
+                />
+              );
+            },
+          } satisfies QuickEntryColumn<AttendanceEntryRow>,
+          ...(billingActive
+            ? [
+                {
+                  key: 'billNumber',
+                  label: 'Bill no.',
+                  width: 125,
+                  renderCell: (row, rowIndex, ctx) => (
+                    <TextField
+                      size="small"
+                      fullWidth
+                      placeholder="Auto"
+                      value={row.billNumber}
+                      disabled={savingBatch}
+                      onChange={(event) => updateRow(rowIndex, { billNumber: event.target.value })}
+                      onKeyDown={ctx.onKeyDown}
+                      slotProps={{ htmlInput: { 'aria-label': `Bill number row ${rowIndex + 1}` } }}
+                    />
+                  ),
+                } satisfies QuickEntryColumn<AttendanceEntryRow>,
+              ]
+            : []),
+        ]
+      : []),
   ];
 
   return (
@@ -1044,7 +1256,7 @@ export function AttendanceSection({
         }}
       >
         <Typography variant="h6" component="h2" id="attendance-heading">
-          Daily work book · Labour
+          Labour attendance
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           {canBill && (
@@ -1072,11 +1284,34 @@ export function AttendanceSection({
                 <DatePicker
                   label="Work date"
                   value={workDate}
-                  onChange={(next) => setWorkDate(next)}
+                  onChange={(next) => {
+                    setWorkDate(next);
+                    if (next && next.isValid()) {
+                      setBillDate(next);
+                      setDueDate(next);
+                    }
+                  }}
                   format="DD/MM/YYYY"
                   slotProps={{ textField: { size: 'small', required: true } }}
                 />
-                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                  {canBill && (
+                    <FormControlLabel
+                      control={
+                        <Switch
+                          size="small"
+                          checked={createBillNow}
+                          disabled={savingBatch}
+                          onChange={(event) => {
+                            setCreateBillNow(event.target.checked);
+                            setRowErrors({});
+                            setBatchError(null);
+                          }}
+                        />
+                      }
+                      label="Also create bill now (labour / contractor / supplier)"
+                    />
+                  )}
                   <Button
                     type="button"
                     size="small"
@@ -1095,7 +1330,7 @@ export function AttendanceSection({
                     disabled={savingBatch}
                     onClick={() => setQuickAddOpen(true)}
                   >
-                    + New labour / contractor
+                    + Quick add contractor
                   </Button>
                   {unconfirmedCount > 0 && (
                     <Button
@@ -1116,7 +1351,7 @@ export function AttendanceSection({
               {unconfirmedCount > 0 && (
                 <Alert severity="warning">
                   {unconfirmedCount} copied {unconfirmedCount === 1 ? 'row needs' : 'rows need'}{' '}
-                  worker and hour review — edit a count or click Confirm before saving.
+                  worker and OT hour review — edit a count or click Confirm before saving.
                 </Alert>
               )}
 
@@ -1140,21 +1375,142 @@ export function AttendanceSection({
                 }}
               />
 
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ justifyContent: 'flex-end', alignItems: 'center' }}
-              >
-                <Typography variant="subtitle1" aria-label="Entry total">
-                  {`Total for this entry: ${formatPaise(entryTotalPaise)}`}
-                </Typography>
+              {billingActive && (
+                <Paper variant="outlined" sx={{ p: 2, bgcolor: 'background.default' }}>
+                  <Stack spacing={2}>
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      spacing={1}
+                      sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                    >
+                      <Typography variant="subtitle2">Bill details &amp; attachment</Typography>
+                      <Typography variant="subtitle2" aria-label="Total bill amount">
+                        Total: {formatPaise(totalBillPaise)}
+                      </Typography>
+                    </Stack>
+                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                      <DatePicker
+                        label="Bill date"
+                        value={billDate}
+                        onChange={(next) => setBillDate(next)}
+                        format="DD/MM/YYYY"
+                        slotProps={{ textField: { size: 'small', fullWidth: true, required: true } }}
+                      />
+                      <DatePicker
+                        label="Due date"
+                        value={dueDate}
+                        onChange={(next) => setDueDate(next)}
+                        format="DD/MM/YYYY"
+                        slotProps={{ textField: { size: 'small', fullWidth: true, required: true } }}
+                      />
+                      <TextField
+                        size="small"
+                        fullWidth
+                        label="Default bill number"
+                        placeholder="Auto-generated if blank"
+                        value={defaultBillNumber}
+                        disabled={savingBatch}
+                        onChange={(event) => setDefaultBillNumber(event.target.value)}
+                      />
+                      <TextField
+                        select
+                        size="small"
+                        fullWidth
+                        label="Expense account"
+                        value={selectedLedgerId}
+                        disabled={savingBatch}
+                        onChange={(event) => setSelectedLedgerId(event.target.value)}
+                      >
+                        <MenuItem value="">Auto (by party type)</MenuItem>
+                        {expenseLedgers.map((ledger) => (
+                          <MenuItem key={ledger.id} value={ledger.id}>
+                            {ledger.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    </Stack>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                    >
+                      <Button
+                        component="label"
+                        variant="outlined"
+                        size="small"
+                        startIcon={<AttachFileIcon />}
+                        disabled={savingBatch}
+                      >
+                        Attach bill (PDF / image)
+                        <input
+                          type="file"
+                          hidden
+                          multiple
+                          accept={DOCUMENT_EXTENSIONS.map((ext) => `.${ext}`).join(',')}
+                          onChange={handleFileInputChange}
+                        />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outlined"
+                        size="small"
+                        startIcon={<PhotoCameraIcon />}
+                        disabled={savingBatch}
+                        onClick={() => setCameraOpen(true)}
+                      >
+                        Take photo
+                      </Button>
+                      {billFiles.map((file, idx) => (
+                        <Chip
+                          key={`${file.name}-${file.size}-${idx}`}
+                          size="small"
+                          label={`${file.name} (${formatFileSize(file.size)})`}
+                          onDelete={() =>
+                            setBillFiles((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        />
+                      ))}
+                    </Stack>
+                    {attachmentError && <Alert severity="error">{attachmentError}</Alert>}
+                  </Stack>
+                </Paper>
+              )}
+
+              {createdBills.length > 0 && (
+                <Alert severity="success" onClose={() => setCreatedBills([])}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    useFlexGap
+                    sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                  >
+                    <Typography variant="body2">
+                      Created {createdBills.length === 1 ? 'draft bill' : `${createdBills.length} draft bills`}:
+                    </Typography>
+                    {createdBills.map((bill) => (
+                      <Button
+                        key={bill.id}
+                        component={RouterLink}
+                        to={`/c/${companyId}/bills/${bill.id}`}
+                        size="small"
+                        endIcon={<OpenInNewIcon fontSize="small" />}
+                      >
+                        Open bill {bill.supplierInvoiceNumber}
+                      </Button>
+                    ))}
+                  </Stack>
+                </Alert>
+              )}
+
+              <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
                 <Button
                   type="button"
                   variant="contained"
                   disabled={savingBatch}
                   onClick={() => void saveAttendanceBatch()}
                 >
-                  Save attendance
+                  {billingActive ? 'Save attendance & create bill' : 'Save attendance'}
                 </Button>
               </Stack>
             </Stack>
@@ -1194,10 +1550,8 @@ export function AttendanceSection({
                 <TableCell>Contractor</TableCell>
                 <TableCell>Activity</TableCell>
                 <TableCell align="right">Workers</TableCell>
-                <TableCell align="right">Hours</TableCell>
-                <TableCell align="right">Rate</TableCell>
-                <TableCell>OT</TableCell>
-                <TableCell align="right">Amount</TableCell>
+                <TableCell align="right">Total OT hours</TableCell>
+                <TableCell align="right">OT rate / hr</TableCell>
                 <TableCell>Billability</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell align="right">Actions</TableCell>
@@ -1206,83 +1560,64 @@ export function AttendanceSection({
             <TableBody>
               {records.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={12}>
+                  <TableCell colSpan={10}>
                     <Typography variant="body2" color="text.secondary">
                       No attendance recorded yet.
                     </Typography>
                   </TableCell>
                 </TableRow>
               ) : (
-                days.map((day) => (
-                  <Fragment key={day.date}>
-                    {day.list.map((record) => (
-                      <TableRow key={record.id}>
-                        <TableCell>{formatIsoDate(record.workDate)}</TableCell>
-                        <TableCell>{`${record.siteCode} · ${record.siteName}`}</TableCell>
-                        <TableCell>{`${record.contractorCode} · ${record.contractorName}`}</TableCell>
-                        <TableCell>{record.activity}</TableCell>
-                        <TableCell align="right">{record.workers}</TableCell>
-                        <TableCell align="right">{formatHoursCenti(record.hoursCenti)}</TableCell>
-                        <TableCell align="right">
-                          {record.ratePaise ? formatPaise(record.ratePaise) : '—'}
-                        </TableCell>
-                        <TableCell>
-                          {record.otWorkers
-                            ? `${record.otWorkers} × ${formatHoursCenti(record.otHoursCenti ?? 0)} hrs @ ${formatPaise(record.otRatePaise ?? 0)}`
-                            : '—'}
-                        </TableCell>
-                        <TableCell align="right">
-                          {record.amountPaise ? formatPaise(record.amountPaise) : '—'}
-                        </TableCell>
-                        <TableCell>
-                          <Chip
+                records.map((record) => (
+                  <TableRow key={record.id}>
+                    <TableCell>{formatIsoDate(record.workDate)}</TableCell>
+                    <TableCell>{`${record.siteCode} · ${record.siteName}`}</TableCell>
+                    <TableCell>{`${record.contractorCode} · ${record.contractorName}`}</TableCell>
+                    <TableCell>{record.activity}</TableCell>
+                    <TableCell align="right">{record.workers}</TableCell>
+                    <TableCell align="right">{formatHoursCenti(record.hoursCenti)}</TableCell>
+                    <TableCell align="right">
+                      {record.otRatePaise ? formatPaise(record.otRatePaise) : '—'}
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        color={record.isBillable ? 'success' : 'default'}
+                        variant={record.isBillable ? 'filled' : 'outlined'}
+                        label={record.isBillable ? 'Billable' : 'Non-billable'}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Chip
+                        size="small"
+                        color={record.billedBillId ? 'default' : 'success'}
+                        label={record.billedBillId ? 'Billed' : 'Recorded'}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+                        {canRecord && (
+                          <Button
                             size="small"
-                            color={record.isBillable ? 'success' : 'default'}
-                            variant={record.isBillable ? 'filled' : 'outlined'}
-                            label={record.isBillable ? 'Billable' : 'Non-billable'}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Chip
+                            disabled={toggling !== null}
+                            onClick={() => void toggleBillable(record)}
+                            aria-label={`${record.isBillable ? 'Mark non-billable' : 'Mark billable'} attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                          >
+                            {record.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                          </Button>
+                        )}
+                        {record.billedBillId && (
+                          <Button
                             size="small"
-                            label={record.billedBillId ? 'Billed' : 'Not billed'}
-                          />
-                        </TableCell>
-                        <TableCell align="right">
-                          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
-                            {canRecord && project.status !== 'closed' && (
-                              <Button
-                                size="small"
-                                onClick={() => editAttendance(record)}
-                                aria-label={`Edit attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
-                              >
-                                Edit
-                              </Button>
-                            )}
-                            {canRecord && (
-                              <Button
-                                size="small"
-                                disabled={toggling !== null}
-                                onClick={() => void toggleBillable(record)}
-                                aria-label={`${record.isBillable ? 'Mark non-billable' : 'Mark billable'} attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
-                              >
-                                {record.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                              </Button>
-                            )}
-                          </Stack>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                    <TableRow sx={{ bgcolor: 'action.hover' }}>
-                      <TableCell colSpan={9} sx={{ fontWeight: 600 }}>
-                        {`Day total · ${formatIsoDate(day.date as LabourAttendance['workDate'])}`}
-                      </TableCell>
-                      <TableCell align="right" sx={{ fontWeight: 600 }}>
-                        {formatPaise(day.totalPaise)}
-                      </TableCell>
-                      <TableCell colSpan={2} />
-                    </TableRow>
-                  </Fragment>
+                            component={RouterLink}
+                            to={`/c/${companyId}/bills/${record.billedBillId}`}
+                            endIcon={<OpenInNewIcon fontSize="small" />}
+                          >
+                            View bill
+                          </Button>
+                        )}
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
                 ))
               )}
             </TableBody>
@@ -1298,7 +1633,7 @@ export function AttendanceSection({
         onCreated={(party) => {
           setQuickAddOpen(false);
           setAddedContractors((prev) => [...prev, party]);
-          if (isLabourParty(party)) {
+          if (isAttendanceParty(party)) {
             setRows((current) => {
               const targetIdx = current.findIndex((r) => !r.contractorId);
               if (targetIdx === -1) return current;
@@ -1311,19 +1646,12 @@ export function AttendanceSection({
         }}
       />
 
-      {editing && (
-        <WorkEntryEditDialog
-          companyId={companyId}
-          projectId={project.id}
-          entry={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(message) => {
-            setEditing(null);
-            setNotice(message);
-            onRecorded();
-          }}
-        />
-      )}
+      <CameraCaptureDialog
+        open={cameraOpen}
+        title="Capture bill photo"
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => handleAddFiles([file])}
+      />
 
       <Dialog open={billOpen} onClose={() => setBillOpen(false)} fullWidth maxWidth="md">
         {billOpen && (
@@ -1331,6 +1659,7 @@ export function AttendanceSection({
             companyId={companyId}
             project={project}
             records={records}
+            expenseLedgers={expenseLedgers}
             onClose={() => setBillOpen(false)}
           />
         )}

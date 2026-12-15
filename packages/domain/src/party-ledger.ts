@@ -25,10 +25,16 @@ export interface PartyLedgerLine {
   ledgerNature: LedgerNature;
   debitPaise: number;
   creditPaise: number;
+  projectName?: string | null;
+  workType?: string | null;
+  workers?: number | null;
 }
 
 export interface PartyLedgerEntry extends Omit<PartyLedgerLine, 'ledgerNature'> {
   side: PartyAccountSide;
+  projectName: string | null;
+  workType: string | null;
+  workers: number | null;
 }
 
 export interface PartyLedger {
@@ -37,6 +43,129 @@ export interface PartyLedger {
   /** What the party owes the company: debits less credits on asset ledgers. */
   receivablePaise: number;
   entries: PartyLedgerEntry[];
+}
+
+export interface PartyLedgerTotals {
+  totalDebitPaise: number;
+  totalCreditPaise: number;
+  payablePaise: number;
+  receivablePaise: number;
+  entryCount: number;
+}
+
+/** Sums debit and credit columns across all party ledger entries while preserving separate payable/receivable balances. */
+export function partyLedgerTotals(ledger: PartyLedger): PartyLedgerTotals {
+  let totalDebitPaise = 0;
+  let totalCreditPaise = 0;
+  for (const entry of ledger.entries) {
+    totalDebitPaise += entry.debitPaise;
+    totalCreditPaise += entry.creditPaise;
+  }
+  return {
+    totalDebitPaise,
+    totalCreditPaise,
+    payablePaise: ledger.payablePaise,
+    receivablePaise: ledger.receivablePaise,
+    entryCount: ledger.entries.length,
+  };
+}
+
+export const PARTY_LEDGER_UNASSIGNED_PROJECT = '__unassigned__' as const;
+
+export const PARTY_LEDGER_SORTS = [
+  'date_asc',
+  'date_desc',
+  'project_asc',
+  'project_desc',
+] as const;
+
+export type PartyLedgerSort = (typeof PARTY_LEDGER_SORTS)[number];
+
+/** Splits comma-separated project names attached to a party ledger entry into individual trimmed names. */
+export function splitEntryProjects(projectName: string | null | undefined): string[] {
+  if (!projectName) return [];
+  return projectName
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+/** Returns sorted unique individual project names appearing across party ledger entries. */
+export function partyLedgerProjectNames(entries: readonly PartyLedgerEntry[]): string[] {
+  const names = new Set<string>();
+  for (const entry of entries) {
+    for (const name of splitEntryProjects(entry.projectName)) {
+      names.add(name);
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+/** Returns true when at least one party ledger entry has no project assigned. */
+export function partyLedgerHasUnassignedProject(entries: readonly PartyLedgerEntry[]): boolean {
+  return entries.some((entry) => splitEntryProjects(entry.projectName).length === 0);
+}
+
+/** Human-readable label for a selected party ledger project filter value. */
+export function partyLedgerProjectFilterLabel(
+  projectName: string | null | undefined,
+): string | null {
+  const trimmed = projectName?.trim();
+  if (!trimmed) return null;
+  return trimmed === PARTY_LEDGER_UNASSIGNED_PROJECT ? 'No project' : trimmed;
+}
+
+function compareEntriesDateAsc(a: PartyLedgerEntry, b: PartyLedgerEntry): number {
+  return (
+    a.voucherDate.localeCompare(b.voucherDate) ||
+    (a.voucherNumber ?? '').localeCompare(b.voucherNumber ?? '') ||
+    a.lineNo - b.lineNo
+  );
+}
+
+/** Filters a party ledger by project and sorts entries while recomputing un-netted payable/receivable totals. */
+export function filterAndSortPartyLedger(
+  ledger: PartyLedger,
+  options?: { projectName?: string | null; sort?: PartyLedgerSort },
+): PartyLedger {
+  const filterValue = options?.projectName?.trim() || null;
+  const sort = options?.sort ?? 'date_asc';
+
+  const filtered = ledger.entries.filter((entry) => {
+    if (!filterValue) return true;
+    const projects = splitEntryProjects(entry.projectName);
+    if (filterValue === PARTY_LEDGER_UNASSIGNED_PROJECT) {
+      return projects.length === 0;
+    }
+    return projects.includes(filterValue);
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    if (sort === 'date_asc') {
+      return compareEntriesDateAsc(a, b);
+    }
+    if (sort === 'date_desc') {
+      return compareEntriesDateAsc(b, a);
+    }
+    const projA = a.projectName?.trim() || null;
+    const projB = b.projectName?.trim() || null;
+    if (projA === null && projB !== null) return 1;
+    if (projA !== null && projB === null) return -1;
+    if (projA !== null && projB !== null) {
+      const cmp = sort === 'project_asc' ? projA.localeCompare(projB) : projB.localeCompare(projA);
+      if (cmp !== 0) return cmp;
+    }
+    return compareEntriesDateAsc(a, b);
+  });
+
+  let payablePaise = 0;
+  let receivablePaise = 0;
+  for (const entry of sorted) {
+    if (entry.side === 'payable') payablePaise += entry.creditPaise - entry.debitPaise;
+    if (entry.side === 'receivable') receivablePaise += entry.debitPaise - entry.creditPaise;
+  }
+
+  return { payablePaise, receivablePaise, entries: sorted };
 }
 
 export function buildPartyLedger(lines: PartyLedgerLine[]): PartyLedger {
@@ -49,11 +178,17 @@ export function buildPartyLedger(lines: PartyLedgerLine[]): PartyLedger {
         (a.voucherNumber ?? '').localeCompare(b.voucherNumber ?? '') ||
         a.lineNo - b.lineNo,
     )
-    .map(({ ledgerNature, ...line }) => {
+    .map(({ ledgerNature, projectName, workType, workers, ...line }) => {
       const side = partySide(ledgerNature);
       if (side === 'payable') payablePaise += line.creditPaise - line.debitPaise;
       if (side === 'receivable') receivablePaise += line.debitPaise - line.creditPaise;
-      return { ...line, side };
+      return {
+        ...line,
+        side,
+        projectName: projectName ?? null,
+        workType: workType ?? null,
+        workers: workers ?? null,
+      };
     });
   return { payablePaise, receivablePaise, entries };
 }

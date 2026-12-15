@@ -1,12 +1,24 @@
+import type { Bill } from './bill';
 import type { IsoDate } from './financial-year';
 import type { Party } from './party';
-import type { ProjectSite } from './project';
+import type { ProjectDetail, ProjectSite } from './project';
 
 /** Party types that can supply labour recorded in attendance. */
-export const LABOUR_PARTY_TYPES = ['labour_contractor', 'subcontractor', 'employee'] as const;
+export const LABOUR_PARTY_TYPES = ['labour_contractor', 'subcontractor'] as const;
 
 export const isLabourParty = (party: Pick<Party, 'type'>): boolean =>
   (LABOUR_PARTY_TYPES as readonly string[]).includes(party.type);
+
+/** Party types selectable during daily attendance registration (labour, contractors, suppliers, vendors). */
+export const ATTENDANCE_PARTY_TYPES = [
+  'labour_contractor',
+  'subcontractor',
+  'supplier',
+  'other',
+] as const;
+
+export const isAttendanceParty = (party: Pick<Party, 'type'>): boolean =>
+  (ATTENDANCE_PARTY_TYPES as readonly string[]).includes(party.type);
 
 /** One day's attendance for a contractor's gang at a site on an activity. */
 export interface LabourAttendance {
@@ -22,84 +34,107 @@ export interface LabourAttendance {
   activity: string;
   /** Head count present that day (worker-days). */
   workers: number;
-  /** Total labour hours, in hundredths of an hour. */
+  /** Total overtime (OT) hours, in hundredths of an hour. */
   hoursCenti: number;
-  notes: string;
-  /** Wage per worker per day, in paise (0 when not recorded). */
-  ratePaise?: number;
-  /** Workers who did overtime, OT hours each (hundredths) and the OT rate per hour (paise). */
-  otWorkers?: number;
-  otHoursCenti?: number;
+  /** OT rate per hour in integer paise. */
   otRatePaise?: number;
-  /** Wages + OT for the entry, in paise. */
-  amountPaise?: number;
+  notes: string;
   createdAt: string;
-  /** Pending until a project approver approves it; only approved attendance can be billed. */
-  status?: LabourAttendanceStatus;
   /** Whether this site activity is billable to the client (F5.14). */
   isBillable?: boolean;
-  approvedAt?: string | null;
   /** The labour contractor bill this attendance was billed on; locked once set. */
   billedBillId?: string | null;
+  /** Specific bill line on `billedBillId` created from this attendance entry. */
+  billedBillLineId?: string | null;
+  /** Specific bill line on `billedBillId` created for OT hours from this attendance entry. */
+  billedOtBillLineId?: string | null;
 }
-
-export type LabourAttendanceStatus = 'pending' | 'approved';
-
-export const LABOUR_ATTENDANCE_STATUS_LABELS: Record<LabourAttendanceStatus, string> = {
-  pending: 'Pending approval',
-  approved: 'Approved',
-};
-
-export const attendanceStatus = (
-  record: Pick<LabourAttendance, 'status'>,
-): LabourAttendanceStatus => record.status ?? 'pending';
 
 /** Man-days an entry contributes to a labour bill: one per worker present. */
 export const attendanceManDays = (record: Pick<LabourAttendance, 'workers'>): number =>
   record.workers;
 
-/** Approved attendance for the contractor that has not been billed yet. */
+/** Unbilled attendance for the contractor. */
 export function billableAttendance(
   records: readonly LabourAttendance[],
   contractorId: string,
 ): LabourAttendance[] {
-  return records.filter(
-    (r) => r.contractorId === contractorId && attendanceStatus(r) === 'approved' && !r.billedBillId,
-  );
-}
-
-/** Why an entry cannot be approved, or null. */
-export function attendanceApprovalError(
-  record: Pick<LabourAttendance, 'status' | 'billedBillId'>,
-): string | null {
-  if (record.billedBillId) return 'This attendance is already billed.';
-  if (attendanceStatus(record) === 'approved') return 'This attendance is already approved.';
-  return null;
+  return records.filter((r) => r.contractorId === contractorId && !r.billedBillId);
 }
 
 export interface LabourBillLine {
   description: string;
   siteId: string;
-  /** Man-days, in thousandths (bill quantity scale). */
+  /** Man-days (or OT hours for OT lines), in thousandths (bill quantity scale). */
   quantityMilli: number;
   ratePaise: number;
   amountPaise: number;
+  /** Whether the underlying attendance rows are billable to the project client. */
+  isBillable?: boolean;
+  /** Whether this bill line represents overtime hours rather than regular man-days. */
+  isOt?: boolean;
+  /** Attendance record ids grouped into this bill line. */
+  attendanceIds?: string[];
+}
+
+/** Computes OT amount in integer paise from hundredths of an hour and paise per hour. */
+export function attendanceOtAmountPaise(hoursCenti: number, otRatePaise: number): number {
+  if (
+    !Number.isFinite(hoursCenti) ||
+    !Number.isFinite(otRatePaise) ||
+    hoursCenti <= 0 ||
+    otRatePaise <= 0
+  ) {
+    return 0;
+  }
+  return Math.round((hoursCenti * otRatePaise) / 100);
+}
+
+/** Computes total bill amount (base man-days/fixed + OT hours × OT rate) for one attendance entry. */
+export function attendanceEntryBillTotalPaise(entry: {
+  workers: number;
+  hoursCenti: number;
+  pricingMode?: AttendanceBillPricingMode;
+  ratePaise: number;
+  otRatePaise?: number;
+}): number {
+  const basePaise =
+    Number.isFinite(entry.ratePaise) && entry.ratePaise > 0
+      ? entry.pricingMode === 'fixed'
+        ? entry.ratePaise
+        : Math.max(0, entry.workers) * entry.ratePaise
+      : 0;
+  const otPaise = attendanceOtAmountPaise(entry.hoursCenti, entry.otRatePaise ?? 0);
+  return basePaise + otPaise;
 }
 
 /**
- * Groups attendance into bill lines by site and activity: quantity is the man-days, priced at the
- * agreed rate per man-day. Amounts are integer paise.
+ * Groups attendance into bill lines by site, activity, and billability: quantity is the
+ * man-days, priced at the agreed rate per man-day. When `otRatePaise > 0`, also emits an OT line
+ * per group with positive OT hours. Amounts are integer paise.
  */
 export function buildLabourBillLines(
   records: readonly LabourAttendance[],
   ratePaise: number,
+  otRatePaise = 0,
 ): LabourBillLine[] {
-  const map = new Map<string, LabourBillLine & { days: number }>();
+  const map = new Map<
+    string,
+    LabourBillLine & {
+      days: number;
+      hoursCenti: number;
+      activity: string;
+      siteCode: string;
+      isBillable: boolean;
+      attendanceIds: string[];
+    }
+  >();
   const sorted = [...records].sort(
     (a, b) => a.workDate.localeCompare(b.workDate) || a.id.localeCompare(b.id),
   );
   for (const r of sorted) {
-    const key = `${r.siteId}|${r.activity.toLowerCase()}`;
+    const billable = Boolean(r.isBillable);
+    const key = `${r.siteId}|${r.activity.toLowerCase()}|${billable ? '1' : '0'}`;
     const row = map.get(key) ?? {
       description: '',
       siteId: r.siteId,
@@ -107,28 +142,57 @@ export function buildLabourBillLines(
       ratePaise,
       amountPaise: 0,
       days: 0,
+      hoursCenti: 0,
+      activity: r.activity,
+      siteCode: r.siteCode,
+      isBillable: billable,
+      attendanceIds: [],
     };
     row.days += attendanceManDays(r);
+    row.hoursCenti += Math.max(0, r.hoursCenti);
     row.description = `${r.activity} · ${r.siteCode} · labour man-days`;
+    row.attendanceIds.push(r.id);
     map.set(key, row);
   }
-  return [...map.values()].map(({ days, ...line }) => ({
-    ...line,
-    quantityMilli: days * 1000,
-    amountPaise: days * ratePaise,
-  }));
+  const lines: LabourBillLine[] = [];
+  for (const { days, hoursCenti, activity, siteCode, ...line } of map.values()) {
+    lines.push({
+      ...line,
+      quantityMilli: days * 1000,
+      amountPaise: days * ratePaise,
+      isOt: false,
+    });
+    if (Number.isSafeInteger(otRatePaise) && otRatePaise > 0 && hoursCenti > 0) {
+      const otAmountPaise = attendanceOtAmountPaise(hoursCenti, otRatePaise);
+      if (otAmountPaise > 0) {
+        lines.push({
+          description: `${activity} · ${siteCode} · OT hours`,
+          siteId: line.siteId,
+          quantityMilli: hoursCenti * 10,
+          ratePaise: otRatePaise,
+          amountPaise: otAmountPaise,
+          isBillable: line.isBillable,
+          isOt: true,
+          attendanceIds: line.attendanceIds,
+        });
+      }
+    }
+  }
+  return lines;
 }
 
 export interface LabourBillRequest {
   contractorId: string;
   attendanceIds: string[];
   ratePaise: number;
+  otRatePaise?: number;
   supplierInvoiceNumber: string;
   invoiceDate: string;
   dueDate: string;
+  ledgerId?: string;
 }
 
-/** Validates a request to bill attendance against what is still billable for the contractor. */
+/** Validates a request to bill attendance against what is still unbilled for the contractor. */
 export function validateLabourBillRequest(
   request: LabourBillRequest,
   records: readonly LabourAttendance[],
@@ -137,6 +201,12 @@ export function validateLabourBillRequest(
   if (!request.contractorId) errors.contractorId = 'Choose the contractor.';
   if (!Number.isSafeInteger(request.ratePaise) || request.ratePaise <= 0) {
     errors.ratePaise = 'Enter the agreed rate per man-day.';
+  }
+  if (
+    request.otRatePaise !== undefined &&
+    (!Number.isSafeInteger(request.otRatePaise) || request.otRatePaise < 0)
+  ) {
+    errors.otRatePaise = 'Enter a valid OT rate per hour (0 or more).';
   }
   if (!request.supplierInvoiceNumber.trim()) {
     errors.supplierInvoiceNumber = "Enter the contractor's bill number.";
@@ -148,13 +218,124 @@ export function validateLabourBillRequest(
     errors.dueDate = 'The due date cannot be before the bill date.';
   }
   if (request.attendanceIds.length === 0) {
-    errors.attendanceIds = 'Select approved attendance to bill.';
+    errors.attendanceIds = 'Select unbilled attendance to bill.';
   } else {
     const billable = new Set(billableAttendance(records, request.contractorId).map((r) => r.id));
     if (request.attendanceIds.some((id) => !billable.has(id))) {
-      errors.attendanceIds =
-        'Some selected attendance is not approved, already billed or for another contractor.';
+      errors.attendanceIds = 'Some selected attendance is already billed or for another contractor.';
     }
+  }
+  return errors;
+}
+
+export type AttendanceBillPricingMode = 'per_day' | 'fixed';
+
+export interface AttendanceWithBillEntry extends LabourAttendanceInput {
+  pricingMode?: AttendanceBillPricingMode;
+  ratePaise: number;
+  otRatePaise?: number;
+  supplierInvoiceNumber?: string;
+  ledgerId?: string;
+}
+
+export interface AttendanceWithBillsRequest {
+  entries: AttendanceWithBillEntry[];
+  supplierInvoiceNumber?: string;
+  invoiceDate: string;
+  dueDate: string;
+}
+
+export interface AttendanceWithBillsResponse {
+  project: ProjectDetail;
+  bills: Bill[];
+}
+
+/** Builds a bill line from an attendance entry using either per-man-day rate or a fixed lump-sum amount. */
+export function buildAttendanceBillLine(entry: {
+  activity: string;
+  siteCode: string;
+  siteId: string;
+  workers: number;
+  pricingMode?: AttendanceBillPricingMode;
+  ratePaise: number;
+  isBillable?: boolean;
+}): LabourBillLine {
+  if (entry.pricingMode === 'fixed') {
+    return {
+      description: `${entry.activity} · ${entry.siteCode} · ${entry.workers} workers`,
+      siteId: entry.siteId,
+      quantityMilli: 1000,
+      ratePaise: entry.ratePaise,
+      amountPaise: entry.ratePaise,
+      isBillable: Boolean(entry.isBillable),
+    };
+  }
+  return {
+    description: `${entry.activity} · ${entry.siteCode} · labour man-days`,
+    siteId: entry.siteId,
+    quantityMilli: entry.workers * 1000,
+    ratePaise: entry.ratePaise,
+    amountPaise: entry.workers * entry.ratePaise,
+    isBillable: Boolean(entry.isBillable),
+  };
+}
+
+/** Builds an OT bill line from an attendance entry when both OT hours and OT rate per hour are positive. */
+export function buildAttendanceOtBillLine(entry: {
+  activity: string;
+  siteCode: string;
+  siteId: string;
+  hoursCenti: number;
+  otRatePaise?: number;
+  isBillable?: boolean;
+}): LabourBillLine | null {
+  const otRatePaise = entry.otRatePaise ?? 0;
+  if (
+    !Number.isFinite(entry.hoursCenti) ||
+    !Number.isSafeInteger(otRatePaise) ||
+    entry.hoursCenti <= 0 ||
+    otRatePaise <= 0
+  ) {
+    return null;
+  }
+  const amountPaise = attendanceOtAmountPaise(entry.hoursCenti, otRatePaise);
+  if (amountPaise <= 0) return null;
+  return {
+    description: `${entry.activity} · ${entry.siteCode} · OT hours`,
+    siteId: entry.siteId,
+    quantityMilli: entry.hoursCenti * 10,
+    ratePaise: otRatePaise,
+    amountPaise,
+    isBillable: Boolean(entry.isBillable),
+    isOt: true,
+  };
+}
+
+/** Validates bill-level fields for recording attendance and immediately creating bills. */
+export function validateAttendanceWithBillsRequest(
+  request: AttendanceWithBillsRequest,
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  if (!isDate(request.invoiceDate)) errors.invoiceDate = 'Enter the bill date.';
+  if (!isDate(request.dueDate)) errors.dueDate = 'Enter the due date.';
+  else if (isDate(request.invoiceDate) && request.dueDate < request.invoiceDate) {
+    errors.dueDate = 'The due date cannot be before the bill date.';
+  }
+  if (!Array.isArray(request.entries) || request.entries.length === 0) {
+    errors.entries = 'Add at least one attendance entry.';
+  } else {
+    request.entries.forEach((entry, index) => {
+      if (!Number.isSafeInteger(entry.ratePaise) || entry.ratePaise <= 0) {
+        errors[`entries.${index}.ratePaise`] = 'Enter a rate or amount greater than 0.';
+      }
+      if (
+        entry.otRatePaise !== undefined &&
+        (!Number.isSafeInteger(entry.otRatePaise) || entry.otRatePaise < 0)
+      ) {
+        errors[`entries.${index}.otRatePaise`] = 'Enter an OT rate per hour of 0 or more.';
+      }
+    });
   }
   return errors;
 }
@@ -166,35 +347,9 @@ export interface LabourAttendanceInput {
   activity: string;
   workers: number;
   hoursCenti: number;
+  otRatePaise?: number;
   notes?: string;
   isBillable?: boolean;
-  ratePaise?: number;
-  otWorkers?: number;
-  otHoursCenti?: number;
-  otRatePaise?: number;
-}
-
-export interface LabourWages {
-  wagesPaise: number;
-  otPaise: number;
-  totalPaise: number;
-}
-
-/**
- * Wages for one attendance entry: workers × daily rate, plus OT workers × OT hours × OT rate per
- * hour. E.g. 2 masons at ₹1,200 + 1 person × 2 hrs OT at ₹300/hr = ₹2,400 + ₹600 = ₹3,000.
- */
-export function labourWages(
-  input: Pick<
-    LabourAttendanceInput,
-    'workers' | 'ratePaise' | 'otWorkers' | 'otHoursCenti' | 'otRatePaise'
-  >,
-): LabourWages {
-  const wagesPaise = (input.workers || 0) * (input.ratePaise || 0);
-  const otPaise = Math.round(
-    ((input.otWorkers || 0) * (input.otHoursCenti || 0) * (input.otRatePaise || 0)) / 100,
-  );
-  return { wagesPaise, otPaise, totalPaise: wagesPaise + otPaise };
 }
 
 export interface LabourAttendanceTotal {
@@ -220,13 +375,12 @@ export function normalizeLabourAttendanceInput(
     workDate: (input.workDate ?? '').trim(),
     activity: (input.activity ?? '').trim(),
     workers: Number(input.workers),
-    hoursCenti: Number(input.hoursCenti),
+    hoursCenti:
+      input.hoursCenti === undefined || input.hoursCenti === null ? 0 : Number(input.hoursCenti),
+    otRatePaise:
+      input.otRatePaise === undefined || input.otRatePaise === null ? 0 : Number(input.otRatePaise),
     notes: (input.notes ?? '').trim(),
     isBillable: Boolean(input.isBillable),
-    ratePaise: Number(input.ratePaise ?? 0),
-    otWorkers: Number(input.otWorkers ?? 0),
-    otHoursCenti: Number(input.otHoursCenti ?? 0),
-    otRatePaise: Number(input.otRatePaise ?? 0),
   };
 }
 
@@ -244,8 +398,8 @@ export function validateLabourAttendance(
   else if (site.status === 'closed') errors.siteId = 'This site is closed.';
   const party = parties.find((item) => item.id === n.contractorId);
   if (!n.contractorId) errors.contractorId = 'Choose the contractor.';
-  else if (!party || !isLabourParty(party)) {
-    errors.contractorId = 'Choose a labour contractor or subcontractor.';
+  else if (!party || !isAttendanceParty(party)) {
+    errors.contractorId = 'Choose a labour contractor, subcontractor, supplier or vendor.';
   } else if (!party.active) errors.contractorId = 'This contractor is inactive.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(n.workDate)) errors.workDate = 'Enter the work date.';
   if (!n.activity) errors.activity = 'Enter the activity.';
@@ -253,28 +407,14 @@ export function validateLabourAttendance(
   if (!Number.isInteger(n.workers) || n.workers < 1 || n.workers > 10_000) {
     errors.workers = 'Enter a whole number of workers (at least 1).';
   }
-  if (!Number.isInteger(n.hoursCenti) || n.hoursCenti <= 0 || n.hoursCenti > 24 * 100 * 10_000) {
-    errors.hoursCenti = 'Enter the hours worked.';
+  if (!Number.isInteger(n.hoursCenti) || n.hoursCenti < 0 || n.hoursCenti > 24 * 100 * 10_000) {
+    errors.hoursCenti = 'Enter total OT hours (0 or more).';
+  }
+  const otRate = n.otRatePaise ?? 0;
+  if (!Number.isSafeInteger(otRate) || otRate < 0) {
+    errors.otRatePaise = 'Enter OT rate per hour (0 or more).';
   }
   if ((n.notes ?? '').length > 500) errors.notes = 'Use at most 500 characters.';
-  const money = (v: number | undefined) => Number.isSafeInteger(v) && (v ?? 0) >= 0;
-  if (!money(n.ratePaise)) errors.ratePaise = 'Enter a valid rate.';
-  if (!Number.isInteger(n.otWorkers) || (n.otWorkers ?? 0) < 0) {
-    errors.otWorkers = 'Enter a whole number of OT workers.';
-  } else if ((n.otWorkers ?? 0) > n.workers) {
-    errors.otWorkers = 'OT workers cannot be more than the workers present.';
-  }
-  if (
-    !Number.isInteger(n.otHoursCenti) ||
-    (n.otHoursCenti ?? 0) < 0 ||
-    (n.otHoursCenti ?? 0) > 2400
-  ) {
-    errors.otHoursCenti = 'Enter the OT hours (up to 24).';
-  }
-  if (!money(n.otRatePaise)) errors.otRatePaise = 'Enter a valid OT rate.';
-  if ((n.otWorkers ?? 0) > 0 && !errors.otHoursCenti && !(n.otHoursCenti ?? 0)) {
-    errors.otHoursCenti = 'Enter the OT hours.';
-  }
   return errors;
 }
 
@@ -352,16 +492,12 @@ export function buildLabourAttendance(
     activity: n.activity,
     workers: n.workers,
     hoursCenti: n.hoursCenti,
-    notes: n.notes ?? '',
-    ratePaise: n.ratePaise ?? 0,
-    otWorkers: n.otWorkers ?? 0,
-    otHoursCenti: n.otHoursCenti ?? 0,
     otRatePaise: n.otRatePaise ?? 0,
-    amountPaise: labourWages(n).totalPaise,
+    notes: n.notes ?? '',
     createdAt,
-    status: 'pending',
     isBillable: Boolean(n.isBillable),
-    approvedAt: null,
     billedBillId: null,
+    billedBillLineId: null,
+    billedOtBillLineId: null,
   };
 }

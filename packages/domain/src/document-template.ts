@@ -121,7 +121,7 @@ export interface DocumentTemplateInput {
 }
 
 const DEFAULT_TITLES: Record<DocumentTemplateType, string> = {
-  invoice: 'Tax Invoice',
+  invoice: 'Invoice',
   quotation: 'Quotation',
   purchase_order: 'Purchase Order',
   voucher: 'Accounting Voucher',
@@ -130,7 +130,7 @@ const DEFAULT_TITLES: Record<DocumentTemplateType, string> = {
 
 const DEFAULT_TERMS: Record<DocumentTemplateType, string> = {
   invoice: 'Payment due as per agreed contract terms.',
-  quotation: 'Quotation valid for 30 days from date of issue. GST extra as applicable.',
+  quotation: 'Quotation valid for 30 days from date of issue.',
   purchase_order:
     'Supply strictly as per PO specifications. Quote PO number on all delivery challans and bills.',
   voucher: '',
@@ -139,9 +139,9 @@ const DEFAULT_TERMS: Record<DocumentTemplateType, string> = {
 
 const DEFAULT_FIELDS_BY_TYPE: Record<DocumentTemplateType, DocumentTemplateFields> = {
   invoice: {
-    showGstin: true,
-    showPan: true,
-    showPlaceOfSupply: true,
+    showGstin: false,
+    showPan: false,
+    showPlaceOfSupply: false,
     showProject: true,
     showSite: true,
     showNarration: true,
@@ -150,9 +150,9 @@ const DEFAULT_FIELDS_BY_TYPE: Record<DocumentTemplateType, DocumentTemplateField
     showBankDetails: true,
   },
   quotation: {
-    showGstin: true,
+    showGstin: false,
     showPan: false,
-    showPlaceOfSupply: true,
+    showPlaceOfSupply: false,
     showProject: true,
     showSite: true,
     showNarration: true,
@@ -161,9 +161,9 @@ const DEFAULT_FIELDS_BY_TYPE: Record<DocumentTemplateType, DocumentTemplateField
     showBankDetails: false,
   },
   purchase_order: {
-    showGstin: true,
-    showPan: true,
-    showPlaceOfSupply: true,
+    showGstin: false,
+    showPan: false,
+    showPlaceOfSupply: false,
     showProject: true,
     showSite: true,
     showNarration: true,

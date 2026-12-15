@@ -1,6 +1,5 @@
 import type { CompanyStatus } from './company';
 import type { IsoDate } from './financial-year';
-import type { IntercompanyType } from './intercompany';
 
 export interface OwnerDashboardCompanyOption {
   id: string;
@@ -22,29 +21,6 @@ export interface OwnerDashboardProjectSummary {
   totalCostsPaise: number;
   marginPaise: number;
   marginPercent: number | null;
-}
-
-export interface OwnerDashboardPendingAction {
-  id: string;
-  kind: 'approval' | 'variation' | 'milestone';
-  title: string;
-  subtitle: string;
-  amountPaise: number | null;
-  path: string;
-}
-
-export interface OwnerDashboardPendingIntercompanyItem {
-  id: string;
-  documentNumber: string;
-  txnDate: IsoDate;
-  txnType: IntercompanyType;
-  sourceCompanyId: string;
-  sourceCompanyCode: string;
-  sourceCompanyName: string;
-  targetCompanyId: string;
-  targetCompanyCode: string;
-  targetCompanyName: string;
-  totalAmountPaise: number;
 }
 
 export interface OwnerDashboardCashBreakdown {
@@ -79,10 +55,6 @@ export interface OwnerDashboardCompanySnapshot {
   projectAllocatedOverheadsPaise: number;
   projectCostsPaise?: number;
   projectMarginPaise?: number;
-  pendingApprovalsCount: number;
-  pendingVariationsCount: number;
-  pendingMilestonesCount?: number;
-  pendingActions?: readonly OwnerDashboardPendingAction[];
   projects?: readonly OwnerDashboardProjectSummary[];
 }
 
@@ -111,11 +83,6 @@ export interface OwnerDashboardCompanyMetrics {
   projectCostsPaise: number;
   projectMarginPaise: number;
   projectMarginPercent: number | null;
-  pendingApprovalsCount: number;
-  pendingVariationsCount: number;
-  pendingMilestonesCount: number;
-  pendingActionsCount: number;
-  pendingActions: OwnerDashboardPendingAction[];
   projects: OwnerDashboardProjectSummary[];
 }
 
@@ -143,11 +110,6 @@ export interface OwnerDashboardTotals {
   projectCostsPaise: number;
   projectMarginPaise: number;
   projectMarginPercent: number | null;
-  pendingApprovalsCount: number;
-  pendingVariationsCount: number;
-  pendingMilestonesCount: number;
-  pendingIntercompanyCount: number;
-  pendingActionsCount: number;
 }
 
 export interface OwnerDashboardResponse {
@@ -160,15 +122,12 @@ export interface OwnerDashboardResponse {
   };
   totals: OwnerDashboardTotals;
   companies: OwnerDashboardCompanyMetrics[];
-  pendingIntercompany: OwnerDashboardPendingIntercompanyItem[];
 }
 
 export interface BuildOwnerDashboardInput {
   companiesList?: readonly OwnerDashboardCompanyOption[];
   selectedCompanyIds?: readonly string[];
   companySnapshots: readonly OwnerDashboardCompanySnapshot[];
-  pendingIntercompanyCount?: number;
-  pendingIntercompany?: readonly OwnerDashboardPendingIntercompanyItem[];
   asAtDate: IsoDate;
   fromDate: IsoDate;
   toDate: IsoDate;
@@ -200,9 +159,6 @@ function normalizeCompanyMetrics(
     snapshot.projectMarginPaise ?? snapshot.projectBilledRevenuePaise - projectCostsPaise;
   const projectEffectiveContractValuePaise =
     snapshot.projectEffectiveContractValuePaise ?? snapshot.projectContractValuePaise;
-  const pendingMilestonesCount = snapshot.pendingMilestonesCount ?? 0;
-  const pendingActionsCount =
-    snapshot.pendingApprovalsCount + snapshot.pendingVariationsCount + pendingMilestonesCount;
 
   return {
     companyId: snapshot.companyId,
@@ -229,17 +185,12 @@ function normalizeCompanyMetrics(
     projectCostsPaise,
     projectMarginPaise,
     projectMarginPercent: computeMarginPercent(projectMarginPaise, snapshot.projectBilledRevenuePaise),
-    pendingApprovalsCount: snapshot.pendingApprovalsCount,
-    pendingVariationsCount: snapshot.pendingVariationsCount,
-    pendingMilestonesCount,
-    pendingActionsCount,
-    pendingActions: [...(snapshot.pendingActions ?? [])],
     projects: [...(snapshot.projects ?? [])],
   };
 }
 
 /**
- * Aggregates per-company financial, project, and pending-action snapshots for the selected
+ * Aggregates per-company financial and project snapshots for the selected
  * companies without requiring group ledger mappings (F7.04, Req 2.3, 12.1).
  */
 export function buildOwnerDashboard(input: BuildOwnerDashboardInput): OwnerDashboardResponse {
@@ -287,9 +238,6 @@ export function buildOwnerDashboard(input: BuildOwnerDashboardInput): OwnerDashb
   let projectDirectCostsPaise = 0;
   let projectAllocatedOverheadsPaise = 0;
   let projectCostsPaise = 0;
-  let pendingApprovalsCount = 0;
-  let pendingVariationsCount = 0;
-  let pendingMilestonesCount = 0;
 
   for (const company of companies) {
     cashAndBankPaise += company.cashAndBankPaise;
@@ -312,20 +260,10 @@ export function buildOwnerDashboard(input: BuildOwnerDashboardInput): OwnerDashb
     projectDirectCostsPaise += company.projectDirectCostsPaise;
     projectAllocatedOverheadsPaise += company.projectAllocatedOverheadsPaise;
     projectCostsPaise += company.projectCostsPaise;
-    pendingApprovalsCount += company.pendingApprovalsCount;
-    pendingVariationsCount += company.pendingVariationsCount;
-    pendingMilestonesCount += company.pendingMilestonesCount;
   }
 
   const netProfitPaise = revenuePaise - expensesPaise;
   const projectMarginPaise = projectBilledRevenuePaise - projectCostsPaise;
-  const pendingIntercompany = [...(input.pendingIntercompany ?? [])];
-  const pendingIntercompanyCount = input.pendingIntercompanyCount ?? pendingIntercompany.length;
-  const pendingActionsCount =
-    pendingApprovalsCount +
-    pendingVariationsCount +
-    pendingMilestonesCount +
-    pendingIntercompanyCount;
 
   return {
     companiesList,
@@ -359,13 +297,7 @@ export function buildOwnerDashboard(input: BuildOwnerDashboardInput): OwnerDashb
       projectCostsPaise,
       projectMarginPaise,
       projectMarginPercent: computeMarginPercent(projectMarginPaise, projectBilledRevenuePaise),
-      pendingApprovalsCount,
-      pendingVariationsCount,
-      pendingMilestonesCount,
-      pendingIntercompanyCount,
-      pendingActionsCount,
     },
     companies,
-    pendingIntercompany,
   };
 }

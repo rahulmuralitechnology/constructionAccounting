@@ -7,10 +7,7 @@ export function HelpTip({ label, title }: { label: string; title: string }) {
   return (
     <Tooltip title={title} arrow enterTouchDelay={0}>
       <IconButton
-        // A span, because these sit inside accordion headers, which are already buttons.
-        component="span"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
+        type="button"
         size="small"
         aria-label={`Help: ${label}`}
         sx={{ p: 0.25, color: 'text.secondary' }}

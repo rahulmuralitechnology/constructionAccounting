@@ -39,7 +39,6 @@ test.describe('F2.10 Payables tracking', () => {
   const today = todayInIndia();
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
   let materials: Ledger;
@@ -78,22 +77,13 @@ test.describe('F2.10 Payables tracking', () => {
     });
     expect(created.status()).toBe(201);
     const bill = (await created.json()) as Bill;
-    const submitted = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/submit`)
-    ).json()) as Bill;
-    expect(
-      (
-        await approverApi.post(
-          `/api/c/${company.id}/approvals/${submitted.approval!.id}/decisions`,
-          { data: { decision: 'approve', comment: '' } },
-        )
-      ).status(),
-    ).toBe(200);
     const posted = await accountantApi.post(`/api/c/${company.id}/bills/${bill.id}/post`, {
-      data: { payableLedgerId: creditors.id, taxLedgerId: null },
+      data: { payableLedgerId: creditors.id, taxLedgerId: null, tdsLedgerId: null },
     });
-    expect(posted.status()).toBe(200);
-    return (await posted.json()) as Bill;
+    expect(posted.status(), await posted.text()).toBe(200);
+    const loaded = (await posted.json()) as Bill;
+    expect(loaded.status).toBe('posted');
+    return loaded;
   };
 
   test.beforeAll(async ({ playwright }) => {
@@ -113,9 +103,7 @@ test.describe('F2.10 Payables tracking', () => {
     company = await createCompanyViaApi(ownerApi, 'Payables tracking');
     accountant = createUser('ap-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    const approver = createUser('ap-approver', { owner: true });
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     const ledger = async (name: string, nature: string) => {
       const response = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
@@ -164,7 +152,6 @@ test.describe('F2.10 Payables tracking', () => {
   test.afterAll(async () => {
     await ownerApi.dispose();
     await accountantApi.dispose();
-    await approverApi.dispose();
   });
 
   test('an overdue bill shows in the overdue list', async ({ appPage }) => {

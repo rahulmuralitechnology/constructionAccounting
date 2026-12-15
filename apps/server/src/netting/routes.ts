@@ -55,7 +55,6 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
-import { latestRequest, type ApprovalEffect } from '../approvals/engine';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface NettingRouteOptions {
@@ -1069,7 +1068,6 @@ export async function loadNetting(tx: Transaction, nettingId: string): Promise<N
     payable,
     receivable,
     createdAt: netting.createdAt.toISOString(),
-    approval: await latestRequest(tx, 'netting', netting.id),
     voucher: netting.voucherId ? { id: netting.voucherId, number: voucher?.number ?? null } : null,
   };
 }
@@ -1082,33 +1080,6 @@ const auditView = (netting: Netting) => ({
   amount: formatPaise(netting.amountPaise),
   narration: netting.narration || null,
 });
-
-const NETTING_OUTCOMES = {
-  advanced: { status: null, action: 'approve' },
-  approved: { status: 'approved', action: 'approve' },
-  returned: { status: 'draft', action: 'return' },
-  rejected: { status: 'rejected', action: 'reject' },
-} as const;
-
-/** Moves the netting document along with its approval: approved, back to draft, or rejected. */
-export const nettingApprovalEffect: ApprovalEffect = async (tx, context) => {
-  const { status, action } = NETTING_OUTCOMES[context.outcome];
-  if (status) {
-    await tx
-      .update(partyNettings)
-      .set({ status, updatedAt: new Date() })
-      .where(eq(partyNettings.id, context.documentId));
-  }
-  const comment = context.comment ? `: ${context.comment}` : '';
-  await recordAudit(tx, {
-    companyId: context.companyId,
-    entityType: 'netting',
-    entityId: context.documentId,
-    action,
-    actor: context.actor,
-    summary: `${context.stepName}${comment}`,
-  });
-};
 
 export function registerNettingRoutes(app: FastifyInstance, options: NettingRouteOptions) {
   const { db, companyAccess } = options;
@@ -1225,8 +1196,8 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
       const input = parseNetting(request.body);
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status === 'posted') {
-          throw conflict('Posted netting documents cannot be changed. Reverse the posting instead.');
+        if (current.status !== 'draft') {
+          throw conflict('Only draft netting documents can be edited.');
         }
         const { payable, receivable } = await validateAndResolve(tx, input);
         const before = auditView((await loadNetting(tx, current.id))!);
@@ -1271,49 +1242,7 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
     );
   });
 
-  app.post(`${base}/:nettingId/submit`, allowed('create'), async (request, reply) => {
-    const params = nettingParams.safeParse(request.params);
-    if (!params.success) return reply.code(404).send(NOT_FOUND);
-    const companyId = request.company!.id;
-    const actor = request.auth!.user;
-    try {
-      return await withCompany(db, companyId, async (tx) => {
-        const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status === 'posted') {
-          throw conflict('Posted netting documents cannot be changed. Reverse the posting instead.');
-        }
-        await validateAndResolve(tx, {
-          partyId: current.partyId,
-          nettingDate: current.nettingDate,
-          amountPaise: current.amountPaise,
-          narration: current.narration,
-          billId: current.billId,
-          payableVoucherId: current.payableVoucherId,
-          payableLedgerId: current.payableLedgerId,
-          invoiceId: current.invoiceId,
-          receivableVoucherId: current.receivableVoucherId,
-          receivableLedgerId: current.receivableLedgerId,
-        });
-        await tx
-          .update(partyNettings)
-          .set({ status: 'approved', updatedAt: new Date() })
-          .where(eq(partyNettings.id, current.id));
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'netting',
-          entityId: current.id,
-          action: 'submit',
-          actor,
-          summary: 'Marked ready to post',
-        });
-        return (await loadNetting(tx, current.id))!;
-      });
-    } catch (error) {
-      return fail(reply, error);
-    }
-  });
-
-  /** Posts an approved netting: debits the party's payable ledger and credits its receivable ledger. */
+  /** Posts a draft netting: debits the party's payable ledger and credits its receivable ledger. */
   app.post(`${base}/:nettingId/post`, allowed('post'), async (request, reply) => {
     const params = nettingParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
@@ -1322,11 +1251,11 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
     try {
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status === 'posted' || current.status === 'rejected') {
+        if (current.status !== 'draft') {
           throw conflict(
             current.status === 'posted'
               ? 'This netting document is already posted.'
-              : 'This entry was cancelled. Edit it before posting.',
+              : 'Only draft netting documents can be posted.',
           );
         }
 

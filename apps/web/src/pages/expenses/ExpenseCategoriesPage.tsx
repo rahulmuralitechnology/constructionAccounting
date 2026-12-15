@@ -92,16 +92,7 @@ export function ExpenseCategoriesPage() {
         flex: 0.9,
         valueGetter: (_value, row) => row.defaultSiteName ?? '—',
       },
-      {
-        field: 'defaultTaxCodeCode',
-        headerName: 'Default tax code',
-        minWidth: 150,
-        flex: 1,
-        valueGetter: (_value, row) =>
-          row.defaultTaxCodeCode && row.defaultTaxCodeName
-            ? `${row.defaultTaxCodeCode} · ${row.defaultTaxCodeName}`
-            : '—',
-      },
+      // Default tax code column hidden — tax features disabled
     ];
 
     if (canEdit) {

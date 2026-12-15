@@ -14,10 +14,10 @@ export interface CompanyNavItem {
   iconKey:
     | 'overview'
     | 'projects'
-    | 'approvals'
     | 'contacts'
     | 'purchases'
     | 'sales'
+    | 'receivable_payable'
     | 'expenses'
     | 'banking'
     | 'vouchers'
@@ -35,7 +35,7 @@ export interface CompanyNavItem {
     | 'tax_codes'
     | 'categories'
     | 'dimensions'
-    | 'workflows'
+    | 'templates'
     | 'financial_years'
     | 'import';
 }
@@ -140,13 +140,6 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
           },
         ]
       : []),
-    {
-      id: 'approvals',
-      label: 'Edit Requests',
-      path: 'approvals',
-      keywords: ['inbox', 'pending', 'approve', 'edit requests', 'history'],
-      iconKey: 'approvals' as const,
-    },
     ...(canViewAccounting
       ? [
           {
@@ -197,6 +190,25 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
               'party netting',
             ],
             iconKey: 'sales' as const,
+          },
+          {
+            id: 'receivable-payable',
+            label: 'Receivable & Payable',
+            path: 'receivable-payable',
+            keywords: [
+              'receivable',
+              'payable',
+              'receivables',
+              'payables',
+              'client dues',
+              'supplier dues',
+              'labour',
+              'contractor',
+              'outstanding',
+              'to get',
+              'to pay',
+            ],
+            iconKey: 'receivable_payable' as const,
           },
           {
             id: 'expenses',
@@ -293,20 +305,21 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
         },
         ...(accountingRole
           ? [
-              {
-                id: 'tax-reports',
-                label: 'Tax Reports',
-                path: 'tax-reports',
-                keywords: ['gst', 'itc', 'claimable gst', 'tds'],
-                iconKey: 'tax_reports' as const,
-              },
-              {
-                id: 'tds',
-                label: 'TDS & Summaries',
-                path: 'tds',
-                keywords: ['194c', '194j', '194i', 'withholding'],
-                iconKey: 'tds' as const,
-              },
+              // Tax Reports & TDS hidden — tax features disabled
+              // {
+              //   id: 'tax-reports',
+              //   label: 'Tax Reports',
+              //   path: 'tax-reports',
+              //   keywords: ['gst', 'itc', 'claimable gst', 'tds'],
+              //   iconKey: 'tax_reports' as const,
+              // },
+              // {
+              //   id: 'tds',
+              //   label: 'TDS & Summaries',
+              //   path: 'tds',
+              //   keywords: ['194c', '194j', '194i', 'withholding'],
+              //   iconKey: 'tds' as const,
+              // },
               {
                 id: 'trial-balance',
                 label: 'Trial Balance',
@@ -337,13 +350,14 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             keywords: ['chart of accounts', 'ledgers', 'groups'],
             iconKey: 'accounts' as const,
           },
-          {
-            id: 'tax-codes',
-            label: 'Tax Codes',
-            path: 'tax-codes',
-            keywords: ['gst', 'cgst', 'sgst', 'igst', 'rates'],
-            iconKey: 'tax_codes' as const,
-          },
+          // Tax Codes hidden — tax features disabled
+          // {
+          //   id: 'tax-codes',
+          //   label: 'Tax Codes',
+          //   path: 'tax-codes',
+          //   keywords: ['gst', 'cgst', 'sgst', 'igst', 'rates'],
+          //   iconKey: 'tax_codes' as const,
+          // },
           {
             id: 'categories-policies',
             label: 'Categories & Policies',
@@ -360,12 +374,12 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             iconKey: 'dimensions' as const,
           },
           {
-            id: 'numbering-workflows',
-            label: 'Numbering & Workflows',
+            id: 'numbering-templates',
+            label: 'Numbering & Templates',
             path: 'voucher-numbering',
             matchPaths: ['voucher-numbering', 'document-templates'],
             keywords: ['voucher numbering', 'templates'],
-            iconKey: 'workflows' as const,
+            iconKey: 'templates' as const,
           },
           {
             id: 'financial-years-lock',
@@ -492,16 +506,17 @@ const WORKSPACES: WorkspaceDefinition[] = [
         label: 'Expense Reports',
         path: 'expense-reports',
       },
-      {
-        label: 'Tax Reports',
-        path: 'tax-reports',
-        visible: (c) => isAccountingRole(c.role),
-      },
-      {
-        label: 'TDS & Summaries',
-        path: 'tds',
-        visible: (c) => isAccountingRole(c.role),
-      },
+      // Tax Reports & TDS hidden — tax features disabled
+      // {
+      //   label: 'Tax Reports',
+      //   path: 'tax-reports',
+      //   visible: (c) => isAccountingRole(c.role),
+      // },
+      // {
+      //   label: 'TDS & Summaries',
+      //   path: 'tds',
+      //   visible: (c) => isAccountingRole(c.role),
+      // },
       {
         label: 'Trial Balance',
         path: 'trial-balance',
@@ -522,7 +537,8 @@ const WORKSPACES: WorkspaceDefinition[] = [
     tabs: [
       { label: 'Accounts', path: 'chart' },
       { label: 'All Accounts', path: 'ledgers' },
-      { label: 'Tax Codes', path: 'tax-codes' },
+      // Tax Codes hidden — tax features disabled
+      // { label: 'Tax Codes', path: 'tax-codes' },
       { label: 'Categories', path: 'expense-categories' },
       { label: 'Travel Grades', path: 'tada-grades' },
       { label: 'Policies', path: 'expense-policies' },
@@ -589,7 +605,7 @@ export function getQuickCreateActions(company: CompanySummary): QuickCreateActio
       {
         id: 'new-bill',
         label: 'Purchase Bill',
-        description: 'GST/TDS bill received from a supplier or contractor',
+        description: 'Bill received from a supplier or contractor',
         to: `${base}/bills/new`,
       },
       {
@@ -692,6 +708,20 @@ export function getQuickJumpPages(
     if (can(current.role, 'accounting', 'view')) {
       pages.push(
         {
+          id: 'rp-receivable',
+          label: 'Receivable & Payable — Receivable',
+          section: 'Daily Operations',
+          to: `${base}/receivable-payable?tab=receivable`,
+          keywords: ['receivable', 'clients', 'to collect', 'to get'],
+        },
+        {
+          id: 'rp-payable',
+          label: 'Receivable & Payable — Payable',
+          section: 'Daily Operations',
+          to: `${base}/receivable-payable?tab=payable`,
+          keywords: ['payable', 'labour', 'supplier', 'contractor', 'employee', 'to pay'],
+        },
+        {
           id: 'contacts-clients',
           label: 'Contacts — Clients',
           section: 'Contacts',
@@ -742,13 +772,6 @@ export function getQuickJumpPages(
           section: 'Group',
           to: '/owner-dashboard',
           keywords: ['owner', 'overview', 'kpi'],
-        },
-        {
-          id: 'group-owner-approvals',
-          label: 'Edit Requests',
-          section: 'Group',
-          to: '/owner-approvals',
-          keywords: ['owner', 'approvals', 'edit requests', 'pending'],
         },
         {
           id: 'group-companies',

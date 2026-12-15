@@ -4,7 +4,6 @@ import {
   formatPaise,
   todayInIndia,
   type AgeingReport,
-  type ApprovalRequest,
   type Bill,
   type Company,
   type Invoice,
@@ -15,15 +14,9 @@ import {
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { postVoucherWithApproval } from '../support/approvals';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openApprovalDocumentFromInbox,
-  openCompanySection,
-  signInUi,
-  signOutUi,
-} from '../support/ui';
+import { openCompanySection, signInUi } from '../support/ui';
 
 test.describe('F2.18 Explicit payable/receivable netting', () => {
   test.skip(
@@ -34,10 +27,8 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
 
   let ownerApi: APIRequestContext;
   let accountantApi: APIRequestContext;
-  let approverApi: APIRequestContext;
   let company: Company;
   let accountant: TestUser;
-  let approver: TestUser;
   let contractor: Party;
   let rccBill: Bill;
   let cementVoucher: Voucher;
@@ -62,10 +53,8 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
 
     accountant = createUser('net-accountant');
     grantCompany(accountant.email, company.code, 'accountant');
-    approver = createUser('net-approver', { owner: true });
 
     accountantApi = await login(accountant);
-    approverApi = await login(approver);
 
     for (const [key, name, nature] of [
       ['charges', 'Subcontract charges', 'expense'],
@@ -116,22 +105,13 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     });
     expect(billRes.status(), await billRes.text()).toBe(201);
     const draftBill = (await billRes.json()) as Bill;
-    const subBillRes = await accountantApi.post(
-      `/api/c/${company.id}/bills/${draftBill.id}/submit`,
-    );
-    expect(subBillRes.ok()).toBe(true);
-    const submittedBill = (await subBillRes.json()) as Bill;
-    const appBillRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${submittedBill.approval!.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Verified measurement sheet' } },
-    );
-    expect(appBillRes.ok()).toBe(true);
     const postBillRes = await accountantApi.post(
       `/api/c/${company.id}/bills/${draftBill.id}/post`,
-      { data: { payableLedgerId: ledgers.payables!.id } },
+      { data: { payableLedgerId: ledgers.payables!.id, taxLedgerId: null } },
     );
     expect(postBillRes.ok(), await postBillRes.text()).toBe(true);
     rccBill = (await postBillRes.json()) as Bill;
+    expect(rccBill.status).toBe('posted');
 
     // Ex 2 receivable: ₹25,000 posted journal voucher for cement issued from site stores.
     const voucherRes = await accountantApi.post(`/api/c/${company.id}/vouchers`, {
@@ -157,16 +137,18 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     });
     expect(voucherRes.status(), await voucherRes.text()).toBe(201);
     const draftVoucher = (await voucherRes.json()) as Voucher;
-    const postVoucherRes = await postVoucherWithApproval(accountantApi, ownerApi, company.id, draftVoucher.id);
+    const postVoucherRes = await accountantApi.post(
+      `/api/c/${company.id}/vouchers/${draftVoucher.id}/post`,
+    );
     expect(postVoucherRes.ok(), await postVoucherRes.text()).toBe(true);
     cementVoucher = (await postVoucherRes.json()) as Voucher;
   });
 
   test.afterAll(async () => {
-    for (const api of [ownerApi, accountantApi, approverApi]) await api.dispose();
+    for (const api of [ownerApi, accountantApi]) await api.dispose();
   });
 
-  test('Ex 2: netting ₹25,000 requires approval; after posting, payable is ₹55,000 and receivable is ₹0 with links shown', async ({
+  test('Ex 2: netting ₹25,000 posts directly; after posting, payable is ₹55,000 and receivable is ₹0 with links shown', async ({
     appPage,
   }) => {
     await signInUi(appPage, accountant);
@@ -226,29 +208,9 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
       appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Netting status')).toHaveText('Draft');
-    await expect(appPage.getByRole('button', { name: 'Post netting' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Post netting' })).toBeVisible();
 
-    const nettingId = appPage.url().split('/').at(-1)!;
-
-    // Attempting to post a draft via the API is refused with 409.
-    const postDraftAttempt = await accountantApi.post(
-      `/api/c/${company.id}/netting/${nettingId}/post`,
-    );
-    expect(postDraftAttempt.status()).toBe(409);
-
-    // Submit for approval: status moves to Submitted, still cannot be posted, and balances have not moved yet.
-    await appPage.getByRole('button', { name: 'Submit for approval' }).click();
-    await expect(appPage.getByText('Submitted for approval.', { exact: true })).toBeVisible();
-    await expect(appPage.getByLabel('Netting status')).toHaveText('Submitted');
-    await expect(appPage.getByRole('button', { name: 'Post netting' })).toHaveCount(0);
-    const approvalRegion = appPage.getByRole('region', { name: 'Approval' });
-    await expect(approvalRegion.getByLabel('Approval status')).toHaveText('Pending Approval');
-
-    const postSubmittedAttempt = await accountantApi.post(
-      `/api/c/${company.id}/netting/${nettingId}/post`,
-    );
-    expect(postSubmittedAttempt.status()).toBe(409);
-
+    // Draft netting has not moved party balances yet.
     const prePostLedger = (await (
       await accountantApi.get(`/api/c/${company.id}/parties/${contractor.id}/ledger`)
     ).json()) as PartyLedger;
@@ -256,42 +218,7 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
       8_000_000, 2_500_000,
     ]);
 
-    await signOutUi(appPage);
-
-    // Approver reviews and approves NET-00001 from the Approvals inbox.
-    await signInUi(appPage, approver);
-    await openCompanySection(appPage, company, 'Approvals');
-    const inboxRow = appPage
-      .getByRole('grid', { name: 'Approval inbox' })
-      .getByRole('row', { name: /NET-00001/ });
-    await expect(inboxRow).toContainText('Payable/receivable nettings');
-    await expect(inboxRow).toContainText(formatPaise(2_500_000));
-    await openApprovalDocumentFromInbox(appPage, /NET-00001/, 'NET-00001');
-
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
-    ).toBeVisible();
-    await appPage
-      .getByRole('region', { name: 'Approval' })
-      .getByRole('button', { name: 'Approve' })
-      .click();
-    const dialog = appPage.getByRole('dialog', { name: 'Approve netting' });
-    await dialog.getByLabel('Comment').fill('Approved store recovery against slab 3 bill');
-    await dialog.getByRole('button', { name: 'Approve' }).click();
-    await expect(appPage.getByLabel('Netting status')).toHaveText('Approved');
-
-    await signOutUi(appPage);
-
-    // Accountant posts the approved netting document.
-    await signInUi(appPage, accountant);
-    await openCompanySection(appPage, company, 'Adjust Mutual Balances');
-    await appPage
-      .getByRole('grid', { name: 'Netting documents' })
-      .getByRole('row', { name: /NET-00001/ })
-      .click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Balance adjustment NET-00001' }),
-    ).toBeVisible();
+    // Accountant posts the draft netting document directly.
     await appPage.getByRole('button', { name: 'Post netting' }).click();
 
     await expect(appPage.getByLabel('Netting status')).toHaveText('Confirmed');
@@ -385,17 +312,13 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     });
     expect(billRes.status()).toBe(201);
     const draftBill = (await billRes.json()) as Bill;
-    const subBill = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${draftBill.id}/submit`)
-    ).json()) as Bill;
-    await approverApi.post(`/api/c/${company.id}/approvals/${subBill.approval!.id}/decisions`, {
-      data: { decision: 'approve', comment: 'OK' },
-    });
-    const postedBill = (await (
-      await accountantApi.post(`/api/c/${company.id}/bills/${draftBill.id}/post`, {
-        data: { payableLedgerId: ledgers.payables!.id },
-      })
-    ).json()) as Bill;
+    const postedBillRes = await accountantApi.post(
+      `/api/c/${company.id}/bills/${draftBill.id}/post`,
+      { data: { payableLedgerId: ledgers.payables!.id, taxLedgerId: null } },
+    );
+    expect(postedBillRes.ok(), await postedBillRes.text()).toBe(true);
+    const postedBill = (await postedBillRes.json()) as Bill;
+    expect(postedBill.status).toBe('posted');
 
     // Posted client invoice for ₹25,000.
     const invRes = await accountantApi.post(`/api/c/${company.id}/invoices`, {
@@ -417,19 +340,13 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     });
     expect(invRes.status()).toBe(201);
     const draftInv = (await invRes.json()) as Invoice;
-    const subInv = (await (
-      await accountantApi.post(`/api/c/${company.id}/invoices/${draftInv.id}/submit`)
-    ).json()) as Invoice;
-    await approverApi.post(`/api/c/${company.id}/approvals/${subInv.approval!.id}/decisions`, {
-      data: { decision: 'approve', comment: 'OK' },
-    });
     const postedInvoice = (await (
       await accountantApi.post(`/api/c/${company.id}/invoices/${draftInv.id}/post`, {
-        data: { receivableLedgerId: ledgers.receivables!.id },
+        data: { receivableLedgerId: ledgers.receivables!.id, taxLedgerId: null },
       })
     ).json()) as Invoice;
 
-    // Create, submit, approve and post a ₹25,000 netting between the bill and client invoice.
+    // Create and post a ₹25,000 netting between the bill and client invoice.
     const createNetRes = await accountantApi.post(`/api/c/${company.id}/netting`, {
       data: {
         partyId: dualParty.id,
@@ -442,19 +359,6 @@ test.describe('F2.18 Explicit payable/receivable netting', () => {
     });
     expect(createNetRes.status(), await createNetRes.text()).toBe(201);
     const draftNetting = (await createNetRes.json()) as Netting;
-
-    const subNetRes = await accountantApi.post(
-      `/api/c/${company.id}/netting/${draftNetting.id}/submit`,
-    );
-    expect(subNetRes.ok()).toBe(true);
-    const submittedNetting = (await subNetRes.json()) as Netting;
-    const approvalReq = submittedNetting.approval as ApprovalRequest;
-
-    const appNetRes = await approverApi.post(
-      `/api/c/${company.id}/approvals/${approvalReq.id}/decisions`,
-      { data: { decision: 'approve', comment: 'Approved' } },
-    );
-    expect(appNetRes.ok()).toBe(true);
 
     const postNetRes = await accountantApi.post(
       `/api/c/${company.id}/netting/${draftNetting.id}/post`,

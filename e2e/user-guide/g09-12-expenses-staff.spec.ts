@@ -63,7 +63,7 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
 
       await guide.explainAndFill(pDlg.getByLabel('Spending limit (₹)'), '10000', {
         label: 'Spending limit (₹)',
-        why: 'Flags bills above ₹10,000 for Owner awareness before approval.',
+        why: 'Flags bills above ₹10,000 for policy review before posting.',
         narration: 'Enter ten thousand rupees as the comfort spending limit.',
       });
 
@@ -139,7 +139,7 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
 
       await guide.explainAndClick(page.getByRole('button', { name: 'Save expense' }), {
         label: 'Save expense',
-        why: 'Saves the expense ready for approval and posting.',
+        why: 'Saves the expense draft ready for posting.',
         narration: 'Click Save expense to record the BKC site cabin bill cleanly.',
       });
 
@@ -421,7 +421,7 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
         'Inspect tower girder reinforcement & concrete cubes',
         {
           label: 'Visit purpose',
-          why: 'Clear engineering reason reviewed by Owner before approving payout.',
+          why: 'Clear engineering reason recorded alongside the claim before reimbursement payout.',
           narration: 'Describe the purpose: pre-cast girder reinforcement inspection.',
         },
       );
@@ -453,7 +453,7 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
 
       await guide.explainAndClick(page.getByRole('button', { name: 'Save claim' }), {
         label: 'Save claim',
-        why: 'Saves the claim draft ready for Owner approval and reimbursement payout.',
+        why: 'Saves the claim draft ready for posting and reimbursement payout.',
         narration: 'Click Save claim to record Vikram’s site travel claim cleanly.',
       });
 
@@ -470,9 +470,11 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
     await fx.ownerApi.post(`/api/c/${fx.company.id}/ledgers`, {
       data: { name: 'Employee Advances', nature: 'asset' },
     });
-    await fx.ownerApi.post(`/api/c/${fx.company.id}/ledgers`, {
+    const reimbPayableRes = await fx.ownerApi.post(`/api/c/${fx.company.id}/ledgers`, {
       data: { name: 'Employee Reimbursements Payable', nature: 'liability' },
     });
+    expect(reimbPayableRes.status()).toBe(201);
+    const reimbPayable = (await reimbPayableRes.json()) as { id: string };
 
     const claimRes = await fx.acctApi.post(`/api/c/${fx.company.id}/claims`, {
       data: {
@@ -503,15 +505,10 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
     });
     expect(claimRes.status()).toBe(201);
     const claim = (await claimRes.json()) as { id: string };
-    const subClaim = (await (
-      await fx.acctApi.post(`/api/c/${fx.company.id}/claims/${claim.id}/submit`)
-    ).json()) as { approval?: { id: string } };
-    if (subClaim.approval) {
-      await fx.ownerApi.post(
-        `/api/c/${fx.company.id}/approvals/${subClaim.approval.id}/decisions`,
-        { data: { decision: 'approve', comment: 'Approved factory visit' } },
-      );
-    }
+    const postClaimRes = await fx.acctApi.post(`/api/c/${fx.company.id}/claims/${claim.id}/post`, {
+      data: { paidFromLedgerId: reimbPayable.id, defaultExpenseLedgerId: null },
+    });
+    expect(postClaimRes.status(), await postClaimRes.text()).toBe(200);
 
     const guide = await startGuideRecording(playwright, {
       id: 'g12-advances-reimbursements',
@@ -581,8 +578,8 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
       await expect(page).toHaveURL(new RegExp(`/c/${fx.company.id}/employee-advances/[0-9a-f-]+$`));
 
       await guide.section(
-        'Step 2 · Pay Approved Employee Reimbursement',
-        'When an employee pays out of pocket and their TA/DA claim is approved, settle it cleanly through Reimbursements.',
+        'Step 2 · Pay Employee Reimbursement',
+        'When an employee pays out of pocket and their TA/DA claim is posted, settle it cleanly through Reimbursements.',
       );
 
       await openGuideRoute(page, `/c/${fx.company.id}/reimbursements/new`);
@@ -593,8 +590,8 @@ test.describe('User Guides 09-12: Expenses, Petty Cash, TA/DA Claims & Reimburse
         {
           label: 'Employee',
           valueDisplay: fx.employee.name,
-          why: 'Automatically selects Arjun’s approved unpaid Nashik trip claim (₹3,200).',
-          narration: 'Select Arjun Nair. Notice his approved travel claim selects automatically.',
+          why: 'Automatically selects Arjun’s unpaid Nashik trip claim (₹3,200).',
+          narration: 'Select Arjun Nair. Notice his unpaid travel claim selects automatically.',
         },
       );
 

@@ -216,10 +216,8 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
     const icDoc = (await icCreate.json()) as IntercompanyTransaction;
     icDocNumber = icDoc.documentNumber;
 
-    const icSubmit = await ownerApi.post(`/api/inter-company/${icDoc.id}/submit`);
-    expect(icSubmit.status(), await icSubmit.text()).toBe(200);
-    const icApprove = await ownerApi.post(`/api/inter-company/${icDoc.id}/approve`);
-    expect(icApprove.status(), await icApprove.text()).toBe(200);
+    const icPost = await ownerApi.post(`/api/inter-company/${icDoc.id}/post`);
+    expect(icPost.status(), await icPost.text()).toBe(200);
   });
 
   test.afterAll(async () => {

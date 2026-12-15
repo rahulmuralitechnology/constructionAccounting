@@ -145,8 +145,8 @@ export function PartyNettingsSection({
             Payable/receivable nettings
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Payables and receivables are never offset automatically; settle them explicitly with an
-            approved netting document.
+            Payables and receivables are never offset automatically; settle them explicitly with a
+            posted netting document.
           </Typography>
         </Box>
         {canCreate && partyActive && (

@@ -10,6 +10,21 @@ export const MAILPIT_URL = process.env.LEDGERWORKS_MAILPIT_URL ?? 'http://127.0.
 
 const COMPOSE_FILES = ['-f', 'deploy/docker-compose.yml', '-f', 'deploy/docker-compose.dev.yml'];
 
+export const isNativeE2e = () => process.env.LEDGERWORKS_E2E_NATIVE === '1';
+
+export function runServerCli(args: string[], input?: string): string {
+  return execFileSync(process.execPath, [path.resolve('apps/server/dist/cli.js'), ...args], {
+    input,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      DATABASE_URL: process.env.LEDGERWORKS_E2E_DATABASE_URL,
+      MFA_ENCRYPTION_KEY: process.env.LEDGERWORKS_E2E_MFA_KEY,
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+}
+
 export function compose(args: string[], input?: string): string {
   return execFileSync('docker', ['compose', ...COMPOSE_FILES, ...args], {
     input,
@@ -18,8 +33,19 @@ export function compose(args: string[], input?: string): string {
   });
 }
 
-/** Runs SQL inside the PostgreSQL container and returns unaligned, tuples-only output. */
+/** Runs SQL inside the PostgreSQL container (or native test psql) and returns unaligned, tuples-only output. */
 export function sql(statement: string): string {
+  if (isNativeE2e()) {
+    return execFileSync(
+      process.env.LEDGERWORKS_E2E_PSQL!,
+      ['-v', 'ON_ERROR_STOP=1', '-tA', process.env.LEDGERWORKS_E2E_DATABASE_URL!],
+      {
+        input: statement,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      },
+    ).trim();
+  }
   return compose(
     [
       'exec',
@@ -66,42 +92,35 @@ export function createUser(label: string, options: { owner?: boolean } = {}): Te
     password: 'Correct-horse-battery-staple-42',
     displayName: `E2E ${label}`,
   };
-  compose(
-    [
-      'exec',
-      '-T',
-      'api',
-      'node',
-      'dist/cli.js',
-      'create-user',
-      '--email',
-      user.email,
-      '--name',
-      user.displayName,
-      '--password-stdin',
-      ...(options.owner ? ['--owner'] : []),
-    ],
-    user.password,
-  );
+  const cliArgs = [
+    'create-user',
+    '--email',
+    user.email,
+    '--name',
+    user.displayName,
+    '--password-stdin',
+    ...(options.owner ? ['--owner'] : []),
+  ];
+  if (isNativeE2e()) {
+    runServerCli(cliArgs, user.password);
+  } else {
+    compose(['exec', '-T', 'api', 'node', 'dist/cli.js', ...cliArgs], user.password);
+  }
   return user;
 }
 
 /** What an administrator runs on the server to force a user to choose a new password. */
 export function forcePasswordReset(email: string): string {
-  return compose([
-    'exec',
-    '-T',
-    'api',
-    'node',
-    'dist/cli.js',
-    'force-password-reset',
-    '--email',
-    email,
-  ]);
+  const cliArgs = ['force-password-reset', '--email', email];
+  if (isNativeE2e()) {
+    return runServerCli(cliArgs);
+  }
+  return compose(['exec', '-T', 'api', 'node', 'dist/cli.js', ...cliArgs]);
 }
 
 /** Copies Caddy's root certificate out of the deployment so the desktop app can trust it. */
 export function exportCaddyRootCertificate(): string {
+  if (isNativeE2e()) return '';
   const target = path.resolve('test-results/.certs/caddy-root.crt');
   mkdirSync(path.dirname(target), { recursive: true });
   compose(['cp', 'web:/data/caddy/pki/authorities/local/root.crt', target]);

@@ -608,7 +608,12 @@ export function mergeGlobalSearchResults(
 
   const deduped = new Map<string, RankedSearchCandidate>();
   for (const result of flat) {
-    const key = `${result.entityType}:${result.companyId}:${result.id}`;
+    const isSharedContact =
+      result.entityType === 'employee' ||
+      (result.entityType === 'party' && result.badgeLabel !== 'Client');
+    const key = isSharedContact
+      ? `${result.entityType}:${result.id}`
+      : `${result.entityType}:${result.companyId}:${result.id}`;
     const score = scoreResultForMerge(result, trimmedQuery);
     const existing = deduped.get(key);
     if (!existing || score > existing.score) {

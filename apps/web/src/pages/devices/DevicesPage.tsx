@@ -17,15 +17,14 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import {
   DEFAULT_OFFLINE_LIMITS,
-  suggestNumberPrefix,
   validateOfflineTimeLimits,
   type DeviceInfo,
   type OfflineTimeLimits,
 } from '@ledgerworks/domain';
 import {
   ApiError,
-  approveDevice,
   deregisterDevice,
+  enableDevice,
   revokeDevice,
   updateOfflineSettings,
 } from '../../api';
@@ -50,7 +49,6 @@ export function DevicesPage() {
   const isOffline = Boolean(syncStatus?.offline);
   const navigate = useNavigate();
   const revalidator = useRevalidator();
-  const [approving, setApproving] = useState<DeviceInfo | null>(null);
   const [deregistering, setDeregistering] = useState<DeviceInfo | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,6 +64,17 @@ export function DevicesPage() {
     }
   }
 
+  async function enable(device: DeviceInfo) {
+    setError(null);
+    try {
+      await enableDevice(device.id);
+      await revalidator.revalidate();
+      setNotice(`${device.name} can work offline again.`);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not enable the device.');
+    }
+  }
+
   const columns: GridColDef<DeviceInfo>[] = [
     { field: 'name', headerName: 'Computer', flex: 1, minWidth: 180 },
     {
@@ -78,10 +87,10 @@ export function DevicesPage() {
         </Typography>
       ),
     },
-    { field: 'requestedByName', headerName: 'Requested by', flex: 1, minWidth: 160 },
+    { field: 'requestedByName', headerName: 'Registered by', flex: 1, minWidth: 160 },
     {
       field: 'requestedAt',
-      headerName: 'Requested',
+      headerName: 'Registered',
       width: 180,
       valueFormatter: (value: string) => dateTime.format(new Date(value)),
     },
@@ -118,11 +127,11 @@ export function DevicesPage() {
               <Button
                 size="small"
                 variant="outlined"
-                aria-label={`Approve ${row.name}`}
+                aria-label={`Enable ${row.name}`}
                 disabled={isOffline}
-                onClick={() => setApproving(row)}
+                onClick={() => enable(row)}
               >
-                Approve
+                Enable
               </Button>
             )}
             <Button
@@ -152,8 +161,8 @@ export function DevicesPage() {
           </Typography>
           <PageHelpLine />
           <Typography color="text.secondary">
-            Desktop installations that have asked to work offline. Each approved device numbers its
-            offline documents with its own prefix so numbers never clash.
+            Desktop installations registered for offline work. Each device automatically receives a
+            unique prefix so offline document numbers never clash.
           </Typography>
         </Box>
         {error && <Alert severity="error">{error}</Alert>}
@@ -184,17 +193,6 @@ export function DevicesPage() {
         />
       </Stack>
 
-      {approving && (
-        <ApproveDialog
-          device={approving}
-          suggestion={suggestNumberPrefix(devices.map((device) => device.numberPrefix))}
-          onClose={() => setApproving(null)}
-          onApproved={(device) => {
-            setApproving(null);
-            setNotice(`${device.name} approved with prefix ${device.numberPrefix}.`);
-          }}
-        />
-      )}
       {deregistering && (
         <DeregisterDialog
           device={deregistering}
@@ -274,73 +272,6 @@ function DeregisterDialog({
   );
 }
 
-function ApproveDialog({
-  device,
-  suggestion,
-  onClose,
-  onApproved,
-}: {
-  device: DeviceInfo;
-  suggestion: string;
-  onClose: () => void;
-  onApproved: (device: DeviceInfo) => void;
-}) {
-  const revalidator = useRevalidator();
-  const [prefix, setPrefix] = useState(device.numberPrefix ?? suggestion);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const approved = await approveDevice(device.id, prefix);
-      await revalidator.revalidate();
-      onApproved(approved);
-    } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : 'Could not approve the device.');
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <Box component="form" onSubmit={handleSubmit} noValidate>
-        <DialogTitle>Approve {device.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ pt: 1 }}>
-            <Typography color="text.secondary">
-              Requested by {device.requestedByName ?? 'an unknown user'} on{' '}
-              {dateTime.format(new Date(device.requestedAt))}.
-            </Typography>
-            <TextField
-              label="Number prefix"
-              value={prefix}
-              onChange={(event) => setPrefix(event.target.value.toUpperCase())}
-              required
-              autoFocus
-              fullWidth
-              error={Boolean(error)}
-              helperText={
-                error ?? `Offline voucher numbers will look like ${prefix || suggestion}-0001.`
-              }
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="contained" disabled={saving}>
-            Approve device
-          </Button>
-        </DialogActions>
-      </Box>
-    </Dialog>
-  );
-}
-
 function OfflineLimitsSection({
   settings,
   isOffline,
@@ -403,8 +334,8 @@ function OfflineLimitsSection({
               Offline time limits
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Configure how many days approved desktop computers can work without syncing before
-              showing a reminder, disabling offline posting, and entering read-only mode.
+              Configure how many days desktop computers can work without syncing before showing a
+              reminder, disabling offline posting, and entering read-only mode.
             </Typography>
           </Box>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">

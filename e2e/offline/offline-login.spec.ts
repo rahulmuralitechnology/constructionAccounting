@@ -4,7 +4,6 @@ import type { APIRequestContext } from '@playwright/test';
 import {
   EMPTY_PARTY,
   todayInIndia,
-  type ApprovalRequest,
   type Bill,
   type Invoice,
   type Ledger,
@@ -69,7 +68,6 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
   }) => {
     const owner = createUser('offline-owner', { owner: true });
     const accountant = createUser('offline-accountant');
-    const prefix = `OF${randomDigits(4)}`;
     const today = todayInIndia();
 
     const ownerApi = await playwright.request.newContext({
@@ -157,10 +155,18 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
       expect(billDraftRes.status(), await billDraftRes.text()).toBe(201);
       const draftBill = (await billDraftRes.json()) as Bill;
 
-      const submitBillRes = await accountantApi.post(
-        `${DEPLOY_URL}/api/c/${permitted.id}/bills/${draftBill.id}/submit`,
+      const postBillRes = await accountantApi.post(
+        `${DEPLOY_URL}/api/c/${permitted.id}/bills/${draftBill.id}/post`,
+        {
+          data: {
+            payableLedgerId: payablesLedger.id,
+            taxLedgerId: null,
+            tdsLedgerId: null,
+          },
+        },
       );
-      expect(submitBillRes.status(), await submitBillRes.text()).toBe(200);
+      expect(postBillRes.status(), await postBillRes.text()).toBe(200);
+      expect(((await postBillRes.json()) as { status: string }).status).toBe('posted');
 
       const invoiceDraftRes = await accountantApi.post(
         `${DEPLOY_URL}/api/c/${permitted.id}/invoices`,
@@ -190,43 +196,12 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
       expect(invoiceDraftRes.status(), await invoiceDraftRes.text()).toBe(201);
       const draftInvoice = (await invoiceDraftRes.json()) as Invoice;
 
-      const submitInvoiceRes = await accountantApi.post(
-        `${DEPLOY_URL}/api/c/${permitted.id}/invoices/${draftInvoice.id}/submit`,
-      );
-      expect(submitInvoiceRes.status(), await submitInvoiceRes.text()).toBe(200);
-
-      const approvalsRes = await ownerApi.get(`${DEPLOY_URL}/api/c/${permitted.id}/approvals`);
-      expect(approvalsRes.status(), await approvalsRes.text()).toBe(200);
-      const pendingApprovals = (await approvalsRes.json()) as ApprovalRequest[];
-      expect(pendingApprovals).toHaveLength(2);
-      for (const req of pendingApprovals) {
-        const decideRes = await ownerApi.post(
-          `${DEPLOY_URL}/api/c/${permitted.id}/approvals/${req.id}/decisions`,
-          { data: { decision: 'approve', comment: '' } },
-        );
-        expect(decideRes.status(), await decideRes.text()).toBe(200);
-      }
-
-      const postBillRes = await ownerApi.post(
-        `${DEPLOY_URL}/api/c/${permitted.id}/bills/${draftBill.id}/post`,
-        {
-          data: {
-            payableLedgerId: payablesLedger.id,
-            taxLedgerId: null,
-            tdsLedgerId: null,
-          },
-        },
-      );
-      expect(postBillRes.status(), await postBillRes.text()).toBe(200);
-
-      const postInvoiceRes = await ownerApi.post(
+      const postInvoiceRes = await accountantApi.post(
         `${DEPLOY_URL}/api/c/${permitted.id}/invoices/${draftInvoice.id}/post`,
         {
           data: {
             receivableLedgerId: receivablesLedger.id,
-            cgstLedgerId: null,
-            sgstLedgerId: null,
-            igstLedgerId: null,
+            taxLedgerId: null,
             retentionLedgerId: null,
           },
         },
@@ -234,28 +209,27 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
       expect(postInvoiceRes.status(), await postInvoiceRes.text()).toBe(200);
       const postedInvoice = (await postInvoiceRes.json()) as Invoice;
 
-      // 2. Launch desktop online, approve the installation, and complete initial sync.
+      // 2. Launch desktop online: device registers immediately with auto-assigned prefix and syncs.
       const profileDir = newProfileDir();
+      let assignedPrefix = '';
       let desktop = await launchDesktop(playwright, { profileDir });
       try {
         await signInUi(desktop.page, accountant);
         await openHome(desktop.page);
 
         const deviceCard = desktop.page.getByRole('region', { name: 'This device' });
-        await expect(deviceCard).toContainText('Waiting for approval');
-        const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
-
-        // Approve the device as owner so offline sync is authorized.
-        const approveRes = await ownerApi.post(`${DEPLOY_URL}/api/devices/${deviceId}/approve`, {
-          data: { numberPrefix: prefix },
-        });
-        expect(approveRes.status(), await approveRes.text()).toBe(200);
-
-        await desktop.page.getByRole('button', { name: 'Check again' }).click();
-        await expect(deviceCard).toContainText('Approved');
+        await expect(deviceCard).toContainText('Active');
         await expect(deviceCard).toContainText('Offline ready');
         await expect(deviceCard).toContainText('Offline database synced (1 company cached)');
-        await expect(deviceCard.getByLabel('Number prefix')).toHaveText(prefix);
+        const deviceId = (await deviceCard.getByLabel('Device ID').textContent())!.trim();
+        assignedPrefix = (await deviceCard.getByLabel('Number prefix').textContent())!.trim();
+        expect(assignedPrefix).toMatch(/^D\d{2,}$/);
+
+        // Confirm device approval endpoint no longer exists.
+        const approveRes = await ownerApi.post(`${DEPLOY_URL}/api/devices/${deviceId}/approve`, {
+          data: { numberPrefix: assignedPrefix },
+        });
+        expect(approveRes.status()).toBe(404);
 
         // Renderer scripts must never be able to call `/sync/bootstrap` to read passwordHash.
         const bootstrapBlocked = await desktop.page.evaluate(async () => {
@@ -319,9 +293,9 @@ test.describe('F3.01 Local encrypted database and offline login', () => {
         await expect(companiesList).not.toContainText(unpermitted.legalName);
 
         const offlineDeviceCard = page.getByRole('region', { name: 'This device' });
-        await expect(offlineDeviceCard).toContainText('Approved');
+        await expect(offlineDeviceCard).toContainText('Active');
         await expect(offlineDeviceCard).toContainText('Working offline');
-        await expect(offlineDeviceCard.getByLabel('Number prefix')).toHaveText(prefix);
+        await expect(offlineDeviceCard.getByLabel('Number prefix')).toHaveText(assignedPrefix);
 
         // 5. Open the permitted company offline and browse its synced records.
         await companiesList.getByRole('button', { name: new RegExp(permitted.legalName) }).click();

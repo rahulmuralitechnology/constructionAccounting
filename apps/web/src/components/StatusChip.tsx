@@ -12,15 +12,7 @@ export function statusTooltip(status: string): string | null {
     case 'posted':
       return 'Posted to accounts';
     case 'draft':
-      return 'Saved as a draft — not yet counted in accounts';
-    case 'submitted':
-      return 'Saved as a draft — not yet counted in accounts';
-    case 'approved':
-      return 'Ready to confirm into accounts';
-    case 'rejected':
-      return 'Cancelled — edit it to bring it back';
-    case 'returned':
-      return 'Needs correction — edit it and post';
+      return 'Saved as a draft — not yet confirmed or counted in accounts';
     case 'settled':
     case 'paid':
       return 'Fully paid and settled';
@@ -59,13 +51,9 @@ export function DocumentStatusChip({
   const resolvedLabel = displayStatusLabel(status, label);
   const resolvedColor =
     color ??
-    (isConfirmed || status === 'approved' || status === 'settled' || status === 'paid'
+    (isConfirmed || status === 'settled' || status === 'paid'
       ? 'success'
-      : status === 'submitted'
-        ? 'warning'
-        : status === 'rejected'
-          ? 'error'
-          : 'default');
+      : 'default');
   const resolvedVariant = variant ?? (isConfirmed ? 'filled' : 'outlined');
 
   const chip = (

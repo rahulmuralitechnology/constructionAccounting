@@ -22,7 +22,7 @@ import AddIcon from '@mui/icons-material/Add';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import {
   sortExpenseCategories,
-  taxCodeLabel,
+  // taxCodeLabel,
   validateExpenseCategory,
   validateExpenseCategoryUpdate,
   type DimensionValue,
@@ -54,12 +54,12 @@ export function AddExpenseCategoryDialog({
   onClose: () => void;
   onCreated: (category: ExpenseCategory) => void;
 }) {
+  void taxCodes;
   const [name, setName] = useState('');
   const [defaultLedger, setDefaultLedger] = useState<Ledger | null>(null);
   const [defaultDepartmentId, setDefaultDepartmentId] = useState('');
   const [defaultProjectId, setDefaultProjectId] = useState('');
   const [defaultSiteId, setDefaultSiteId] = useState('');
-  const [defaultTaxCodeId, setDefaultTaxCodeId] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -72,7 +72,7 @@ export function AddExpenseCategoryDialog({
       defaultDepartmentId: defaultDepartmentId || null,
       defaultProjectId: defaultProjectId || null,
       defaultSiteId: defaultSiteId || null,
-      defaultTaxCodeId: defaultTaxCodeId || null,
+      defaultTaxCodeId: null,
     };
     const fieldErrors = validateExpenseCategory(input);
     if (Object.keys(fieldErrors).length > 0) {
@@ -183,27 +183,7 @@ export function AddExpenseCategoryDialog({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField
-              select
-              fullWidth
-              label="Default tax code"
-              value={defaultTaxCodeId}
-              onChange={(event) => setDefaultTaxCodeId(event.target.value)}
-              error={Boolean(errors.defaultTaxCodeId)}
-              helperText={
-                errors.defaultTaxCodeId ??
-                'Optional: takes precedence over ledger and party defaults.'
-              }
-            >
-              <MenuItem value="">None</MenuItem>
-              {taxCodes
-                .filter((tc) => tc.active)
-                .map((tc) => (
-                  <MenuItem key={tc.id} value={tc.id}>
-                    {taxCodeLabel(tc)}
-                  </MenuItem>
-                ))}
-            </TextField>
+            {/* Default tax code field hidden — tax features disabled */}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -240,6 +220,7 @@ export function EditExpenseCategoryDialog({
   onClose: () => void;
   onUpdated: (category: ExpenseCategory) => void;
 }) {
+  void taxCodes;
   const [name, setName] = useState(category.name);
   const [defaultLedger, setDefaultLedger] = useState<Ledger | null>(
     () => expenseLedgers.find((ledger) => ledger.id === category.defaultLedgerId) ?? null,
@@ -260,9 +241,6 @@ export function EditExpenseCategoryDialog({
       ? category.defaultSiteId
       : '',
   );
-  const [defaultTaxCodeId, setDefaultTaxCodeId] = useState(() =>
-    category.defaultTaxCodeId ?? '',
-  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -275,7 +253,7 @@ export function EditExpenseCategoryDialog({
       defaultDepartmentId: defaultDepartmentId || null,
       defaultProjectId: defaultProjectId || null,
       defaultSiteId: defaultSiteId || null,
-      defaultTaxCodeId: defaultTaxCodeId || null,
+      defaultTaxCodeId: null,
     };
     const fieldErrors = validateExpenseCategoryUpdate(category, input);
     if (Object.keys(fieldErrors).length > 0) {
@@ -393,27 +371,7 @@ export function EditExpenseCategoryDialog({
                 </MenuItem>
               ))}
             </TextField>
-            <TextField
-              select
-              fullWidth
-              label="Default tax code"
-              value={defaultTaxCodeId}
-              onChange={(event) => setDefaultTaxCodeId(event.target.value)}
-              error={Boolean(errors.defaultTaxCodeId)}
-              helperText={
-                errors.defaultTaxCodeId ??
-                'Optional: takes precedence over ledger and party defaults.'
-              }
-            >
-              <MenuItem value="">None</MenuItem>
-              {taxCodes
-                .filter((tc) => tc.active || tc.id === category.defaultTaxCodeId)
-                .map((tc) => (
-                  <MenuItem key={tc.id} value={tc.id}>
-                    {taxCodeLabel(tc)}
-                  </MenuItem>
-                ))}
-            </TextField>
+            {/* Default tax code field hidden — tax features disabled */}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -496,7 +454,7 @@ export function ManageExpenseCategoriesDialog({
                     <TableCell>Default department</TableCell>
                     <TableCell>Default project</TableCell>
                     <TableCell>Default site</TableCell>
-                    <TableCell>Default tax code</TableCell>
+                    {/* Default tax code column hidden — tax features disabled */}
                     {canEdit && <TableCell align="right">Actions</TableCell>}
                   </TableRow>
                 </TableHead>
@@ -515,11 +473,7 @@ export function ManageExpenseCategoriesDialog({
                       <TableCell>{cat.defaultDepartmentName ?? '—'}</TableCell>
                       <TableCell>{cat.defaultProjectName ?? '—'}</TableCell>
                       <TableCell>{cat.defaultSiteName ?? '—'}</TableCell>
-                      <TableCell>
-                        {cat.defaultTaxCodeCode && cat.defaultTaxCodeName
-                          ? `${cat.defaultTaxCodeCode} · ${cat.defaultTaxCodeName}`
-                          : '—'}
-                      </TableCell>
+                      {/* Default tax code cell hidden — tax features disabled */}
                       {canEdit && (
                         <TableCell align="right">
                           <Button size="small" onClick={() => setEditing(cat)}>

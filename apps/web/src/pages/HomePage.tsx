@@ -39,7 +39,6 @@ export interface HomeCompanyCardSummary {
   toCollectPaise: number | null;
   toPayPaise: number | null;
   activeProjectCount: number | null;
-  pendingApprovalsCount: number | null;
 }
 
 export interface HomeData {
@@ -74,156 +73,164 @@ export function HomePage() {
   return (
     <Container component="main" maxWidth="lg" sx={{ py: { xs: 3, sm: 5 } }}>
       <Paper
-        elevation={0}
+        variant="outlined"
         sx={{
-          p: { xs: 2.5, sm: 4 },
-          borderRadius: 2,
-          color: '#ffffff',
-          background:
-            'radial-gradient(circle at 92% 14%, rgba(244, 185, 166, 0.35) 0%, transparent 45%), linear-gradient(135deg, #5f62c4 0%, #7a7dd6 60%, #9a9de3 100%)',
-          boxShadow: '0 18px 40px rgba(47, 43, 74, 0.16), 0 4px 12px rgba(47, 43, 74, 0.08)',
+          overflow: 'hidden',
+          borderRadius: 2.5,
+          borderColor: (theme) => theme.palette.pastel.lavenderBorder,
+          background: (theme) => theme.palette.pastel.heroGradient,
+          boxShadow: (theme) => theme.palette.pastel.shadowElevated,
         }}
       >
-        <Stack spacing={2.5}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={2}
-            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
-          >
-            <Box>
-              <Typography
-                variant="overline"
-                sx={{ color: 'secondary.light', display: 'block', mb: 0.25 }}
-              >
-                SAAMS Accountings
-              </Typography>
-              <Typography variant="h4" component="h1" sx={{ color: '#ffffff' }}>
-                Welcome, {session.user.displayName}
-              </Typography>
-              <PageHelpLine color="rgba(255, 255, 255, 0.85)" />
-              <Typography sx={{ color: 'rgba(255, 255, 255, 0.72)', mt: 0.25 }}>
-                Signed in as {session.user.email}
-              </Typography>
-            </Box>
-            {session.user.isOwner && (
+        <Box
+          aria-hidden="true"
+          sx={{
+            height: 4,
+            background: (theme) => theme.palette.pastel.accentBar,
+          }}
+        />
+        <Box sx={{ p: { xs: 2.5, sm: 4 } }}>
+          <Stack spacing={2.5}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={2}
+              sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+            >
+              <Box>
+                <Typography
+                  variant="overline"
+                  sx={{ color: 'secondary.main', display: 'block', mb: 0.25 }}
+                >
+                  SAAMS Accountings
+                </Typography>
+                <Typography variant="h4" component="h1" sx={{ color: 'text.primary' }}>
+                  Welcome, {session.user.displayName}
+                </Typography>
+                <PageHelpLine />
+                <Typography sx={{ color: 'text.secondary', mt: 0.25 }}>
+                  Signed in as {session.user.email}
+                </Typography>
+              </Box>
+              {session.user.isOwner && (
+                <Button
+                  variant="contained"
+                  color="primary"
+                  size="large"
+                  startIcon={<DashboardIcon />}
+                  onClick={() => navigate('/owner-dashboard')}
+                  disabled={busy}
+                  sx={{ flexShrink: 0 }}
+                >
+                  Owner Dashboard
+                </Button>
+              )}
+            </Stack>
+            {error && <Alert severity="error">{error}</Alert>}
+            <Stack
+              component="nav"
+              aria-label="Main menu"
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', pt: 0.5 }}
+            >
               <Button
-                variant="contained"
-                color="secondary"
-                size="large"
-                startIcon={<DashboardIcon />}
-                onClick={() => navigate('/owner-dashboard')}
+                variant="outlined"
+                size="small"
+                startIcon={<LogoutIcon />}
+                onClick={() => signOut(false)}
                 disabled={busy}
-                sx={{ boxShadow: '0 6px 18px rgba(180, 83, 9, 0.35)', flexShrink: 0 }}
+                sx={{
+                  color: 'text.primary',
+                  bgcolor: 'rgba(255, 255, 255, 0.72)',
+                  borderColor: (theme) => theme.palette.pastel.lavenderBorder,
+                  '&:hover': {
+                    bgcolor: '#FFFFFF',
+                    borderColor: 'primary.light',
+                  },
+                }}
               >
-                Owner Dashboard
+                Sign out
               </Button>
-            )}
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<DevicesIcon />}
+                onClick={() => signOut(true)}
+                disabled={busy}
+                sx={{
+                  color: 'text.primary',
+                  bgcolor: 'rgba(255, 255, 255, 0.72)',
+                  borderColor: (theme) => theme.palette.pastel.lavenderBorder,
+                  '&:hover': {
+                    bgcolor: '#FFFFFF',
+                    borderColor: 'primary.light',
+                  },
+                }}
+              >
+                Sign out of all devices
+              </Button>
+              {session.user.isOwner && (
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={<BusinessIcon />}
+                  onClick={() => navigate('/companies')}
+                  disabled={busy}
+                  sx={{
+                    color: 'primary.dark',
+                    '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.55)' },
+                  }}
+                >
+                  Companies
+                </Button>
+              )}
+              {canManageDevices && (
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={<ComputerIcon />}
+                  onClick={() => navigate('/devices')}
+                  disabled={busy}
+                  sx={{
+                    color: 'primary.dark',
+                    '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.55)' },
+                  }}
+                >
+                  Devices
+                </Button>
+              )}
+              {canManageUsers && (
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={<PeopleIcon />}
+                  onClick={() => navigate('/users')}
+                  disabled={busy}
+                  sx={{
+                    color: 'primary.dark',
+                    '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.55)' },
+                  }}
+                >
+                  Users
+                </Button>
+              )}
+              <Button
+                variant="text"
+                size="small"
+                startIcon={<SecurityIcon />}
+                onClick={() => navigate('/security')}
+                disabled={busy}
+                sx={{
+                  color: 'primary.dark',
+                  '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.55)' },
+                }}
+              >
+                Security settings
+              </Button>
+            </Stack>
           </Stack>
-          {error && <Alert severity="error">{error}</Alert>}
-          <Stack
-            component="nav"
-            aria-label="Main menu"
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            useFlexGap
-            sx={{ flexWrap: 'wrap', pt: 0.5 }}
-          >
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<LogoutIcon />}
-              onClick={() => signOut(false)}
-              disabled={busy}
-              sx={{
-                color: '#ffffff',
-                bgcolor: 'rgba(255, 255, 255, 0.08)',
-                borderColor: 'rgba(255, 255, 255, 0.24)',
-                '&:hover': {
-                  bgcolor: 'rgba(255, 255, 255, 0.16)',
-                  borderColor: 'rgba(255, 255, 255, 0.4)',
-                },
-              }}
-            >
-              Sign out
-            </Button>
-            <Button
-              variant="outlined"
-              size="small"
-              startIcon={<DevicesIcon />}
-              onClick={() => signOut(true)}
-              disabled={busy}
-              sx={{
-                color: '#ffffff',
-                bgcolor: 'rgba(255, 255, 255, 0.08)',
-                borderColor: 'rgba(255, 255, 255, 0.24)',
-                '&:hover': {
-                  bgcolor: 'rgba(255, 255, 255, 0.16)',
-                  borderColor: 'rgba(255, 255, 255, 0.4)',
-                },
-              }}
-            >
-              Sign out of all devices
-            </Button>
-            {session.user.isOwner && (
-              <Button
-                variant="text"
-                size="small"
-                startIcon={<BusinessIcon />}
-                onClick={() => navigate('/companies')}
-                disabled={busy}
-                sx={{
-                  color: 'rgba(255, 255, 255, 0.9)',
-                  '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.12)' },
-                }}
-              >
-                Companies
-              </Button>
-            )}
-            {canManageDevices && (
-              <Button
-                variant="text"
-                size="small"
-                startIcon={<ComputerIcon />}
-                onClick={() => navigate('/devices')}
-                disabled={busy}
-                sx={{
-                  color: 'rgba(255, 255, 255, 0.9)',
-                  '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.12)' },
-                }}
-              >
-                Devices
-              </Button>
-            )}
-            {canManageUsers && (
-              <Button
-                variant="text"
-                size="small"
-                startIcon={<PeopleIcon />}
-                onClick={() => navigate('/users')}
-                disabled={busy}
-                sx={{
-                  color: 'rgba(255, 255, 255, 0.9)',
-                  '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.12)' },
-                }}
-              >
-                Users
-              </Button>
-            )}
-            <Button
-              variant="text"
-              size="small"
-              startIcon={<SecurityIcon />}
-              onClick={() => navigate('/security')}
-              disabled={busy}
-              sx={{
-                color: 'rgba(255, 255, 255, 0.9)',
-                '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.12)' },
-              }}
-            >
-              Security settings
-            </Button>
-          </Stack>
-        </Stack>
+        </Box>
       </Paper>
 
       <Box sx={{ mt: 3 }}>
@@ -268,15 +275,6 @@ export function HomePage() {
                               {company.status === 'inactive' && (
                                 <Chip size="small" label="Inactive" />
                               )}
-                              {summary &&
-                                summary.pendingApprovalsCount !== null &&
-                                summary.pendingApprovalsCount > 0 && (
-                                  <Chip
-                                    size="small"
-                                    color="warning"
-                                    label={`${summary.pendingApprovalsCount} pending`}
-                                  />
-                                )}
                               <ArrowForwardIcon fontSize="small" color="action" />
                             </Stack>
                           </Stack>
@@ -291,7 +289,9 @@ export function HomePage() {
                                       sx={{
                                         p: 1,
                                         borderRadius: 2,
-                                        bgcolor: 'background.default',
+                                        bgcolor: (theme) => theme.palette.pastel.mint,
+                                        border: 1,
+                                        borderColor: (theme) => theme.palette.pastel.mintBorder,
                                       }}
                                     >
                                       <Typography variant="caption" color="text.secondary">
@@ -312,7 +312,9 @@ export function HomePage() {
                                       sx={{
                                         p: 1,
                                         borderRadius: 2,
-                                        bgcolor: 'background.default',
+                                        bgcolor: (theme) => theme.palette.pastel.sky,
+                                        border: 1,
+                                        borderColor: (theme) => theme.palette.pastel.skyBorder,
                                       }}
                                     >
                                       <Typography variant="caption" color="text.secondary">
@@ -333,7 +335,9 @@ export function HomePage() {
                                       sx={{
                                         p: 1,
                                         borderRadius: 2,
-                                        bgcolor: 'background.default',
+                                        bgcolor: (theme) => theme.palette.pastel.peach,
+                                        border: 1,
+                                        borderColor: (theme) => theme.palette.pastel.peachBorder,
                                       }}
                                     >
                                       <Typography variant="caption" color="text.secondary">
@@ -354,7 +358,9 @@ export function HomePage() {
                                       sx={{
                                         p: 1,
                                         borderRadius: 2,
-                                        bgcolor: 'background.default',
+                                        bgcolor: (theme) => theme.palette.pastel.lavender,
+                                        border: 1,
+                                        borderColor: (theme) => theme.palette.pastel.lavenderBorder,
                                       }}
                                     >
                                       <Typography variant="caption" color="text.secondary">

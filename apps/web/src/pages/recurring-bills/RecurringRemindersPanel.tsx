@@ -97,7 +97,7 @@ export function RecurringRemindersPanel({
               )
             }
           >
-            {reminder.message} {formatPaise(reminder.totalPaise)} including GST.
+            {reminder.message} {formatPaise(reminder.totalPaise)}.
           </Alert>
         ))}
       </Stack>

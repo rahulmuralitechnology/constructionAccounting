@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { companies, invoices, projectMilestones, projects, users, uuidv7 } from '@ledgerworks/db';
+import { companies, invoices, projectMilestones, projects, uuidv7 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   calculateMilestoneAmountPaise,
@@ -8,13 +8,10 @@ import {
   formatMilestonePercentage,
   formatPaise,
   isInterState,
-  milestoneApprovalError,
-  milestoneClaimError,
   milestoneEditError,
   normalizeMilestoneInput,
   validateMilestone,
   validateMilestoneBilling,
-  validateMilestoneClaim,
   type CompanySummary,
   type Invoice,
   type IsoDate,
@@ -26,6 +23,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { ensureDefaultIncomeLedgerInTx } from '../chart/chart';
 import {
   checkInvoiceReferences,
   INVOICE_AUDIT_FIELDS,
@@ -73,10 +71,6 @@ const milestoneBody = z.object({
   dueDate: z.string().max(30).nullable().optional(),
 });
 
-const claimBody = z.object({
-  claimNotes: z.string().max(1000).optional(),
-});
-
 const milestoneInvoiceBody = z.object({
   milestoneIds: z.array(z.string().max(100)).max(500).default([]),
   partyId: z.string().max(100).nullable().optional(),
@@ -91,7 +85,7 @@ const milestoneInvoiceBody = z.object({
   retentionReleaseDate: z.string().max(30).nullable().optional(),
 });
 
-/** Loads contract milestones and progress claims for the given projects, ordered by sequence. */
+/** Loads contract milestones for the given projects, ordered by sequence. */
 export async function loadMilestonesByProjectInTx(
   tx: Transaction,
   projectIds: readonly string[],
@@ -103,12 +97,10 @@ export async function loadMilestonesByProjectInTx(
       row: projectMilestones,
       contractValuePaise: projects.contractValuePaise,
       billedInvoiceNumber: invoices.invoiceNumber,
-      approvedByName: users.displayName,
     })
     .from(projectMilestones)
     .innerJoin(projects, eq(projects.id, projectMilestones.projectId))
     .leftJoin(invoices, eq(invoices.id, projectMilestones.billedInvoiceId))
-    .leftJoin(users, eq(users.id, projectMilestones.approvedBy))
     .where(inArray(projectMilestones.projectId, [...projectIds]))
     .orderBy(
       asc(projectMilestones.sequenceNo),
@@ -116,7 +108,7 @@ export async function loadMilestonesByProjectInTx(
       asc(projectMilestones.id),
     );
 
-  for (const { row, contractValuePaise, billedInvoiceNumber, approvedByName } of rows) {
+  for (const { row, contractValuePaise, billedInvoiceNumber } of rows) {
     const list = result.get(row.projectId) ?? [];
     list.push({
       id: row.id,
@@ -128,12 +120,7 @@ export async function loadMilestonesByProjectInTx(
       percentageBp: row.percentageBp,
       amountPaise: calculateMilestoneAmountPaise(contractValuePaise, row.percentageBp),
       dueDate: (row.dueDate as IsoDate | null) ?? null,
-      claimSubmittedAt: row.claimSubmittedAt ? row.claimSubmittedAt.toISOString() : null,
-      claimNotes: row.claimNotes,
       status: row.status as MilestoneStatus,
-      approvedBy: row.approvedBy,
-      approvedByName: approvedByName ?? null,
-      approvedAt: row.approvedAt ? row.approvedAt.toISOString() : null,
       billedInvoiceId: row.billedInvoiceId,
       billedInvoiceNumber: billedInvoiceNumber ?? null,
       createdAt: row.createdAt.toISOString(),
@@ -331,123 +318,6 @@ export async function updateMilestoneInTx(
   return detail!;
 }
 
-export async function submitMilestoneClaimInTx(
-  tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
-  actor: AuthUser,
-  project: ProjectDetail,
-  milestoneId: string,
-  rawBody: unknown,
-): Promise<ProjectDetail> {
-  if (!UUID_RE.test(milestoneId)) {
-    throw new MilestoneError(404, { code: 'NOT_FOUND', message: 'Milestone not found.' });
-  }
-  if (project.status === 'closed') {
-    throw new MilestoneError(400, {
-      code: 'VALIDATION_FAILED',
-      message: `Project ${project.code} · ${project.name} is closed and cannot submit progress claims.`,
-    });
-  }
-
-  const [row] = await tx
-    .select()
-    .from(projectMilestones)
-    .where(and(eq(projectMilestones.id, milestoneId), eq(projectMilestones.projectId, project.id)))
-    .for('update');
-  if (!row) {
-    throw new MilestoneError(404, { code: 'NOT_FOUND', message: 'Milestone not found.' });
-  }
-
-  const claimErr = milestoneClaimError({
-    status: row.status as MilestoneStatus,
-    billedInvoiceId: row.billedInvoiceId,
-  });
-  if (claimErr) {
-    throw new MilestoneError(409, { code: 'CONFLICT', message: claimErr });
-  }
-
-  const parsed = claimBody.safeParse(rawBody ?? {});
-  const claimNotes = parsed.success ? (parsed.data.claimNotes ?? '').trim() : '';
-  const errors = validateMilestoneClaim({ claimNotes });
-  if (Object.keys(errors).length > 0) throw invalid(errors);
-
-  const now = new Date();
-  await tx
-    .update(projectMilestones)
-    .set({
-      status: 'claim_submitted',
-      claimSubmittedAt: now,
-      claimNotes,
-      updatedAt: now,
-    })
-    .where(eq(projectMilestones.id, row.id));
-
-  await recordAudit(tx, {
-    companyId: company.id,
-    entityType: 'project',
-    entityId: project.id,
-    action: 'submit',
-    actor,
-    summary: `Submitted progress claim for milestone #${row.sequenceNo} "${row.title}" (${formatMilestonePercentage(row.percentageBp)})${claimNotes ? `: ${claimNotes}` : ''}.`,
-  });
-
-  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
-  return detail!;
-}
-
-export async function approveMilestoneInTx(
-  tx: Transaction,
-  company: Pick<CompanySummary, 'id'>,
-  actor: AuthUser,
-  project: ProjectDetail,
-  milestoneId: string,
-): Promise<ProjectDetail> {
-  if (!UUID_RE.test(milestoneId)) {
-    throw new MilestoneError(404, { code: 'NOT_FOUND', message: 'Milestone not found.' });
-  }
-
-  const [row] = await tx
-    .select()
-    .from(projectMilestones)
-    .where(and(eq(projectMilestones.id, milestoneId), eq(projectMilestones.projectId, project.id)))
-    .for('update');
-  if (!row) {
-    throw new MilestoneError(404, { code: 'NOT_FOUND', message: 'Milestone not found.' });
-  }
-
-  const problem = milestoneApprovalError({
-    status: row.status as MilestoneStatus,
-    billedInvoiceId: row.billedInvoiceId,
-  });
-  if (problem) {
-    throw new MilestoneError(409, { code: 'CONFLICT', message: problem });
-  }
-
-  const now = new Date();
-  await tx
-    .update(projectMilestones)
-    .set({
-      status: 'approved',
-      approvedBy: actor.id,
-      approvedAt: now,
-      updatedAt: now,
-    })
-    .where(eq(projectMilestones.id, row.id));
-
-  const amount = calculateMilestoneAmountPaise(project.contractValuePaise, row.percentageBp);
-  await recordAudit(tx, {
-    companyId: company.id,
-    entityType: 'project',
-    entityId: project.id,
-    action: 'approve',
-    actor,
-    summary: `Approved milestone #${row.sequenceNo} "${row.title}" (${formatMilestonePercentage(row.percentageBp)} = ${formatPaise(amount)}).`,
-  });
-
-  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
-  return detail!;
-}
-
 export async function createMilestoneInvoiceInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,
@@ -462,7 +332,7 @@ export async function createMilestoneInvoiceInTx(
   const data = parsed.data;
   const rawIds = data.milestoneIds.map((id) => id.trim()).filter(Boolean);
   if (rawIds.length === 0) {
-    throw invalid({ milestoneIds: 'Select at least one approved milestone to invoice.' });
+    throw invalid({ milestoneIds: 'Select at least one milestone to invoice.' });
   }
   if (rawIds.some((id) => !UUID_RE.test(id))) {
     throw invalid({ milestoneIds: 'Select valid milestones.' });
@@ -499,10 +369,14 @@ export async function createMilestoneInvoiceInTx(
     .where(eq(companies.id, company.id));
   const interState = isInterState(companyRow?.stateCode ?? '', data.placeOfSupply.trim());
 
+  const requestedIncomeLedgerId = data.incomeLedgerId.trim();
+  const incomeLedgerId =
+    requestedIncomeLedgerId || (await ensureDefaultIncomeLedgerInTx(tx, company.id)).id;
+
   const billingInput: MilestoneBillingInput = {
     milestoneIds: rawIds,
     partyId: data.partyId ?? null,
-    incomeLedgerId: data.incomeLedgerId.trim(),
+    incomeLedgerId,
     taxRate: data.taxRate,
     invoiceDate: data.invoiceDate.trim(),
     dueDate: data.dueDate.trim(),
@@ -563,7 +437,7 @@ export async function createMilestoneInvoiceInTx(
       and(
         inArray(projectMilestones.id, uniqueIds),
         eq(projectMilestones.projectId, project.id),
-        eq(projectMilestones.status, 'approved'),
+        eq(projectMilestones.status, 'pending'),
         isNull(projectMilestones.billedInvoiceId),
       ),
     )
@@ -572,7 +446,7 @@ export async function createMilestoneInvoiceInTx(
   if (locked.length !== uniqueIds.length) {
     throw new MilestoneError(409, {
       code: 'CONFLICT',
-      message: 'One or more milestones are no longer approved or were already billed.',
+      message: 'One or more milestones were already billed.',
     });
   }
 
@@ -586,7 +460,7 @@ export async function createMilestoneInvoiceInTx(
     action: 'create',
     actor,
     changes: diffRecords(null, invoiceAuditView(created), INVOICE_AUDIT_FIELDS),
-    summary: `Milestone invoice ${created.invoiceNumber} created from ${uniqueIds.length} approved ${noun} (${formatPaise(created.subtotalPaise)})`,
+    summary: `Milestone invoice ${created.invoiceNumber} created from ${uniqueIds.length} ${noun} (${formatPaise(created.subtotalPaise)})`,
   });
 
   await recordAudit(tx, {
@@ -595,7 +469,7 @@ export async function createMilestoneInvoiceInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Billed ${uniqueIds.length} approved ${noun} on milestone invoice ${created.invoiceNumber} (${formatPaise(created.subtotalPaise)}).`,
+    summary: `Billed ${uniqueIds.length} ${noun} on milestone invoice ${created.invoiceNumber} (${formatPaise(created.subtotalPaise)}).`,
   });
 
   return created;

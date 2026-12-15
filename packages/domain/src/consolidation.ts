@@ -722,7 +722,7 @@ export function buildConsolidatedReport(input: BuildConsolidatedReportInput): Co
           txn.targetPostedAmountPaise !== txn.allocatedAmountPaise)
       ) {
         status = 'mismatch';
-        reason = 'Posted voucher amount differs from the approved inter-company allocation.';
+        reason = 'Posted voucher amount differs from the inter-company allocation.';
       }
 
       return {

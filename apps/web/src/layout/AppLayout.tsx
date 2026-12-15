@@ -60,7 +60,6 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import EngineeringIcon from '@mui/icons-material/Engineering';
 import EventIcon from '@mui/icons-material/Event';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import FactCheckIcon from '@mui/icons-material/FactCheck';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import HomeIcon from '@mui/icons-material/Home';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
@@ -80,6 +79,7 @@ import SecurityIcon from '@mui/icons-material/Security';
 import SellIcon from '@mui/icons-material/Sell';
 import ShowChartIcon from '@mui/icons-material/ShowChart';
 import SmartToyIcon from '@mui/icons-material/SmartToy';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import SyncProblemIcon from '@mui/icons-material/SyncProblem';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -154,7 +154,6 @@ const SIMPLE_GROUP_PATHS = new Set([
   '/notifications',
   '/sync-issues',
   '/owner-dashboard',
-  '/owner-approvals',
   '/help',
   '/security',
 ]);
@@ -203,14 +202,14 @@ function companyNavIcon(key: CompanyNavItem['iconKey']): ReactNode {
       return <DashboardIcon />;
     case 'projects':
       return <EngineeringIcon />;
-    case 'approvals':
-      return <FactCheckIcon />;
     case 'contacts':
       return <ContactsIcon />;
     case 'purchases':
       return <RequestQuoteIcon />;
     case 'sales':
       return <DescriptionIcon />;
+    case 'receivable_payable':
+      return <SwapHorizIcon />;
     case 'expenses':
       return <ReceiptIcon />;
     case 'banking':
@@ -245,7 +244,7 @@ function companyNavIcon(key: CompanyNavItem['iconKey']): ReactNode {
       return <CategoryIcon />;
     case 'dimensions':
       return <SellIcon />;
-    case 'workflows':
+    case 'templates':
       return <RuleFolderIcon />;
     case 'financial_years':
       return <EventIcon />;
@@ -297,12 +296,6 @@ function groupItems(
             to: '/owner-dashboard',
             icon: <DashboardIcon />,
             keywords: ['kpi', 'group'],
-          },
-          {
-            label: 'Edit requests',
-            to: '/owner-approvals',
-            icon: <FactCheckIcon />,
-            keywords: ['approvals', 'edit requests', 'pending'],
           },
           { label: 'Companies', to: '/companies', icon: <BusinessIcon /> },
           {
@@ -413,18 +406,18 @@ function CollapsibleNavGroup({
                 py: 0.7,
                 transition: 'background-color 140ms ease, color 140ms ease',
                 '&.Mui-selected': {
-                  bgcolor: 'rgba(47, 43, 74, 0.07)',
-                  color: 'primary.main',
-                  '&:hover': { bgcolor: 'rgba(47, 43, 74, 0.1)' },
+                  bgcolor: (theme) => theme.palette.pastel.lavender,
+                  color: 'primary.dark',
+                  '&:hover': { bgcolor: (theme) => theme.palette.pastel.lavenderBorder },
                   '&::before': {
                     content: '""',
                     position: 'absolute',
                     left: 4,
                     top: 6,
                     bottom: 6,
-                    width: 3,
+                    width: 3.5,
                     borderRadius: 99,
-                    bgcolor: 'secondary.light',
+                    background: (theme) => theme.palette.pastel.accentBar,
                   },
                 },
               }}
@@ -688,11 +681,11 @@ export function AppLayout() {
         <TextField
           size="small"
           fullWidth
+          label="Filter menu"
           placeholder="Filter menu..."
           value={menuFilter}
           onChange={(event) => setMenuFilter(event.target.value)}
           slotProps={{
-            htmlInput: { 'aria-label': 'Filter menu' },
             input: {
               startAdornment: (
                 <InputAdornment position="start">
@@ -747,14 +740,14 @@ export function AppLayout() {
               px: 1.5,
               py: 0.85,
               borderRadius: 2,
-              bgcolor: 'background.default',
+              bgcolor: (theme) => theme.palette.pastel.lavender,
               border: 1,
-              borderColor: 'divider',
+              borderColor: (theme) => theme.palette.pastel.lavenderBorder,
             }}
           >
             <Typography
               variant="caption"
-              color="text.primary"
+              color="primary.dark"
               noWrap
               component="p"
               sx={{ fontWeight: 600 }}
@@ -837,11 +830,29 @@ export function AppLayout() {
             zIndex: theme.zIndex.drawer + 1,
             borderBottom: 1,
             borderColor: 'divider',
-            bgcolor: 'rgba(255, 255, 255, 0.88)',
-            backdropFilter: 'blur(12px)',
+            bgcolor: (muiTheme) => muiTheme.palette.pastel.glassBar,
+            backdropFilter: 'blur(14px)',
           }}
         >
-          <Toolbar sx={{ gap: { xs: 0.5, sm: 1.5, md: 2 }, px: { xs: 1.5, sm: 2, md: 3 } }}>
+          <Box
+            aria-hidden="true"
+            sx={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 2.5,
+              background: (muiTheme) => muiTheme.palette.pastel.accentBar,
+            }}
+          />
+          <Toolbar
+            sx={{
+              gap: { xs: 0.5, sm: 1.5, md: 2 },
+              px: { xs: 1.5, sm: 2, md: 3 },
+              minHeight: { xs: 62, sm: 66 },
+              pt: 0.5,
+            }}
+          >
             {!wide && (
               <IconButton edge="start" aria-label="Open navigation" onClick={() => setOpen(true)}>
                 <MenuIcon />
@@ -1002,7 +1013,7 @@ export function AppLayout() {
                   aria-label="Global search"
                   onClick={() => setSearchOpen(true)}
                   sx={{
-                    bgcolor: 'background.default',
+                    bgcolor: (muiTheme) => muiTheme.palette.pastel.surfaceMuted,
                     color: 'text.secondary',
                     borderColor: 'divider',
                     whiteSpace: 'nowrap',
@@ -1010,7 +1021,8 @@ export function AppLayout() {
                     px: { xs: 0.75, sm: 1.5 },
                     flexShrink: 0,
                     '&:hover': {
-                      bgcolor: '#ece8f8',
+                      bgcolor: (muiTheme) => muiTheme.palette.pastel.lavender,
+                      borderColor: (muiTheme) => muiTheme.palette.pastel.lavenderBorder,
                       color: 'text.primary',
                     },
                     '& .MuiButton-startIcon': { mr: { xs: 0, sm: 1 } },
