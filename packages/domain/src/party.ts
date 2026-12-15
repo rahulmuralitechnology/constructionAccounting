@@ -92,6 +92,7 @@ export interface Party extends PartyInput {
 }
 
 export type PartyField = keyof PartyInput;
+export type AuditedPartyField = Exclude<PartyField, 'code'>;
 export type PartyFieldErrors = Partial<Record<PartyField, string>>;
 
 /** Optional opening balance submitted when creating a contact. */
@@ -126,8 +127,7 @@ export const EMPTY_PARTY: Required<PartyInput> = {
 };
 
 /** Labels used in the party's change history. */
-export const PARTY_FIELD_LABELS: Record<PartyField, string> = {
-  code: 'Party code',
+export const PARTY_FIELD_LABELS: Record<AuditedPartyField, string> = {
   name: 'Name',
   type: 'Party type',
   contactName: 'Contact person',
@@ -161,8 +161,8 @@ export function formatPartyField(
 export const paymentTermsLabel = (days: number | null) =>
   days === null ? 'Not set' : days === 0 ? 'Due immediately' : `${days} days`;
 
-/** "SUP-001 · Shree Cement" for pickers. */
-export const partyLabel = (party: Pick<Party, 'code' | 'name'>) => `${party.code} · ${party.name}`;
+/** "Shree Cement" for pickers and display labels. */
+export const partyLabel = (party: Pick<Party, 'name'> & { code?: string }) => party.name;
 
 export function normalizePartyInput(input: PartyInput): PartyInput {
   const result = { ...input };

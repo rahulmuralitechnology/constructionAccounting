@@ -37,6 +37,7 @@ import {
   taxCodeLabel,
   toProjectAuditView,
   voucherTotals,
+  type AuditedPartyField,
   type BulkImportCommitResult,
   type BulkImportKind,
   type BulkImportNormalizedLedger,
@@ -46,7 +47,6 @@ import {
   type BulkImportPreviewResult,
   type BulkImportValidationContext,
   type Displayable,
-  type PartyField,
   type PermissionAction,
   type PermissionArea,
 } from '@ledgerworks/domain';
@@ -55,6 +55,7 @@ import { UPLOAD_BODY_LIMIT } from '../attachments/store';
 import { recordAudit } from '../audit/audit';
 import { withCompany, type Transaction } from '../companies/context';
 import { loadOpeningBalances, openingYear } from '../opening-balances/routes';
+import { generatePartyCodeInTx } from '../parties/routes';
 import { companyPeople } from '../projects/routes';
 
 export interface BulkImportRouteOptions {
@@ -314,10 +315,11 @@ export async function commitPartiesInTx(
   const createdIds: string[] = [];
   for (const item of rows) {
     const id = uuidv7();
+    const resolvedCode = item.input.code || (await generatePartyCodeInTx(tx, item.input.type));
     await tx.insert(parties).values({
       id,
       companyId,
-      code: item.input.code,
+      code: resolvedCode,
       name: item.input.name,
       type: item.input.type,
       contactName: item.input.contactName,
@@ -347,7 +349,7 @@ export async function commitPartiesInTx(
       null,
       item.input,
       PARTY_FIELD_LABELS,
-      (field: PartyField, value: Displayable) => {
+      (field: AuditedPartyField, value: Displayable) => {
         if (field === 'defaultTaxCodeId') {
           if (!value) return null;
           return taxCodeLabels.get(String(value)) ?? String(value);
@@ -362,7 +364,7 @@ export async function commitPartiesInTx(
       action: 'create',
       actor,
       changes,
-      summary: `Bulk imported party ${item.input.code} · ${item.input.name}`,
+      summary: `Bulk imported party ${item.input.name}`,
     });
     createdIds.push(id);
   }

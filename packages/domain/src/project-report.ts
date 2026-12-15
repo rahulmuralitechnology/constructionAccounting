@@ -688,7 +688,7 @@ export function buildProjectReportPack(
     if (!inDateRange(bill.invoiceDate, filters.fromDate, filters.toDate)) continue;
 
     const party = partyById.get(bill.partyId);
-    const partyDisplay = party ? `${party.code} · ${party.name}` : bill.partyName;
+    const partyDisplay = party ? party.name : bill.partyName;
 
     for (const line of bill.lines) {
       if (line.amountPaise <= 0) continue;
@@ -1061,7 +1061,7 @@ export function buildProjectReportPack(
       nettedPaise,
     });
 
-    const partyDisplay = party ? `${party.code} · ${party.name}` : bill.partyName;
+    const partyDisplay = party ? party.name : bill.partyName;
     const siteLabels = [
       ...new Set(matchingLines.map((item) => item.siteLabel).filter((l): l is string => Boolean(l))),
     ].sort();

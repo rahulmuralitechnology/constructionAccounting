@@ -727,7 +727,7 @@ async function validateProjectForeignKeysInTx(
     ) {
       fieldErrors.clientId = 'Choose an active customer party.';
     } else {
-      clientLabel = `${client.code} · ${client.name}`;
+      clientLabel = client.name;
     }
   }
 

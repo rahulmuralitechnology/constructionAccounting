@@ -292,8 +292,8 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
             };
             auditEntityId = party.id;
             summaryDetail = projectFilterLabel
-              ? `party ledger ${party.code} ${party.name} (${projectFilterLabel})`
-              : `party ledger ${party.code} ${party.name}`;
+              ? `party ledger ${party.name} (${projectFilterLabel})`
+              : `party ledger ${party.name}`;
             break;
           }
 

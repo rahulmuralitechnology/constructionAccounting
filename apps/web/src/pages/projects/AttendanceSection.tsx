@@ -193,7 +193,7 @@ function LabourBillForm({
     for (const r of records) {
       if (r.billedBillId) continue;
       const existing = map.get(r.contractorId);
-      const label = `${r.contractorCode} · ${r.contractorName}`;
+      const label = r.contractorName;
       map.set(r.contractorId, {
         id: r.contractorId,
         label,
@@ -997,7 +997,7 @@ export function AttendanceSection({
         >
           {contractorOptions.map((party) => (
             <MenuItem key={party.id} value={party.id}>
-              {`${party.code} · ${party.name} (${partyTypeLabel(party.type)})`}
+              {`${party.name} (${partyTypeLabel(party.type)})`}
             </MenuItem>
           ))}
         </TextField>
@@ -1571,7 +1571,7 @@ export function AttendanceSection({
                   <TableRow key={record.id}>
                     <TableCell>{formatIsoDate(record.workDate)}</TableCell>
                     <TableCell>{`${record.siteCode} · ${record.siteName}`}</TableCell>
-                    <TableCell>{`${record.contractorCode} · ${record.contractorName}`}</TableCell>
+                    <TableCell>{record.contractorName}</TableCell>
                     <TableCell>{record.activity}</TableCell>
                     <TableCell align="right">{record.workers}</TableCell>
                     <TableCell align="right">{formatHoursCenti(record.hoursCenti)}</TableCell>

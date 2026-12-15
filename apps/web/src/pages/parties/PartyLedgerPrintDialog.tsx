@@ -194,9 +194,6 @@ export function PartyLedgerPrintDialog({
                     <Typography variant="h5" component="p" color="primary.main" fontWeight={700}>
                       Party Ledger
                     </Typography>
-                    <Typography variant="subtitle1" fontWeight={600} color="secondary.main">
-                      {party.code}
-                    </Typography>
                     <Typography variant="body2" color="text.secondary">
                       Printed: {printedDate}
                     </Typography>

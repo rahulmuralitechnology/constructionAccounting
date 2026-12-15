@@ -361,7 +361,7 @@ export function pettyCashCustodianLabel(fund: {
   custodianCode?: string | null;
   custodianName: string;
 }): string {
-  return fund.custodianCode ? `${fund.custodianCode} · ${fund.custodianName}` : fund.custodianName;
+  return fund.custodianName;
 }
 
 /**

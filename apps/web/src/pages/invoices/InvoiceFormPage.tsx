@@ -251,7 +251,7 @@ export function InvoiceFormPage() {
     quantityMilli: parseQuantity(line.quantity),
     ratePaise: toPaise(line.rate),
     taxCodeId: null,
-    taxRateBp: 0,
+    taxRateBp: null,
     taxRate: 0,
   }));
   const counted = parsed.map((line) => ({
@@ -398,7 +398,7 @@ export function InvoiceFormPage() {
         quantityMilli: parsed[index]!.quantityMilli,
         ratePaise: parsed[index]!.ratePaise,
         taxCodeId: null,
-        taxRateBp: 0,
+        taxRateBp: null,
         taxRate: 0,
       })),
     };

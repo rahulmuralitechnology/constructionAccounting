@@ -223,7 +223,6 @@ export function ReceivablePayablePage() {
 
   type ClientRow = ClientReceivableRow & { id: string };
   const clientColumns: GridColDef<ClientRow>[] = [
-    { field: 'partyCode', headerName: 'Code', width: 115 },
     { field: 'partyName', headerName: 'Client', flex: 1.4, minWidth: 200 },
     {
       field: 'phone',
@@ -354,7 +353,6 @@ export function ReceivablePayablePage() {
 
   type PayableRow = PartyPayableRow & { id: string };
   const payablePartyColumns: GridColDef<PayableRow>[] = [
-    { field: 'partyCode', headerName: 'Code', width: 115 },
     { field: 'partyName', headerName: 'Name', flex: 1.4, minWidth: 200 },
     {
       field: 'partyType',
@@ -711,7 +709,7 @@ export function ReceivablePayablePage() {
                 >
                   <TextField
                     label="Search client"
-                    placeholder="Search by client name, code, or phone"
+                    placeholder="Search by client name or phone"
                     value={receivableSearch}
                     onChange={(event) => setReceivableSearch(event.target.value)}
                     sx={{ flex: '1 1 240px', minWidth: 0 }}

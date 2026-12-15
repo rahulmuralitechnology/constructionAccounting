@@ -746,7 +746,7 @@ function buildPartyLedgerTable(
         ? `As of ${formatIsoDate(asAt)}`
         : 'No posted entries';
 
-  const baseName = `party-ledger-${safeSegment(company.code)}-${safeSegment(party.code || party.name, 'party')}`;
+  const baseName = `party-ledger-${safeSegment(company.code)}-${safeSegment(party.name, 'party')}`;
 
   return {
     kind: 'party-ledger',

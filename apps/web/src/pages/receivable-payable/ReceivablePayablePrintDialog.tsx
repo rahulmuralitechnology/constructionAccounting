@@ -330,7 +330,6 @@ function ReceivableReportBody({
         <Table size="small" aria-label="Receivables report by client">
           <TableHead>
             <TableRow>
-              <TableCell>Code</TableCell>
               <TableCell>Client</TableCell>
               <TableCell>Phone</TableCell>
               <TableCell align="right">Open invoices</TableCell>
@@ -343,14 +342,13 @@ function ReceivableReportBody({
           <TableBody>
             {clients.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                <TableCell colSpan={7} align="center" sx={{ py: 3, color: 'text.secondary' }}>
                   No client receivables match these filters.
                 </TableCell>
               </TableRow>
             ) : (
               clients.map((row) => (
                 <TableRow key={row.partyId}>
-                  <TableCell>{row.partyCode || '—'}</TableCell>
                   <TableCell>{row.partyName}</TableCell>
                   <TableCell>{row.phone || '—'}</TableCell>
                   <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -388,7 +386,7 @@ function ReceivableReportBody({
           </TableBody>
           <TableFooter>
             <TableRow sx={{ bgcolor: 'action.hover' }}>
-              <TableCell colSpan={3} sx={{ fontWeight: 700, color: 'text.primary' }}>
+              <TableCell colSpan={2} sx={{ fontWeight: 700, color: 'text.primary' }}>
                 Total ({clients.length} {clients.length === 1 ? 'client' : 'clients'})
               </TableCell>
               <TableCell
@@ -539,7 +537,6 @@ function PayableReportBody({
         <Table size="small" aria-label="Payables report by party">
           <TableHead>
             <TableRow>
-              <TableCell>Code</TableCell>
               <TableCell>Name</TableCell>
               <TableCell>Category</TableCell>
               <TableCell>Phone</TableCell>
@@ -552,14 +549,13 @@ function PayableReportBody({
           <TableBody>
             {parties.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                <TableCell colSpan={7} align="center" sx={{ py: 3, color: 'text.secondary' }}>
                   No payables match these filters.
                 </TableCell>
               </TableRow>
             ) : (
               parties.map((row) => (
                 <TableRow key={row.partyId}>
-                  <TableCell>{row.partyCode || '—'}</TableCell>
                   <TableCell>{row.partyName}</TableCell>
                   <TableCell>{partyTypeLabel(row.partyType)}</TableCell>
                   <TableCell>{row.phone || '—'}</TableCell>
@@ -595,7 +591,7 @@ function PayableReportBody({
           </TableBody>
           <TableFooter>
             <TableRow sx={{ bgcolor: 'action.hover' }}>
-              <TableCell colSpan={4} sx={{ fontWeight: 700, color: 'text.primary' }}>
+              <TableCell colSpan={3} sx={{ fontWeight: 700, color: 'text.primary' }}>
                 Total ({parties.length} {parties.length === 1 ? 'party' : 'parties'})
               </TableCell>
               <TableCell

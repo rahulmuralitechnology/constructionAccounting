@@ -209,7 +209,7 @@ export async function createAttendanceInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Recorded attendance on ${input.workDate}: ${party.code} · ${party.name} at ${site.code}, ${input.activity}, ${input.workers} workers, ${formatHoursCenti(input.hoursCenti)} OT hours${otAuditSuffix}.`,
+    summary: `Recorded attendance on ${input.workDate}: ${party.name} at ${site.code}, ${input.activity}, ${input.workers} workers, ${formatHoursCenti(input.hoursCenti)} OT hours${otAuditSuffix}.`,
   });
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;

@@ -445,7 +445,7 @@ export async function recordMaterialReceiptInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Received ${formatQuantity(input.quantityMilli)} ${material.unit} of ${materialLabel(material)} at ${site.code} (GRN ${input.reference}) worth ${formatPaise(valuePaise)}${supplier ? ` from ${supplier.code} · ${supplier.name}` : ''}${bill ? ` against bill ${bill.supplierInvoiceNumber}` : ''}.`,
+    summary: `Received ${formatQuantity(input.quantityMilli)} ${material.unit} of ${materialLabel(material)} at ${site.code} (GRN ${input.reference}) worth ${formatPaise(valuePaise)}${supplier ? ` from ${supplier.name}` : ''}${bill ? ` against bill ${bill.supplierInvoiceNumber}` : ''}.`,
   });
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;

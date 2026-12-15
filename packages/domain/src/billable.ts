@@ -263,7 +263,7 @@ export function expenseClaimToBillableCostItem(
     costDate: claim.toDate,
     categoryOrType: CLAIM_METHOD_LABELS[claim.method],
     description: `${claim.purpose} (${claim.origin} → ${claim.destination})`,
-    payeeLabel: `${claim.employeeCode} · ${claim.employeeName}`,
+    payeeLabel: claim.employeeName,
     amountPaise: claim.totalPaise,
     taxPaise: 0,
     totalPaise: claim.totalPaise,

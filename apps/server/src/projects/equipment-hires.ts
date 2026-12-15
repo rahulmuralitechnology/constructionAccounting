@@ -282,7 +282,7 @@ export async function recordEquipmentHireInTx(
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Hired ${input.equipment} at ${site.code} for ${formatQuantity(input.durationMilli)} ${EQUIPMENT_DURATION_UNITS[input.rateBasis]} × ${formatPaise(input.ratePaise)} = ${formatPaise(amountPaise)}${supplier ? ` from ${supplier.code} · ${supplier.name}` : ''}${bill ? ` against bill ${bill.supplierInvoiceNumber}` : ''}.`,
+    summary: `Hired ${input.equipment} at ${site.code} for ${formatQuantity(input.durationMilli)} ${EQUIPMENT_DURATION_UNITS[input.rateBasis]} × ${formatPaise(input.ratePaise)} = ${formatPaise(amountPaise)}${supplier ? ` from ${supplier.name}` : ''}${bill ? ` against bill ${bill.supplierInvoiceNumber}` : ''}.`,
   });
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;

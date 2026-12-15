@@ -4883,7 +4883,7 @@ export class LocalOfflineApi {
           actorName: user.displayName,
           occurredAt: nowIso,
           changes: [],
-          summary: `Recorded attendance on ${record.workDate}: ${party.code} · ${party.name} at ${site.code}, ${record.activity}, ${record.workers} workers, ${formatHoursCenti(record.hoursCenti)} OT hours${otAuditSuffix}.`,
+          summary: `Recorded attendance on ${record.workDate}: ${party.name} at ${site.code}, ${record.activity}, ${record.workers} workers, ${formatHoursCenti(record.hoursCenti)} OT hours${otAuditSuffix}.`,
         },
       };
       this.store.upsertCompanyRecord(companyId, 'auditEntries', auditId, auditRecord);

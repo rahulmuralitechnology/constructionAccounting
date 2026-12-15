@@ -8,7 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const CONFIG_PATH = 'playwright.full-flow.config.ts';
 const SPEC_PATH = 'e2e/full-flow/complete-application-flow.spec.ts';
+const RESULTS_JSON_PATH = path.join(REPO_ROOT, 'test-results', 'full-flow-results.json');
+const HTML_REPORT_PATH = path.join(REPO_ROOT, 'playwright-report', 'full-flow', 'index.html');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -591,6 +594,27 @@ function runCommand(cmd, args, opts = {}) {
   });
 }
 
+function printExecutionSummary() {
+  if (!existsSync(RESULTS_JSON_PATH)) return;
+  try {
+    const report = JSON.parse(readFileSync(RESULTS_JSON_PATH, 'utf8'));
+    const stats = report.stats ?? {};
+    const expected = Number(stats.expected ?? 0);
+    const unexpected = Number(stats.unexpected ?? 0);
+    const flaky = Number(stats.flaky ?? 0);
+    const skipped = Number(stats.skipped ?? 0);
+    const total = expected + unexpected + flaky + skipped;
+    console.log('\n=== Full-Flow E2E Execution Summary ===');
+    console.log(
+      `Total: ${total} | Passed: ${expected + flaky} | Failed: ${unexpected} | Skipped: ${skipped}`,
+    );
+    console.log(`JSON results : ${RESULTS_JSON_PATH}`);
+    console.log(`HTML report  : ${HTML_REPORT_PATH}`);
+  } catch {
+    // Ignore malformed JSON summary errors.
+  }
+}
+
 async function main() {
   const { headless, noBuild, passthrough } = parseCliArgs(process.argv.slice(2));
   const playwrightArgs = [
@@ -598,15 +622,19 @@ async function main() {
     'playwright',
     'test',
     SPEC_PATH,
-    '--project=web',
+    `--config=${CONFIG_PATH}`,
     ...(headless ? [] : ['--headed']),
     ...passthrough,
   ];
+  const headlessEnv = headless ? { LEDGERWORKS_E2E_HEADLESS: '1' } : {};
 
   // If caller explicitly pointed to an external deployment, run directly against it.
   if (process.env.LEDGERWORKS_DEPLOY_URL) {
     console.log(`Running full-flow Playwright suite against ${process.env.LEDGERWORKS_DEPLOY_URL}`);
-    const code = await runCommand('pnpm', playwrightArgs);
+    const code = await runCommand('pnpm', playwrightArgs, {
+      env: { ...process.env, ...headlessEnv },
+    });
+    printExecutionSummary();
     process.exit(code);
   }
 
@@ -676,7 +704,7 @@ async function main() {
     if (pgStarted) {
       try {
         execFileSync(pgTool(pgBinDir, 'pg_ctl'), ['-D', pgDataDir, '-m', 'fast', '-w', 'stop'], {
-          stdio: 'pipe',
+          stdio: 'ignore',
         });
       } catch {
         // Ignore stop errors during teardown.
@@ -708,7 +736,7 @@ async function main() {
     execFileSync(
       pgTool(pgBinDir, 'pg_ctl'),
       ['-D', pgDataDir, '-l', pgLogPath, '-o', `-h 127.0.0.1 -p ${pgPort}`, '-w', 'start'],
-      { stdio: 'pipe' },
+      { stdio: 'ignore' },
     );
     pgStarted = true;
     execFileSync(
@@ -743,15 +771,16 @@ async function main() {
     };
 
     console.log('Running database migrations and storage bootstrap...');
-    execFileSync(process.execPath, [seedEntry], {
-      cwd: REPO_ROOT,
-      stdio: 'inherit',
+    const seedCode = await runCommand(process.execPath, [seedEntry], {
       env: {
         ...sharedServerEnv,
         DATABASE_URL: adminDbUrl,
         APP_DB_PASSWORD: appDbPassword,
       },
     });
+    if (seedCode !== 0) {
+      throw new Error(`Seed/bootstrap failed with exit code ${seedCode}`);
+    }
 
     const { keyPem, certPem } = generateSelfSignedCert();
     httpsServer = startHttpsGateway({ certPem, keyPem, apiPort, webDistDir });
@@ -782,6 +811,7 @@ async function main() {
     const testExitCode = await runCommand('pnpm', playwrightArgs, {
       env: {
         ...sharedServerEnv,
+        ...headlessEnv,
         LEDGERWORKS_E2E_NATIVE: '1',
         LEDGERWORKS_DEPLOY_URL: publicUrl,
         LEDGERWORKS_MAILPIT_URL: mailpitUrl,
@@ -791,6 +821,7 @@ async function main() {
       },
     });
 
+    printExecutionSummary();
     process.exitCode = testExitCode;
   } finally {
     await cleanup();

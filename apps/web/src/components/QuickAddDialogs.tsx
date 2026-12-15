@@ -25,15 +25,6 @@ import {
 import { ApiError, createParty, createProject } from '../api';
 import { NewLedgerDialog } from '../pages/chart/ChartDialogs';
 
-const CODE_PREFIX_BY_TYPE: Record<PartyType, string> = {
-  customer: 'CL',
-  supplier: 'SP',
-  subcontractor: 'SC',
-  labour_contractor: 'LB',
-  employee: 'EM',
-  other: 'OT',
-};
-
 function makeCode(prefix: string, name: string): string {
   const letters = name
     .trim()
@@ -86,7 +77,6 @@ function QuickAddContactForm({
   onCreated: (party: Party) => void;
 }) {
   const [name, setName] = useState(() => initialName?.trim() ?? '');
-  const [code, setCode] = useState('');
   const [type, setType] = useState<PartyType>(defaultType);
   const [stateCode, setStateCode] = useState('');
   const [phone, setPhone] = useState('');
@@ -106,7 +96,7 @@ function QuickAddContactForm({
         ...EMPTY_PARTY,
         type,
         name: name.trim(),
-        code: (code.trim() || makeCode(CODE_PREFIX_BY_TYPE[type], name)).toUpperCase(),
+        code: '',
         gstin: '',
         stateCode,
         phone: phone.trim(),
@@ -149,13 +139,6 @@ function QuickAddContactForm({
               label="Contact name"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              fullWidth
-            />
-            <TextField
-              label="Short code"
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-              helperText="Leave blank to generate automatically."
               fullWidth
             />
             <TextField

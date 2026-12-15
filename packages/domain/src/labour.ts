@@ -458,7 +458,7 @@ export function summarizeLabourAttendance(
   return {
     byContractor: group((r) => ({
       id: r.contractorId,
-      label: `${r.contractorCode} · ${r.contractorName}`,
+      label: r.contractorName,
     })),
     bySite: group((r) => ({ id: r.siteId, label: `${r.siteCode} · ${r.siteName}` })),
     total: {

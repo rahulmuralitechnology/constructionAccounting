@@ -45,10 +45,10 @@ import {
   todayInIndia,
   validateParty,
   validatePartyOpeningBalance,
+  type AuditedPartyField,
   type Displayable,
   type OpeningBalanceType,
   type Party,
-  type PartyField,
   type PartyInput,
   type PartyLedger,
   type PartyType,
@@ -197,7 +197,7 @@ const partyChanges = (
   gradeLabels: ReadonlyMap<string, string> = new Map(),
   taxCodeLabels: ReadonlyMap<string, string> = new Map(),
 ) =>
-  diffRecords(before, after, PARTY_FIELD_LABELS, (field: PartyField, value: Displayable) => {
+  diffRecords(before, after, PARTY_FIELD_LABELS, (field: AuditedPartyField, value: Displayable) => {
     if (field === 'gradeId') {
       if (value === null || value === undefined || value === '') return null;
       return gradeLabels.get(String(value)) ?? String(value);
@@ -290,7 +290,7 @@ function sendConflict(reply: FastifyReply, error: unknown, code: string) {
 }
 
 /** Generates the next unique sequential party code (e.g. SUP-001, CLI-001) for `type`. */
-async function generatePartyCodeInTx(tx: Transaction, type: PartyType): Promise<string> {
+export async function generatePartyCodeInTx(tx: Transaction, type: PartyType): Promise<string> {
   const prefix = PARTY_CODE_PREFIX[type] ?? 'PTY';
   const existingRows = await tx.select({ code: parties.code }).from(parties);
   const used = new Set(existingRows.map((row) => row.code.toUpperCase()));
@@ -958,7 +958,7 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
   });
 
   app.get('/c/:companyId/parties', allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, (tx) => listPartiesInTx(tx, request.company!.id, 'code')),
+    withCompany(db, request.company!.id, (tx) => listPartiesInTx(tx, request.company!.id, 'name')),
   );
 
   app.post('/c/:companyId/parties/duplicates', allowed('view'), async (request) => {

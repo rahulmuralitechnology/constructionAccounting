@@ -579,7 +579,7 @@ export function MaterialsSection({
           <MenuItem value="">Optional</MenuItem>
           {suppliers.map((p) => (
             <MenuItem key={p.id} value={p.id}>
-              {`${p.code} · ${p.name}`}
+              {p.name}
             </MenuItem>
           ))}
         </TextField>

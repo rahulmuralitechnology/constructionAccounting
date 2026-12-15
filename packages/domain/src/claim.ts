@@ -650,9 +650,8 @@ export function claimRouteLabel(claim: { origin: string; destination: string }):
   return `${claim.origin.trim()} → ${claim.destination.trim()}`;
 }
 
-export function claimEmployeeLabel(claim: { employeeCode: string; employeeName: string }): string {
-  const code = claim.employeeCode.trim();
-  return code ? `${code} · ${claim.employeeName}` : claim.employeeName;
+export function claimEmployeeLabel(claim: { employeeCode?: string; employeeName: string }): string {
+  return claim.employeeName;
 }
 
 export function claimSummaryTitle(claim: {

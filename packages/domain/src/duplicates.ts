@@ -110,9 +110,9 @@ export function findPartyDuplicates(
   return matches.sort((a, b) => b.reasons.length - a.reasons.length);
 }
 
-/** "SUP-001 · Shree Cement (same PAN, similar name)". */
+/** "Shree Cement (same PAN, similar name)". */
 export const describeDuplicate = (duplicate: PartyDuplicate) =>
-  `${duplicate.code} · ${duplicate.name} (${duplicate.reasons
+  `${duplicate.name} (${duplicate.reasons
     .map((reason) => DUPLICATE_REASON_LABELS[reason])
     .join(', ')})`;
 

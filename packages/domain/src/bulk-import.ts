@@ -57,7 +57,6 @@ export const BULK_IMPORT_KIND_LABELS: Record<BulkImportKind, string> = {
 export const MAX_BULK_IMPORT_ROWS = MAX_OPENING_LINES;
 
 export const PARTY_TEMPLATE_HEADERS = [
-  'code',
   'name',
   'type',
   'contact_name',
@@ -118,7 +117,7 @@ export const BULK_IMPORT_TEMPLATE_HEADERS: Record<BulkImportKind, readonly strin
 };
 
 const REQUIRED_HEADERS_BY_KIND: Record<BulkImportKind, readonly string[]> = {
-  parties: ['code', 'name', 'type'],
+  parties: ['name', 'type'],
   ledgers: ['name'],
   opening_balances: ['ledger_name', 'debit', 'credit'],
   projects: ['code', 'name'],
@@ -142,7 +141,6 @@ const HEADER_ALIASES_BY_KIND: Record<BulkImportKind, Readonly<Record<string, str
 const TEMPLATE_SAMPLE_ROWS: Record<BulkImportKind, readonly (readonly SpreadsheetCell[])[]> = {
   parties: [
     [
-      'SUP-001',
       'Shree Cement Distributors',
       'supplier',
       'Ramesh Kulkarni',
@@ -160,7 +158,6 @@ const TEMPLATE_SAMPLE_ROWS: Record<BulkImportKind, readonly (readonly Spreadshee
       'TRUE',
     ],
     [
-      'CUS-001',
       'Sahyadri Infra Developers',
       'customer',
       'Anita Deshmukh',
@@ -211,7 +208,6 @@ const TEMPLATE_SAMPLE_ROWS: Record<BulkImportKind, readonly (readonly Spreadshee
 const TEMPLATE_INSTRUCTIONS: Record<BulkImportKind, readonly (readonly string[])[]> = {
   parties: [
     ['Field', 'Required', 'Format / Allowed values', 'Notes'],
-    ['code', 'Yes', 'Up to 20 uppercase letters, digits, or hyphens', 'Must be unique within the company and file.'],
     ['name', 'Yes', 'Text (max 200 chars)', 'Legal or display name of the party.'],
     ['type', 'Yes', PARTY_TYPES.map((t) => t.value).join(', '), 'Canonical party type.'],
     ['contact_name', 'No', 'Text (max 120 chars)', 'Primary contact person.'],
@@ -819,7 +815,7 @@ function validatePartyRows(
       const isValid = errors.length === 0;
       return {
         rowNumber,
-        identifier: normalizedInput.code || raw.name || `Row ${rowNumber}`,
+        identifier: raw.name || `Row ${rowNumber}`,
         details: detailParts.join(' · '),
         amountPaise: creditLimitPaise,
         debitPaise: null,
@@ -1170,7 +1166,7 @@ function validateProjectRows(
           addError(
             errors,
             'client_code',
-            `Party ${party.code} must be an active customer (customer or other).`,
+            `Party ${party.name} must be an active customer (customer or other).`,
           );
         } else {
           clientId = party.id;

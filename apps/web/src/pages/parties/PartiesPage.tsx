@@ -53,7 +53,6 @@ function parseContactTab(raw: string | null): ContactTab {
 }
 
 const columns: GridColDef<Party>[] = [
-  { field: 'code', headerName: 'Code', width: 130 },
   { field: 'name', headerName: 'Name', flex: 1, minWidth: 200 },
   {
     field: 'type',
