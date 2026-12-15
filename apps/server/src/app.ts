@@ -93,6 +93,7 @@ export interface AppOptions {
   updatesDir?: string;
   remoteAccess?: RemoteAccessOptions;
   appVersion?: string;
+  deploySlot?: 'blue' | 'green';
 }
 
 export function buildApp({
@@ -106,6 +107,7 @@ export function buildApp({
   updatesDir = '/tmp/ledgerworks-updates',
   remoteAccess,
   appVersion = '0.0.0',
+  deploySlot,
 }: AppOptions) {
   const app = Fastify({ logger, trustProxy });
   void app.register(cookie);
@@ -132,10 +134,13 @@ export function buildApp({
       status: healthy ? 'ok' : 'degraded',
       services: Object.fromEntries(entries),
     };
-    return reply
+    const response = reply
       .code(healthy ? 200 : 503)
-      .header('cache-control', 'no-store')
-      .send(body);
+      .header('cache-control', 'no-store');
+    if (deploySlot) {
+      response.header('x-ledgerworks-slot', deploySlot);
+    }
+    return response.send(body);
   });
 
   if (auth) {

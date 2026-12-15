@@ -54,4 +54,26 @@ describe('GET /health', () => {
     expect(response.json().services.database).toEqual({ status: 'unavailable' });
     await app.close();
   });
+
+  it('sets x-ledgerworks-slot header when deploySlot is configured and omits it otherwise', async () => {
+    const withSlot = buildApp({
+      logger: false,
+      deploySlot: 'blue',
+      healthChecks: { database: async () => {}, storage: async () => {} },
+    });
+    const resWithSlot = await withSlot.inject({ method: 'GET', url: '/health' });
+    expect(resWithSlot.statusCode).toBe(200);
+    expect(resWithSlot.headers['x-ledgerworks-slot']).toBe('blue');
+    expect(resWithSlot.json()).toMatchObject({ status: 'ok' });
+    await withSlot.close();
+
+    const withoutSlot = buildApp({
+      logger: false,
+      healthChecks: { database: async () => {}, storage: async () => {} },
+    });
+    const resWithoutSlot = await withoutSlot.inject({ method: 'GET', url: '/health' });
+    expect(resWithoutSlot.statusCode).toBe(200);
+    expect(resWithoutSlot.headers['x-ledgerworks-slot']).toBeUndefined();
+    await withoutSlot.close();
+  });
 });

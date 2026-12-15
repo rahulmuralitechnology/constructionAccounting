@@ -29,7 +29,7 @@ All UI in LedgerWorks (web app and Electron desktop app) is built with **MUI** (
 
 ## 3. Live production deployment rule (Web, Desktop, Server)
 
-- Live production on the Windows host runs **natively** out of `C:\Users\User\AppData\Local\LedgerWorks\server\` (Caddy on `:8080`, API on `:3000`, live Postgres in `pgdata\`, storage in `storage\`, Desktop updates in `updates\`).
+- Live production on the Windows host runs **natively** out of `C:\Users\User\AppData\Local\LedgerWorks\server\` with zero-downtime blue-green slots (Caddy on `:8080` with loopback admin on `127.0.0.1:2019`, `blue` API on `:3001`, `green` API on `:3002`, supervisor control plane on `127.0.0.1:48081`, live Postgres in `pgdata\`, storage in `storage\`, Desktop updates in `updates\`).
 - **Always** run `pnpm` builds/tests/deploys via **Windows PowerShell** (`winps`), NEVER Linux `pnpm` inside WSL `/mnt/c/` (`node_modules` is Windows-native and runs 5x-15x faster natively on Windows).
 - **Never** run `pnpm deploy:up` (Docker Compose) to deploy to live production (port `:8080` is owned by live Caddy), and **never** overwrite or delete `pgdata\`, `storage\`, or `.env`.
 - Whenever asked to test and deploy to web, desktop, and/or server, follow `.agents/skills/deploy-live-windows/SKILL.md`, run the single fast pipeline `deploy/scripts/deploy-live.ps1` via Windows PowerShell (`deploy-live`), and **always commit and push the deployed changes to GitHub (`git@github.com:rahulmuralitechnology/constructionAccounting.git`, current branch) after every successful deploy**.

@@ -8,6 +8,7 @@ const booleanFromEnv = z
 const configSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_VERSION: z.string().default('0.0.0'),
+  DEPLOY_SLOT: z.enum(['blue', 'green']).optional(),
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().positive().default(3000),
   /** Set when the API sits behind Caddy so client IPs come from X-Forwarded-For. */

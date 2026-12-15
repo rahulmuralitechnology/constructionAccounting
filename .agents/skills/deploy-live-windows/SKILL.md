@@ -6,9 +6,14 @@ description: >-
   like "test and deploy in all web, desktop and server").
 ---
 
-# Fast Test & Deploy LedgerWorks (Live Native Windows Production)
+# Fast Test & Deploy LedgerWorks (Live Native Windows Production — Blue-Green)
 
-Live production runs **natively on Windows** out of `C:\Users\User\AppData\Local\LedgerWorks\server\` (Caddy on `:8080`, API on `:3000`, live Postgres in `pgdata\`, storage in `storage\`, Desktop auto-updates in `updates\`).
+Live production runs **natively on Windows** out of `C:\Users\User\AppData\Local\LedgerWorks\server\` with **zero-downtime blue-green slots**:
+- **Public reverse proxy**: Caddy on `:8080` (with loopback-only admin API on `127.0.0.1:2019` for atomic zero-downtime `caddy reload`)
+- **Blue slot (`slots\blue\`)**: API on `127.0.0.1:3001`, Web static files in `slots\blue\web\`
+- **Green slot (`slots\green\`)**: API on `127.0.0.1:3002`, Web static files in `slots\green\web\`
+- **Supervisor control plane**: `run-server.mjs` + `blue-green-lib.mjs` on `127.0.0.1:48081` (`GET /status`, `POST /slots/:slot/start`, `POST /slots/:slot/stop`, `POST /switch`), persisting state in `active-slot.json`
+- **Shared stateful infrastructure**: live PostgreSQL 17 in `pgdata\`, SeaweedFS in `storage\`, Desktop auto-updates in `updates\`, plus `server\api\` mirrored from the active slot for CLI tools (`backup-run.mjs`, `restore-verify.mjs`, `create-owner.ps1`)
 
 ## Hard Rules (Speed & Safety)
 
@@ -17,29 +22,44 @@ Live production runs **natively on Windows** out of `C:\Users\User\AppData\Local
 2. **Use the single one-command pipeline `deploy/scripts/deploy-live.ps1`** instead of running separate sequential tool calls.
 3. **Never run `pnpm deploy:up` (Docker Compose)** for live production (port `8080` is owned by live Caddy), and **never** overwrite or delete `pgdata\`, `storage\`, `.env`, `s3.json`, `pgsql\`, or `bin\`.
 
-## One-Command Deploy (Run via Windows PowerShell from WSL)
+## One-Command Deploy & Operations (Run via Windows PowerShell from WSL)
 
 - **Deploy everything (Web + API + Desktop `.exe`):**
   ```bash
-  deploy-live -Targets all
+  deploy-live -Targets all < /dev/null
   ```
 - **Deploy only what changed (fastest!):**
-  - Web UI only (hot-swap, zero downtime): `-Targets web`
-  - API / Server only (API-only restart, Postgres & Caddy stay up): `-Targets api`
+  - Web UI only (staged to inactive slot + atomic Caddy cutover, zero downtime): `-Targets web`
+  - API / Server only (staged & verified on inactive slot before Caddy reload, zero downtime): `-Targets api`
   - Web + API (skip rebuilding Desktop `.exe` when only web/API needed): `-Targets web,api`
   - Desktop installer only: `-Targets desktop`
+- **Blue-Green Operations & Rollback:**
+  - Inspect active/previous slot, ports, PIDs, and release metadata:
+    ```bash
+    deploy-live -Status < /dev/null
+    ```
+  - Instant rollback to previous slot (restarts standby slot, verifies health, reloads Caddy with zero downtime; note: forward DB migrations are not automatically reverted):
+    ```bash
+    deploy-live -Rollback < /dev/null
+    # or: winps -File deploy\scripts\rollback-live.ps1 < /dev/null
+    ```
 - **Optional flags:**
   - `-Backup` — force a `backup-now.cmd` run (already runs automatically whenever `packages/db/migrations/` changes).
   - `-NoBump` — skip auto-incrementing the patch version in `apps/desktop/package.json`.
+  - `-KeepStandby` — keep the previous slot's Node process running after cutover instead of draining and stopping it.
+  - `-DrainSeconds <N>` — seconds to wait before stopping the previous slot after Caddy cutover (default `5`).
+  - `-Slot blue|green` — explicitly target the inactive slot.
 
 ## What `deploy-live.ps1` Does Automatically
 
 1. Runs `pnpm turbo run typecheck test build` in parallel on native Windows (scoped to requested targets so unchanged packages hit Turborepo cache). Stops immediately if anything fails.
-2. Automatically runs `backup-now.cmd` if DB migrations changed (or `-Backup` is passed).
-3. Hot-swaps `apps/web/dist` → `server\web\` via `robocopy /MIR` (zero restart).
-4. Restarts **only** the API `node.exe` process after syncing `apps/server/dist` and `packages/db/migrations` (`run-server.mjs` respawns API in ~3s while PostgreSQL, SeaweedFS, and Caddy stay online).
-5. When `desktop` is targeted: bumps patch version in `apps/desktop/package.json`, runs `pnpm --filter @ledgerworks/desktop package:win` (with `LEDGERWORKS_ALLOW_UNSIGNED=1` if no signing cert is set), and publishes `latest.yml`, `.exe`, and `.blockmap` to `server\updates\`.
-6. Verifies live health on `http://127.0.0.1:8080/api/health`, `http://127.0.0.1:8080/`, `https://ledgerworks.tail1a01a7.ts.net/`, and `http://127.0.0.1:8080/updates/latest.yml`, and prints total elapsed time.
+2. Ensures the blue-green supervisor (`127.0.0.1:48081`) is running and up to date (automatically invoking `deploy/scripts/setup-blue-green.ps1` if needed).
+3. Automatically runs `backup-now.cmd` if DB migrations changed relative to the active slot (or `-Backup` is passed).
+4. Stops the inactive slot (`blue` or `green`), mirrors staged `web` and `api` artifacts into `slots\<target>\`, and runs `seed.js` DB migrations if needed.
+5. Starts the inactive slot on its dedicated loopback port (`3001` or `3002`) and runs pre-cutover health & `X-LedgerWorks-Slot` smoke checks directly against it — **if this fails, the active slot remains untouched and live traffic experiences zero impact**.
+6. Atomically validates and reloads Caddy (`caddy.exe reload --force`) to flip `:8080` to the new slot, waits `-DrainSeconds` (default `5s`), stops the old slot (unless `-KeepStandby`), and mirrors `slots\<target>\api\` → `server\api\`.
+7. When `desktop` is targeted: bumps patch version in `apps/desktop/package.json`, runs `pnpm --filter @ledgerworks/desktop package:win` (with `LEDGERWORKS_ALLOW_UNSIGNED=1` if no signing cert is set), and publishes `latest.yml`, `.exe`, and `.blockmap` to `server\updates\`.
+8. Verifies live health and slot headers (`X-LedgerWorks-Web-Slot`, `X-LedgerWorks-Slot`) on `http://127.0.0.1:8080/api/health`, `http://127.0.0.1:8080/`, `https://ledgerworks.tail1a01a7.ts.net/`, and `http://127.0.0.1:8080/updates/latest.yml`, and prints total elapsed time.
 
 ## Mandatory Post-Deploy Git Push (`origin`)
 
