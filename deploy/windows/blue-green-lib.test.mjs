@@ -59,6 +59,10 @@ test('renderCaddyfile outputs valid Caddyfile for blue and green slots', () => {
     blueCfg,
     /root \* "C:\/Users\/User\/AppData\/Local\/LedgerWorks\/server\/slots\/blue\/web"/,
   );
+  assert.match(blueCfg, /handle \/assets\/\*/);
+  assert.match(blueCfg, /Cache-Control "public, max-age=31536000, immutable"/);
+  assert.match(blueCfg, /Cache-Control "no-cache, no-store, must-revalidate"/);
+  assert.match(blueCfg, /Pragma "no-cache"/);
   assert.doesNotMatch(blueCfg, /\\/);
 
   const greenCfg = renderCaddyfile({
@@ -71,6 +75,10 @@ test('renderCaddyfile outputs valid Caddyfile for blue and green slots', () => {
     greenCfg,
     /root \* "C:\/Users\/User\/AppData\/Local\/LedgerWorks\/server\/slots\/green\/web"/,
   );
+  assert.match(greenCfg, /handle \/assets\/\*/);
+  assert.match(greenCfg, /Cache-Control "public, max-age=31536000, immutable"/);
+  assert.match(greenCfg, /Cache-Control "no-cache, no-store, must-revalidate"/);
+  assert.match(greenCfg, /Pragma "no-cache"/);
 });
 
 test('readSlotState and writeSlotStateAtomic persist and validate slot state', () => {

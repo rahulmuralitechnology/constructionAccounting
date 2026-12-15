@@ -268,7 +268,7 @@ export function VoucherFormPage() {
   const totals = voucherTotals(counted);
   const canPost = offline
     ? canRolePostOffline(company.role)
-    : company.role === null && can(company.role, 'accounting', 'post');
+    : can(company.role, 'accounting', 'post');
   const ledgersById = new Map(ledgerList.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker = offline
     ? checkOfflineVoucherRolePermission(
