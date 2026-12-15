@@ -1,5 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { ledgerGroups, ledgers, taxCodes, uuidv7 } from '@ledgerworks/db';
+import type { AuthUser } from '@ledgerworks/core';
 import {
   CONSTRUCTION_CHART_TEMPLATE,
   LEDGER_NATURES,
@@ -10,6 +11,7 @@ import {
   type TemplateGroup,
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
+import { recordAudit } from '../audit/audit';
 
 export function toLedgerGroup(row: typeof ledgerGroups.$inferSelect): LedgerGroup {
   return {
@@ -439,4 +441,62 @@ export async function findPrimaryGroup(tx: Transaction, nature: LedgerNature) {
     .from(ledgerGroups)
     .where(and(eq(ledgerGroups.nature, nature), eq(ledgerGroups.isPrimary, true)));
   return row;
+}
+
+/**
+ * Finds or creates the "Opening Balance Equity" equity ledger for `companyId`, creating the
+ * primary Equity group if missing. Safe against concurrent inserts.
+ */
+export async function findOrCreateOpeningEquityLedgerInTx(
+  tx: Transaction,
+  companyId: string,
+  actor: AuthUser,
+): Promise<{ id: string; name: string; nature: LedgerNature }> {
+  const findExisting = async () => {
+    const [row] = await tx
+      .select({ id: ledgers.id, name: ledgers.name, nature: ledgers.nature })
+      .from(ledgers)
+      .where(sql`lower(${ledgers.name}) = 'opening balance equity'`)
+      .limit(1);
+    return row ?? null;
+  };
+
+  const existing = await findExisting();
+  if (existing) return existing;
+
+  const groupId = await findOrCreateGroupInTx(tx, companyId, 'equity', PRIMARY_GROUPS.equity);
+  const [created] = await tx
+    .insert(ledgers)
+    .values({
+      id: uuidv7(),
+      companyId,
+      groupId,
+      name: 'Opening Balance Equity',
+      nature: 'equity',
+      requiredDimensions: [],
+    })
+    .onConflictDoNothing()
+    .returning({ id: ledgers.id, name: ledgers.name, nature: ledgers.nature });
+
+  if (created) {
+    await recordAudit(tx, {
+      companyId,
+      entityType: 'ledger',
+      entityId: created.id,
+      action: 'create',
+      actor,
+      changes: [
+        { field: 'name', label: 'Ledger name', before: null, after: created.name },
+        { field: 'group', label: 'Group', before: null, after: PRIMARY_GROUPS.equity },
+        { field: 'nature', label: 'Nature', before: null, after: 'Equity' },
+      ],
+    });
+    return created;
+  }
+
+  const resolved = await findExisting();
+  if (!resolved) {
+    throw new Error('Unable to resolve Opening Balance Equity ledger.');
+  }
+  return resolved;
 }

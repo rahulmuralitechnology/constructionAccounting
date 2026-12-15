@@ -70,6 +70,14 @@ const columns: GridColDef<PaymentSummary>[] = [
     type: 'number',
     valueFormatter: (value: number) => formatPaise(value),
   },
+  {
+    field: 'advanceRemainingPaise',
+    headerName: 'Advance remaining',
+    width: 160,
+    type: 'number',
+    valueGetter: (_value, row) => row.advanceRemainingPaise ?? 0,
+    valueFormatter: (value: number) => (value > 0 ? formatPaise(value) : '—'),
+  },
 ];
 
 export function PaymentsPage() {

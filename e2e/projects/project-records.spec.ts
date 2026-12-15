@@ -128,8 +128,11 @@ test.describe('F5.01 — Project and site records', () => {
     await appPage.getByRole('button', { name: 'New project' }).click();
     const dialog = appPage.getByRole('dialog', { name: 'New project' });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel(/Project code/i)).toHaveCount(0);
 
-    await dialog.getByLabel('Project code').fill('MTR-P4');
+    await dialog.getByRole('button', { name: 'Create project' }).click();
+    await expect(dialog.getByText('Enter the project name.')).toBeVisible();
+
     await dialog.getByLabel('Project name').fill('Pune Metro Line 3 Package 4');
     await chooseFrom(dialog, appPage, 'Client', customer.name);
     await dialog.getByLabel('Location').fill('Baner-Hinjewadi Corridor, Pune');
@@ -187,7 +190,7 @@ test.describe('F5.01 — Project and site records', () => {
       appPage.getByRole('heading', { level: 1, name: 'Pune Metro Line 3 Package 4' }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Project status')).toHaveText('Active');
-    await expect(appPage.getByText(`${company.legalName} · MTR-P4`)).toBeVisible();
+    await expect(appPage.getByLabel('Current company')).toContainText(company.legalName);
 
     const detailsCard = appPage.getByLabel('Project details');
     await expect(detailsCard).toContainText(`${customer.code} · ${customer.name}`);
@@ -248,6 +251,7 @@ test.describe('F5.01 — Project and site records', () => {
 
     await appPage.getByRole('button', { name: 'Edit project' }).click();
     const editDialog = appPage.getByRole('dialog', { name: 'Edit project' });
+    await expect(editDialog.getByLabel(/Project code/i)).toHaveCount(0);
     await editDialog.getByLabel('Material budget (₹)').fill('4350000');
     await expect(editDialog.getByLabel('Total project budget')).toContainText(money(11_250_000));
     await editDialog.getByRole('button', { name: 'Save changes' }).click();
@@ -260,12 +264,13 @@ test.describe('F5.01 — Project and site records', () => {
       money(11_250_000),
     );
 
-    // Check the projects register table displays client, location, manager, contract value, budget and site count.
+    // Check the projects register table displays client, location, manager, contract value, budget and site count, and supports search without a code.
     await appPage.getByRole('button', { name: 'All projects' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+    await appPage.getByLabel('Search projects').fill('Pune Metro Line 3');
     const projectRow = appPage
       .getByRole('grid', { name: 'Projects' })
-      .getByRole('row', { name: /MTR-P4/ });
+      .getByRole('row', { name: /Pune Metro Line 3 Package 4/ });
     await expect(projectRow).toContainText(customer.name);
     await expect(projectRow).toContainText('Baner-Hinjewadi Corridor, Pune');
     await expect(projectRow).toContainText(projectManager.displayName);
@@ -280,11 +285,13 @@ test.describe('F5.01 — Project and site records', () => {
     await signInUi(pmPage, projectManager);
     await openCompanySection(pmPage, company, 'Projects');
     await expect(
-      pmPage.getByRole('grid', { name: 'Projects' }).getByRole('row', { name: /MTR-P4/ }),
+      pmPage
+        .getByRole('grid', { name: 'Projects' })
+        .getByRole('row', { name: /Pune Metro Line 3 Package 4/ }),
     ).toBeVisible();
     await pmPage
       .getByRole('grid', { name: 'Projects' })
-      .getByRole('row', { name: /MTR-P4/ })
+      .getByRole('row', { name: /Pune Metro Line 3 Package 4/ })
       .click();
     await expect(
       pmPage.getByRole('heading', { level: 1, name: 'Pune Metro Line 3 Package 4' }),
@@ -316,7 +323,7 @@ test.describe('F5.01 — Project and site records', () => {
     await chooseFrom(appPage, appPage, 'Ledger for line 1', materialLedger.name);
     await appPage.getByLabel('Quantity for line 1').fill('5');
     await appPage.getByLabel('Rate for line 1').fill('64000');
-    await selectOption(appPage, appPage, 'Project for line 1', /MTR-P4 · Pune Metro Line 3 Package 4/);
+    await selectOption(appPage, appPage, 'Project for line 1', /Pune Metro Line 3 Package 4/);
     await selectOption(appPage, appPage, 'Site for line 1', /MTR-S1 · Baner Viaduct Span/);
     await appPage.getByRole('button', { name: 'Save bill' }).click();
 
@@ -334,7 +341,7 @@ test.describe('F5.01 — Project and site records', () => {
     await openCompanySection(ownerPage, company, 'Projects');
     await ownerPage
       .getByRole('grid', { name: 'Projects' })
-      .getByRole('row', { name: /MTR-P4/ })
+      .getByRole('row', { name: /Pune Metro Line 3 Package 4/ })
       .click();
     await expect(
       ownerPage.getByRole('heading', { level: 1, name: 'Pune Metro Line 3 Package 4' }),
@@ -364,14 +371,14 @@ test.describe('F5.01 — Project and site records', () => {
       appPage,
       appPage,
       'Project for line 1',
-      'MTR-P4 · Pune Metro Line 3 Package 4 (Closed)',
+      /Pune Metro Line 3 Package 4 \(Closed\)/,
     );
     await appPage.getByRole('button', { name: 'Save bill' }).click();
 
     await expect(
       appPage.getByRole('alert').filter({
         hasText:
-          'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
+          /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
       }),
     ).toBeVisible();
     await expect(
@@ -386,7 +393,7 @@ test.describe('F5.01 — Project and site records', () => {
     await expect(
       appPage.getByRole('alert').filter({
         hasText:
-          'Site MTR-S1 · Baner Viaduct Span belongs to closed project MTR-P4 · Pune Metro Line 3 Package 4 and cannot accept new costs.',
+          /Site MTR-S1 · Baner Viaduct Span belongs to closed project .*Pune Metro Line 3 Package 4 and cannot accept new costs\./,
       }),
     ).toBeVisible();
 
@@ -404,14 +411,14 @@ test.describe('F5.01 — Project and site records', () => {
       appPage,
       appPage,
       'Project',
-      'MTR-P4 · Pune Metro Line 3 Package 4 (Closed)',
+      /Pune Metro Line 3 Package 4 \(Closed\)/,
     );
     await appPage.getByRole('button', { name: 'Save expense' }).click();
 
     await expect(
       appPage.getByRole('alert').filter({
         hasText:
-          'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
+          /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
       }),
     ).toBeVisible();
 
@@ -424,7 +431,7 @@ test.describe('F5.01 — Project and site records', () => {
     await expect(
       appPage.getByRole('alert').filter({
         hasText:
-          'Project MTR-P4 · Pune Metro Line 3 Package 4 is closed and cannot accept new costs.',
+          /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
       }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');

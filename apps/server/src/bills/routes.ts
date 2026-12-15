@@ -751,22 +751,28 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
     .leftJoin(taxCodes, eq(taxCodes.id, billLines.taxCodeId))
     .where(eq(billLines.billId, billId))
     .orderBy(asc(billLines.lineNo));
+  const adjVoucherAlias = alias(vouchers, 'payment_alloc_adj_voucher');
   const payments = await tx
     .select({
       paymentId: supplierPayments.id,
-      paymentDate: supplierPayments.paymentDate,
+      paymentDate: sql<string>`coalesce(${paymentAllocations.adjustmentDate}, ${supplierPayments.paymentDate})`,
       mode: supplierPayments.mode,
       reference: supplierPayments.reference,
       bankReference: supplierPayments.bankReference,
       chequeDate: supplierPayments.chequeDate,
-      voucherNumber: vouchers.number,
+      voucherNumber: sql<string | null>`coalesce(${adjVoucherAlias.number}, ${vouchers.number})`,
       amountPaise: paymentAllocations.amountPaise,
+      isAdvanceAdjustment: paymentAllocations.isAdvanceAdjustment,
     })
     .from(paymentAllocations)
     .innerJoin(supplierPayments, eq(supplierPayments.id, paymentAllocations.paymentId))
     .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
+    .leftJoin(adjVoucherAlias, eq(adjVoucherAlias.id, paymentAllocations.voucherId))
     .where(eq(paymentAllocations.billId, billId))
-    .orderBy(asc(supplierPayments.paymentDate), asc(supplierPayments.createdAt));
+    .orderBy(
+      asc(sql`coalesce(${paymentAllocations.adjustmentDate}, ${supplierPayments.paymentDate})`),
+      asc(paymentAllocations.allocatedAt),
+    );
   const comp = await companyProfile(tx, row.bill.companyId);
   return {
     ...toSummary(row),

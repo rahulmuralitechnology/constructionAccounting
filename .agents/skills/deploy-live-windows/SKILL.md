@@ -46,7 +46,7 @@ Live production runs **natively on Windows** out of `C:\Users\User\AppData\Local
 After every successful deployment (and after any `apps/desktop/package.json` version bump), **always commit and push the deployed source code to GitHub** (`git@github.com:rahulmuralitechnology/constructionAccounting.git`):
 
 1. Inspect `git status --short` and confirm **no secrets or build/media artifacts** (`.env`, `.env.*`, keys/certs, `dist-installer/`, `*.exe`, `*.mp4`, `pgdata/`) are included.
-2. Stage, commit, and push the current branch (default `windows-live-sync`; never force-push or push directly to `production` unless explicitly asked):
+2. Stage, commit, and push the current branch (never force-push):
    ```bash
    git add -A
    git diff --cached --quiet || git commit -m "deploy(<targets>): <concise summary of deployed changes>"

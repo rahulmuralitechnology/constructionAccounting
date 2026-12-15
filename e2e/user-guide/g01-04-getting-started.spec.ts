@@ -409,14 +409,8 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
 
       await guide.section(
         'Step 2 · Fill Identity & Type',
-        'Contact code, name, and type keep your supplier payables and client receivables properly organized.',
+        'Contact name and type keep your supplier payables and client receivables properly organized.',
       );
-
-      await guide.explainAndFill(page.getByLabel(/^Contact code/), `SUP-JSW-${randomDigits(3)}`, {
-        label: 'Contact code',
-        why: 'Short lookup code shown before names in dropdowns and ageing tables.',
-        narration: 'Enter a clear Contact code like SUP-JSW for quick dropdown searching.',
-      });
 
       await guide.explainAndFill(page.getByLabel(/^Contact name/), 'JSW Neo Steel Suppliers LLP', {
         label: 'Contact name',

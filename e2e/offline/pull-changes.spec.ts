@@ -176,11 +176,9 @@ async function runPullChangesJourney(
       ).toHaveCount(0);
 
       // 3. On Web UI, create new records in BOTH Forbidden Co and Permitted Co.
-      const forbiddenPartyCode = `FSUP-${digits}`;
       const forbiddenPartyName = `Forbidden Offshore Barges ${digits}`;
       const forbiddenInvoiceNo = `FORB/WEB/${digits}`;
 
-      const permittedPartyCode = `KSUP-${digits}`;
       const permittedPartyName = `Kaveri Bridge Bearings ${digits}`;
       const permittedInvoiceNo = `KBB/WEB/${digits}`;
 
@@ -191,7 +189,6 @@ async function runPullChangesJourney(
       await openCompanySection(webPage, forbiddenCo, 'Contacts');
       await webPage.getByRole('button', { name: 'New contact' }).click();
       await expect(webPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
-      await webPage.getByLabel('Contact code').fill(forbiddenPartyCode);
       await webPage.getByLabel('Contact name').fill(forbiddenPartyName);
       await selectOption(webPage, 'Contact type', 'Supplier');
       await webPage.getByLabel('Payment terms (days)').fill('30');
@@ -220,7 +217,6 @@ async function runPullChangesJourney(
       await openCompanySection(webPage, permittedCo, 'Contacts');
       await webPage.getByRole('button', { name: 'New contact' }).click();
       await expect(webPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
-      await webPage.getByLabel('Contact code').fill(permittedPartyCode);
       await webPage.getByLabel('Contact name').fill(permittedPartyName);
       await selectOption(webPage, 'Contact type', 'Supplier');
       await webPage.getByLabel('Contact person').fill('ganesh hegde');

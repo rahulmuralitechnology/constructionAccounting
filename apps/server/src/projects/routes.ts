@@ -167,7 +167,7 @@ const siteBody = z.object({
 });
 
 const projectBody = z.object({
-  code: z.string().max(100).default(''),
+  code: z.string().max(100).optional(),
   name: z.string().max(500).default(''),
   clientId: z.string().max(100).nullable().optional(),
   location: z.string().max(500).optional(),
@@ -305,6 +305,24 @@ export async function assignedProjectSet(tx: Transaction, userId: string): Promi
     .from(projectMembers)
     .where(eq(projectMembers.userId, userId));
   return new Set(rows.map((row) => row.projectId));
+}
+
+/** Generates a unique project code (`PRJ-001`, `PRJ-002`, ...) within the active `withCompany` transaction. */
+async function generateUniqueProjectCodeInTx(
+  tx: Transaction,
+  useRandomFallback = false,
+): Promise<string> {
+  if (!useRandomFallback) {
+    const existingRows = await tx.select({ code: projects.code }).from(projects);
+    const existingCodes = new Set(existingRows.map((row) => row.code.toUpperCase()));
+    for (let seq = 1; seq <= existingRows.length + 1000; seq += 1) {
+      const candidate = `PRJ-${String(seq).padStart(3, '0')}`;
+      if (!existingCodes.has(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return `PRJ-${uuidv7().replace(/-/g, '').slice(-8).toUpperCase()}`;
 }
 
 /** Loads enriched `ProjectDetail` rows within an active `withCompany` transaction. */
@@ -1093,7 +1111,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
 
   app.post('/c/:companyId/projects', allowed('create'), async (request, reply) => {
     const parsed = projectBody.safeParse(request.body);
-    const rawInput = (parsed.success ? parsed.data : { code: '', name: '' }) as ProjectInput;
+    const rawInput = (parsed.success ? parsed.data : { name: '' }) as ProjectInput;
     const input = normalizeProjectInput(rawInput);
     const fieldErrors = validateProject(rawInput);
     if (Object.keys(fieldErrors).length > 0) {
@@ -1105,140 +1123,153 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
     }
 
     const companyId = request.company!.id;
-    try {
-      const result = await withCompany(db, companyId, async (tx) => {
-        const fk = await validateProjectForeignKeysInTx(tx, companyId, input);
-        if (Object.keys(fk.fieldErrors).length > 0) {
-          return {
-            status: 400 as const,
-            error: {
-              code: 'VALIDATION_FAILED',
-              message: 'Check the highlighted fields.',
-              fieldErrors: fk.fieldErrors,
-            } satisfies ApiErrorBody,
-          };
-        }
+    const userSuppliedCode = input.code.length > 0;
+    const maxAttempts = userSuppliedCode ? 1 : 4;
 
-        if (input.sites.length > 0) {
-          const existingSites = await tx
-            .select({ code: dimensionValues.code })
-            .from(dimensionValues)
-            .where(
-              and(
-                eq(dimensionValues.kind, 'site'),
-                inArray(
-                  dimensionValues.code,
-                  input.sites.map((site) => site.code),
-                ),
-              ),
-            );
-          if (existingSites.length > 0) {
-            const taken = new Set(existingSites.map((site) => site.code));
-            const siteErrors: Record<string, string> = {};
-            let firstConflictMessage = 'A site with this code already exists.';
-            input.sites.forEach((site, index) => {
-              if (taken.has(site.code)) {
-                const msg = `This company already has a site with code ${site.code}.`;
-                siteErrors[`sites.${index}.code`] = msg;
-                firstConflictMessage = msg;
-              }
-            });
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      try {
+        const result = await withCompany(db, companyId, async (tx) => {
+          const fk = await validateProjectForeignKeysInTx(tx, companyId, input);
+          if (Object.keys(fk.fieldErrors).length > 0) {
             return {
-              status: 409 as const,
+              status: 400 as const,
               error: {
-                code: 'CONFLICT',
-                message: firstConflictMessage,
-                fieldErrors: siteErrors,
+                code: 'VALIDATION_FAILED',
+                message: 'Check the highlighted fields.',
+                fieldErrors: fk.fieldErrors,
               } satisfies ApiErrorBody,
             };
           }
-        }
 
-        const projectId = uuidv7();
-        await tx.insert(projects).values({
-          id: projectId,
-          companyId,
-          code: input.code,
-          name: input.name,
-          status: input.status,
-          clientId: input.clientId,
-          location: input.location,
-          managerUserId: input.managerUserId,
-          contractValuePaise: input.contractValuePaise,
-          billingMarkupType: input.billingMarkupType,
-          billingMarkupRateBp: input.billingMarkupRateBp,
-          billingMarkupFixedPaise: input.billingMarkupFixedPaise,
-          startDate: input.startDate,
-          endDate: input.endDate,
-          notes: input.notes,
-        });
+          if (input.sites.length > 0) {
+            const existingSites = await tx
+              .select({ code: dimensionValues.code })
+              .from(dimensionValues)
+              .where(
+                and(
+                  eq(dimensionValues.kind, 'site'),
+                  inArray(
+                    dimensionValues.code,
+                    input.sites.map((site) => site.code),
+                  ),
+                ),
+              );
+            if (existingSites.length > 0) {
+              const taken = new Set(existingSites.map((site) => site.code));
+              const siteErrors: Record<string, string> = {};
+              let firstConflictMessage = 'A site with this code already exists.';
+              input.sites.forEach((site, index) => {
+                if (taken.has(site.code)) {
+                  const msg = `This company already has a site with code ${site.code}.`;
+                  siteErrors[`sites.${index}.code`] = msg;
+                  firstConflictMessage = msg;
+                }
+              });
+              return {
+                status: 409 as const,
+                error: {
+                  code: 'CONFLICT',
+                  message: firstConflictMessage,
+                  fieldErrors: siteErrors,
+                } satisfies ApiErrorBody,
+              };
+            }
+          }
 
-        await upsertProjectBudgetsInTx(tx, companyId, projectId, input.budgets);
+          const effectiveCode = userSuppliedCode
+            ? input.code
+            : await generateUniqueProjectCodeInTx(tx, attempt > 0);
+          const effectiveInput = { ...input, code: effectiveCode };
 
-        for (const site of input.sites) {
-          const siteId = uuidv7();
-          await tx.insert(dimensionValues).values({
-            id: siteId,
+          const projectId = uuidv7();
+          await tx.insert(projects).values({
+            id: projectId,
             companyId,
-            kind: 'site',
-            code: site.code,
-            name: site.name,
-            projectId,
-            location: site.location,
-            managerUserId: site.managerUserId,
-            status: site.status,
-            active: site.status !== 'closed',
+            code: effectiveInput.code,
+            name: effectiveInput.name,
+            status: effectiveInput.status,
+            clientId: effectiveInput.clientId,
+            location: effectiveInput.location,
+            managerUserId: effectiveInput.managerUserId,
+            contractValuePaise: effectiveInput.contractValuePaise,
+            billingMarkupType: effectiveInput.billingMarkupType,
+            billingMarkupRateBp: effectiveInput.billingMarkupRateBp,
+            billingMarkupFixedPaise: effectiveInput.billingMarkupFixedPaise,
+            startDate: effectiveInput.startDate,
+            endDate: effectiveInput.endDate,
+            notes: effectiveInput.notes,
+          });
+
+          await upsertProjectBudgetsInTx(tx, companyId, projectId, effectiveInput.budgets);
+
+          for (const site of effectiveInput.sites) {
+            const siteId = uuidv7();
+            await tx.insert(dimensionValues).values({
+              id: siteId,
+              companyId,
+              kind: 'site',
+              code: site.code,
+              name: site.name,
+              projectId,
+              location: site.location,
+              managerUserId: site.managerUserId,
+              status: site.status,
+              active: site.status !== 'closed',
+            });
+            await recordAudit(tx, {
+              companyId,
+              entityType: 'dimension_value',
+              entityId: siteId,
+              action: 'create',
+              actor: request.auth!.user,
+              summary: `${dimensionLabel('site')} ${site.code} · ${site.name}`,
+            });
+          }
+
+          await ensureManagersOnTeamInTx(tx, companyId, projectId, [
+            effectiveInput.managerUserId,
+            ...effectiveInput.sites.map((site) => site.managerUserId),
+          ]);
+
+          const auditView = toProjectAuditView({
+            ...effectiveInput,
+            clientName: fk.clientLabel,
+            managerName: fk.managerLabel,
           });
           await recordAudit(tx, {
             companyId,
-            entityType: 'dimension_value',
-            entityId: siteId,
+            entityType: 'project',
+            entityId: projectId,
             action: 'create',
             actor: request.auth!.user,
-            summary: `${dimensionLabel('site')} ${site.code} · ${site.name}`,
+            changes: diffRecords(null, auditView, PROJECT_AUDIT_FIELDS),
+            ...(effectiveInput.sites.length > 0
+              ? {
+                  summary: `Created project ${effectiveInput.code} · ${effectiveInput.name} with ${effectiveInput.sites.length} site${effectiveInput.sites.length === 1 ? '' : 's'}.`,
+                }
+              : {}),
           });
+
+          const [detail] = await loadProjectDetailsInTx(tx, [projectId]);
+          return { status: 201 as const, detail: detail! };
+        });
+
+        if ('error' in result) {
+          return reply.code(result.status).send(result.error);
         }
-
-        await ensureManagersOnTeamInTx(tx, companyId, projectId, [
-          input.managerUserId,
-          ...input.sites.map((site) => site.managerUserId),
-        ]);
-
-        const auditView = toProjectAuditView({
-          ...input,
-          clientName: fk.clientLabel,
-          managerName: fk.managerLabel,
-        });
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'project',
-          entityId: projectId,
-          action: 'create',
-          actor: request.auth!.user,
-          changes: diffRecords(null, auditView, PROJECT_AUDIT_FIELDS),
-          ...(input.sites.length > 0
-            ? {
-                summary: `Created project ${input.code} · ${input.name} with ${input.sites.length} site${input.sites.length === 1 ? '' : 's'}.`,
-              }
-            : {}),
-        });
-
-        const [detail] = await loadProjectDetailsInTx(tx, [projectId]);
-        return { status: 201 as const, detail: detail! };
-      });
-
-      if ('error' in result) {
-        return reply.code(result.status).send(result.error);
+        return reply.code(201).send(result.detail);
+      } catch (error) {
+        if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
+        if (!userSuppliedCode && attempt + 1 < maxAttempts) {
+          continue;
+        }
+        const message = 'This company already has a project with this code.';
+        return reply.code(409).send({
+          code: 'CONFLICT',
+          message,
+          fieldErrors: { code: message },
+        } satisfies ApiErrorBody);
       }
-      return reply.code(201).send(result.detail);
-    } catch (error) {
-      if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
-      const message = 'This company already has a project with this code.';
-      return reply.code(409).send({
-        code: 'CONFLICT',
-        message,
-        fieldErrors: { code: message },
-      } satisfies ApiErrorBody);
     }
   });
 
@@ -1309,8 +1340,13 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
       } satisfies ApiErrorBody);
     }
 
+    const rawCode =
+      parsed.data.code !== undefined && parsed.data.code.trim() !== ''
+        ? parsed.data.code
+        : before.code;
+
     const rawInput: ProjectInput = {
-      code: parsed.data.code,
+      code: rawCode,
       name: parsed.data.name,
       clientId: parsed.data.clientId !== undefined ? parsed.data.clientId : before.clientId,
       location: parsed.data.location !== undefined ? parsed.data.location : before.location,

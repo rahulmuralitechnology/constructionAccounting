@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLoaderData, useNavigate, useSearchParams } from 'react-router';
+import type { Dayjs } from 'dayjs';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -20,6 +21,7 @@ import CallMadeIcon from '@mui/icons-material/CallMade';
 import CallReceivedIcon from '@mui/icons-material/CallReceived';
 import ClearIcon from '@mui/icons-material/Clear';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   buildReceivablePayableSummary,
   can,
@@ -35,6 +37,7 @@ import {
   type ClientReceivableRow,
   type CompanySummary,
   type InvoiceSummary,
+  type IsoDate,
   type Party,
   type PartyPayableRow,
   type PartyType,
@@ -48,6 +51,7 @@ import {
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
+import { ReceivablePayablePrintDialog } from './ReceivablePayablePrintDialog';
 
 export interface ReceivablePayableData {
   company: CompanySummary;
@@ -60,6 +64,14 @@ export interface ReceivablePayableData {
 
 function parseTab(raw: string | null): ReceivablePayableTab {
   return raw === 'payable' ? 'payable' : 'receivable';
+}
+
+function resolvePickerIso(value: Dayjs | null): { valid: boolean; iso: IsoDate | null } {
+  if (value === null) return { valid: true, iso: null };
+  if (!value.isValid() || value.year() < 1900 || value.year() > 2100) {
+    return { valid: false, iso: null };
+  }
+  return { valid: true, iso: value.format('YYYY-MM-DD') };
 }
 
 function formatMoneyCell(value: number): string {
@@ -94,13 +106,35 @@ export function ReceivablePayablePage() {
   const canPost = can(company.role, 'accounting', 'post') && !isOfflineReadOnly;
 
   const [receivableSearch, setReceivableSearch] = useState('');
+  const [receivableFromDate, setReceivableFromDate] = useState<Dayjs | null>(null);
+  const [receivableToDate, setReceivableToDate] = useState<Dayjs | null>(null);
   const [receivableMode, setReceivableMode] = useState<BalanceFilterMode>('with_balance');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
 
   const [payableSearch, setPayableSearch] = useState('');
+  const [payableFromDate, setPayableFromDate] = useState<Dayjs | null>(null);
+  const [payableToDate, setPayableToDate] = useState<Dayjs | null>(null);
   const [payableCategory, setPayableCategory] = useState<PartyType | 'all'>('all');
   const [payableMode, setPayableMode] = useState<BalanceFilterMode>('with_balance');
   const [selectedPayablePartyId, setSelectedPayablePartyId] = useState<string | null>(null);
+
+  const parsedReceivableFrom = resolvePickerIso(receivableFromDate);
+  const parsedReceivableTo = resolvePickerIso(receivableToDate);
+  const receivableRangeInvalid =
+    parsedReceivableFrom.valid &&
+    parsedReceivableTo.valid &&
+    parsedReceivableFrom.iso !== null &&
+    parsedReceivableTo.iso !== null &&
+    parsedReceivableTo.iso < parsedReceivableFrom.iso;
+
+  const parsedPayableFrom = resolvePickerIso(payableFromDate);
+  const parsedPayableTo = resolvePickerIso(payableToDate);
+  const payableRangeInvalid =
+    parsedPayableFrom.valid &&
+    parsedPayableTo.valid &&
+    parsedPayableFrom.iso !== null &&
+    parsedPayableTo.iso !== null &&
+    parsedPayableTo.iso < parsedPayableFrom.iso;
 
   const summary = useMemo(
     () =>
@@ -111,8 +145,27 @@ export function ReceivablePayablePage() {
         payableClaims,
         receipts,
         asOf,
+        receivableDateRange: receivableRangeInvalid
+          ? undefined
+          : { from: parsedReceivableFrom.iso, to: parsedReceivableTo.iso },
+        payableDateRange: payableRangeInvalid
+          ? undefined
+          : { from: parsedPayableFrom.iso, to: parsedPayableTo.iso },
       }),
-    [parties, invoices, payables, payableClaims, receipts, asOf],
+    [
+      parties,
+      invoices,
+      payables,
+      payableClaims,
+      receipts,
+      asOf,
+      receivableRangeInvalid,
+      parsedReceivableFrom.iso,
+      parsedReceivableTo.iso,
+      payableRangeInvalid,
+      parsedPayableFrom.iso,
+      parsedPayableTo.iso,
+    ],
   );
 
   function switchTab(nextTab: ReceivablePayableTab) {
@@ -650,13 +703,49 @@ export function ReceivablePayablePage() {
           {tab === 'receivable' ? (
             <Box sx={{ p: 3 }}>
               <Stack spacing={2.5}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <Stack
+                  direction={{ xs: 'column', md: 'row' }}
+                  spacing={2}
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: { md: 'flex-start' } }}
+                >
                   <TextField
                     label="Search client"
                     placeholder="Search by client name, code, or phone"
                     value={receivableSearch}
                     onChange={(event) => setReceivableSearch(event.target.value)}
-                    sx={{ flexGrow: 1 }}
+                    sx={{ flex: '1 1 240px', minWidth: 0 }}
+                  />
+                  <DatePicker
+                    label="From Date"
+                    value={receivableFromDate}
+                    onChange={setReceivableFromDate}
+                    format="DD/MM/YYYY"
+                    maxDate={receivableToDate?.isValid() ? receivableToDate : undefined}
+                    slotProps={{
+                      field: { clearable: true },
+                      textField: {
+                        error: receivableRangeInvalid,
+                        helperText: receivableRangeInvalid
+                          ? 'From Date must be on or before To Date'
+                          : undefined,
+                        sx: { flex: '0 1 180px', minWidth: { xs: 0, md: 170 } },
+                      },
+                    }}
+                  />
+                  <DatePicker
+                    label="To Date"
+                    value={receivableToDate}
+                    onChange={setReceivableToDate}
+                    format="DD/MM/YYYY"
+                    minDate={receivableFromDate?.isValid() ? receivableFromDate : undefined}
+                    slotProps={{
+                      field: { clearable: true },
+                      textField: {
+                        error: receivableRangeInvalid,
+                        sx: { flex: '0 1 180px', minWidth: { xs: 0, md: 170 } },
+                      },
+                    }}
                   />
                   <TextField
                     select
@@ -665,12 +754,29 @@ export function ReceivablePayablePage() {
                     onChange={(event) =>
                       setReceivableMode(event.target.value as BalanceFilterMode)
                     }
-                    sx={{ minWidth: { xs: 0, sm: 220 } }}
+                    sx={{ minWidth: { xs: 0, sm: 200 } }}
                   >
                     <MenuItem value="with_balance">Clients with dues</MenuItem>
                     <MenuItem value="overdue">Overdue only</MenuItem>
                     <MenuItem value="all">All clients (incl. ₹0)</MenuItem>
                   </TextField>
+                  <ReceivablePayablePrintDialog
+                    kind="receivable"
+                    company={company}
+                    asOf={asOf}
+                    fromDate={parsedReceivableFrom.iso}
+                    toDate={parsedReceivableTo.iso}
+                    search={receivableSearch}
+                    mode={receivableMode}
+                    clients={filteredClients}
+                    invoices={visibleInvoices}
+                    selectedClientName={activeClient?.partyName ?? null}
+                    disabled={
+                      receivableRangeInvalid ||
+                      !parsedReceivableFrom.valid ||
+                      !parsedReceivableTo.valid
+                    }
+                  />
                 </Stack>
 
                 {(summary.receivables.retentionHeldPaise > 0 ||
@@ -717,13 +823,49 @@ export function ReceivablePayablePage() {
           ) : (
             <Box sx={{ p: 3 }}>
               <Stack spacing={2.5}>
-                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                <Stack
+                  direction={{ xs: 'column', md: 'row' }}
+                  spacing={2}
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: { md: 'flex-start' } }}
+                >
                   <TextField
                     label="Search party"
                     placeholder="Search labour, supplier, contractor, or staff"
                     value={payableSearch}
                     onChange={(event) => setPayableSearch(event.target.value)}
-                    sx={{ flexGrow: 1 }}
+                    sx={{ flex: '1 1 220px', minWidth: 0 }}
+                  />
+                  <DatePicker
+                    label="From Date"
+                    value={payableFromDate}
+                    onChange={setPayableFromDate}
+                    format="DD/MM/YYYY"
+                    maxDate={payableToDate?.isValid() ? payableToDate : undefined}
+                    slotProps={{
+                      field: { clearable: true },
+                      textField: {
+                        error: payableRangeInvalid,
+                        helperText: payableRangeInvalid
+                          ? 'From Date must be on or before To Date'
+                          : undefined,
+                        sx: { flex: '0 1 175px', minWidth: { xs: 0, md: 165 } },
+                      },
+                    }}
+                  />
+                  <DatePicker
+                    label="To Date"
+                    value={payableToDate}
+                    onChange={setPayableToDate}
+                    format="DD/MM/YYYY"
+                    minDate={payableFromDate?.isValid() ? payableFromDate : undefined}
+                    slotProps={{
+                      field: { clearable: true },
+                      textField: {
+                        error: payableRangeInvalid,
+                        sx: { flex: '0 1 175px', minWidth: { xs: 0, md: 165 } },
+                      },
+                    }}
                   />
                   <TextField
                     select
@@ -732,7 +874,7 @@ export function ReceivablePayablePage() {
                     onChange={(event) =>
                       setPayableCategory(event.target.value as PartyType | 'all')
                     }
-                    sx={{ minWidth: { xs: 0, sm: 210 } }}
+                    sx={{ minWidth: { xs: 0, sm: 185 } }}
                   >
                     <MenuItem value="all">All categories</MenuItem>
                     {PARTY_TYPES.map((option) => (
@@ -746,12 +888,28 @@ export function ReceivablePayablePage() {
                     label="Show"
                     value={payableMode}
                     onChange={(event) => setPayableMode(event.target.value as BalanceFilterMode)}
-                    sx={{ minWidth: { xs: 0, sm: 220 } }}
+                    sx={{ minWidth: { xs: 0, sm: 195 } }}
                   >
                     <MenuItem value="with_balance">Parties with dues</MenuItem>
                     <MenuItem value="overdue">Overdue only</MenuItem>
                     <MenuItem value="all">All parties (incl. ₹0)</MenuItem>
                   </TextField>
+                  <ReceivablePayablePrintDialog
+                    kind="payable"
+                    company={company}
+                    asOf={asOf}
+                    fromDate={parsedPayableFrom.iso}
+                    toDate={parsedPayableTo.iso}
+                    search={payableSearch}
+                    mode={payableMode}
+                    category={payableCategory}
+                    parties={filteredPayables}
+                    items={visiblePayableItems}
+                    selectedPartyName={activePayableParty?.partyName ?? null}
+                    disabled={
+                      payableRangeInvalid || !parsedPayableFrom.valid || !parsedPayableTo.valid
+                    }
+                  />
                 </Stack>
 
                 {summary.payables.byCategory.length > 0 && (

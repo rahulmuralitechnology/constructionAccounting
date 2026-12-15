@@ -55,6 +55,7 @@ import {
   type Bill,
   type CompanySummary,
   type Ledger,
+  type PaymentSummary,
   type StoredDocument,
   type TdsSectionConfig,
   // tdsSectionConfigLabel,
@@ -106,6 +107,7 @@ export interface BillData {
   userId: string;
   /** Ledgers to post to; empty unless the user may post. */
   ledgers: Ledger[];
+  unadjustedAdvances?: PaymentSummary[];
   tdsSections?: TdsSectionConfig[];
   reversedBy?: { id: string; number: string | null } | null;
 }
@@ -139,6 +141,7 @@ export function BillPage() {
     history,
     attachments,
     ledgers,
+    unadjustedAdvances = [],
     tdsSections = [],
     reversedBy = null,
   } = useLoaderData() as BillData;
@@ -634,7 +637,12 @@ export function BillPage() {
           <BillPaymentsSection
             companyId={company.id}
             bill={bill}
+            unadjustedAdvances={unadjustedAdvances}
             canPay={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            onAdjusted={async (message) => {
+              await revalidator.revalidate();
+              setNotice(message);
+            }}
           />
         )}
 

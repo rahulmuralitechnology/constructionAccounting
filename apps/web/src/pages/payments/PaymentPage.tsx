@@ -1,8 +1,15 @@
 import { useState } from 'react';
-import { Link as RouterLink, useLoaderData, useLocation, useNavigate } from 'react-router';
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useRevalidator,
+} from 'react-router';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
@@ -18,6 +25,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import {
   can,
   formatIsoDate,
@@ -36,6 +44,7 @@ import {
   uploadPaymentAttachment,
 } from '../../api';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
+import { AdjustPaymentAdvanceDialog } from './AdjustPaymentAdvanceDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
 export interface PaymentData {
@@ -61,10 +70,18 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 export function PaymentPage() {
   const { company, payment, history, attachments } = useLoaderData() as PaymentData;
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
   const location = useLocation();
   const locationState = location.state as { notice?: string; warnings?: string[] } | null;
   const [notice, setNotice] = useState<string | null>(locationState?.notice ?? null);
   const warnings = locationState?.warnings ?? [];
+  const [adjusting, setAdjusting] = useState(false);
+
+  const advancePaise = payment.advancePaise ?? 0;
+  const hasAdvance = advancePaise > 0;
+  const billPaymentPaise = payment.billPaymentPaise ?? payment.amountPaise - advancePaise;
+  const advanceRemainingPaise = payment.advanceRemainingPaise ?? advancePaise;
+  const advanceAdjustments = payment.advanceAdjustments ?? [];
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -77,13 +94,42 @@ export function PaymentPage() {
           >
             All payments
           </Button>
-          <Typography variant="overline" color="secondary" component="p">
-            {company.legalName}
-          </Typography>
-          <Typography variant="h4" component="h1">
-            Payment {payment.voucher.number}
-          </Typography>
-          <PageHelpLine />
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+          >
+            <Box>
+              <Typography variant="overline" color="secondary" component="p">
+                {company.legalName}
+              </Typography>
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Typography variant="h4" component="h1">
+                  Payment {payment.voucher.number}
+                </Typography>
+                {hasAdvance && (
+                  <Chip
+                    aria-label="Advance status"
+                    variant="outlined"
+                    color={advanceRemainingPaise <= 0 ? 'success' : 'default'}
+                    label={advanceRemainingPaise <= 0 ? 'Advance adjusted' : 'Advance remaining'}
+                  />
+                )}
+              </Stack>
+              <PageHelpLine />
+            </Box>
+            {hasAdvance &&
+              advanceRemainingPaise > 0 &&
+              can(company.role, 'accounting', 'post') && (
+                <Button
+                  variant="contained"
+                  startIcon={<AssignmentTurnedInIcon />}
+                  onClick={() => setAdjusting(true)}
+                >
+                  Adjust advance
+                </Button>
+              )}
+          </Stack>
         </Box>
         {warnings.length > 0 && (
           <Alert severity="warning" role="alert">
@@ -106,6 +152,14 @@ export function PaymentPage() {
             )}
             <Detail label="Paid from">{payment.paidFromLedgerName}</Detail>
             <Detail label="Amount paid">{formatPaise(payment.amountPaise)}</Detail>
+            {hasAdvance && <Detail label="Bill payment">{formatPaise(billPaymentPaise)}</Detail>}
+            {hasAdvance && <Detail label="Additional advance">{formatPaise(advancePaise)}</Detail>}
+            {hasAdvance && payment.advanceLedgerName && (
+              <Detail label="Advance ledger">{payment.advanceLedgerName}</Detail>
+            )}
+            {hasAdvance && (
+              <Detail label="Advance remaining">{formatPaise(advanceRemainingPaise)}</Detail>
+            )}
             <Detail label="Voucher">
               <Link component={RouterLink} to={`/c/${company.id}/vouchers/${payment.voucher.id}`}>
                 {payment.voucher.number}
@@ -126,6 +180,16 @@ export function PaymentPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
+                {hasAdvance && payment.allocations.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4}>
+                      <Typography color="text.secondary">
+                        No bills were paid directly; {formatPaise(advancePaise)} was recorded as an
+                        advance for {payment.partyName}.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
                 {payment.allocations.map((allocation) => (
                   <TableRow
                     key={allocation.billId}
@@ -141,16 +205,101 @@ export function PaymentPage() {
                 ))}
               </TableBody>
               <TableFooter>
-                <TableRow>
-                  <TableCell colSpan={3} align="right">
-                    Total
-                  </TableCell>
-                  <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
-                </TableRow>
+                {hasAdvance ? (
+                  <>
+                    <TableRow>
+                      <TableCell colSpan={3} align="right">
+                        Total bill payment
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(billPaymentPaise)}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={3} align="right">
+                        Additional advance payment
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(advancePaise)}</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell colSpan={3} align="right">
+                        Grand total paid
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
+                    </TableRow>
+                  </>
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={3} align="right">
+                      Total
+                    </TableCell>
+                    <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
+                  </TableRow>
+                )}
               </TableFooter>
             </Table>
           </TableContainer>
         </Paper>
+        {hasAdvance && (
+          <Paper variant="outlined">
+            <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
+              <Typography variant="h6" component="h2">
+                Advance adjustments
+              </Typography>
+            </Box>
+            <TableContainer>
+              <Table aria-label="Advance adjustments">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Invoice no.</TableCell>
+                    <TableCell>Adjustment date</TableCell>
+                    <TableCell>Voucher</TableCell>
+                    <TableCell align="right">Adjusted amount</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {advanceAdjustments.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4}>
+                        <Typography color="text.secondary">
+                          No advance adjusted yet; {formatPaise(advanceRemainingPaise)} is
+                          available to adjust against future bills for {payment.partyName}.
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {advanceAdjustments.map((adjustment) => (
+                    <TableRow
+                      key={adjustment.id}
+                      hover
+                      onClick={() => navigate(`/c/${company.id}/bills/${adjustment.billId}`)}
+                      sx={{ cursor: 'pointer' }}
+                    >
+                      <TableCell>{adjustment.supplierInvoiceNumber}</TableCell>
+                      <TableCell>{formatIsoDate(adjustment.adjustmentDate)}</TableCell>
+                      <TableCell>
+                        <Link
+                          component={RouterLink}
+                          to={`/c/${company.id}/vouchers/${adjustment.voucher.id}`}
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {adjustment.voucher.number}
+                        </Link>
+                      </TableCell>
+                      <TableCell align="right">{formatPaise(adjustment.amountPaise)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                <TableFooter>
+                  <TableRow>
+                    <TableCell colSpan={3} align="right">
+                      Advance remaining
+                    </TableCell>
+                    <TableCell align="right">{formatPaise(advanceRemainingPaise)}</TableCell>
+                  </TableRow>
+                </TableFooter>
+              </Table>
+            </TableContainer>
+          </Paper>
+        )}
         <AttachmentsSection
           title="Payment evidence"
           description="Cheque scans, bank advices, and payment receipts."
@@ -168,6 +317,22 @@ export function PaymentPage() {
         />
         <RecordHistory entries={history} />
       </Stack>
+      {adjusting && (
+        <AdjustPaymentAdvanceDialog
+          companyId={company.id}
+          payments={[payment]}
+          onClose={() => setAdjusting(false)}
+          onAdjusted={async (updated) => {
+            setAdjusting(false);
+            await revalidator.revalidate();
+            setNotice(
+              (updated.advanceRemainingPaise ?? 0) > 0
+                ? `Advance adjusted; ${formatPaise(updated.advanceRemainingPaise ?? 0)} remains.`
+                : 'Advance fully adjusted.',
+            );
+          }}
+        />
+      )}
       <Snackbar
         open={Boolean(notice)}
         autoHideDuration={4000}

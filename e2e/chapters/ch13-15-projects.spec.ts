@@ -34,7 +34,6 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
           await openRoute(page, `/c/${fx.company.id}/projects`);
           await page.getByRole('button', { name: 'New project' }).click();
           const dlg = page.getByRole('dialog', { name: 'New project' });
-          await dlg.getByLabel('Project code').fill(`PRJ-${randomDigits(4)}`);
           await dlg.getByLabel('Project name').fill('Backwater Apartments');
           await dlg.getByLabel('Contract value (₹)').fill('2500000');
           await dlg.getByRole('button', { name: 'Create project' }).click();

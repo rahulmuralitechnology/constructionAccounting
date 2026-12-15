@@ -9,6 +9,19 @@ export type ReceivablePayableTab = 'receivable' | 'payable';
 export type BalanceFilterMode = 'with_balance' | 'overdue' | 'all';
 export type PayableSourceKind = 'bill' | 'claim';
 
+export interface DateRangeFilter {
+  from?: IsoDate | null;
+  to?: IsoDate | null;
+}
+
+/** Returns true when `date` falls within the inclusive `[from, to]` bounds. */
+export function isWithinDateRange(date: IsoDate, range?: DateRangeFilter | null): boolean {
+  if (!range) return true;
+  if (range.from && date < range.from) return false;
+  if (range.to && date > range.to) return false;
+  return true;
+}
+
 export interface ReceivableInvoiceItem {
   id: string;
   invoiceNumber: string;
@@ -213,8 +226,19 @@ export function buildReceivablePayableSummary(input: {
   payableClaims: readonly PayableClaim[];
   receipts?: readonly ReceiptSummary[];
   asOf: IsoDate;
+  receivableDateRange?: DateRangeFilter | null;
+  payableDateRange?: DateRangeFilter | null;
 }): ReceivablePayableSummary {
-  const { parties, invoices, payables, payableClaims, receipts = [], asOf } = input;
+  const {
+    parties,
+    invoices,
+    payables,
+    payableClaims,
+    receipts = [],
+    asOf,
+    receivableDateRange,
+    payableDateRange,
+  } = input;
   const partyById = new Map(parties.map((party) => [party.id, party]));
 
   const clientMap = new Map<string, ClientReceivableRow>();
@@ -237,6 +261,7 @@ export function buildReceivablePayableSummary(input: {
 
   for (const inv of invoices) {
     if (inv.status !== 'posted') continue;
+    if (!isWithinDateRange(inv.invoiceDate, receivableDateRange)) continue;
     let client = clientMap.get(inv.partyId);
     if (!client) {
       const info = resolvePartyInfo(partyById, inv.partyId, {
@@ -289,6 +314,7 @@ export function buildReceivablePayableSummary(input: {
 
   for (const receipt of receipts) {
     if (receipt.unallocatedPaise <= 0) continue;
+    if (!isWithinDateRange(receipt.receiptDate, receivableDateRange)) continue;
     unallocatedReceiptsPaise += receipt.unallocatedPaise;
     const client = clientMap.get(receipt.partyId);
     if (client) {
@@ -304,6 +330,7 @@ export function buildReceivablePayableSummary(input: {
 
   for (const bill of payables) {
     if (bill.outstandingPaise <= 0) continue;
+    if (!isWithinDateRange(bill.invoiceDate, payableDateRange)) continue;
     let row = payableMap.get(bill.partyId);
     if (!row) {
       const info = resolvePartyInfo(partyById, bill.partyId, {
@@ -350,6 +377,7 @@ export function buildReceivablePayableSummary(input: {
 
   for (const claim of payableClaims) {
     if (claim.payablePaise <= 0) continue;
+    if (!isWithinDateRange(claim.toDate, payableDateRange)) continue;
     let row = payableMap.get(claim.employeeId);
     if (!row) {
       const info = resolvePartyInfo(partyById, claim.employeeId, {

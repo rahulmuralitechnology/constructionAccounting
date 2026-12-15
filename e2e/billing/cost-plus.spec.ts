@@ -145,7 +145,6 @@ test.describe('F5.11 — Cost-plus-markup billing (Ex 7)', () => {
     const projectDialog = appPage.getByRole('dialog', { name: 'New project' });
     await expect(projectDialog).toBeVisible();
 
-    await projectDialog.getByLabel(/^Project code/).fill('P-EX7');
     await projectDialog.getByLabel(/^Project name/).fill('Mumbai Coastal Package');
     await projectDialog.getByRole('combobox', { name: /^Client/ }).click();
     await appPage.getByRole('option', { name: /CUS-EX7/ }).click();

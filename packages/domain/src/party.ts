@@ -8,6 +8,7 @@ import {
   stateName,
 } from './india';
 import { formatPaise } from './money';
+import { MAX_LINE_PAISE } from './voucher';
 
 export const PARTY_TYPES = [
   { value: 'customer', label: 'Client' },
@@ -19,6 +20,29 @@ export const PARTY_TYPES = [
 ] as const;
 
 export type PartyType = (typeof PARTY_TYPES)[number]['value'];
+
+export const PARTY_CODE_PREFIX: Record<PartyType, string> = {
+  supplier: 'SUP',
+  customer: 'CLI',
+  subcontractor: 'SUB',
+  labour_contractor: 'LAB',
+  employee: 'EMP',
+  other: 'OTH',
+};
+
+export const OPENING_BALANCE_TYPES = [
+  { value: 'debit', label: 'Debit (Dr)' },
+  { value: 'credit', label: 'Credit (Cr)' },
+] as const;
+
+export type OpeningBalanceType = (typeof OPENING_BALANCE_TYPES)[number]['value'];
+
+export const isOpeningBalanceType = (value: unknown): value is OpeningBalanceType =>
+  OPENING_BALANCE_TYPES.some((option) => option.value === value);
+
+/** Default opening balance side for a contact type: Clients owe us (Dr), others are owed (Cr). */
+export const defaultOpeningBalanceType = (type: PartyType): OpeningBalanceType =>
+  type === 'customer' ? 'debit' : 'credit';
 
 export const partyTypeLabel = (type: PartyType) =>
   PARTY_TYPES.find((option) => option.value === type)?.label ?? type;
@@ -69,6 +93,18 @@ export interface Party extends PartyInput {
 
 export type PartyField = keyof PartyInput;
 export type PartyFieldErrors = Partial<Record<PartyField, string>>;
+
+/** Optional opening balance submitted when creating a contact. */
+export interface PartyOpeningBalanceInput {
+  openingBalancePaise?: number;
+  openingBalanceType?: OpeningBalanceType;
+}
+
+export type PartyCreateInput = PartyInput & PartyOpeningBalanceInput;
+export type PartyCreateFieldErrors = PartyFieldErrors & {
+  openingBalancePaise?: string;
+  openingBalanceType?: string;
+};
 
 export const EMPTY_PARTY: Required<PartyInput> = {
   code: '',
@@ -152,11 +188,25 @@ export function normalizePartyInput(input: PartyInput): PartyInput {
   return result;
 }
 
+/** Validates an optional opening balance submitted during contact creation. */
+export function validatePartyOpeningBalance(
+  input: PartyOpeningBalanceInput,
+): Pick<PartyCreateFieldErrors, 'openingBalancePaise' | 'openingBalanceType'> {
+  const errors: Pick<PartyCreateFieldErrors, 'openingBalancePaise' | 'openingBalanceType'> = {};
+  const amount = input.openingBalancePaise ?? 0;
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > MAX_LINE_PAISE) {
+    errors.openingBalancePaise = 'Enter a valid non-negative amount.';
+  }
+  if (input.openingBalanceType !== undefined && !isOpeningBalanceType(input.openingBalanceType)) {
+    errors.openingBalanceType = 'Choose Debit or Credit.';
+  }
+  return errors;
+}
+
 /** Validates a normalised party; returns a message per invalid field. */
 export function validateParty(input: PartyInput): PartyFieldErrors {
   const errors: PartyFieldErrors = {};
-  if (!input.code) errors.code = 'Enter a short party code.';
-  else if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(input.code)) {
+  if (input.code && !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(input.code)) {
     errors.code = 'Use up to 20 letters, digits or hyphens.';
   }
   if (!input.name) errors.name = 'Enter the party name.';

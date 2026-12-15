@@ -2003,10 +2003,15 @@ const routes: RouteObject[] = [
                 getBillHistory(id, params.billId!),
                 listBillAttachments(id, params.billId!),
               ]);
-              const [ledgers, postedVoucher] = await Promise.all([
+              const [ledgers, unadjustedAdvances, postedVoucher] = await Promise.all([
                 (bill.status === 'draft' || bill.status === 'posted') &&
                 can(company.role, 'accounting', 'post')
                   ? listLedgers(id)
+                  : [],
+                bill.status === 'posted' && can(company.role, 'accounting', 'post')
+                  ? listPayments(id, { partyId: bill.partyId, unadjustedAdvanceOnly: true }).catch(
+                      () => [],
+                    )
                   : [],
                 bill.status === 'posted' && bill.voucher?.id
                   ? getVoucher(id, bill.voucher.id).catch(() => null)
@@ -2019,6 +2024,7 @@ const routes: RouteObject[] = [
                 attachments,
                 userId: session.user.id,
                 ledgers,
+                unadjustedAdvances,
                 tdsSections: [],
                 reversedBy: postedVoucher?.reversedBy ?? null,
               };

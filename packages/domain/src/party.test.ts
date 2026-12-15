@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  defaultOpeningBalanceType,
   EMPTY_PARTY,
   formatPartyField,
   isCompanyScopedPartyType,
@@ -7,20 +8,27 @@ import {
   normalizePartyInput,
   PARTY_TYPES,
   validateParty,
+  validatePartyOpeningBalance,
 } from './party';
+import { MAX_LINE_PAISE } from './voucher';
 
 const valid = { ...EMPTY_PARTY, code: 'SUP-001', name: 'Shree Cement' };
 
 describe('validateParty', () => {
-  it('accepts a minimal party', () => {
+  it('accepts a minimal party without a code', () => {
+    expect(validateParty({ ...EMPTY_PARTY, name: 'Shree Cement' })).toEqual({});
     expect(validateParty(valid)).toEqual({});
   });
 
-  it('requires a code and a name', () => {
-    expect(validateParty(EMPTY_PARTY)).toMatchObject({
-      code: 'Enter a short party code.',
+  it('requires a name and validates optional code format', () => {
+    expect(validateParty(EMPTY_PARTY)).toEqual({
       name: 'Enter the party name.',
     });
+    expect(validateParty({ ...EMPTY_PARTY, code: 'BAD CODE!', name: 'Shree Cement' })).toMatchObject(
+      {
+        code: 'Use up to 20 letters, digits or hyphens.',
+      },
+    );
   });
 
   it('checks the GSTIN against the PAN and state', () => {
@@ -64,5 +72,40 @@ describe('party visibility scope helpers', () => {
         expect(isSharedPartyType(option.value)).toBe(true);
       }
     }
+  });
+});
+
+describe('opening balance helpers', () => {
+  it('defaults opening balance side to debit for clients and credit for other types', () => {
+    for (const option of PARTY_TYPES) {
+      expect(defaultOpeningBalanceType(option.value)).toBe(
+        option.value === 'customer' ? 'debit' : 'credit',
+      );
+    }
+  });
+
+  it('validates optional opening balance amounts and types', () => {
+    expect(validatePartyOpeningBalance({})).toEqual({});
+    expect(validatePartyOpeningBalance({ openingBalancePaise: 0 })).toEqual({});
+    expect(
+      validatePartyOpeningBalance({ openingBalancePaise: 250_000, openingBalanceType: 'credit' }),
+    ).toEqual({});
+    expect(validatePartyOpeningBalance({ openingBalancePaise: -1 })).toMatchObject({
+      openingBalancePaise: 'Enter a valid non-negative amount.',
+    });
+    expect(validatePartyOpeningBalance({ openingBalancePaise: Number.NaN })).toMatchObject({
+      openingBalancePaise: 'Enter a valid non-negative amount.',
+    });
+    expect(validatePartyOpeningBalance({ openingBalancePaise: MAX_LINE_PAISE + 1 })).toMatchObject({
+      openingBalancePaise: 'Enter a valid non-negative amount.',
+    });
+    expect(
+      validatePartyOpeningBalance({
+        openingBalancePaise: 100,
+        openingBalanceType: 'other' as never,
+      }),
+    ).toMatchObject({
+      openingBalanceType: 'Choose Debit or Credit.',
+    });
   });
 });

@@ -120,6 +120,7 @@ import {
   OFFICE_EXPENSE_STATUS_LABELS,
   offlinePostingBlockedError,
   offlineReadOnlyError,
+  PARTY_CODE_PREFIX,
   partyLabel,
   PARTY_LEDGER_SORTS,
   partyLedgerProjectFilterLabel,
@@ -152,6 +153,7 @@ import {
   formatHoursCenti,
   formatPaise,
   validateParty,
+  validatePartyOpeningBalance,
   validateVoucher,
   VOUCHER_TYPES,
   voucherTotals,
@@ -178,6 +180,7 @@ import {
   type ExpenseClaim,
   type ExpenseClaimInput,
   type ExpensePolicyInput,
+  type OpeningBalanceType,
   type ExpensePolicyRule,
   type ExpensePolicyScopeType,
   type ExpensePolicyUpdateInput,
@@ -1238,7 +1241,16 @@ export class LocalOfflineApi {
     }
 
     if (sub[0] === 'payments') {
-      if (sub.length === 1) return ok(buildOfflinePaymentSummaries(data));
+      if (sub.length === 1) {
+        const partyId = query.get('partyId');
+        const unadjustedAdvanceOnly = query.get('unadjustedAdvanceOnly') === 'true';
+        const summaries = buildOfflinePaymentSummaries(data).filter(
+          (item) =>
+            (!partyId || item.partyId === partyId) &&
+            (!unadjustedAdvanceOnly || (item.advanceRemainingPaise ?? 0) > 0),
+        );
+        return ok(summaries);
+      }
       if (sub.length === 2 && sub[1] === 'open-bills') {
         const partyId = query.get('partyId');
         return ok(partyId ? buildOfflineOpenBills(data, partyId) : []);
@@ -3728,6 +3740,15 @@ export class LocalOfflineApi {
 
     const raw = (rawBody ?? {}) as Record<string, unknown>;
     const allowDuplicate = raw.allowDuplicate === true;
+    const rawOpeningAmount = raw.openingBalancePaise;
+    const openingBalancePaise =
+      rawOpeningAmount === undefined
+        ? 0
+        : typeof rawOpeningAmount === 'number'
+          ? rawOpeningAmount
+          : Number.NaN;
+    const rawOpeningType =
+      typeof raw.openingBalanceType === 'string' ? raw.openingBalanceType : undefined;
     const input = normalizePartyInput({
       code: typeof raw.code === 'string' ? raw.code : '',
       name: typeof raw.name === 'string' ? raw.name : '',
@@ -3753,13 +3774,56 @@ export class LocalOfflineApi {
           : null,
     });
 
-    const fieldErrors = validateParty(input);
+    const fieldErrors: Record<string, string> = { ...validateParty(input) };
+    if (!existing) {
+      Object.assign(
+        fieldErrors,
+        validatePartyOpeningBalance({
+          openingBalancePaise,
+          openingBalanceType: rawOpeningType as OpeningBalanceType | undefined,
+        }),
+      );
+    }
     if (Object.keys(fieldErrors).length > 0) {
       return err(400, {
         code: 'VALIDATION_FAILED',
         message: 'Check the highlighted fields.',
         fieldErrors,
       });
+    }
+
+    if (!existing && openingBalancePaise > 0) {
+      return err(409, {
+        code: 'OFFLINE_POSTING_BLOCKED',
+        message:
+          'Reconnect to record a contact opening balance, or leave Opening Balance at ₹0.00 while offline.',
+      });
+    }
+
+    if (!input.code) {
+      if (existing) {
+        input.code = existing.code;
+      } else {
+        const prefix = PARTY_CODE_PREFIX[input.type] ?? 'PTY';
+        const used = new Set(data.parties.map((party) => party.code.toUpperCase()));
+        const pattern = new RegExp(`^${prefix}-(\\d+)$`);
+        let maxSeq = 0;
+        for (const code of used) {
+          const match = pattern.exec(code);
+          if (!match) continue;
+          const seq = Number.parseInt(match[1]!, 10);
+          if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+        }
+        let next = maxSeq + 1;
+        while (true) {
+          const candidate = `${prefix}-${String(next).padStart(3, '0')}`;
+          if (candidate.length <= 20 && !used.has(candidate)) {
+            input.code = candidate;
+            break;
+          }
+          next++;
+        }
+      }
     }
 
     if (input.gradeId) {

@@ -652,6 +652,13 @@
       "when": 1797800000000,
       "tag": "0092_remove_device_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798000000000,
+      "tag": "0093_supplier_payment_advances",
+      "breakpoints": true
     }
   ]
 }

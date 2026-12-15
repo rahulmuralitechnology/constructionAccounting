@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   billPaymentState,
+  paymentAdvanceAdjustmentPostingLines,
+  paymentAdvanceRemaining,
+  paymentGrandTotal,
   paymentPostingLines,
   paymentTotal,
   validatePayment,
+  validatePaymentAdvanceAdjustment,
   type PaymentInput,
 } from './payment';
 
@@ -89,8 +93,51 @@ describe('validatePayment', () => {
     expect(
       validatePayment(input({ allocations: [{ billId: 'b1', amountPaise: 0 }] }), open),
     ).toEqual({
-      allocations: 'Enter the amount paid against at least one bill.',
+      allocations:
+        'Enter the amount paid against at least one bill or an additional advance amount.',
     });
+  });
+
+  it('accepts bills plus an additional advance payment, or a pure advance payment', () => {
+    expect(
+      validatePayment(
+        input({
+          allocations: [
+            { billId: 'b1', amountPaise: 200_000 },
+            { billId: 'b2', amountPaise: 200_000 },
+          ],
+          advancePaise: 400_000,
+          advanceLedgerId: 'advances',
+        }),
+        open,
+      ),
+    ).toEqual({});
+
+    expect(
+      validatePayment(
+        input({
+          allocations: [],
+          advancePaise: 400_000,
+          advanceLedgerId: 'advances',
+        }),
+        open,
+      ),
+    ).toEqual({});
+  });
+
+  it('rejects negative, invalid, or same-ledger additional advance amounts', () => {
+    expect(
+      validatePayment(input({ advancePaise: -100 }), open).advancePaise,
+    ).toBeDefined();
+    expect(
+      validatePayment(input({ advancePaise: Number.NaN }), open).advancePaise,
+    ).toBeDefined();
+    expect(
+      validatePayment(
+        input({ advancePaise: 100_000, advanceLedgerId: 'bank' }),
+        open,
+      ).advanceLedgerId,
+    ).toBe('Choose an advance ledger separate from the cash or bank ledger.');
   });
 });
 
@@ -118,6 +165,158 @@ describe('paymentPostingLines', () => {
         partyId: 'p1',
       },
       { ledgerId: 'bank', debitPaise: 0, creditPaise: 9_000_000, dimensions: {}, partyId: null },
+    ]);
+  });
+
+  it('posts bills + additional advance with a separate advance asset debit line', () => {
+    const allocations = [
+      { billId: 'b1', amountPaise: 200_000 },
+      { billId: 'b2', amountPaise: 200_000 },
+      { billId: 'b3', amountPaise: 200_000 },
+    ];
+    expect(paymentGrandTotal(allocations, 400_000)).toBe(1_000_000);
+    expect(
+      paymentPostingLines(
+        input({ allocations, advancePaise: 400_000, advanceLedgerId: 'advances' }),
+        open,
+      ),
+    ).toEqual([
+      {
+        ledgerId: 'creditors',
+        debitPaise: 400_000,
+        creditPaise: 0,
+        dimensions: {},
+        partyId: 'p1',
+      },
+      {
+        ledgerId: 'retention',
+        debitPaise: 200_000,
+        creditPaise: 0,
+        dimensions: {},
+        partyId: 'p1',
+      },
+      {
+        ledgerId: 'advances',
+        debitPaise: 400_000,
+        creditPaise: 0,
+        dimensions: {},
+        partyId: 'p1',
+      },
+      { ledgerId: 'bank', debitPaise: 0, creditPaise: 1_000_000, dimensions: {}, partyId: null },
+    ]);
+  });
+
+  it('posts pure advance payments without bill allocations', () => {
+    expect(
+      paymentPostingLines(
+        input({ allocations: [], advancePaise: 400_000, advanceLedgerId: 'advances' }),
+        open,
+      ),
+    ).toEqual([
+      {
+        ledgerId: 'advances',
+        debitPaise: 400_000,
+        creditPaise: 0,
+        dimensions: {},
+        partyId: 'p1',
+      },
+      { ledgerId: 'bank', debitPaise: 0, creditPaise: 400_000, dimensions: {}, partyId: null },
+    ]);
+  });
+});
+
+describe('advance adjustment', () => {
+  it('computes remaining advance and validates adjustments against open bills', () => {
+    expect(paymentAdvanceRemaining(400_000, 150_000)).toBe(250_000);
+    expect(paymentAdvanceRemaining(400_000, 500_000)).toBe(0);
+
+    expect(
+      validatePaymentAdvanceAdjustment(
+        {
+          adjustmentDate: '2026-10-25',
+          allocations: [{ billId: 'b2', amountPaise: 250_000 }],
+        },
+        400_000,
+        open,
+      ),
+    ).toEqual({});
+
+    expect(
+      validatePaymentAdvanceAdjustment(
+        {
+          adjustmentDate: 'bad' as never,
+          allocations: [],
+        },
+        400_000,
+        open,
+      ),
+    ).toEqual({
+      adjustmentDate: 'Enter the adjustment date.',
+      allocations: 'Enter the amount to adjust against at least one bill.',
+    });
+
+    expect(
+      validatePaymentAdvanceAdjustment(
+        {
+          adjustmentDate: '2026-10-25',
+          allocations: [{ billId: 'b2', amountPaise: 450_000 }],
+        },
+        400_000,
+        open,
+      ),
+    ).toEqual({
+      allocations: 'More than the ₹4,000.00 advance remaining on this payment.',
+    });
+
+    expect(
+      validatePaymentAdvanceAdjustment(
+        {
+          adjustmentDate: '2026-10-25',
+          allocations: [{ billId: 'b3', amountPaise: 1_500_000 }],
+        },
+        2_000_000,
+        open,
+      ),
+    ).toEqual({
+      'allocations.0.amountPaise': 'More than the ₹10,000.00 outstanding on this bill.',
+    });
+  });
+
+  it('builds balanced journal lines debiting payables and crediting advance asset with partyId', () => {
+    expect(
+      paymentAdvanceAdjustmentPostingLines(
+        {
+          partyId: 'p1',
+          advanceLedgerId: 'advances',
+          allocations: [
+            { billId: 'b2', amountPaise: 250_000 },
+            { billId: 'b3', amountPaise: 150_000 },
+          ],
+        },
+        open,
+      ),
+    ).toEqual([
+      {
+        ledgerId: 'creditors',
+        debitPaise: 250_000,
+        creditPaise: 0,
+        dimensions: {},
+        partyId: 'p1',
+      },
+      {
+        ledgerId: 'retention',
+        debitPaise: 150_000,
+        creditPaise: 0,
+        dimensions: {},
+        partyId: 'p1',
+      },
+      {
+        ledgerId: 'advances',
+        debitPaise: 0,
+        creditPaise: 400_000,
+        dimensions: {},
+        partyId: 'p1',
+      },
     ]);
   });
 });

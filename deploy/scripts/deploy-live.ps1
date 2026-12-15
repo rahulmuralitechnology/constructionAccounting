@@ -174,7 +174,7 @@ try {
       if ($pkgRaw -match '"version"\s*:\s*"(\d+)\.(\d+)\.(\d+)"') {
         $newVer = "$($Matches[1]).$($Matches[2]).$([int]$Matches[3] + 1)"
         $pkgRaw = $pkgRaw -replace '"version"\s*:\s*"\d+\.\d+\.\d+"', "`"version`": `"$newVer`""
-        Set-Content -Path $desktopPkgPath -Value $pkgRaw -NoNewline -Encoding UTF8
+        [System.IO.File]::WriteAllText($desktopPkgPath, $pkgRaw, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host "`n==> Bumped Desktop version to $newVer" -ForegroundColor Cyan
       }
     }

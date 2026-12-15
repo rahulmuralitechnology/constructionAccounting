@@ -545,18 +545,13 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await signInUi(appPage, owner);
     await openCompanyCard(appPage, company);
 
-    // 1. PartyFormPage: numbered steps, Suggest code, and quick Step-1-only create
+    // 1. PartyFormPage: numbered steps and quick Step-1-only create
     await openRoute(`/c/${company.id}/parties/new`);
     await expect(appPage.getByRole('heading', { level: 2, name: 'Basic details' })).toBeVisible();
     await expect(appPage.getByRole('heading', { level: 2, name: 'Contact & address' })).toBeVisible();
     await expect(
-      appPage.getByRole('heading', { level: 2, name: 'Tax details (GST & TDS)' }),
-    ).toBeVisible();
-    await expect(
       appPage.getByRole('heading', { level: 2, name: 'Payment terms & credit limit' }),
     ).toBeVisible();
-    await appPage.getByRole('button', { name: 'Suggest code' }).click();
-    await expect(appPage.getByLabel('Contact code')).not.toHaveValue('');
     await appPage.getByLabel('Contact name').fill(`Quick Brick Traders ${randomDigits(3)}`);
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${company.id}/parties/[0-9a-f-]+$`));

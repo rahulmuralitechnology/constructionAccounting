@@ -3290,4 +3290,54 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     syncManager.dispose();
     store.close();
   });
+
+  it('auto-generates a contact code offline and blocks non-zero opening balance while offline', async () => {
+    const userDataDir = createTempDir();
+    const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
+    const store = new OfflineStore(userDataDir);
+    store.saveBootstrap(bootstrap);
+    const syncManager = new SyncManager({
+      store,
+      isServerOffline: async () => true,
+      fetchFromServer: async () => ({ status: 503, body: null }),
+    });
+    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-12-08T10:00:00Z'));
+
+    await localApi.handle({
+      method: 'POST',
+      path: '/auth/login',
+      body: { email: bootstrap.user.email, password: 'CorrectHorseBattery99!' },
+    });
+
+    const companyId = bootstrap.companies[0]!.summary.id;
+    const createdRes = await localApi.handle({
+      method: 'POST',
+      path: `/c/${companyId}/parties`,
+      body: {
+        name: 'Offline Cement Co',
+        type: 'supplier',
+        openingBalancePaise: 0,
+        openingBalanceType: 'credit',
+      },
+    });
+    expect(createdRes.status).toBe(201);
+    const createdParty = createdRes.body as Party;
+    expect(createdParty.code).toMatch(/^SUP-\d{3}$/);
+
+    const blockedRes = await localApi.handle({
+      method: 'POST',
+      path: `/c/${companyId}/parties`,
+      body: {
+        name: 'Offline Opening Vendor',
+        type: 'supplier',
+        openingBalancePaise: 150_000,
+        openingBalanceType: 'credit',
+      },
+    });
+    expect(blockedRes.status).toBe(409);
+    expect(blockedRes.body).toMatchObject({ code: 'OFFLINE_POSTING_BLOCKED' });
+
+    syncManager.dispose();
+    store.close();
+  });
 });

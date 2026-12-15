@@ -8,6 +8,7 @@ import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
+import Divider from '@mui/material/Divider';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -27,6 +28,7 @@ import {
   formatPaise,
   partyLabel,
   PAYMENT_MODES,
+  paymentGrandTotal,
   paymentReferenceLabel,
   paymentTotal,
   rupeesToPaise,
@@ -83,6 +85,7 @@ export function PaymentFormPage() {
     const bill = preset?.openBills.find((candidate) => candidate.billId === preset.billId);
     return bill ? { [bill.billId]: rupees(bill.outstandingPaise) } : {};
   });
+  const [advanceAmount, setAdvanceAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
   const [reference, setReference] = useState('');
@@ -108,6 +111,7 @@ export function PaymentFormPage() {
   async function chooseSupplier(next: Party | null) {
     setSupplier(next);
     setAmounts({});
+    setAdvanceAmount('');
     setOpenBills([]);
     if (!next) return;
     setLoadingBills(true);
@@ -140,14 +144,18 @@ export function PaymentFormPage() {
         billId: bill.billId,
         amountPaise: toPaise(amounts[bill.billId] ?? ''),
       })),
+      advancePaise: toPaise(advanceAmount),
     };
   }
 
   const input = toInput();
-  const allocatedBillCount = input.allocations.filter(
-    (allocation) => allocation.amountPaise > 0,
-  ).length;
-  const total = paymentTotal(input.allocations.filter((allocation) => allocation.amountPaise > 0));
+  const positiveAllocations = input.allocations.filter((allocation) => allocation.amountPaise > 0);
+  const allocatedBillCount = positiveAllocations.length;
+  const billPaymentTotal = paymentTotal(positiveAllocations);
+  const rawAdvancePaise = input.advancePaise ?? 0;
+  const validAdvancePaise =
+    Number.isSafeInteger(rawAdvancePaise) && rawAdvancePaise > 0 ? rawAdvancePaise : 0;
+  const grandTotal = paymentGrandTotal(positiveAllocations, validAdvancePaise);
   const totalLabours = openBills.reduce((sum, bill) => sum + (bill.totalLabours ?? 0), 0);
   const totalHoursCenti = openBills.reduce((sum, bill) => sum + (bill.totalHoursCenti ?? 0), 0);
   const totalBillPaise = openBills.reduce((sum, bill) => sum + bill.totalPaise, 0);
@@ -190,6 +198,8 @@ export function PaymentFormPage() {
         ...fieldErrors,
         form:
           fieldErrors.allocations ??
+          fieldErrors.advancePaise ??
+          fieldErrors.advanceLedgerId ??
           fieldErrors.paidFromLedgerId ??
           'Check the highlighted fields.',
       });
@@ -516,7 +526,7 @@ export function PaymentFormPage() {
                       </TableCell>
                       <TableCell align="right">
                         <Typography variant="subtitle1" component="span" aria-label="Payment total">
-                          {formatPaise(total)}
+                          {formatPaise(billPaymentTotal)}
                         </Typography>
                       </TableCell>
                       <TableCell />
@@ -530,7 +540,7 @@ export function PaymentFormPage() {
                       </TableCell>
                       <TableCell align="right">
                         <Typography variant="subtitle1" component="span" aria-label="Payment total">
-                          {formatPaise(total)}
+                          {formatPaise(billPaymentTotal)}
                         </Typography>
                       </TableCell>
                       <TableCell />
@@ -539,18 +549,84 @@ export function PaymentFormPage() {
                 </TableFooter>
               </Table>
             </TableContainer>
+            <Divider />
+            <Box sx={{ px: 3, py: 2.5 }}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={3}
+                sx={{ justifyContent: 'space-between', alignItems: { md: 'flex-start' } }}
+              >
+                <TextField
+                  label="Additional Advance Payment Amount (₹)"
+                  size="small"
+                  value={advanceAmount}
+                  onChange={(event) => setAdvanceAmount(event.target.value)}
+                  error={Boolean(errors.advancePaise)}
+                  helperText={
+                    errors.advancePaise ??
+                    'Optional advance recorded separately for future bill adjustment (not allocated to existing bills).'
+                  }
+                  slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                  sx={{ width: { xs: '100%', sm: 340 } }}
+                />
+                <Paper
+                  variant="outlined"
+                  sx={{
+                    p: 2,
+                    minWidth: { xs: '100%', md: 320 },
+                    bgcolor: 'background.default',
+                  }}
+                >
+                  <Stack spacing={1}>
+                    <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
+                      <Typography variant="body2" color="text.secondary">
+                        Total Bill Payment
+                      </Typography>
+                      <Typography variant="body2" aria-label="Total Bill Payment">
+                        {formatPaise(billPaymentTotal)}
+                      </Typography>
+                    </Stack>
+                    <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
+                      <Typography variant="body2" color="text.secondary">
+                        Additional Advance Payment
+                      </Typography>
+                      <Typography variant="body2" aria-label="Additional Advance Payment">
+                        {formatPaise(validAdvancePaise)}
+                      </Typography>
+                    </Stack>
+                    <Divider />
+                    <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
+                      <Typography variant="subtitle1" fontWeight={700}>
+                        Grand Total Payable
+                      </Typography>
+                      <Typography
+                        variant="subtitle1"
+                        fontWeight={700}
+                        aria-label="Grand Total Payable"
+                      >
+                        {formatPaise(grandTotal)}
+                      </Typography>
+                    </Stack>
+                  </Stack>
+                </Paper>
+              </Stack>
+            </Box>
           </Paper>
 
           <PlainMoneySummary
             hint={
-              total > 0
+              grandTotal > 0
                 ? `${modeLabel}${reference.trim() ? ` · Ref ${reference.trim()}` : ''}`
                 : undefined
             }
           >
-            {total > 0
-              ? `You are paying ${formatPaise(total)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
-              : 'Pick a supplier and click Pay in full (or type an amount) on any open bill above to see a plain-English summary.'}
+            {grandTotal > 0
+              ? billPaymentTotal > 0 && validAdvancePaise > 0
+                ? `You are paying ${formatPaise(grandTotal)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} (${formatPaise(billPaymentTotal)} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'} + ${formatPaise(validAdvancePaise)} additional advance).`
+                : billPaymentTotal > 0
+                  ? `You are paying ${formatPaise(billPaymentTotal)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
+                  : `You are paying ${formatPaise(validAdvancePaise)} as an additional advance to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} (recorded separately for adjustment against future bills).`
+              : 'Pick a supplier and click Pay in full (or type an amount) on any open bill above, or enter an additional advance amount, to see a plain-English summary.'}
           </PlainMoneySummary>
 
           <Stack direction="row" spacing={1.5} sx={{ justifyContent: 'flex-end' }}>

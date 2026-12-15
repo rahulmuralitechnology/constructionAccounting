@@ -776,8 +776,10 @@ export function scopeCompanyDataToProjects(data: SyncCompanyData): SyncCompanyDa
 
   const payments = data.payments.filter(
     (payment) =>
-      payment.allocations.length > 0 &&
-      payment.allocations.every((allocation) => inScopeBillIds.has(allocation.billId)),
+      (payment.allocations.length > 0 &&
+        payment.allocations.every((allocation) => inScopeBillIds.has(allocation.billId))) ||
+      (payment.allocations.length === 0 && (payment.advanceAdjustments ?? []).length > 0 &&
+        (payment.advanceAdjustments ?? []).every((adj) => inScopeBillIds.has(adj.billId))),
   );
   const inScopePaymentIds = new Set(payments.map((payment) => payment.id));
 
@@ -1696,6 +1698,10 @@ export function buildOfflinePaymentSummaries(data: SyncCompanyData): PaymentSumm
       chequeDate: payment.chequeDate ?? null,
       attachmentCount: payment.attachmentCount ?? 0,
       amountPaise: payment.amountPaise,
+      billPaymentPaise: payment.billPaymentPaise ?? payment.amountPaise - (payment.advancePaise ?? 0),
+      advancePaise: payment.advancePaise ?? 0,
+      advanceAdjustedPaise: payment.advanceAdjustedPaise ?? 0,
+      advanceRemainingPaise: payment.advanceRemainingPaise ?? 0,
       voucher: payment.voucher,
     }));
 }

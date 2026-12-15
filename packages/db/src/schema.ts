@@ -900,6 +900,10 @@ export const supplierPayments = pgTable(
       .references(() => ledgers.id, { onDelete: 'restrict' }),
     narration: text('narration').notNull().default(''),
     amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
+    advancePaise: bigint('advance_paise', { mode: 'number' }).notNull().default(0),
+    advanceLedgerId: uuid('advance_ledger_id').references(() => ledgers.id, {
+      onDelete: 'restrict',
+    }),
     voucherId: uuid('voucher_id')
       .notNull()
       .references((): AnyPgColumn => vouchers.id, { onDelete: 'restrict' }),
@@ -911,6 +915,14 @@ export const supplierPayments = pgTable(
   (table) => [
     index('supplier_payments_party_idx').on(table.partyId),
     check('supplier_payments_positive', sql`${table.amountPaise} > 0`),
+    check(
+      'supplier_payments_advance_bounds',
+      sql`${table.advancePaise} >= 0 and ${table.advancePaise} <= ${table.amountPaise}`,
+    ),
+    check(
+      'supplier_payments_advance_ledger_required',
+      sql`${table.advancePaise} = 0 or ${table.advanceLedgerId} is not null`,
+    ),
     companyIsolation('supplier_payments'),
   ],
 );
@@ -929,9 +941,18 @@ export const paymentAllocations = pgTable(
       .notNull()
       .references(() => bills.id, { onDelete: 'restrict' }),
     amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
+    isAdvanceAdjustment: boolean('is_advance_adjustment').notNull().default(false),
+    adjustmentDate: date('adjustment_date', { mode: 'string' }),
+    voucherId: uuid('voucher_id').references((): AnyPgColumn => vouchers.id, {
+      onDelete: 'restrict',
+    }),
+    allocatedAt: timestamptz('allocated_at').notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('payment_allocations_payment_bill_key').on(table.paymentId, table.billId),
+    uniqueIndex('payment_allocations_direct_payment_bill_key')
+      .on(table.paymentId, table.billId)
+      .where(sql`${table.isAdvanceAdjustment} = false`),
+    index('payment_allocations_payment_idx').on(table.paymentId),
     index('payment_allocations_bill_idx').on(table.billId),
     check('payment_allocations_positive', sql`${table.amountPaise} > 0`),
     companyIsolation('payment_allocations'),

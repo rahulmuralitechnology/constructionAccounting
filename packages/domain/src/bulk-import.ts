@@ -1255,24 +1255,24 @@ function validateProjectRows(
         addError(errors, col, message);
       }
 
-      if (normalizedInput.code) {
-        if (existingCodes.has(normalizedInput.code)) {
+      if (!normalizedInput.code) {
+        addError(errors, 'code', 'Enter a short project code.');
+      } else if (existingCodes.has(normalizedInput.code)) {
+        addError(
+          errors,
+          'code',
+          `Project code ${normalizedInput.code} already exists in this company.`,
+        );
+      } else {
+        const firstRow = seenInFile.get(normalizedInput.code);
+        if (firstRow !== undefined) {
           addError(
             errors,
             'code',
-            `Project code ${normalizedInput.code} already exists in this company.`,
+            `Duplicate project code ${normalizedInput.code} (already on row ${firstRow}).`,
           );
         } else {
-          const firstRow = seenInFile.get(normalizedInput.code);
-          if (firstRow !== undefined) {
-            addError(
-              errors,
-              'code',
-              `Duplicate project code ${normalizedInput.code} (already on row ${firstRow}).`,
-            );
-          } else {
-            seenInFile.set(normalizedInput.code, rowNumber);
-          }
+          seenInFile.set(normalizedInput.code, rowNumber);
         }
       }
 

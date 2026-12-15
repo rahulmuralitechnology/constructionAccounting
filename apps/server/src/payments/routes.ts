@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { billWithheldPaise } from '../bills/withheld';
 import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
   attachments,
@@ -23,13 +24,19 @@ import {
   formatPaise,
   inactivePartyMessage,
   partyLabel,
+  paymentAdvanceAdjustmentPostingLines,
+  paymentAdvanceRemaining,
+  paymentGrandTotal,
   paymentModeLabel,
   paymentPostingLines,
   paymentTotal,
   validatePayment,
+  validatePaymentAdvanceAdjustment,
   type OpenBill,
   type PayableBill,
   type Payment,
+  type PaymentAdvanceAdjustment,
+  type PaymentAdvanceAdjustmentInput,
   type PaymentInput,
   type PaymentSummary,
   type PermissionAction,
@@ -46,6 +53,7 @@ import {
 } from '../attachments/store';
 import { listAudit, recordAudit } from '../audit/audit';
 import { duplicateChequeWarningsInTx } from '../banking/cheques';
+import { ensureStarterLedgerInTx } from '../chart/chart';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface PaymentRouteOptions {
@@ -53,6 +61,11 @@ export interface PaymentRouteOptions {
   companyAccess: preHandlerHookHandler[];
   files?: FileStore;
 }
+
+const allocationItem = z.object({
+  billId: z.string().max(100).default(''),
+  amountPaise: z.number().default(Number.NaN),
+});
 
 const paymentBody = z.object({
   partyId: z.string().max(100).default(''),
@@ -63,19 +76,22 @@ const paymentBody = z.object({
   chequeDate: z.string().max(30).nullable().optional(),
   paidFromLedgerId: z.string().max(100).default(''),
   narration: z.string().max(2000).default(''),
-  allocations: z
-    .array(
-      z.object({
-        billId: z.string().max(100).default(''),
-        amountPaise: z.number().default(Number.NaN),
-      }),
-    )
-    .max(200)
-    .default([]),
+  allocations: z.array(allocationItem).max(200).default([]),
+  advancePaise: z.number().default(0),
+  advanceLedgerId: z.string().max(100).nullable().optional(),
+});
+const adjustAdvanceBody = z.object({
+  adjustmentDate: z.string().max(30).default(''),
+  narration: z.string().max(2000).default(''),
+  allocations: z.array(allocationItem).max(200).default([]),
 });
 const paymentParams = z.object({ paymentId: z.uuid() });
 const attachmentParams = paymentParams.extend({ attachmentId: z.uuid() });
 const openBillsQuery = z.object({ partyId: z.uuid() });
+const listPaymentsQuery = z.object({
+  partyId: z.uuid().optional(),
+  unadjustedAdvanceOnly: z.enum(['true', 'false']).optional(),
+});
 
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Payment not found.' };
 const PAYABLE_TYPES = new Set(['supplier', 'subcontractor', 'labour_contractor', 'other']);
@@ -92,9 +108,16 @@ class PaymentError extends Error {
 const invalid = (errors: Record<string, string>) =>
   new PaymentError(400, {
     code: 'VALIDATION_FAILED',
-    message: errors.allocations ?? errors.partyId ?? 'Check the highlighted fields.',
+    message:
+      errors.allocations ??
+      errors.advancePaise ??
+      errors.advanceLedgerId ??
+      errors.partyId ??
+      'Check the highlighted fields.',
     fieldErrors: errors,
   });
+
+const conflict = (message: string) => new PaymentError(409, { code: 'CONFLICT', message });
 
 function parsePayment(body: unknown): PaymentInput {
   const parsed = paymentBody.safeParse(body);
@@ -109,9 +132,12 @@ function parsePayment(body: unknown): PaymentInput {
       paidFromLedgerId: '',
       narration: '',
       allocations: [],
+      advancePaise: 0,
+      advanceLedgerId: null,
     };
   }
   const rawChequeDate = parsed.data.chequeDate?.trim() || null;
+  const rawAdvanceLedgerId = parsed.data.advanceLedgerId?.trim() || null;
   return {
     ...parsed.data,
     mode: parsed.data.mode as PaymentInput['mode'],
@@ -119,7 +145,66 @@ function parsePayment(body: unknown): PaymentInput {
     bankReference: parsed.data.bankReference.trim(),
     chequeDate: parsed.data.mode === 'cheque' ? rawChequeDate : null,
     narration: parsed.data.narration.trim(),
+    advancePaise: parsed.data.advancePaise,
+    advanceLedgerId: rawAdvanceLedgerId,
   };
+}
+
+function parseAdvanceAdjustment(body: unknown): PaymentAdvanceAdjustmentInput {
+  const parsed = adjustAdvanceBody.safeParse(body);
+  if (!parsed.success) {
+    return { adjustmentDate: '', narration: '', allocations: [] };
+  }
+  return {
+    adjustmentDate: parsed.data.adjustmentDate.trim(),
+    narration: parsed.data.narration.trim(),
+    allocations: parsed.data.allocations,
+  };
+}
+
+async function resolveSupplierAdvanceLedgerInTx(
+  tx: Transaction,
+  companyId: string,
+  requestedLedgerId: string | null | undefined,
+  paidFromLedgerId: string,
+): Promise<string> {
+  const uuid = z.uuid();
+  if (requestedLedgerId) {
+    const [row] = uuid.safeParse(requestedLedgerId).success
+      ? await tx
+          .select({ id: ledgers.id, nature: ledgers.nature })
+          .from(ledgers)
+          .where(eq(ledgers.id, requestedLedgerId))
+      : [];
+    if (row?.nature !== 'asset') {
+      throw invalid({ advanceLedgerId: 'Choose an asset ledger for supplier advances.' });
+    }
+    if (row.id === paidFromLedgerId) {
+      throw invalid({
+        advanceLedgerId: 'Choose an advance ledger separate from the cash or bank ledger.',
+      });
+    }
+    return row.id;
+  }
+
+  const assetLedgers = await tx
+    .select({ id: ledgers.id, name: ledgers.name })
+    .from(ledgers)
+    .where(eq(ledgers.nature, 'asset'));
+  const eligible = assetLedgers.filter((ledger) => ledger.id !== paidFromLedgerId);
+  const picked =
+    eligible.find((ledger) => /supplier\s+advance|advance.*supplier|contractor\s+advance/i.test(ledger.name)) ??
+    eligible.find((ledger) => ledger.name.toLowerCase() === 'site advances') ??
+    eligible.find((ledger) => /site\s+advance|mobilisation\s+advance/i.test(ledger.name));
+  if (picked) return picked.id;
+
+  const starter = await ensureStarterLedgerInTx(tx, companyId, 'Site Advances');
+  if (starter.id === paidFromLedgerId) {
+    throw invalid({
+      advanceLedgerId: 'Choose an advance ledger separate from the cash or bank ledger.',
+    });
+  }
+  return starter.id;
 }
 
 /**
@@ -242,11 +327,19 @@ async function openBills(tx: Transaction, where: SQL | undefined, lock = false) 
   });
 }
 
+const paymentAdvanceAdjustedPaise =
+  sql<number>`coalesce((select sum(pa.amount_paise) from payment_allocations pa where pa.payment_id = "supplier_payments"."id" and pa.is_advance_adjustment = true), 0)`.mapWith(
+    Number,
+  );
+
+const adjVoucherAlias = alias(vouchers, 'payment_advance_adj_voucher');
+
 const summaryColumns = {
   payment: supplierPayments,
   partyCode: parties.code,
   partyName: parties.name,
   voucherNumber: vouchers.number,
+  advanceAdjustedPaise: paymentAdvanceAdjustedPaise,
 };
 
 async function loadPaymentAttachmentCounts(
@@ -272,12 +365,14 @@ const toSummary = ({
   partyCode,
   partyName,
   voucherNumber,
+  advanceAdjustedPaise = 0,
   attachmentCount = 0,
 }: {
   payment: typeof supplierPayments.$inferSelect;
   partyCode: string;
   partyName: string;
   voucherNumber: string | null;
+  advanceAdjustedPaise?: number;
   attachmentCount?: number;
 }): PaymentSummary => ({
   id: payment.id,
@@ -290,6 +385,10 @@ const toSummary = ({
   chequeDate: payment.chequeDate,
   attachmentCount,
   amountPaise: payment.amountPaise,
+  billPaymentPaise: payment.amountPaise - payment.advancePaise,
+  advancePaise: payment.advancePaise,
+  advanceAdjustedPaise,
+  advanceRemainingPaise: paymentAdvanceRemaining(payment.advancePaise, advanceAdjustedPaise),
   voucher: { id: payment.voucherId, number: voucherNumber },
 });
 
@@ -302,7 +401,13 @@ export async function loadPayment(tx: Transaction, paymentId: string): Promise<P
     .innerJoin(ledgers, eq(ledgers.id, supplierPayments.paidFromLedgerId))
     .where(eq(supplierPayments.id, paymentId));
   if (!row) return null;
-  const [allocations, attachmentCounts] = await Promise.all([
+  const [[advanceLedger], allocations, adjustmentRows, attachmentCounts] = await Promise.all([
+    row.payment.advanceLedgerId
+      ? tx
+          .select({ name: ledgers.name })
+          .from(ledgers)
+          .where(eq(ledgers.id, row.payment.advanceLedgerId))
+      : Promise.resolve([]),
     tx
       .select({
         billId: paymentAllocations.billId,
@@ -313,18 +418,70 @@ export async function loadPayment(tx: Transaction, paymentId: string): Promise<P
       })
       .from(paymentAllocations)
       .innerJoin(bills, eq(bills.id, paymentAllocations.billId))
-      .where(eq(paymentAllocations.paymentId, paymentId))
+      .where(
+        and(
+          eq(paymentAllocations.paymentId, paymentId),
+          eq(paymentAllocations.isAdvanceAdjustment, false),
+        ),
+      )
       .orderBy(asc(bills.dueDate), asc(bills.invoiceDate)),
+    tx
+      .select({
+        id: paymentAllocations.id,
+        billId: paymentAllocations.billId,
+        amountPaise: paymentAllocations.amountPaise,
+        adjustmentDate: paymentAllocations.adjustmentDate,
+        supplierInvoiceNumber: bills.supplierInvoiceNumber,
+        invoiceDate: bills.invoiceDate,
+        billTotalPaise: bills.totalPaise,
+        voucherId: paymentAllocations.voucherId,
+        voucherNumber: adjVoucherAlias.number,
+      })
+      .from(paymentAllocations)
+      .innerJoin(bills, eq(bills.id, paymentAllocations.billId))
+      .leftJoin(adjVoucherAlias, eq(adjVoucherAlias.id, paymentAllocations.voucherId))
+      .where(
+        and(
+          eq(paymentAllocations.paymentId, paymentId),
+          eq(paymentAllocations.isAdvanceAdjustment, true),
+        ),
+      )
+      .orderBy(asc(paymentAllocations.adjustmentDate), asc(paymentAllocations.allocatedAt)),
     loadPaymentAttachmentCounts(tx, [paymentId]),
   ]);
+  const advanceAdjustments: PaymentAdvanceAdjustment[] = adjustmentRows.map((adj) => ({
+    id: adj.id,
+    billId: adj.billId,
+    amountPaise: adj.amountPaise,
+    adjustmentDate: adj.adjustmentDate ?? row.payment.paymentDate,
+    supplierInvoiceNumber: adj.supplierInvoiceNumber,
+    invoiceDate: adj.invoiceDate,
+    billTotalPaise: adj.billTotalPaise,
+    voucher: { id: adj.voucherId ?? row.payment.voucherId, number: adj.voucherNumber ?? null },
+  }));
   return {
     ...toSummary({ ...row, attachmentCount: attachmentCounts.get(paymentId) ?? 0 }),
     paidFromLedgerId: row.payment.paidFromLedgerId,
     paidFromLedgerName: row.paidFromLedgerName,
+    advanceLedgerId: row.payment.advanceLedgerId,
+    advanceLedgerName: advanceLedger?.name ?? null,
     narration: row.payment.narration,
     createdAt: row.payment.createdAt.toISOString(),
     allocations,
+    advanceAdjustments,
   };
+}
+
+function defaultPaymentNarration(
+  partyName: string,
+  settledNumbers: string[],
+  advancePaise: number,
+): string {
+  if (settledNumbers.length === 0) {
+    return `Advance payment to ${partyName} (${formatPaise(advancePaise)})`;
+  }
+  const against = `Paid ${partyName} against ${settledNumbers.join(', ')}`;
+  return advancePaise > 0 ? `${against} + ${formatPaise(advancePaise)} advance` : against;
 }
 
 export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRouteOptions) {
@@ -343,23 +500,31 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
     throw error;
   };
 
-  app.get('/c/:companyId/payments', allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, async (tx) => {
+  app.get('/c/:companyId/payments', allowed('view'), async (request) => {
+    const query = listPaymentsQuery.safeParse(request.query);
+    const partyId = query.success ? query.data.partyId : undefined;
+    const unadjustedAdvanceOnly =
+      query.success && query.data.unadjustedAdvanceOnly === 'true';
+    return withCompany(db, request.company!.id, async (tx) => {
       const rows = await tx
         .select(summaryColumns)
         .from(supplierPayments)
         .innerJoin(parties, eq(parties.id, supplierPayments.partyId))
         .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
+        .where(partyId ? eq(supplierPayments.partyId, partyId) : undefined)
         .orderBy(desc(supplierPayments.paymentDate), desc(supplierPayments.createdAt));
       const attachmentCounts = await loadPaymentAttachmentCounts(
         tx,
         rows.map((row) => row.payment.id),
       );
-      return rows.map((row) =>
+      const summaries = rows.map((row) =>
         toSummary({ ...row, attachmentCount: attachmentCounts.get(row.payment.id) ?? 0 }),
       );
-    }),
-  );
+      return unadjustedAdvanceOnly
+        ? summaries.filter((payment) => (payment.advanceRemainingPaise ?? 0) > 0)
+        : summaries;
+    });
+  });
 
   /** Every posted bill with something still to pay, for the payables view. */
   app.get('/c/:companyId/payables', allowed('view'), async (request) =>
@@ -493,8 +658,20 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
         }
         if (Object.keys(errors).length > 0) throw invalid(errors);
 
+        const advancePaise = input.advancePaise ?? 0;
+        const advanceLedgerId =
+          advancePaise > 0
+            ? await resolveSupplierAdvanceLedgerInTx(
+                tx,
+                companyId,
+                input.advanceLedgerId,
+                input.paidFromLedgerId,
+              )
+            : null;
+
         const allocations = input.allocations.filter((allocation) => allocation.amountPaise > 0);
-        const amountPaise = paymentTotal(allocations);
+        const billPaymentPaise = paymentTotal(allocations);
+        const amountPaise = paymentGrandTotal(allocations, advancePaise);
         const settled = allocations.map((allocation) =>
           open.find((bill) => bill.billId === allocation.billId)!,
         );
@@ -507,14 +684,21 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
           voucherDate: input.paymentDate,
           narration:
             input.narration ||
-            `Paid ${partyLabel(party!)} against ${settled.map((bill) => bill.supplierInvoiceNumber).join(', ')}`,
+            defaultPaymentNarration(
+              partyLabel(party!),
+              settled.map((bill) => bill.supplierInvoiceNumber),
+              advancePaise,
+            ),
           createdBy: actor.id,
         });
         await insertLines(
           tx,
           companyId,
           voucherId,
-          paymentPostingLines({ ...input, allocations }, open),
+          paymentPostingLines(
+            { ...input, allocations, advancePaise, advanceLedgerId },
+            open,
+          ),
         );
         const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
         const number = await postDraft(tx, draft!, actor, { number: '' });
@@ -532,26 +716,36 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
           paidFromLedgerId: input.paidFromLedgerId,
           narration: input.narration,
           amountPaise,
+          advancePaise,
+          advanceLedgerId,
           voucherId,
           createdBy: actor.id,
         });
-        await tx.insert(paymentAllocations).values(
-          allocations.map((allocation) => ({
-            id: uuidv7(),
-            companyId,
-            paymentId: id,
-            billId: allocation.billId,
-            amountPaise: allocation.amountPaise,
-          })),
-        );
+        if (allocations.length > 0) {
+          await tx.insert(paymentAllocations).values(
+            allocations.map((allocation) => ({
+              id: uuidv7(),
+              companyId,
+              paymentId: id,
+              billId: allocation.billId,
+              amountPaise: allocation.amountPaise,
+            })),
+          );
+        }
         const how = `${paymentModeLabel(input.mode)}${input.reference ? ` ${input.reference}` : ''}${input.bankReference ? ` (bank ref ${input.bankReference})` : ''}`;
+        const advanceNote =
+          advancePaise > 0
+            ? billPaymentPaise > 0
+              ? ` (${formatPaise(billPaymentPaise)} bills + ${formatPaise(advancePaise)} advance)`
+              : ` (advance payment)`
+            : '';
         await recordAudit(tx, {
           companyId,
           entityType: 'payment',
           entityId: id,
           action: 'create',
           actor,
-          summary: `Paid ${formatPaise(amountPaise)} by ${how} as voucher ${number}`,
+          summary: `Paid ${formatPaise(amountPaise)} by ${how} as voucher ${number}${advanceNote}`,
         });
         for (const [index, bill] of settled.entries()) {
           const paid = allocations[index]!.amountPaise;
@@ -580,6 +774,157 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
         return warnings.length > 0 ? { ...loaded, warnings } : loaded;
       });
       return reply.code(201).send(payment);
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  /**
+   * Adjusts an existing supplier payment's remaining advance balance against future open bills,
+   * posting a journal voucher that debits the bill payable ledger(s) and credits the supplier's
+   * advance asset ledger.
+   */
+  app.post('/c/:companyId/payments/:paymentId/adjust-advance', allowed('post'), async (request, reply) => {
+    const params = paymentParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    const adjInput = parseAdvanceAdjustment(request.body);
+    try {
+      const updated = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(supplierPayments)
+          .where(eq(supplierPayments.id, params.data.paymentId))
+          .for('update');
+        if (!current) throw new PaymentError(404, NOT_FOUND);
+        if (current.advancePaise <= 0) {
+          throw conflict('This payment does not have an advance balance.');
+        }
+
+        const [existingSum] = await tx
+          .select({
+            adjustedPaise:
+              sql<number>`coalesce(sum(${paymentAllocations.amountPaise}), 0)`.mapWith(Number),
+          })
+          .from(paymentAllocations)
+          .where(
+            and(
+              eq(paymentAllocations.paymentId, current.id),
+              eq(paymentAllocations.isAdvanceAdjustment, true),
+            ),
+          );
+        const remainingAdvancePaise = paymentAdvanceRemaining(
+          current.advancePaise,
+          existingSum?.adjustedPaise ?? 0,
+        );
+        if (remainingAdvancePaise <= 0) {
+          throw conflict('The advance balance on this payment is already fully adjusted.');
+        }
+
+        const open = await openBills(tx, eq(bills.partyId, current.partyId), true);
+        const errors = validatePaymentAdvanceAdjustment(
+          adjInput,
+          remainingAdvancePaise,
+          open.filter((bill) => bill.outstandingPaise > 0),
+        );
+        if (Object.keys(errors).length > 0) throw invalid(errors);
+
+        const allocations = adjInput.allocations.filter((allocation) => allocation.amountPaise > 0);
+        const settled = allocations.map((allocation) =>
+          open.find((bill) => bill.billId === allocation.billId)!,
+        );
+        const adjustedTotalPaise = paymentTotal(allocations);
+
+        const [partyRow, paymentVoucherRow] = await Promise.all([
+          tx.select({ code: parties.code, name: parties.name }).from(parties).where(eq(parties.id, current.partyId)),
+          tx.select({ number: vouchers.number }).from(vouchers).where(eq(vouchers.id, current.voucherId)),
+        ]);
+        const partyName = partyRow[0]
+          ? partyLabel({ code: partyRow[0].code, name: partyRow[0].name })
+          : 'supplier';
+        const paymentVoucherNumber = paymentVoucherRow[0]?.number ?? '';
+
+        const advanceLedgerId =
+          current.advanceLedgerId ??
+          (await resolveSupplierAdvanceLedgerInTx(tx, companyId, null, current.paidFromLedgerId));
+
+        const journalVoucherId = uuidv7();
+        await tx.insert(vouchers).values({
+          id: journalVoucherId,
+          companyId,
+          type: 'journal',
+          status: 'draft',
+          voucherDate: adjInput.adjustmentDate,
+          narration:
+            adjInput.narration ||
+            `Adjusted ${formatPaise(adjustedTotalPaise)} advance from ${paymentVoucherNumber || 'payment'} for ${partyName} against ${settled.map((bill) => bill.supplierInvoiceNumber).join(', ')}`,
+          createdBy: actor.id,
+        });
+        await insertLines(
+          tx,
+          companyId,
+          journalVoucherId,
+          paymentAdvanceAdjustmentPostingLines(
+            {
+              partyId: current.partyId,
+              advanceLedgerId,
+              allocations,
+            },
+            open,
+          ),
+        );
+        const [draft] = await tx
+          .select()
+          .from(vouchers)
+          .where(eq(vouchers.id, journalVoucherId));
+        const journalNumber = await postDraft(tx, draft!, actor, { number: '' });
+
+        await tx.insert(paymentAllocations).values(
+          allocations.map((allocation) => ({
+            id: uuidv7(),
+            companyId,
+            paymentId: current.id,
+            billId: allocation.billId,
+            amountPaise: allocation.amountPaise,
+            isAdvanceAdjustment: true,
+            adjustmentDate: adjInput.adjustmentDate,
+            voucherId: journalVoucherId,
+          })),
+        );
+
+        const newRemaining = paymentAdvanceRemaining(
+          current.advancePaise,
+          (existingSum?.adjustedPaise ?? 0) + adjustedTotalPaise,
+        );
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'payment',
+          entityId: current.id,
+          action: 'edit',
+          actor,
+          summary: `Adjusted ${formatPaise(adjustedTotalPaise)} advance against ${settled.map((bill) => bill.supplierInvoiceNumber).join(', ')} (voucher ${journalNumber}); ${
+            newRemaining > 0 ? `${formatPaise(newRemaining)} advance remaining` : 'advance fully adjusted'
+          }`,
+        });
+        for (const [index, bill] of settled.entries()) {
+          const applied = allocations[index]!.amountPaise;
+          const billRemaining = bill.outstandingPaise - applied;
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'bill',
+            entityId: bill.billId,
+            action: 'pay',
+            actor,
+            summary: `${formatPaise(applied)} adjusted from advance ${paymentVoucherNumber || current.id} (voucher ${journalNumber}); ${
+              billRemaining > 0 ? `${formatPaise(billRemaining)} still payable` : 'fully paid'
+            }`,
+          });
+        }
+
+        return (await loadPayment(tx, current.id))!;
+      });
+      return reply.code(200).send(updated);
     } catch (error) {
       return fail(reply, error);
     }

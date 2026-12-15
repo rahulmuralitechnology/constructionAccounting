@@ -100,7 +100,6 @@ test.describe('F2.03 Duplicate warnings', () => {
     const warning = appPage.getByRole('alert', { name: 'Possible duplicate' });
 
     // Same business written differently.
-    await appPage.getByLabel('Contact code').fill('SUP-002');
     await appPage.getByLabel('Contact name').fill('M/s. Shree Cement Traders');
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(warning).toContainText(`SUP-001 · ${existing.name} (similar name)`);
@@ -131,7 +130,6 @@ test.describe('F2.03 Duplicate warnings', () => {
 
     // An unrelated party is created without a warning.
     await newParty(appPage, company);
-    await appPage.getByLabel('Contact code').fill('SUP-003');
     await appPage.getByLabel('Contact name').fill('Ganesh Steel');
     await appPage.getByRole('button', { name: 'Create party' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Ganesh Steel' })).toBeVisible();

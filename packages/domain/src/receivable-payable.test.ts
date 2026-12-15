@@ -8,6 +8,7 @@ import {
   buildReceivablePayableSummary,
   filterClientReceivables,
   filterPartyPayables,
+  isWithinDateRange,
 } from './receivable-payable';
 
 const makeParty = (overrides: Partial<Party> & Pick<Party, 'id' | 'code' | 'name' | 'type'>): Party => ({
@@ -375,5 +376,274 @@ describe('buildReceivablePayableSummary', () => {
         (p) => p.partyId,
       ),
     ).toEqual([supplier.id]);
+  });
+
+  it('checks inclusive date range boundaries in isWithinDateRange', () => {
+    expect(isWithinDateRange('2026-10-15')).toBe(true);
+    expect(isWithinDateRange('2026-10-15', null)).toBe(true);
+    expect(isWithinDateRange('2026-10-15', { from: null, to: null })).toBe(true);
+    expect(isWithinDateRange('2026-10-15', { from: '2026-10-15' })).toBe(true);
+    expect(isWithinDateRange('2026-10-14', { from: '2026-10-15' })).toBe(false);
+    expect(isWithinDateRange('2026-10-15', { to: '2026-10-15' })).toBe(true);
+    expect(isWithinDateRange('2026-10-16', { to: '2026-10-15' })).toBe(false);
+    expect(
+      isWithinDateRange('2026-10-15', { from: '2026-10-01', to: '2026-10-31' }),
+    ).toBe(true);
+    expect(
+      isWithinDateRange('2026-10-01', { from: '2026-10-01', to: '2026-10-31' }),
+    ).toBe(true);
+    expect(
+      isWithinDateRange('2026-10-31', { from: '2026-10-01', to: '2026-10-31' }),
+    ).toBe(true);
+    expect(
+      isWithinDateRange('2026-09-30', { from: '2026-10-01', to: '2026-10-31' }),
+    ).toBe(false);
+    expect(
+      isWithinDateRange('2026-11-01', { from: '2026-10-01', to: '2026-10-31' }),
+    ).toBe(false);
+  });
+
+  it('filters receivables by receivableDateRange without affecting payables', () => {
+    const summary = buildReceivablePayableSummary({
+      parties: [clientA, clientB, supplier],
+      invoices: [
+        makeInvoice({
+          id: 'inv-sep',
+          invoiceNumber: 'INV-SEP',
+          partyId: clientA.id,
+          invoiceDate: '2026-09-25',
+          dueDate: '2026-10-10',
+          totalPaise: 1_000_000,
+          receivedPaise: 200_000,
+          retentionPaise: 100_000,
+        }),
+        makeInvoice({
+          id: 'inv-oct',
+          invoiceNumber: 'INV-OCT',
+          partyId: clientA.id,
+          invoiceDate: '2026-10-15',
+          dueDate: '2026-10-30',
+          totalPaise: 2_000_000,
+          receivedPaise: 500_000,
+          retentionPaise: 200_000,
+        }),
+        makeInvoice({
+          id: 'inv-nov',
+          invoiceNumber: 'INV-NOV',
+          partyId: clientB.id,
+          invoiceDate: '2026-11-20',
+          dueDate: '2026-12-10',
+          totalPaise: 3_000_000,
+        }),
+      ],
+      payables: [
+        makeBill({
+          billId: 'b-outside',
+          partyId: supplier.id,
+          partyName: 'SUP-001 · Shree Cement Co',
+          partyType: 'supplier',
+          invoiceDate: '2026-09-01',
+          dueDate: '2026-10-01',
+          outstandingPaise: 4_000_000,
+        }),
+      ],
+      payableClaims: [],
+      receipts: [
+        makeReceipt({
+          id: 'rcp-sep',
+          partyId: clientA.id,
+          receiptDate: '2026-09-28',
+          unallocatedPaise: 300_000,
+        }),
+        makeReceipt({
+          id: 'rcp-oct',
+          partyId: clientA.id,
+          receiptDate: '2026-10-20',
+          unallocatedPaise: 150_000,
+        }),
+      ],
+      asOf,
+      receivableDateRange: { from: '2026-10-01', to: '2026-10-31' },
+    });
+
+    expect(summary.receivables.totalPaise).toBe(1_300_000);
+    expect(summary.receivables.overduePaise).toBe(1_300_000);
+    expect(summary.receivables.retentionHeldPaise).toBe(200_000);
+    expect(summary.receivables.unallocatedReceiptsPaise).toBe(150_000);
+    expect(summary.receivables.openInvoiceCount).toBe(1);
+    expect(summary.receivables.clientsWithDuesCount).toBe(1);
+    expect(summary.receivables.openInvoices.map((inv) => inv.invoiceNumber)).toEqual(['INV-OCT']);
+
+    const rowA = summary.receivables.clients.find((c) => c.partyId === clientA.id)!;
+    expect(rowA.totalBilledPaise).toBe(2_000_000);
+    expect(rowA.receivedPaise).toBe(500_000);
+    expect(rowA.receivablePaise).toBe(1_300_000);
+    expect(rowA.openInvoiceCount).toBe(1);
+    expect(rowA.invoices.map((inv) => inv.invoiceNumber)).toEqual(['INV-OCT']);
+
+    const rowB = summary.receivables.clients.find((c) => c.partyId === clientB.id)!;
+    expect(rowB.receivablePaise).toBe(0);
+    expect(rowB.openInvoiceCount).toBe(0);
+
+    // Payables are unaffected by receivableDateRange
+    expect(summary.payables.totalPaise).toBe(4_000_000);
+    expect(summary.payables.openItemCount).toBe(1);
+  });
+
+  it('filters payables by payableDateRange without affecting receivables', () => {
+    const summary = buildReceivablePayableSummary({
+      parties: [clientA, labour, supplier, employee],
+      invoices: [
+        makeInvoice({
+          id: 'inv-outside',
+          invoiceNumber: 'INV-OUT',
+          partyId: clientA.id,
+          invoiceDate: '2026-09-01',
+          dueDate: '2026-10-01',
+          totalPaise: 900_000,
+        }),
+      ],
+      payables: [
+        makeBill({
+          billId: 'b-sep',
+          partyId: labour.id,
+          partyName: 'LAB-001 · Shankar Labour Gang',
+          partyType: 'labour_contractor',
+          supplierInvoiceNumber: 'LAB-SEP',
+          invoiceDate: '2026-09-15',
+          dueDate: '2026-10-05',
+          outstandingPaise: 1_000_000,
+        }),
+        makeBill({
+          billId: 'b-oct',
+          partyId: supplier.id,
+          partyName: 'SUP-001 · Shree Cement Co',
+          partyType: 'supplier',
+          supplierInvoiceNumber: 'SUP-OCT',
+          invoiceDate: '2026-10-15',
+          dueDate: '2026-11-01',
+          outstandingPaise: 2_500_000,
+        }),
+      ],
+      payableClaims: [
+        makeClaim({
+          claimId: 'clm-oct',
+          claimNumber: 'CLM-OCT',
+          employeeId: employee.id,
+          toDate: '2026-10-25',
+          payablePaise: 600_000,
+        }),
+        makeClaim({
+          claimId: 'clm-nov',
+          claimNumber: 'CLM-NOV',
+          employeeId: employee.id,
+          toDate: '2026-11-20',
+          payablePaise: 800_000,
+        }),
+      ],
+      asOf,
+      payableDateRange: { from: '2026-10-01', to: '2026-10-31' },
+    });
+
+    expect(summary.payables.totalPaise).toBe(3_100_000);
+    expect(summary.payables.overduePaise).toBe(2_500_000);
+    expect(summary.payables.billPayablePaise).toBe(2_500_000);
+    expect(summary.payables.claimPayablePaise).toBe(600_000);
+    expect(summary.payables.openItemCount).toBe(2);
+    expect(summary.payables.partiesWithDuesCount).toBe(2);
+    expect(summary.payables.byCategory.map((c) => [c.partyType, c.payablePaise])).toEqual([
+      ['supplier', 2_500_000],
+      ['employee', 600_000],
+    ]);
+    expect(summary.payables.openItems.map((i) => i.documentNumber)).toEqual([
+      'SUP-OCT',
+      'CLM-OCT',
+    ]);
+
+    const empRow = summary.payables.parties.find((p) => p.partyId === employee.id)!;
+    expect(empRow.openItemCount).toBe(1);
+    expect(empRow.payablePaise).toBe(600_000);
+    expect(empRow.items.map((i) => i.documentNumber)).toEqual(['CLM-OCT']);
+
+    const labRow = summary.payables.parties.find((p) => p.partyId === labour.id)!;
+    expect(labRow.openItemCount).toBe(0);
+    expect(labRow.payablePaise).toBe(0);
+
+    // Receivables are unaffected by payableDateRange
+    expect(summary.receivables.totalPaise).toBe(900_000);
+    expect(summary.receivables.openInvoiceCount).toBe(1);
+  });
+
+  it('combines date range filtering with client/party search, mode, and category filters', () => {
+    const summary = buildReceivablePayableSummary({
+      parties: [clientA, clientB, labour, supplier],
+      invoices: [
+        makeInvoice({
+          id: 'inv-a-in',
+          invoiceNumber: 'INV-A1',
+          partyId: clientA.id,
+          invoiceDate: '2026-10-10',
+          dueDate: '2026-11-01',
+          totalPaise: 1_000_000,
+        }),
+        makeInvoice({
+          id: 'inv-b-out',
+          invoiceNumber: 'INV-B1',
+          partyId: clientB.id,
+          invoiceDate: '2026-09-10',
+          dueDate: '2026-10-01',
+          totalPaise: 2_000_000,
+        }),
+      ],
+      payables: [
+        makeBill({
+          billId: 'b-lab-in',
+          partyId: labour.id,
+          partyName: 'LAB-001 · Shankar Labour Gang',
+          partyType: 'labour_contractor',
+          invoiceDate: '2026-10-12',
+          dueDate: '2026-11-01',
+          outstandingPaise: 1_500_000,
+        }),
+        makeBill({
+          billId: 'b-sup-in',
+          partyId: supplier.id,
+          partyName: 'SUP-001 · Shree Cement Co',
+          partyType: 'supplier',
+          invoiceDate: '2026-10-18',
+          dueDate: '2026-12-01',
+          outstandingPaise: 2_000_000,
+        }),
+      ],
+      payableClaims: [],
+      asOf,
+      receivableDateRange: { from: '2026-10-01', to: '2026-10-31' },
+      payableDateRange: { from: '2026-10-01', to: '2026-10-31' },
+    });
+
+    const matchedClients = filterClientReceivables(summary.receivables.clients, {
+      mode: 'with_balance',
+      search: 'apex',
+    });
+    expect(matchedClients.map((c) => c.partyId)).toEqual([clientA.id]);
+    expect(
+      filterClientReceivables(summary.receivables.clients, {
+        mode: 'with_balance',
+        search: 'zenith',
+      }),
+    ).toHaveLength(0);
+
+    const matchedPayables = filterPartyPayables(summary.payables.parties, {
+      mode: 'overdue',
+      partyType: 'labour_contractor',
+      search: 'shankar',
+    });
+    expect(matchedPayables.map((p) => p.partyId)).toEqual([labour.id]);
+    expect(
+      filterPartyPayables(summary.payables.parties, {
+        mode: 'overdue',
+        partyType: 'supplier',
+      }),
+    ).toHaveLength(0);
   });
 });

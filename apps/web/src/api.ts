@@ -61,6 +61,7 @@ import type {
   PayableBill,
   PayableClaim,
   Payment,
+  PaymentAdvanceAdjustmentInput,
   PaymentInput,
   PaymentSummary,
   PettyCashEntry,
@@ -205,6 +206,7 @@ import type {
   DocumentContent,
   DocumentUpload,
   Party,
+  PartyCreateInput,
   PartyDuplicate,
   PartyInput,
   PartyLedger,
@@ -980,7 +982,7 @@ export const getParty = (companyId: string, partyId: string) =>
 export const getPartyHistory = (companyId: string, partyId: string) =>
   call<AuditEntry[]>({ method: 'GET', path: `${partyPath(companyId, partyId)}/history` });
 
-export const createParty = (companyId: string, input: PartyInput, allowDuplicate = false) =>
+export const createParty = (companyId: string, input: PartyCreateInput, allowDuplicate = false) =>
   call<Party>({
     method: 'POST',
     path: `${companyPath(companyId)}/parties`,
@@ -1108,8 +1110,19 @@ export const listPayableRetention = (companyId: string) =>
 
 const paymentsPath = (companyId: string) => `${companyPath(companyId)}/payments`;
 
-export const listPayments = (companyId: string) =>
-  call<PaymentSummary[]>({ method: 'GET', path: paymentsPath(companyId) });
+export const listPayments = (
+  companyId: string,
+  filter?: { partyId?: string; unadjustedAdvanceOnly?: boolean },
+) => {
+  const params = new URLSearchParams();
+  if (filter?.partyId) params.set('partyId', filter.partyId);
+  if (filter?.unadjustedAdvanceOnly) params.set('unadjustedAdvanceOnly', 'true');
+  const qs = params.toString();
+  return call<PaymentSummary[]>({
+    method: 'GET',
+    path: `${paymentsPath(companyId)}${qs ? `?${qs}` : ''}`,
+  });
+};
 
 export const getPayment = (companyId: string, paymentId: string) =>
   call<Payment>({
@@ -1135,6 +1148,17 @@ export const listPayables = (companyId: string) =>
 
 export const createPayment = (companyId: string, input: PaymentInput) =>
   call<Payment>({ method: 'POST', path: paymentsPath(companyId), body: input });
+
+export const adjustPaymentAdvance = (
+  companyId: string,
+  paymentId: string,
+  input: PaymentAdvanceAdjustmentInput,
+) =>
+  call<Payment>({
+    method: 'POST',
+    path: `${paymentPath(companyId, paymentId)}/adjust-advance`,
+    body: input,
+  });
 
 const paymentPath = (companyId: string, paymentId: string) =>
   `${paymentsPath(companyId)}/${encodeURIComponent(paymentId)}`;

@@ -27,6 +27,8 @@ import {
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
+  currentPeriod,
+  defaultOpeningBalanceType,
   describeDuplicate,
   diffRecords,
   duplicatePartyMessage,
@@ -34,23 +36,33 @@ import {
   employeeGradeLabel,
   EMPTY_PARTY,
   findPartyDuplicates,
+  formatPaise,
   formatPartyField,
   normalizePartyInput,
+  PARTY_CODE_PREFIX,
   PARTY_FIELD_LABELS,
   taxCodeLabel,
+  todayInIndia,
   validateParty,
+  validatePartyOpeningBalance,
   type Displayable,
+  type OpeningBalanceType,
   type Party,
   type PartyField,
   type PartyInput,
   type PartyLedger,
+  type PartyType,
   type PermissionAction,
+  type VoucherLineInput,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
+import { ensureStarterLedgerInTx, findOrCreateOpeningEquityLedgerInTx } from '../chart/chart';
+import { listFinancialYears } from '../financial-years/years';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 import { checkDefaultTdsSectionRefInTx } from '../tax/tds';
+import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface PartyRouteOptions {
   db: Database;
@@ -76,6 +88,8 @@ const partyBody = z.object({
   gradeId: z.string().max(100).nullable().optional(),
   defaultTaxCodeId: z.string().max(100).nullable().optional(),
   defaultTdsSection: z.string().max(40).nullable().optional(),
+  openingBalancePaise: z.unknown().optional(),
+  openingBalanceType: z.string().max(20).optional(),
   /** Set once the user has reviewed the possible duplicates and wants to save anyway. */
   allowDuplicate: z.boolean().default(false),
 });
@@ -204,14 +218,46 @@ export class PartyError extends Error {
   }
 }
 
-function validatedParty(body: unknown): { input: PartyInput; allowDuplicate: boolean } {
+function validatedParty(
+  body: unknown,
+  options: { validateOpeningBalance?: boolean } = {},
+): {
+  input: PartyInput;
+  allowDuplicate: boolean;
+  openingBalancePaise: number;
+  openingBalanceType: OpeningBalanceType;
+} {
   const parsed = partyBody.safeParse(body);
-  const { allowDuplicate, ...fields } = parsed.success
-    ? parsed.data
-    : { ...EMPTY_PARTY, type: '', allowDuplicate: false };
+  const { allowDuplicate, openingBalancePaise: rawOpeningAmount, openingBalanceType: rawOpeningType, ...fields } =
+    parsed.success
+      ? parsed.data
+      : {
+          ...EMPTY_PARTY,
+          type: '',
+          allowDuplicate: false,
+          openingBalancePaise: undefined,
+          openingBalanceType: undefined,
+        };
+  const openingBalancePaise =
+    rawOpeningAmount === undefined ? 0 : typeof rawOpeningAmount === 'number' ? rawOpeningAmount : Number.NaN;
   const input = normalizePartyInput(fields as PartyInput);
-  const fieldErrors = validateParty(input);
-  if (Object.keys(fieldErrors).length === 0) return { input, allowDuplicate };
+  const fieldErrors: Record<string, string> = { ...validateParty(input) };
+  if (options.validateOpeningBalance) {
+    Object.assign(
+      fieldErrors,
+      validatePartyOpeningBalance({
+        openingBalancePaise,
+        openingBalanceType: rawOpeningType as OpeningBalanceType | undefined,
+      }),
+    );
+  }
+  const openingBalanceType: OpeningBalanceType =
+    rawOpeningType === 'debit' || rawOpeningType === 'credit'
+      ? rawOpeningType
+      : defaultOpeningBalanceType(input.type);
+  if (Object.keys(fieldErrors).length === 0) {
+    return { input, allowDuplicate, openingBalancePaise, openingBalanceType };
+  }
   throw new PartyError(400, {
     code: 'VALIDATION_FAILED',
     message: 'Check the highlighted fields.',
@@ -230,9 +276,125 @@ function partyCodeConflict(code: string) {
 
 function sendConflict(reply: FastifyReply, error: unknown, code: string) {
   if (error instanceof PartyError) return reply.code(error.status).send(error.body);
+  if (error instanceof PostingError) {
+    return reply.code(error.status).send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+  }
   if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
-  const conflict = partyCodeConflict(code);
+  const conflict = code
+    ? partyCodeConflict(code)
+    : new PartyError(409, {
+        code: 'CONFLICT',
+        message: 'A contact with this code already exists. Please try again.',
+      });
   return reply.code(conflict.status).send(conflict.body);
+}
+
+/** Generates the next unique sequential party code (e.g. SUP-001, CLI-001) for `type`. */
+async function generatePartyCodeInTx(tx: Transaction, type: PartyType): Promise<string> {
+  const prefix = PARTY_CODE_PREFIX[type] ?? 'PTY';
+  const existingRows = await tx.select({ code: parties.code }).from(parties);
+  const used = new Set(existingRows.map((row) => row.code.toUpperCase()));
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`);
+  let maxSeq = 0;
+  for (const code of used) {
+    const match = pattern.exec(code);
+    if (!match) continue;
+    const seq = Number.parseInt(match[1]!, 10);
+    if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+  }
+  let next = maxSeq + 1;
+  while (true) {
+    const candidate = `${prefix}-${String(next).padStart(3, '0')}`;
+    if (candidate.length <= 20 && !used.has(candidate)) {
+      return candidate;
+    }
+    next++;
+  }
+}
+
+async function resolveOpeningBalanceDateInTx(tx: Transaction): Promise<string> {
+  const years = await listFinancialYears(tx);
+  const openYears = years.filter((year) => year.status === 'open');
+  if (openYears.length === 0) {
+    throw new PartyError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'No open accounting period is available to record an opening balance.',
+      fieldErrors: {
+        openingBalancePaise: 'No open accounting period is available to record an opening balance.',
+      },
+    });
+  }
+  const today = todayInIndia();
+  const current = currentPeriod(openYears, today);
+  const targetYear = current?.year ?? openYears[0]!;
+  if (targetYear.periods[0]?.status === 'open') {
+    return targetYear.startDate;
+  }
+  if (current?.period?.status === 'open') {
+    return today;
+  }
+  const openInTarget = targetYear.periods.find((period) => period.status === 'open');
+  if (openInTarget) return openInTarget.startDate;
+  for (const year of openYears) {
+    const openPeriod = year.periods.find((period) => period.status === 'open');
+    if (openPeriod) return openPeriod.startDate;
+  }
+  throw new PartyError(400, {
+    code: 'VALIDATION_FAILED',
+    message: 'No open accounting period is available to record an opening balance.',
+    fieldErrors: {
+      openingBalancePaise: 'No open accounting period is available to record an opening balance.',
+    },
+  });
+}
+
+/** Posts a balanced journal voucher recording the contact's opening balance against Opening Balance Equity. */
+async function recordPartyOpeningBalanceInTx(
+  tx: Transaction,
+  params: {
+    companyId: string;
+    party: { id: string; name: string; type: PartyType };
+    openingBalancePaise: number;
+    openingBalanceType: OpeningBalanceType;
+    actor: AuthUser;
+  },
+): Promise<string> {
+  const { companyId, party, openingBalancePaise, openingBalanceType, actor } = params;
+  const [voucherDate, controlLedger, equityLedger] = await Promise.all([
+    resolveOpeningBalanceDateInTx(tx),
+    ensureStarterLedgerInTx(
+      tx,
+      companyId,
+      party.type === 'customer' ? 'Trade Receivables' : 'Trade Payables',
+    ),
+    findOrCreateOpeningEquityLedgerInTx(tx, companyId, actor),
+  ]);
+
+  const lines: VoucherLineInput[] =
+    openingBalanceType === 'debit'
+      ? [
+          { ledgerId: controlLedger.id, debitPaise: openingBalancePaise, creditPaise: 0, partyId: party.id },
+          { ledgerId: equityLedger.id, debitPaise: 0, creditPaise: openingBalancePaise, partyId: null },
+        ]
+      : [
+          { ledgerId: equityLedger.id, debitPaise: openingBalancePaise, creditPaise: 0, partyId: null },
+          { ledgerId: controlLedger.id, debitPaise: 0, creditPaise: openingBalancePaise, partyId: party.id },
+        ];
+
+  const voucherId = uuidv7();
+  await tx.insert(vouchers).values({
+    id: voucherId,
+    companyId,
+    type: 'journal',
+    status: 'draft',
+    voucherDate,
+    narration: `Opening balance — ${party.name}`,
+    createdBy: actor.id,
+  });
+  await insertLines(tx, companyId, voucherId, lines);
+  const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+  const attempt = { number: '' };
+  return postDraft(tx, draft!, actor, attempt, { system: true });
 }
 
 async function duplicatesOf(
@@ -353,7 +515,9 @@ export async function createPartyInTx(
   body: unknown,
   partyId?: string,
 ): Promise<Party> {
-  const { input, allowDuplicate } = validatedParty(body);
+  const { input, allowDuplicate, openingBalancePaise, openingBalanceType } = validatedParty(body, {
+    validateOpeningBalance: true,
+  });
   const [gradeLabels, taxCodeLabels, tdsCheck] = await Promise.all([
     validatePartyGrade(tx, input.gradeId),
     validatePartyTaxCode(tx, input.defaultTaxCodeId),
@@ -366,12 +530,21 @@ export async function createPartyInTx(
       fieldErrors: { defaultTdsSection: tdsCheck.error },
     });
   }
-  const normalizedInput: PartyInput = { ...input, defaultTdsSection: tdsCheck.section };
-  const [sameCode] = await tx
-    .select({ id: parties.id })
-    .from(parties)
-    .where(eq(parties.code, normalizedInput.code));
-  if (sameCode) throw partyCodeConflict(normalizedInput.code);
+  let resolvedCode = input.code;
+  if (resolvedCode) {
+    const [sameCode] = await tx
+      .select({ id: parties.id })
+      .from(parties)
+      .where(eq(parties.code, resolvedCode));
+    if (sameCode) throw partyCodeConflict(resolvedCode);
+  } else {
+    resolvedCode = await generatePartyCodeInTx(tx, input.type);
+  }
+  const normalizedInput: PartyInput = {
+    ...input,
+    code: resolvedCode,
+    defaultTdsSection: tdsCheck.section,
+  };
   const note = await checkPartyDuplicates(tx, companyId, normalizedInput, allowDuplicate);
   const [row] = await tx
     .insert(parties)
@@ -392,13 +565,29 @@ export async function createPartyInTx(
       defaultTaxCodeId: normalizedInput.defaultTaxCodeId ?? null,
     });
   }
+  const changes = partyChanges(null, normalizedInput, gradeLabels, taxCodeLabels);
+  if (openingBalancePaise > 0) {
+    const voucherNumber = await recordPartyOpeningBalanceInTx(tx, {
+      companyId,
+      party: { id: row!.id, name: row!.name, type: row!.type },
+      openingBalancePaise,
+      openingBalanceType,
+      actor,
+    });
+    changes.push({
+      field: 'openingBalance',
+      label: 'Opening balance',
+      before: null,
+      after: `${formatPaise(openingBalancePaise)} ${openingBalanceType === 'debit' ? 'Dr' : 'Cr'} (${voucherNumber})`,
+    });
+  }
   await recordAudit(tx, {
     companyId,
     entityType: 'party',
     entityId: row!.id,
     action: 'create',
     actor,
-    changes: partyChanges(null, normalizedInput, gradeLabels, taxCodeLabels),
+    changes,
     summary: note,
   });
   return toParty(row!, companyId, {
@@ -453,7 +642,11 @@ export async function updatePartyInTx(
       });
     }
   }
-  const normalizedInput: PartyInput = { ...input, defaultTdsSection: tdsCheck.section };
+  const normalizedInput: PartyInput = {
+    ...input,
+    code: input.code || current.code,
+    defaultTdsSection: tdsCheck.section,
+  };
   const changes = partyChanges(currentParty, normalizedInput, gradeLabels, taxCodeLabels);
   if (changes.length === 0) return currentParty;
   const [sameCode] = await tx
@@ -782,7 +975,7 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
     const companyId = request.company!.id;
     let code = '';
     try {
-      code = validatedParty(request.body).input.code;
+      code = validatedParty(request.body, { validateOpeningBalance: true }).input.code;
       const created = await withCompany(db, companyId, (tx) =>
         createPartyInTx(tx, companyId, request.auth!.user, request.body),
       );

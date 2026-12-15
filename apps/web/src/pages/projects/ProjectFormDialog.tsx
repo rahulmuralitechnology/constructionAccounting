@@ -164,7 +164,6 @@ function ProjectFormContent({
 }) {
   const isEdit = Boolean(project);
 
-  const [code, setCode] = useState(project?.code ?? '');
   const [name, setName] = useState(project?.name ?? '');
   const [status, setStatus] = useState<ProjectStatus>(project?.status ?? 'active');
   const [client, setClient] = useState<Party | null>(
@@ -253,7 +252,6 @@ function ProjectFormContent({
     }
 
     const input: ProjectInput = {
-      code,
       name,
       status,
       clientId: client?.id ?? null,
@@ -314,24 +312,12 @@ function ProjectFormContent({
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
 
           <Grid container spacing={2}>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <TextField
-                label="Project code"
-                name="code"
-                required
-                autoFocus={!isEdit}
-                fullWidth
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                error={Boolean(errors.code)}
-                helperText={errors.code ?? 'For example PUNE-T1'}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 5 }}>
+            <Grid size={{ xs: 12, sm: 9 }}>
               <TextField
                 label="Project name"
                 name="name"
                 required
+                autoFocus={!isEdit}
                 fullWidth
                 value={name}
                 onChange={(event) => setName(event.target.value)}

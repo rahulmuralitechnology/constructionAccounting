@@ -1,6 +1,6 @@
 import type { IsoDate } from './financial-year';
 import { formatPaise } from './money';
-import type { VoucherLineInput } from './voucher';
+import { MAX_LINE_PAISE, type VoucherLineInput } from './voucher';
 
 export const PAYMENT_MODES = [
   { value: 'bank_transfer', label: 'Bank transfer', reference: 'UTR / reference number' },
@@ -38,12 +38,33 @@ export interface PaymentInput {
   paidFromLedgerId: string;
   narration: string;
   allocations: PaymentAllocationInput[];
+  /** Manual additional advance payment in paise (kept unallocated for future bills). */
+  advancePaise?: number;
+  /** Asset ledger debited for the additional advance (auto-resolved if omitted). */
+  advanceLedgerId?: string | null;
 }
 
 export interface PaymentAllocation extends PaymentAllocationInput {
   supplierInvoiceNumber: string;
   invoiceDate: IsoDate;
   billTotalPaise: number;
+}
+
+export interface PaymentAdvanceAdjustment {
+  id: string;
+  billId: string;
+  amountPaise: number;
+  adjustmentDate: IsoDate;
+  supplierInvoiceNumber: string;
+  invoiceDate: IsoDate;
+  billTotalPaise: number;
+  voucher: { id: string; number: string | null };
+}
+
+export interface PaymentAdvanceAdjustmentInput {
+  adjustmentDate: IsoDate;
+  narration?: string;
+  allocations: PaymentAllocationInput[];
 }
 
 export interface PaymentSummary {
@@ -57,14 +78,21 @@ export interface PaymentSummary {
   chequeDate?: IsoDate | null;
   attachmentCount?: number;
   amountPaise: number;
+  billPaymentPaise?: number;
+  advancePaise?: number;
+  advanceAdjustedPaise?: number;
+  advanceRemainingPaise?: number;
   voucher: { id: string; number: string | null };
 }
 
 export interface Payment extends PaymentSummary {
   paidFromLedgerId: string;
   paidFromLedgerName: string;
+  advanceLedgerId?: string | null;
+  advanceLedgerName?: string | null;
   narration: string;
   allocations: PaymentAllocation[];
+  advanceAdjustments?: PaymentAdvanceAdjustment[];
   warnings?: string[];
   createdAt: string;
 }
@@ -79,6 +107,7 @@ export interface BillPayment {
   chequeDate?: IsoDate | null;
   voucherNumber: string | null;
   amountPaise: number;
+  isAdvanceAdjustment?: boolean;
 }
 
 /** A posted bill that can still be paid, with the payable ledger it was credited to. */
@@ -117,6 +146,20 @@ export const paymentTotal = (allocations: Pick<PaymentAllocationInput, 'amountPa
     0,
   );
 
+export const paymentAdvanceRemaining = (advancePaise: number, advanceAdjustedPaise: number) =>
+  Math.max(
+    0,
+    (Number.isSafeInteger(advancePaise) ? advancePaise : 0) -
+      (Number.isSafeInteger(advanceAdjustedPaise) ? advanceAdjustedPaise : 0),
+  );
+
+export const paymentGrandTotal = (
+  allocations: Pick<PaymentAllocationInput, 'amountPaise'>[],
+  advancePaise = 0,
+) =>
+  paymentTotal(allocations) +
+  (Number.isSafeInteger(advancePaise) && advancePaise > 0 ? advancePaise : 0);
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function isDate(value: unknown): value is IsoDate {
   if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
@@ -126,8 +169,9 @@ function isDate(value: unknown): value is IsoDate {
 }
 
 /**
- * Checks a payment against the bills it is allocated to. `open` holds the supplier's bills that
- * can still be paid; allocation errors are keyed `allocations.<index>.amountPaise`.
+ * Checks a payment against the bills it is allocated to and any optional additional advance.
+ * `open` holds the supplier's bills that can still be paid; allocation errors are keyed
+ * `allocations.<index>.amountPaise`.
  */
 export function validatePayment(
   input: PaymentInput,
@@ -137,6 +181,7 @@ export function validatePayment(
   const reference = (input.reference ?? '').trim();
   const bankReference = (input.bankReference ?? '').trim();
   const chequeDate = input.chequeDate?.trim() || null;
+  const advancePaise = input.advancePaise ?? 0;
   if (!input.partyId) errors.partyId = 'Choose the supplier.';
   if (!isDate(input.paymentDate)) errors.paymentDate = 'Enter the payment date.';
   if (!isPaymentMode(input.mode)) errors.mode = 'Choose how the payment was made.';
@@ -149,9 +194,25 @@ export function validatePayment(
   if (!input.paidFromLedgerId) errors.paidFromLedgerId = 'Choose the cash or bank ledger.';
   if (input.narration.length > 500) errors.narration = 'Use at most 500 characters.';
 
+  const validAdvance =
+    Number.isSafeInteger(advancePaise) && advancePaise >= 0 && advancePaise <= MAX_LINE_PAISE;
+  if (!validAdvance) {
+    errors.advancePaise = 'Enter a valid additional advance amount of zero or more.';
+  } else if (
+    advancePaise > 0 &&
+    input.advanceLedgerId &&
+    input.paidFromLedgerId &&
+    input.advanceLedgerId === input.paidFromLedgerId
+  ) {
+    errors.advanceLedgerId = 'Choose an advance ledger separate from the cash or bank ledger.';
+  }
+
   const allocated = input.allocations.filter((allocation) => allocation.amountPaise !== 0);
-  if (allocated.length === 0)
-    errors.allocations = 'Enter the amount paid against at least one bill.';
+  const hasAdvance = validAdvance && advancePaise > 0;
+  if (allocated.length === 0 && !hasAdvance && !errors.advancePaise) {
+    errors.allocations =
+      'Enter the amount paid against at least one bill or an additional advance amount.';
+  }
   const seen = new Set<string>();
   input.allocations.forEach((allocation, index) => {
     const key = `allocations.${index}.amountPaise`;
@@ -166,20 +227,126 @@ export function validatePayment(
     }
     seen.add(allocation.billId);
   });
+
+  if (
+    validAdvance &&
+    !errors.advancePaise &&
+    paymentGrandTotal(
+      input.allocations.filter((allocation) => allocation.amountPaise > 0),
+      advancePaise,
+    ) > MAX_LINE_PAISE
+  ) {
+    errors.advancePaise = 'Total payment exceeds the maximum allowed amount.';
+  }
   return errors;
 }
 
 /**
- * Payment voucher lines: each bill's payable ledger is debited against the supplier, and the
- * total is credited to the cash or bank ledger.
+ * Payment voucher lines: each bill's payable ledger is debited against the supplier, any
+ * additional advance is debited separately to the advance asset ledger against the supplier,
+ * and the grand total is credited to the cash or bank ledger.
  */
 export function paymentPostingLines(
-  input: Pick<PaymentInput, 'partyId' | 'paidFromLedgerId' | 'allocations'>,
+  input: Pick<
+    PaymentInput,
+    'partyId' | 'paidFromLedgerId' | 'allocations' | 'advancePaise' | 'advanceLedgerId'
+  >,
   open: Pick<OpenBill, 'billId' | 'payableLedgerId'>[],
 ): VoucherLineInput[] {
   const byLedger = new Map<string, number>();
-  for (const allocation of input.allocations) {
-    if (allocation.amountPaise <= 0) continue;
+  const positiveAllocations = input.allocations.filter((allocation) => allocation.amountPaise > 0);
+  for (const allocation of positiveAllocations) {
+    const ledgerId = open.find((bill) => bill.billId === allocation.billId)!.payableLedgerId;
+    byLedger.set(ledgerId, (byLedger.get(ledgerId) ?? 0) + allocation.amountPaise);
+  }
+  const lines: VoucherLineInput[] = [...byLedger].map(([ledgerId, amount]) => ({
+    ledgerId,
+    debitPaise: amount,
+    creditPaise: 0,
+    dimensions: {},
+    partyId: input.partyId,
+  }));
+  const advancePaise = input.advancePaise ?? 0;
+  if (advancePaise > 0 && input.advanceLedgerId) {
+    lines.push({
+      ledgerId: input.advanceLedgerId,
+      debitPaise: advancePaise,
+      creditPaise: 0,
+      dimensions: {},
+      partyId: input.partyId,
+    });
+  }
+  lines.push({
+    ledgerId: input.paidFromLedgerId,
+    debitPaise: 0,
+    creditPaise: paymentGrandTotal(positiveAllocations, advancePaise),
+    dimensions: {},
+    partyId: null,
+  });
+  return lines;
+}
+
+/**
+ * Validates adjusting an existing payment's remaining advance balance against future open bills.
+ */
+export function validatePaymentAdvanceAdjustment(
+  input: PaymentAdvanceAdjustmentInput,
+  availableAdvancePaise: number,
+  open: Pick<OpenBill, 'billId' | 'outstandingPaise'>[],
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!isDate(input.adjustmentDate)) errors.adjustmentDate = 'Enter the adjustment date.';
+  if ((input.narration ?? '').trim().length > 500) {
+    errors.narration = 'Use at most 500 characters.';
+  }
+  const active = input.allocations.filter((allocation) => allocation.amountPaise !== 0);
+  if (active.length === 0) {
+    errors.allocations = 'Enter the amount to adjust against at least one bill.';
+    return errors;
+  }
+  const seen = new Set<string>();
+  let total = 0;
+  let valid = true;
+  input.allocations.forEach((allocation, index) => {
+    const key = `allocations.${index}.amountPaise`;
+    if (allocation.amountPaise === 0) return;
+    const bill = open.find((candidate) => candidate.billId === allocation.billId);
+    if (!bill || seen.has(allocation.billId)) {
+      errors[key] = 'Choose an unpaid posted bill from this supplier.';
+      valid = false;
+    } else if (!Number.isSafeInteger(allocation.amountPaise) || allocation.amountPaise < 0) {
+      errors[key] = 'Enter an amount above zero.';
+      valid = false;
+    } else if (allocation.amountPaise > bill.outstandingPaise) {
+      errors[key] = `More than the ${formatPaise(bill.outstandingPaise)} outstanding on this bill.`;
+      valid = false;
+    } else {
+      total += allocation.amountPaise;
+    }
+    seen.add(allocation.billId);
+  });
+  if (valid && total > availableAdvancePaise) {
+    errors.allocations = `More than the ${formatPaise(availableAdvancePaise)} advance remaining on this payment.`;
+  }
+  return errors;
+}
+
+/**
+ * Journal voucher lines for adjusting an existing supplier advance against bills:
+ * debits each bill's payable ledger (against the supplier) and credits the advance asset ledger
+ * (against the supplier).
+ */
+export function paymentAdvanceAdjustmentPostingLines(
+  input: {
+    partyId: string;
+    advanceLedgerId: string;
+    allocations: PaymentAllocationInput[];
+  },
+  open: Pick<OpenBill, 'billId' | 'payableLedgerId'>[],
+): VoucherLineInput[] {
+  const byLedger = new Map<string, number>();
+  const positiveAllocations = input.allocations.filter((allocation) => allocation.amountPaise > 0);
+  for (const allocation of positiveAllocations) {
     const ledgerId = open.find((bill) => bill.billId === allocation.billId)!.payableLedgerId;
     byLedger.set(ledgerId, (byLedger.get(ledgerId) ?? 0) + allocation.amountPaise);
   }
@@ -191,11 +358,11 @@ export function paymentPostingLines(
     partyId: input.partyId,
   }));
   lines.push({
-    ledgerId: input.paidFromLedgerId,
+    ledgerId: input.advanceLedgerId,
     debitPaise: 0,
-    creditPaise: paymentTotal(input.allocations),
+    creditPaise: paymentTotal(positiveAllocations),
     dimensions: {},
-    partyId: null,
+    partyId: input.partyId,
   });
   return lines;
 }

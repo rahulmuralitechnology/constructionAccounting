@@ -151,7 +151,7 @@ export interface ProjectSite {
 }
 
 export interface ProjectInput {
-  code: string;
+  code?: string;
   name: string;
   clientId?: string | null;
   location?: string;
@@ -240,12 +240,14 @@ export interface ProjectDetail extends Project {
 }
 
 export const projectLabel = (project: Pick<Project, 'code' | 'name'>): string =>
-  `${project.code} · ${project.name}`;
+  project.code ? `${project.code} · ${project.name}` : project.name;
 
-export const projectOptionLabel = (project: Pick<Project, 'code' | 'name' | 'status'>): string =>
-  project.status === 'closed'
-    ? `${project.code} · ${project.name} (Closed)`
-    : `${project.code} · ${project.name}`;
+export const projectOptionLabel = (
+  project: Pick<Project, 'code' | 'name' | 'status'>,
+): string => {
+  const base = projectLabel(project);
+  return project.status === 'closed' ? `${base} (Closed)` : base;
+};
 
 export const closedProjectMessage = (project: Pick<Project, 'code' | 'name'>): string =>
   `Project ${projectLabel(project)} is closed and cannot accept new costs.`;
@@ -367,7 +369,7 @@ const cleanNullableDate = (value: string | null | undefined): IsoDate | null => 
 
 export function normalizeProjectSiteInput(input: ProjectSiteInput): NormalizedProjectSiteInput {
   return {
-    code: input.code.trim().toUpperCase(),
+    code: (input.code ?? '').trim().toUpperCase(),
     name: input.name.trim(),
     location: (input.location ?? '').trim(),
     managerUserId: cleanNullableId(input.managerUserId),
@@ -395,7 +397,7 @@ export function normalizeProjectInput(input: ProjectInput): NormalizedProjectInp
     isProjectBillingMarkupType(rawMarkupType) ? rawMarkupType : 'none'
   ) as ProjectBillingMarkupType;
   return {
-    code: input.code.trim().toUpperCase(),
+    code: (input.code ?? '').trim().toUpperCase(),
     name: input.name.trim(),
     clientId: cleanNullableId(input.clientId),
     location: (input.location ?? '').trim(),
@@ -416,7 +418,7 @@ export function normalizeProjectInput(input: ProjectInput): NormalizedProjectInp
 
 export function validateProject(input: ProjectInput): Record<string, string> {
   const errors: Record<string, string> = {};
-  const code = input.code.trim().toUpperCase();
+  const code = (input.code ?? '').trim().toUpperCase();
   const name = input.name.trim();
   const location = (input.location ?? '').trim();
   const notes = (input.notes ?? '').trim();
@@ -426,8 +428,7 @@ export function validateProject(input: ProjectInput): Record<string, string> {
   const startDate = cleanNullableDate(input.startDate);
   const endDate = cleanNullableDate(input.endDate);
 
-  if (!code) errors.code = 'Enter a short project code.';
-  else if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code)) {
+  if (code && !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(code)) {
     errors.code = 'Use up to 20 letters, digits or hyphens.';
   }
   if (!name) errors.name = 'Enter the project name.';

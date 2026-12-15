@@ -41,9 +41,9 @@ describe('validateProject', () => {
       status: 'active',
     });
     expect(validateProject({ code: '', name: '' })).toEqual({
-      code: 'Enter a short project code.',
       name: 'Enter the project name.',
     });
+    expect(validateProject({ name: 'Tower A' })).toEqual({});
     expect(validateProject({ code: 'BAD CODE', name: 'X' }).code).toBe(
       'Use up to 20 letters, digits or hyphens.',
     );

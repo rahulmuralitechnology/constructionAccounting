@@ -25,8 +25,8 @@ async function choose(page: Page, label: RegExp, option: string | RegExp) {
 }
 
 const partiesGrid = (page: Page) => page.getByRole('grid', { name: 'Contacts' });
-const partyRow = (page: Page, code: string) =>
-  partiesGrid(page).getByRole('row', { name: new RegExp(`^${code}`) });
+const partyRow = (page: Page, text: string | RegExp) =>
+  partiesGrid(page).getByRole('row', { name: typeof text === 'string' ? new RegExp(text) : text });
 const historyEntry = (page: Page, text: RegExp) =>
   page.getByRole('list', { name: 'History' }).getByRole('listitem').filter({ hasText: text });
 
@@ -95,12 +95,15 @@ test.describe('F2.01 Party master records', () => {
     await openCompanySection(appPage, company, 'Contacts');
     await expect(partiesGrid(appPage)).toContainText('No contacts yet.');
 
-    // A supplier with full details, after fixing an invalid GSTIN.
+    // A supplier with full details, after fixing an invalid GSTIN (Contact code is removed).
     await appPage.getByRole('button', { name: 'New contact' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
-    await appPage.getByLabel('Contact code').fill('sup-001');
+    await expect(appPage.getByLabel(/^Contact code/)).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Suggest code' })).toHaveCount(0);
     await appPage.getByLabel('Contact name').fill('Shree Cement Traders');
     await choose(appPage, /^Contact type/, 'Supplier');
+    await expect(appPage.getByLabel(/^Opening balance \(₹\)/)).toHaveValue('');
+    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText('Credit (Cr)');
     await appPage.getByLabel('Contact person').fill('Anil Shah');
     await appPage.getByLabel('Phone').fill('+91 98200 12345');
     await appPage.getByLabel('Email').fill('Accounts@ShreeCement.in');
@@ -121,9 +124,10 @@ test.describe('F2.01 Party master records', () => {
     ).toBeVisible();
     await expect(appPage.getByText('Party created.')).toBeVisible();
     await expect(appPage.getByLabel('Contact status')).toHaveText('Active');
-    await expect(appPage.getByLabel('Contact code')).toHaveValue('SUP-001');
     await expect(appPage.getByLabel('GSTIN')).toHaveValue('27AAPFU0939F1ZV');
     await expect(appPage.getByLabel('Email')).toHaveValue('accounts@shreecement.in');
+    await expect(appPage.getByLabel('Payable to party')).toHaveText(formatPaise(0));
+    await expect(appPage.getByLabel('Receivable from party')).toHaveText(formatPaise(0));
     await expect(historyEntry(appPage, /^Created by/)).toContainText('30 days');
     await expect(historyEntry(appPage, /^Created by/)).toContainText(formatPaise(50_000_000));
 
@@ -137,10 +141,9 @@ test.describe('F2.01 Party master records', () => {
 
     // One party of every other type.
     const others = PARTY_TYPES.filter((type) => type.value !== 'supplier');
-    for (const [index, type] of others.entries()) {
+    for (const type of others) {
       await appPage.getByRole('button', { name: 'All contacts' }).click();
       await appPage.getByRole('button', { name: 'New contact' }).click();
-      await appPage.getByLabel('Contact code').fill(`P-${index + 2}`);
       await appPage.getByLabel('Contact name').fill(`${type.label} party`);
       await choose(appPage, /^Contact type/, type.label);
       await appPage.getByRole('button', { name: 'Create party' }).click();
@@ -149,30 +152,107 @@ test.describe('F2.01 Party master records', () => {
       ).toBeVisible();
     }
 
-    // A second party cannot reuse a code.
-    await appPage.getByRole('button', { name: 'All contacts' }).click();
-    await appPage.getByRole('button', { name: 'New contact' }).click();
-    await appPage.getByLabel('Contact code').fill('SUP-001');
-    await appPage.getByLabel('Contact name').fill('Another supplier');
-    await appPage.getByRole('button', { name: 'Create party' }).click();
-    await expect(appPage.getByRole('alert')).toHaveText(
-      'This company already has a party with code SUP-001.',
-    );
+    // The API still refuses a duplicate explicit code if sent directly.
+    const dupCodeRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
+      data: partyInput('SUP-001', 'Another supplier'),
+    });
+    expect(dupCodeRes.status()).toBe(409);
+    expect(await dupCodeRes.json()).toMatchObject({
+      message: 'This company already has a party with code SUP-001.',
+    });
 
     // The register lists all six types and filters by type.
     await appPage.getByRole('button', { name: 'All contacts' }).click();
     await expect(partiesGrid(appPage).getByRole('row')).toHaveCount(PARTY_TYPES.length + 1);
-    const supplier = partyRow(appPage, 'SUP-001');
+    const supplier = partyRow(appPage, 'Shree Cement Traders');
     await expect(supplier).toContainText('Shree Cement Traders');
     await expect(supplier).toContainText('Supplier');
     await expect(supplier).toContainText('45 days');
     await expect(supplier).toContainText(formatPaise(50_000_000));
-    for (const [index, type] of others.entries()) {
-      await expect(partyRow(appPage, `P-${index + 2}`)).toContainText(type.label);
+    for (const type of others) {
+      await expect(partyRow(appPage, `${type.label} party`)).toContainText(type.label);
     }
     await choose(appPage, /^Contact type/, 'Labour contractor');
     await expect(partiesGrid(appPage).getByRole('row')).toHaveCount(2);
     await expect(partiesGrid(appPage)).toContainText('Labour contractor party');
+  });
+
+  test('opening balance entered at contact creation appears in the party ledger and carries into subsequent transactions', async ({
+    appPage,
+  }) => {
+    await signInUi(appPage, accountant);
+
+    // 1. Create a Supplier with ₹25,000 Credit opening balance.
+    await openCompanySection(appPage, company, 'Contacts');
+    await appPage.getByRole('button', { name: 'New contact' }).click();
+    await appPage.getByLabel('Contact name').fill('Opening Balance Steel Supplier');
+    await choose(appPage, /^Contact type/, 'Supplier');
+    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText('Credit (Cr)');
+    await appPage.getByLabel(/^Opening balance \(₹\)/).fill('25000');
+    await appPage.getByRole('button', { name: 'Create party' }).click();
+
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Opening Balance Steel Supplier' }),
+    ).toBeVisible();
+    await expect(appPage.getByLabel('Payable to party')).toHaveText(formatPaise(2_500_000));
+    await expect(appPage.getByLabel('Total credit')).toHaveText(formatPaise(2_500_000));
+    await expect(appPage.getByRole('grid', { name: 'Party transactions' })).toContainText(
+      'Opening balance — Opening Balance Steel Supplier',
+    );
+    const supplierPartyId = appPage.url().split('/').pop()!;
+
+    // 2. Post a subsequent payment voucher of ₹10,000 against this supplier and confirm payable reduces to ₹15,000.
+    const cashRes = await ownerApi.post(`/api/c/${company.id}/ledgers`, {
+      data: { name: `Cash OB Test ${randomDigits(4)}`, nature: 'asset' },
+    });
+    expect(cashRes.status()).toBe(201);
+    const cashLedger = (await cashRes.json()) as Ledger;
+    const ledgersRes = await accountantApi.get(`/api/c/${company.id}/ledgers`);
+    const allLedgers = (await ledgersRes.json()) as Ledger[];
+    const tradePayables = allLedgers.find((l) => l.name === 'Trade Payables')!;
+
+    const voucherCreate = await accountantApi.post(`/api/c/${company.id}/vouchers`, {
+      data: {
+        type: 'payment',
+        voucherDate: todayInIndia(),
+        narration: 'Part payment against opening balance',
+        lines: [
+          {
+            ledgerId: tradePayables.id,
+            debitPaise: 1_000_000,
+            creditPaise: 0,
+            partyId: supplierPartyId,
+          },
+          { ledgerId: cashLedger.id, debitPaise: 0, creditPaise: 1_000_000 },
+        ],
+      },
+    });
+    expect(voucherCreate.status()).toBe(201);
+    const draftVoucher = (await voucherCreate.json()) as { id: string };
+    const voucherPost = await accountantApi.post(
+      `/api/c/${company.id}/vouchers/${draftVoucher.id}/post`,
+    );
+    expect(voucherPost.status()).toBe(200);
+
+    await appPage.reload();
+    await expect(appPage.getByLabel('Payable to party')).toHaveText(formatPaise(1_500_000));
+    await expect(appPage.getByLabel('Total debit')).toHaveText(formatPaise(1_000_000));
+    await expect(appPage.getByLabel('Total credit')).toHaveText(formatPaise(2_500_000));
+
+    // 3. Create a Client with ₹40,000 Debit opening balance.
+    await openCompanySection(appPage, company, 'Contacts');
+    await appPage.getByRole('button', { name: 'New contact' }).click();
+    await appPage.getByLabel('Contact name').fill('Opening Balance Infra Client');
+    await choose(appPage, /^Contact type/, 'Client');
+    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText('Debit (Dr)');
+    await appPage.getByLabel(/^Opening balance \(₹\)/).fill('40000');
+    await appPage.getByRole('button', { name: 'Create party' }).click();
+
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'Opening Balance Infra Client' }),
+    ).toBeVisible();
+    await expect(appPage.getByLabel('Receivable from party')).toHaveText(formatPaise(4_000_000));
+    await expect(appPage.getByLabel('Total debit')).toHaveText(formatPaise(4_000_000));
   });
 
   test('an inactive party cannot be selected on new documents', async ({ appPage }) => {

@@ -22,25 +22,30 @@ import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
   can,
+  defaultOpeningBalanceType,
   describeDuplicate,
   employeeGradeLabel,
   EMPTY_PARTY,
   INDIAN_STATES,
   normalizePartyInput,
+  OPENING_BALANCE_TYPES,
   PARTY_TYPES,
   permittedMethodsLabel,
   rupeesToPaise,
   sortEmployeeGrades,
   validateParty,
+  validatePartyOpeningBalance,
   type AuditEntry,
   type CompanySummary,
   type EmployeeAdvanceSummary,
   type EmployeeGrade,
   type EmployeeReimbursementSummary,
   type NettingSummary,
+  type OpeningBalanceType,
   type Party,
+  type PartyCreateFieldErrors,
+  type PartyCreateInput,
   type PartyDuplicate,
-  type PartyFieldErrors,
   type PartyInput,
   type PartyLedger,
   type PartyType,
@@ -139,15 +144,6 @@ function toInput(values: FormValues): PartyInput {
   });
 }
 
-const PARTY_CODE_PREFIX: Record<PartyType, string> = {
-  supplier: 'SUP',
-  customer: 'CLI',
-  subcontractor: 'SUB',
-  labour_contractor: 'LAB',
-  employee: 'EMP',
-  other: 'OTH',
-};
-
 function Section({
   step,
   title,
@@ -194,7 +190,12 @@ function PartyForm({
   const location = useLocation();
   const [party, setParty] = useState(loaded);
   const [values, setValues] = useState<FormValues>(toValues(loaded ?? EMPTY_PARTY));
-  const [errors, setErrors] = useState<PartyFieldErrors>({});
+  const [openingBalance, setOpeningBalance] = useState('');
+  const [openingBalanceType, setOpeningBalanceType] = useState<OpeningBalanceType>(() =>
+    defaultOpeningBalanceType((loaded ?? EMPTY_PARTY).type),
+  );
+  const [openingBalanceTypeTouched, setOpeningBalanceTypeTouched] = useState(false);
+  const [errors, setErrors] = useState<PartyCreateFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
@@ -232,13 +233,6 @@ function PartyForm({
     );
   }
 
-  function suggestCode() {
-    const prefix = PARTY_CODE_PREFIX[values.type] ?? 'PTY';
-    const num = 100 + Math.floor(Math.random() * 900);
-    setValues((current) => ({ ...current, code: `${prefix}-${num}` }));
-    setErrors((current) => ({ ...current, code: undefined }));
-  }
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void save(false);
@@ -246,7 +240,12 @@ function PartyForm({
 
   async function save(allowDuplicate: boolean) {
     const input = toInput(values);
-    const problems = validateParty(input);
+    const openingBalancePaise =
+      isNew && openingBalance.trim() ? rupeesToPaise(openingBalance) : 0;
+    const problems: PartyCreateFieldErrors = {
+      ...validateParty(input),
+      ...(isNew ? validatePartyOpeningBalance({ openingBalancePaise, openingBalanceType }) : {}),
+    };
     setErrors(problems);
     setDuplicates([]);
     if (Object.keys(problems).length > 0) {
@@ -265,7 +264,12 @@ function PartyForm({
         }
       }
       if (isNew) {
-        const created = await createParty(company.id, input, allowDuplicate);
+        const payload: PartyCreateInput = {
+          ...input,
+          openingBalancePaise,
+          openingBalanceType,
+        };
+        const created = await createParty(company.id, payload, allowDuplicate);
         navigate(`${listPath}/${created.id}`, { replace: true, state: { created: true } });
         return;
       }
@@ -283,7 +287,7 @@ function PartyForm({
         );
         setFormError(error.message);
       } else if (error instanceof ApiError) {
-        setErrors(error.fieldErrors as PartyFieldErrors);
+        setErrors(error.fieldErrors as PartyCreateFieldErrors);
         setFormError(error.message);
       } else {
         setFormError(UNREACHABLE);
@@ -399,32 +403,18 @@ function PartyForm({
 
         {isNew && editable && (
           <PlainMoneySummary>
-            Only Step 1 (Code, Name, and Type) is required to save. Everything else is optional and
-            can be added anytime later.
+            Only Step 1 (Name and Type) is required to save. Everything else is optional and can be
+            added anytime later.
           </PlainMoneySummary>
         )}
 
         <Section
           step={1}
           title="Basic details"
-          subtitle="Only Code, Name, and Type are required to save this contact."
+          subtitle="Only Name and Type are required to save this contact."
         >
-          <Grid size={{ xs: 12, sm: 4 }}>
-            {field('code', 'Contact code', {
-              required: true,
-              helperText: 'For example SUP-001',
-              slotProps: { htmlInput: { maxLength: 20 } },
-            })}
-            {isNew && editable && (
-              <Box sx={{ mt: 0.5 }}>
-                <Button size="small" variant="text" onClick={suggestCode}>
-                  Suggest code
-                </Button>
-              </Box>
-            )}
-          </Grid>
-          <Grid size={{ xs: 12, sm: 8 }}>{field('name', 'Contact name', { required: true })}</Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
+          <Grid size={12}>{field('name', 'Contact name', { required: true })}</Grid>
+          <Grid size={{ xs: 12, sm: isNew ? 5 : 6 }}>
             <TextField
               select
               fullWidth
@@ -440,6 +430,9 @@ function PartyForm({
                   type: nextType,
                   gradeId: nextType === 'employee' ? current.gradeId : '',
                 }));
+                if (isNew && !openingBalanceTypeTouched) {
+                  setOpeningBalanceType(defaultOpeningBalanceType(nextType));
+                }
               }}
               error={Boolean(errors.type)}
               helperText={
@@ -456,6 +449,57 @@ function PartyForm({
               ))}
             </TextField>
           </Grid>
+          {isNew && (
+            <>
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <TextField
+                  fullWidth
+                  label="Opening balance (₹)"
+                  name="openingBalance"
+                  value={openingBalance}
+                  disabled={!editable}
+                  placeholder="0.00"
+                  onChange={(event) => {
+                    setOpeningBalance(event.target.value);
+                    setErrors((current) => ({ ...current, openingBalancePaise: undefined }));
+                  }}
+                  error={Boolean(errors.openingBalancePaise)}
+                  helperText={errors.openingBalancePaise ?? 'Optional. Defaults to ₹0.00.'}
+                  slotProps={{
+                    htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                  }}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, sm: 3 }}>
+                <TextField
+                  select
+                  fullWidth
+                  label="Balance type"
+                  name="openingBalanceType"
+                  value={openingBalanceType}
+                  disabled={!editable}
+                  onChange={(event) => {
+                    setOpeningBalanceType(event.target.value as OpeningBalanceType);
+                    setOpeningBalanceTypeTouched(true);
+                    setErrors((current) => ({ ...current, openingBalanceType: undefined }));
+                  }}
+                  error={Boolean(errors.openingBalanceType)}
+                  helperText={
+                    errors.openingBalanceType ??
+                    (openingBalanceType === 'debit'
+                      ? 'Contact owes you (Dr)'
+                      : 'You owe contact (Cr)')
+                  }
+                >
+                  {OPENING_BALANCE_TYPES.map((option) => (
+                    <MenuItem key={option.value} value={option.value}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+            </>
+          )}
           {values.type === 'employee' && (
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField

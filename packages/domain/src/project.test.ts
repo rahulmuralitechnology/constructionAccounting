@@ -10,6 +10,8 @@ import {
   normalizeProjectSiteInput,
   parseBillingMarkupRate,
   PROJECT_COST_CATEGORIES,
+  projectLabel,
+  projectOptionLabel,
   toProjectAuditView,
   totalProjectBudgetPaise,
   validateProject,
@@ -261,5 +263,18 @@ describe('project and site domain logic', () => {
       'Site S-CLS-1 · Pier 4 belongs to another project.',
     );
     expect(checkSiteProjectMatch(activeProject.id, activeSite)).toBeNull();
+  });
+
+  it('allows creating and validating projects without a project code while keeping name mandatory', () => {
+    const normalized = normalizeProjectInput({ name: ' Pune Tower 1 ' });
+    expect(normalized.code).toBe('');
+    expect(normalized.name).toBe('Pune Tower 1');
+    expect(validateProject({ name: 'Pune Tower 1' })).toEqual({});
+    expect(validateProject({ name: '' })).toEqual({ name: 'Enter the project name.' });
+
+    expect(projectLabel({ code: '', name: 'Tower A' })).toBe('Tower A');
+    expect(projectOptionLabel({ code: '', name: 'Tower A', status: 'closed' })).toBe(
+      'Tower A (Closed)',
+    );
   });
 });

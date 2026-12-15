@@ -101,7 +101,12 @@ async function loadPayablesInputs(
       .from(paymentAllocations)
       .innerJoin(bills, eq(bills.id, paymentAllocations.billId))
       .innerJoin(supplierPayments, eq(supplierPayments.id, paymentAllocations.paymentId))
-      .where(and(billWhere, lte(supplierPayments.paymentDate, asAt)))
+      .where(
+        and(
+          billWhere,
+          lte(sql`coalesce(${paymentAllocations.adjustmentDate}, ${supplierPayments.paymentDate})`, asAt),
+        ),
+      )
       .groupBy(paymentAllocations.billId),
     tx
       .select({

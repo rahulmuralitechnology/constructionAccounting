@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -11,6 +12,7 @@ import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
+import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import {
   billOutstanding,
@@ -18,7 +20,9 @@ import {
   formatPaise,
   paymentModeLabel,
   type Bill,
+  type PaymentSummary,
 } from '@ledgerworks/domain';
+import { AdjustPaymentAdvanceDialog } from './AdjustPaymentAdvanceDialog';
 
 function Figure({ label, value }: { label: string; value: number }) {
   return (
@@ -37,13 +41,18 @@ function Figure({ label, value }: { label: string; value: number }) {
 export function BillPaymentsSection({
   companyId,
   bill,
+  unadjustedAdvances = [],
   canPay,
+  onAdjusted,
 }: {
   companyId: string;
   bill: Bill;
+  unadjustedAdvances?: PaymentSummary[];
   canPay: boolean;
+  onAdjusted?: (notice: string) => Promise<void>;
 }) {
   const navigate = useNavigate();
+  const [adjusting, setAdjusting] = useState(false);
   const remaining = billOutstanding(bill);
   return (
     <Paper variant="outlined" component="section" aria-labelledby="bill-payments-title">
@@ -64,15 +73,26 @@ export function BillPaymentsSection({
           </Stack>
         </Box>
         {canPay && remaining > 0 && (
-          <Button
-            variant="contained"
-            startIcon={<PaymentsIcon />}
-            onClick={() =>
-              navigate(`/c/${companyId}/payments/new?partyId=${bill.partyId}&billId=${bill.id}`)
-            }
-          >
-            Record payment
-          </Button>
+          <Stack direction="row" spacing={1.5}>
+            {unadjustedAdvances.length > 0 && (
+              <Button
+                variant="outlined"
+                startIcon={<AssignmentTurnedInIcon />}
+                onClick={() => setAdjusting(true)}
+              >
+                Adjust advance
+              </Button>
+            )}
+            <Button
+              variant="contained"
+              startIcon={<PaymentsIcon />}
+              onClick={() =>
+                navigate(`/c/${companyId}/payments/new?partyId=${bill.partyId}&billId=${bill.id}`)
+              }
+            >
+              Record payment
+            </Button>
+          </Stack>
         )}
       </Stack>
       {bill.payments.length > 0 && (
@@ -88,16 +108,20 @@ export function BillPaymentsSection({
               </TableRow>
             </TableHead>
             <TableBody>
-              {bill.payments.map((payment) => (
+              {bill.payments.map((payment, index) => (
                 <TableRow
-                  key={payment.paymentId}
+                  key={`${payment.paymentId}-${payment.voucherNumber ?? ''}-${index}`}
                   hover
                   onClick={() => navigate(`/c/${companyId}/payments/${payment.paymentId}`)}
                   sx={{ cursor: 'pointer' }}
                 >
                   <TableCell>{formatIsoDate(payment.paymentDate)}</TableCell>
                   <TableCell>{payment.voucherNumber}</TableCell>
-                  <TableCell>{paymentModeLabel(payment.mode)}</TableCell>
+                  <TableCell>
+                    {payment.isAdvanceAdjustment
+                      ? 'Advance adjustment'
+                      : paymentModeLabel(payment.mode)}
+                  </TableCell>
                   <TableCell>{payment.reference}</TableCell>
                   <TableCell align="right">{formatPaise(payment.amountPaise)}</TableCell>
                 </TableRow>
@@ -144,6 +168,20 @@ export function BillPaymentsSection({
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {adjusting && (
+        <AdjustPaymentAdvanceDialog
+          companyId={companyId}
+          payments={unadjustedAdvances}
+          defaultBillId={bill.id}
+          onClose={() => setAdjusting(false)}
+          onAdjusted={async (updated) => {
+            setAdjusting(false);
+            if (onAdjusted) {
+              await onAdjusted(`Adjusted advance from payment ${updated.voucher.number}.`);
+            }
+          }}
+        />
       )}
     </Paper>
   );

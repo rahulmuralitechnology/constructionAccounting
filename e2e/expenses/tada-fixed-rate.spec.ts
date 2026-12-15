@@ -168,11 +168,10 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     );
 
     // 2. Assign employees to those grades via Contacts UI.
-    const createEmployeeWithGrade = async (code: string, name: string, gradeOption: RegExp) => {
+    const createEmployeeWithGrade = async (name: string, gradeOption: RegExp) => {
       await openCompanySection(appPage, company, 'Contacts');
       await appPage.getByRole('button', { name: 'New contact' }).click();
       await expect(appPage.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
-      await appPage.getByLabel(/^Contact code/).fill(code);
       await appPage.getByLabel(/^Contact name/).fill(name);
       await chooseSelectOption(appPage, /^Contact type/, 'Employee');
       await chooseSelectOption(appPage, /^Travel grade/, gradeOption);
@@ -180,9 +179,9 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
       await expect(appPage.getByRole('heading', { level: 1, name })).toBeVisible();
     };
 
-    await createEmployeeWithGrade('EMP-A1', 'Meera Nair', /^A1 · Office Staff/);
-    await createEmployeeWithGrade('EMP-S1', 'Vikram Rao', /^S1 · Site Engineer/);
-    await createEmployeeWithGrade('EMP-M1', 'Priya Kulkarni', /^M1 · Project Manager/);
+    await createEmployeeWithGrade('Meera Nair', /^A1 · Office Staff/);
+    await createEmployeeWithGrade('Vikram Rao', /^S1 · Site Engineer/);
+    await createEmployeeWithGrade('Priya Kulkarni', /^M1 · Project Manager/);
 
     // 3. Open New travel claim and verify method availability by grade.
     await openCompanySection(appPage, company, 'Travel & Site Claims');
@@ -196,7 +195,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
 
     // Grade A1 (Actual bills only): Fixed daily / km rate is unavailable.
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
-    await appPage.getByRole('option', { name: 'EMP-A1 · Meera Nair' }).click();
+    await appPage.getByRole('option', { name: /Meera Nair$/ }).click();
     await expect(actualRadio).toBeEnabled();
     await expect(actualRadio).toBeChecked();
     await expect(rateRadio).toBeDisabled();
@@ -206,14 +205,14 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
 
     // Grade M1 (Both methods): both Actual bills and Fixed daily / km rate are available.
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
-    await appPage.getByRole('option', { name: 'EMP-M1 · Priya Kulkarni' }).click();
+    await appPage.getByRole('option', { name: /Priya Kulkarni$/ }).click();
     await expect(actualRadio).toBeEnabled();
     await expect(rateRadio).toBeEnabled();
     await expect(appPage.getByLabel('Method availability notice')).toHaveCount(0);
 
     // Grade S1 (Fixed rate only): Actual bills is unavailable and Fixed daily / km rate auto-selects.
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
-    await appPage.getByRole('option', { name: 'EMP-S1 · Vikram Rao' }).click();
+    await appPage.getByRole('option', { name: /Vikram Rao$/ }).click();
     await expect(actualRadio).toBeDisabled();
     await expect(rateRadio).toBeEnabled();
     await expect(rateRadio).toBeChecked();
@@ -264,7 +263,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     await expect(appPage.getByLabel('Claim status')).toHaveText('Draft');
     await expect(appPage.getByLabel('Receipt status')).toHaveText('Not required (fixed rate)');
     await expect(appPage.getByLabel('Missing receipt warning')).toHaveCount(0);
-    await expect(appPage.getByLabel('Employee', { exact: true })).toHaveText('EMP-S1 · Vikram Rao');
+    await expect(appPage.getByLabel('Employee', { exact: true })).toHaveText(/Vikram Rao$/);
     await expect(appPage.getByLabel('TA/DA grade', { exact: true })).toHaveText(
       'S1 · Site Engineer',
     );
@@ -293,8 +292,8 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     const partiesRes = await accountantApi.get(`/api/c/${company.id}/parties`);
     expect(partiesRes.ok()).toBe(true);
     const allParties = (await partiesRes.json()) as Party[];
-    const empA1 = allParties.find((p) => p.code === 'EMP-A1')!;
-    const empS1 = allParties.find((p) => p.code === 'EMP-S1')!;
+    const empA1 = allParties.find((p) => p.name === 'Meera Nair')!;
+    const empS1 = allParties.find((p) => p.name === 'Vikram Rao')!;
 
     const badRateRes = await accountantApi.post(`/api/c/${company.id}/claims`, {
       data: {
@@ -338,7 +337,7 @@ test.describe('F4.04 TA/DA claims — fixed daily or kilometre rates', () => {
     const listRow = appPage
       .getByRole('grid', { name: 'TA/DA claims' })
       .getByRole('row', { name: new RegExp(claimNumber) });
-    await expect(listRow).toContainText('EMP-S1 · Vikram Rao');
+    await expect(listRow).toContainText(/Vikram Rao/);
     await expect(listRow).toContainText('Fixed daily / km rate');
     await expect(listRow).toContainText('Not required (fixed rate)');
     await expect(listRow).toContainText(formatPaise(224_000));

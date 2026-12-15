@@ -45,11 +45,6 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
       });
 
       const dlg = page.getByRole('dialog', { name: 'New project' });
-      await guide.explainAndFill(dlg.getByLabel('Project code'), `PRJ-THN-${randomDigits(3)}`, {
-        label: 'Project code',
-        why: 'Short site identifier shown beside every expense, muster, and bill dropdown.',
-        narration: 'Enter a clear short code like PRJ-THN for easy site tagging.',
-      });
 
       await guide.explainAndFill(dlg.getByLabel('Project name'), 'Thane Flyover Approach Pier', {
         label: 'Project name',

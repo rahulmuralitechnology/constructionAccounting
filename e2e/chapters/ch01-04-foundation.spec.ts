@@ -440,15 +440,14 @@ test.describe('Chapters 01-04: Foundation, Onboarding, Users & Party Master', ()
     try {
       await rec.step(
         'positive',
-        'Quick Step-1 contact creation using Suggest code',
-        'On New contact, beginners click Suggest code, enter a contact name, and save immediately with optional steps skipped.',
+        'Quick Step-1 contact creation without manual contact code',
+        'On New contact, beginners enter a contact name and type, and save immediately with optional fields skipped.',
         async () => {
           await signInUi(page, fx.owner);
           await openRoute(page, `/c/${fx.company.id}/parties/new`);
           await expect(
             page.getByRole('heading', { level: 2, name: 'Basic details' }),
           ).toBeVisible();
-          await page.getByRole('button', { name: 'Suggest code' }).click();
           await page.getByLabel('Contact name').fill(`Rapid Hardware ${randomDigits(3)}`);
           await page.getByRole('button', { name: 'Create party' }).click();
           await expect(page).toHaveURL(new RegExp(`/c/${fx.company.id}/parties/[0-9a-f-]+$`));
@@ -457,22 +456,15 @@ test.describe('Chapters 01-04: Foundation, Onboarding, Users & Party Master', ()
 
       await rec.step(
         'negative',
-        'Invalid GSTIN check digit & duplicate code blocked cleanly',
-        'Entering an invalid GSTIN or reusing an existing supplier code is blocked with clear alerts.',
+        'Invalid GSTIN check digit blocked cleanly',
+        'Entering an invalid GSTIN is blocked with clear inline validation before saving.',
         async () => {
           await openRoute(page, `/c/${fx.company.id}/parties/new`);
-          await page.getByLabel('Contact code').fill(fx.supplier.code);
-          await page.getByLabel('Contact name').fill('Duplicate Code Co');
+          await page.getByLabel('Contact name').fill('Invalid Tax Co');
           await page.getByLabel('GSTIN').fill('27AAPFU0939F1ZW');
           await page.getByRole('button', { name: 'Create party' }).click();
           await expect(
             page.getByText('This GSTIN is not valid. Check it for typing mistakes.'),
-          ).toBeVisible();
-
-          await page.getByLabel('GSTIN').fill('');
-          await page.getByRole('button', { name: 'Create party' }).click();
-          await expect(
-            page.getByRole('alert').filter({ hasText: fx.supplier.code }),
           ).toBeVisible();
         },
       );
