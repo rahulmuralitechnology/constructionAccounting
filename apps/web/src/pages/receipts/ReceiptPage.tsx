@@ -46,6 +46,7 @@ import {
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AllocateReceiptDialog } from './AllocateReceiptDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PeriodBillLockBanner } from '../../components/PeriodBillLockBanner';
 
 export interface ReceiptData {
   company: CompanySummary;
@@ -81,6 +82,10 @@ export function ReceiptPage() {
   const [notice, setNotice] = useState<string | null>(locationState?.notice ?? null);
   const warnings = locationState?.warnings ?? [];
   const [allocating, setAllocating] = useState(false);
+  const isOwner = company.role === null;
+  const isPeriodBillLockedForActor = Boolean(
+    receipt.periodBillLock && !isOwner && receipt.periodBillLock.status !== 'unlocked',
+  );
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -119,6 +124,7 @@ export function ReceiptPage() {
               <Button
                 variant="contained"
                 startIcon={<AssignmentTurnedInIcon />}
+                disabled={isPeriodBillLockedForActor}
                 onClick={() => setAllocating(true)}
               >
                 Allocate receipt
@@ -131,6 +137,17 @@ export function ReceiptPage() {
           <Alert severity="warning" role="alert">
             {warnings.join(' ')}
           </Alert>
+        )}
+        {receipt.periodBillLock && (
+          <PeriodBillLockBanner
+            companyId={company.id}
+            isOwner={isOwner}
+            linkedLock={receipt.periodBillLock}
+            onUpdated={async (msg) => {
+              await revalidator.revalidate();
+              setNotice(msg);
+            }}
+          />
         )}
 
         <Paper variant="outlined" sx={{ p: 3 }}>
@@ -225,7 +242,7 @@ export function ReceiptPage() {
           tableLabel="Receipt evidence"
           documents={attachments}
           canUpload={can(company.role, 'accounting', 'create')}
-          canDelete={can(company.role, 'accounting', 'edit')}
+          canDelete={can(company.role, 'accounting', 'edit') && !isPeriodBillLockedForActor}
           defaultCategory="receipt"
           enablePhotoCapture
           upload={(upload) => uploadReceiptAttachment(company.id, receipt.id, upload)}

@@ -47,6 +47,11 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { listAudit, recordAudit } from '../audit/audit';
+import {
+  assertReceiptNotPeriodLockedInTx,
+  findReceiptPeriodLockInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 import { duplicateChequeWarningsInTx } from '../banking/cheques';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
@@ -307,7 +312,7 @@ export async function loadReceipt(tx: Transaction, receiptId: string): Promise<R
     .innerJoin(ledgers, eq(ledgers.id, customerReceipts.receivedIntoLedgerId))
     .where(eq(customerReceipts.id, receiptId));
   if (!row) return null;
-  const [[receivableLedger], allocations, attachmentCounts] = await Promise.all([
+  const [[receivableLedger], allocations, attachmentCounts, periodBillLock] = await Promise.all([
     row.receipt.receivableLedgerId
       ? tx
           .select({ name: ledgers.name })
@@ -327,6 +332,7 @@ export async function loadReceipt(tx: Transaction, receiptId: string): Promise<R
       .where(eq(receiptAllocations.receiptId, receiptId))
       .orderBy(asc(invoices.dueDate), asc(invoices.invoiceDate), asc(invoices.invoiceNumber)),
     loadReceiptAttachmentCounts(tx, [receiptId]),
+    findReceiptPeriodLockInTx(tx, receiptId),
   ]);
   return {
     ...toSummary({ ...row, attachmentCount: attachmentCounts.get(receiptId) ?? 0 }),
@@ -337,6 +343,7 @@ export async function loadReceipt(tx: Transaction, receiptId: string): Promise<R
     narration: row.receipt.narration,
     createdAt: row.receipt.createdAt.toISOString(),
     allocations,
+    periodBillLock,
   };
 }
 
@@ -361,6 +368,7 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof ReceiptError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     if (error instanceof PostingError) {
       return reply
         .code(error.status)
@@ -598,6 +606,7 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
           .where(eq(customerReceipts.id, params.data.receiptId))
           .for('update');
         if (!current) throw new ReceiptError(404, NOT_FOUND);
+        await assertReceiptNotPeriodLockedInTx(tx, actor, current.id, 'allocate this receipt');
 
         const [existingSum] = await tx
           .select({
@@ -786,32 +795,42 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
       if (!params.success) return reply.code(404).send(NOT_FOUND);
       const companyId = request.company!.id;
       const actor = request.auth!.user;
-      const deleted = await withCompany(db, companyId, async (tx) => {
-        if (!(await receiptExists(tx, params.data.receiptId))) return null;
-        const removed = await deleteAttachment(
-          tx,
-          files,
-          'receipt',
-          params.data.receiptId,
-          params.data.attachmentId,
-        );
-        if (!removed) return null;
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'receipt',
-          entityId: params.data.receiptId,
-          action: 'delete',
-          actor,
-          summary: `Removed attachment ${removed.fileName}`,
+      try {
+        const deleted = await withCompany(db, companyId, async (tx) => {
+          if (!(await receiptExists(tx, params.data.receiptId))) return null;
+          await assertReceiptNotPeriodLockedInTx(
+            tx,
+            actor,
+            params.data.receiptId,
+            'remove attachments from this receipt',
+          );
+          const removed = await deleteAttachment(
+            tx,
+            files,
+            'receipt',
+            params.data.receiptId,
+            params.data.attachmentId,
+          );
+          if (!removed) return null;
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'receipt',
+            entityId: params.data.receiptId,
+            action: 'delete',
+            actor,
+            summary: `Removed attachment ${removed.fileName}`,
+          });
+          return removed;
         });
-        return removed;
-      });
-      if (!deleted) {
-        return reply
-          .code(404)
-          .send({ code: 'NOT_FOUND', message: 'Attachment not found.' } satisfies ApiErrorBody);
+        if (!deleted) {
+          return reply
+            .code(404)
+            .send({ code: 'NOT_FOUND', message: 'Attachment not found.' } satisfies ApiErrorBody);
+        }
+        return { deleted: true, id: deleted.id };
+      } catch (error) {
+        return fail(reply, error);
       }
-      return { deleted: true, id: deleted.id };
     },
   );
 }

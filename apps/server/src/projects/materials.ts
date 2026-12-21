@@ -36,6 +36,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { assertBilledInvoiceNotPeriodLockedInTx } from './period-lock';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
@@ -585,6 +586,12 @@ export async function toggleMaterialIssueBillableInTx(
     validationFailed({ isBillable: 'Only material issues can be marked billable or non-billable.' });
   }
   if (row.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [row.billedInvoiceId],
+      'change billable status of this material issue',
+    );
     throw new MaterialError(409, {
       code: 'CONFLICT',
       message: 'This material issue is already billed and its billable flag cannot be changed.',

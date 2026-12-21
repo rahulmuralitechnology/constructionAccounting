@@ -48,6 +48,7 @@ import {
   type ProjectPeriodCandidateItem,
   type ProjectPeriodClientPaymentCandidate,
   type ProjectPeriodInvoiceSummary,
+  type PeriodEditLockStatus,
   type ProjectPeriodPreviewResponse,
   type ProjectPeriodProfitMode,
   type ProjectPeriodSourceType,
@@ -510,6 +511,7 @@ async function loadExistingPeriodInvoicesInTx(
       totalAmountWithOpeningPaise: row.totalPaise + row.openingBalancePaise,
       closingBalancePaise: row.closingBalancePaise,
       netBalancePaise: row.closingBalancePaise,
+      editLockStatus: (row.periodEditLockStatus as PeriodEditLockStatus) || 'locked',
     };
   });
 }

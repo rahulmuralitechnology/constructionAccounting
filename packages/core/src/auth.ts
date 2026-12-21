@@ -103,6 +103,7 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'DRAFT_CONFLICT'
   | 'UNMAPPED_LEDGERS'
+  | 'PERIOD_BILL_LOCKED'
   | 'CONFLICT';
 
 export interface ApiErrorBody {

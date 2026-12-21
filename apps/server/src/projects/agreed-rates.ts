@@ -33,6 +33,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { assertBilledInvoiceNotPeriodLockedInTx } from './period-lock';
 import { ensureDefaultIncomeLedgerInTx } from '../chart/chart';
 import {
   checkInvoiceReferences,
@@ -458,6 +459,12 @@ export async function updateWorkEntryInTx(
     throw new AgreedRateError(404, { code: 'NOT_FOUND', message: 'Work entry not found.' });
   }
   if (existing.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [existing.billedInvoiceId],
+      'edit this work entry',
+    );
     throw new AgreedRateError(409, {
       code: 'CONFLICT',
       message: 'This work entry is already billed and cannot be edited.',
@@ -540,6 +547,12 @@ export async function toggleWorkEntryBillableInTx(
     throw new AgreedRateError(404, { code: 'NOT_FOUND', message: 'Work entry not found.' });
   }
   if (existing.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [existing.billedInvoiceId],
+      'change billable status of this work entry',
+    );
     throw new AgreedRateError(409, {
       code: 'CONFLICT',
       message: 'This work entry is already billed and its billable flag cannot be changed.',

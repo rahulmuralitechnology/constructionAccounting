@@ -116,6 +116,7 @@ import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from '../expenses/PolicyFlagsAlert';
 import { claimStatusChipProps } from './claimStatusChip';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PeriodBillLockBanner } from '../../components/PeriodBillLockBanner';
 
 export interface ClaimData {
   company: CompanySummary;
@@ -163,6 +164,10 @@ export function ClaimPage() {
 
   const claimsPath = `/c/${company.id}/claims`;
   const editable = isClaimEditable(claim.status);
+  const isOwner = company.role === null;
+  const isPeriodBillLockedForActor = Boolean(
+    claim.periodBillLock && !isOwner && claim.periodBillLock.status !== 'unlocked',
+  );
   const lifecycle = claimLifecycleSteps(claim.status);
 
   async function handleLineReceiptUpload(lineNo: number, file: File) {
@@ -435,7 +440,7 @@ export function ClaimPage() {
                 <Button
                   variant="outlined"
                   startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly}
+                  disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
                   onClick={() => navigate(`${claimsPath}/${claim.id}/edit`)}
                 >
                   Edit claim
@@ -446,6 +451,18 @@ export function ClaimPage() {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {claim.periodBillLock && (
+          <PeriodBillLockBanner
+            companyId={company.id}
+            isOwner={isOwner}
+            linkedLock={claim.periodBillLock}
+            disabled={isOfflineReadOnly}
+            onUpdated={async (msg) => {
+              await revalidator.revalidate();
+              setNotice(msg);
+            }}
+          />
+        )}
 
         <PolicyFlagsAlert flags={claim.policyFlags} />
 

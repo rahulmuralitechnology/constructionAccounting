@@ -1,4 +1,5 @@
 import type { IsoDate } from './financial-year';
+import type { LinkedPeriodBillLock } from './invoice';
 import { formatPaise } from './money';
 import { isPaymentMode, type PaymentMode } from './payment';
 import { MAX_LINE_PAISE, type VoucherLineInput } from './voucher';
@@ -58,6 +59,7 @@ export interface Receipt extends ReceiptSummary {
   allocations: ReceiptAllocation[];
   warnings?: string[];
   createdAt: string;
+  periodBillLock?: LinkedPeriodBillLock | null;
 }
 
 /** A customer receipt as it appears on one of the invoices it settles. */

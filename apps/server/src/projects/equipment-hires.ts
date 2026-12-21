@@ -27,6 +27,7 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import { assertBilledInvoiceNotPeriodLockedInTx } from './period-lock';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
 
@@ -316,6 +317,12 @@ export async function toggleEquipmentHireBillableInTx(
     throw new EquipmentHireError(404, { code: 'NOT_FOUND', message: 'Equipment hire not found.' });
   }
   if (row.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [row.billedInvoiceId],
+      'change billable status of this equipment hire',
+    );
     throw new EquipmentHireError(409, {
       code: 'CONFLICT',
       message: 'This equipment hire is already billed and its billable flag cannot be changed.',

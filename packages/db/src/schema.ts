@@ -1099,6 +1099,18 @@ export const invoices = pgTable(
     advanceAdjustedPaise: bigint('advance_adjusted_paise', { mode: 'number' }).notNull().default(0),
     openingBalancePaise: bigint('opening_balance_paise', { mode: 'number' }).notNull().default(0),
     closingBalancePaise: bigint('closing_balance_paise', { mode: 'number' }).notNull().default(0),
+    /** Period bill edit lock state and owner unlock request metadata. */
+    periodEditLockStatus: text('period_edit_lock_status').notNull().default('locked'),
+    periodUnlockRequestedBy: uuid('period_unlock_requested_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    periodUnlockRequestedAt: timestamptz('period_unlock_requested_at'),
+    periodUnlockRequestReason: text('period_unlock_request_reason').notNull().default(''),
+    periodUnlockedBy: uuid('period_unlocked_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    periodUnlockedAt: timestamptz('period_unlocked_at'),
+    periodUnlockDecisionNote: text('period_unlock_decision_note').notNull().default(''),
     /** Retention holdback rate in basis points, and the amount held until `retentionReleaseDate`. */
     retentionRateBp: integer('retention_rate_bp').notNull().default(0),
     retentionPaise: bigint('retention_paise', { mode: 'number' }).notNull().default(0),
@@ -1168,6 +1180,13 @@ export const invoices = pgTable(
       'invoices_gst_split_non_negative',
       sql`${table.cgstPaise} >= 0 and ${table.sgstPaise} >= 0 and ${table.igstPaise} >= 0`,
     ),
+    check(
+      'invoices_period_edit_lock_status_valid',
+      sql`${table.periodEditLockStatus} in ('locked', 'unlock_requested', 'unlocked')`,
+    ),
+    index('invoices_period_unlock_requested_idx')
+      .on(table.companyId, table.periodEditLockStatus)
+      .where(sql`${table.billingMode} = 'project_period' and ${table.periodEditLockStatus} = 'unlock_requested'`),
     companyIsolation('invoices'),
   ],
 );
@@ -3443,6 +3462,7 @@ export const alertType = pgEnum('alert_type', [
   'overdue_payable',
   'low_petty_cash',
   'budget_overrun',
+  'period_bill_unlock_request',
 ]);
 
 /** Per-user notification and email alert preferences across all permitted companies (F7.08). */

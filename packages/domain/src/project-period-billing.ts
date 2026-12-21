@@ -10,6 +10,7 @@ import {
   type InvoicePeriodItemSourceType,
   type InvoiceStatus,
   type InvoiceTotals,
+  type PeriodEditLockStatus,
 } from './invoice';
 import { formatPaise } from './money';
 import { paymentModeLabel, type PaymentMode } from './payment';
@@ -153,6 +154,7 @@ export interface ProjectPeriodInvoiceSummary {
   totalAmountWithOpeningPaise: number;
   closingBalancePaise: number;
   netBalancePaise: number;
+  editLockStatus?: PeriodEditLockStatus;
 }
 
 export interface ProjectPeriodPreviewResponse {

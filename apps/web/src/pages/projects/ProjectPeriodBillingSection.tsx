@@ -35,6 +35,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, getProjectPeriodBillingPreview, triggerBlobDownload } from '../../api';
 import { DocumentStatusChip } from '../../components/StatusChip';
+import { PeriodLockStatusChip } from '../../components/PeriodBillLockBanner';
 import { ProjectPeriodBillDialog } from './ProjectPeriodBillDialog';
 
 export interface ProjectPeriodBillingSectionProps {
@@ -345,10 +346,13 @@ export function ProjectPeriodBillingSection({
                         : formatIsoDate(inv.invoiceDate)}
                     </TableCell>
                     <TableCell>
-                      <DocumentStatusChip
-                        status={inv.status}
-                        label={INVOICE_STATUS_LABELS[inv.status]}
-                      />
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
+                        <DocumentStatusChip
+                          status={inv.status}
+                          label={INVOICE_STATUS_LABELS[inv.status]}
+                        />
+                        <PeriodLockStatusChip status={inv.editLockStatus} />
+                      </Stack>
                     </TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                       {formatPaise(inv.openingBalancePaise)}

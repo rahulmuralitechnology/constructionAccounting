@@ -74,6 +74,7 @@ import { DocumentStatusChip } from '../../components/StatusChip';
 import { PrintDocumentDialog } from '../../components/PrintDocumentDialog';
 import { VoucherTotals } from './VoucherTotals';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PeriodBillLockBanner } from '../../components/PeriodBillLockBanner';
 
 export interface VoucherData {
   company: CompanySummary;
@@ -134,8 +135,13 @@ function VoucherView({
   const canPostHere = offline
     ? isDraft && canRolePostOffline(company.role)
     : isDraft && allowed('post');
+  const isOwner = company.role === null;
+  const isPeriodBillLockedForActor = Boolean(
+    voucher.periodBillLock && !isOwner && voucher.periodBillLock.status !== 'unlocked',
+  );
   const canReverse =
     !offline &&
+    !isPeriodBillLockedForActor &&
     isPosted &&
     !voucher.reversalOf &&
     !voucher.reversedBy &&
@@ -341,6 +347,18 @@ function VoucherView({
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {voucher.periodBillLock && (
+          <PeriodBillLockBanner
+            companyId={company.id}
+            isOwner={isOwner}
+            linkedLock={voucher.periodBillLock}
+            disabled={isOfflineReadOnly}
+            onUpdated={async (msg) => {
+              await revalidator.revalidate();
+              setNotice(msg);
+            }}
+          />
+        )}
         {offlineRoleBlocker && <Alert severity="warning">{offlineRoleBlocker}</Alert>}
         <DocumentFlowStepper
           steps={VOUCHER_LIFECYCLE_STEPS}

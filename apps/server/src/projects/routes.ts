@@ -140,6 +140,7 @@ import {
   loadProjectPeriodPreviewInTx,
   PeriodBillingError,
 } from './period-billing';
+import { PeriodBillLockError } from './period-lock';
 
 export interface ProjectRouteOptions {
   db: Database;
@@ -1740,6 +1741,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(detail);
       } catch (error) {
         if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1797,6 +1799,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
           return reply.code(201).send(detail);
         } catch (error) {
           if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
           throw error;
         }
       },
@@ -1818,6 +1821,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(detail);
       } catch (error) {
         if (error instanceof EquipmentHireError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1846,6 +1850,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1874,6 +1879,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1902,6 +1908,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof EquipmentHireError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1941,6 +1948,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(bill);
       } catch (error) {
         if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1966,6 +1974,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(result);
       } catch (error) {
         if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -1986,6 +1995,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(detail);
       } catch (error) {
         if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -2014,6 +2024,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -2034,6 +2045,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(detail);
       } catch (error) {
         if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -2062,6 +2074,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -2090,6 +2103,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },
@@ -2110,6 +2124,7 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(invoice);
       } catch (error) {
         if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },

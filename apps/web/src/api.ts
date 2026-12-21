@@ -1407,6 +1407,34 @@ export const updateInvoice = (companyId: string, invoiceId: string, input: Invoi
 export const deleteInvoice = (companyId: string, invoiceId: string) =>
   call<null>({ method: 'DELETE', path: invoicePath(companyId, invoiceId) });
 
+export const requestPeriodBillUnlock = (companyId: string, invoiceId: string, reason: string) =>
+  call<Invoice>({
+    method: 'POST',
+    path: `${invoicePath(companyId, invoiceId)}/period-lock/request-unlock`,
+    body: { reason },
+  });
+
+export const approvePeriodBillUnlock = (companyId: string, invoiceId: string, note = '') =>
+  call<Invoice>({
+    method: 'POST',
+    path: `${invoicePath(companyId, invoiceId)}/period-lock/approve-unlock`,
+    body: note.trim() ? { note: note.trim() } : {},
+  });
+
+export const rejectPeriodBillUnlock = (companyId: string, invoiceId: string, note = '') =>
+  call<Invoice>({
+    method: 'POST',
+    path: `${invoicePath(companyId, invoiceId)}/period-lock/reject-unlock`,
+    body: note.trim() ? { note: note.trim() } : {},
+  });
+
+export const relockPeriodBill = (companyId: string, invoiceId: string, note = '') =>
+  call<Invoice>({
+    method: 'POST',
+    path: `${invoicePath(companyId, invoiceId)}/period-lock/lock`,
+    body: note.trim() ? { note: note.trim() } : {},
+  });
+
 export const getInvoiceHistory = (companyId: string, invoiceId: string) =>
   call<AuditEntry[]>({ method: 'GET', path: `${invoicePath(companyId, invoiceId)}/history` });
 

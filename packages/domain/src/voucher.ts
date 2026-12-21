@@ -1,6 +1,7 @@
 import type { LedgerGroup } from './chart';
 import type { LineDimensions, LineTag } from './dimension';
 import type { IsoDate } from './financial-year';
+import type { LinkedPeriodBillLock } from './invoice';
 import type { Ledger } from './ledger';
 import type { PartyAccountSide } from './party-ledger';
 import { forbiddenMessage } from './permissions';
@@ -168,6 +169,7 @@ export interface Voucher extends VoucherSummary {
   reversedBy: VoucherLink | null;
   /** Party old/movement/new balance summary for receipt and payment vouchers. */
   partyBalances?: VoucherPartyBalance[];
+  periodBillLock?: LinkedPeriodBillLock | null;
 }
 
 export interface VoucherBalanceSummaryLine {

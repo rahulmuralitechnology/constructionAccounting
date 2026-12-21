@@ -1,5 +1,6 @@
 import { validateBillableFields, type BillableStatus } from './billable';
 import type { IsoDate } from './financial-year';
+import type { LinkedPeriodBillLock } from './invoice';
 import { gstinError, splitGst } from './gst';
 import { isIndianStateCode } from './india';
 import type { DebitNote } from './debit-note';
@@ -333,6 +334,7 @@ export interface Bill extends BillSummary {
   nettings: BillNetting[];
   /** The recurring bill template this bill was generated from, if any. */
   recurringBillId: string | null;
+  periodBillLock?: LinkedPeriodBillLock | null;
 }
 
 /** Ledgers a bill is posted to besides the expense or asset ledger on each line. */

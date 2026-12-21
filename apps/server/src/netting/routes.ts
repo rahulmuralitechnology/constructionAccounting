@@ -55,6 +55,11 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
+import {
+  assertBillNotPeriodLockedInTx,
+  assertInvoiceNotPeriodLockedInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
 export interface NettingRouteOptions {
@@ -1090,6 +1095,7 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof NettingError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     if (error instanceof PostingError) {
       return reply
         .code(error.status)
@@ -1138,6 +1144,22 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
       const input = parseNetting(request.body);
       const created = await withCompany(db, companyId, async (tx) => {
         const { payable, receivable } = await validateAndResolve(tx, input);
+        if (payable.source === 'bill' && payable.billId) {
+          await assertBillNotPeriodLockedInTx(
+            tx,
+            request.auth!.user,
+            payable.billId,
+            'create a netting against this bill',
+          );
+        }
+        if (receivable.source === 'invoice' && receivable.invoiceId) {
+          await assertInvoiceNotPeriodLockedInTx(
+            tx,
+            request.auth!.user,
+            receivable.invoiceId,
+            'create a netting against this period bill',
+          );
+        }
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtext(${`netting-number:${companyId}`}))`,
         );
@@ -1199,7 +1221,39 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
         if (current.status !== 'draft') {
           throw conflict('Only draft netting documents can be edited.');
         }
+        if (current.billId) {
+          await assertBillNotPeriodLockedInTx(
+            tx,
+            request.auth!.user,
+            current.billId,
+            'edit a netting against this bill',
+          );
+        }
+        if (current.invoiceId) {
+          await assertInvoiceNotPeriodLockedInTx(
+            tx,
+            request.auth!.user,
+            current.invoiceId,
+            'edit a netting against this period bill',
+          );
+        }
         const { payable, receivable } = await validateAndResolve(tx, input);
+        if (payable.source === 'bill' && payable.billId) {
+          await assertBillNotPeriodLockedInTx(
+            tx,
+            request.auth!.user,
+            payable.billId,
+            'edit a netting against this bill',
+          );
+        }
+        if (receivable.source === 'invoice' && receivable.invoiceId) {
+          await assertInvoiceNotPeriodLockedInTx(
+            tx,
+            request.auth!.user,
+            receivable.invoiceId,
+            'edit a netting against this period bill',
+          );
+        }
         const before = auditView((await loadNetting(tx, current.id))!);
         await tx
           .update(partyNettings)
@@ -1264,6 +1318,12 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
           sql`select pg_advisory_xact_lock(hashtext(${`party-settlement:${current.partyId}`}))`,
         );
         if (current.billId) {
+          await assertBillNotPeriodLockedInTx(
+            tx,
+            actor,
+            current.billId,
+            'post a netting against this bill',
+          );
           await tx
             .select({ id: bills.id })
             .from(bills)
@@ -1271,6 +1331,12 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
             .for('update');
         }
         if (current.invoiceId) {
+          await assertInvoiceNotPeriodLockedInTx(
+            tx,
+            actor,
+            current.invoiceId,
+            'post a netting against this period bill',
+          );
           await tx
             .select({ id: invoices.id })
             .from(invoices)

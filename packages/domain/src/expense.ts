@@ -3,6 +3,7 @@ import { validateBillableFields, type BillableStatus } from './billable';
 import type { LineDimensions } from './dimension';
 import type { PolicyFlag } from './expense-policy';
 import type { IsoDate } from './financial-year';
+import type { LinkedPeriodBillLock } from './invoice';
 import { gstinError, splitGst } from './gst';
 import { isIndianStateCode } from './india';
 import type { LedgerNature } from './ledger';
@@ -168,6 +169,7 @@ export interface OfficeExpense extends OfficeExpenseSummary {
   taxLedgerName: string | null;
   createdAt: string;
   updatedAt?: string;
+  periodBillLock?: LinkedPeriodBillLock | null;
 }
 
 export interface OfficeExpensePostingAccounts {

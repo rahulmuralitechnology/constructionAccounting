@@ -19,6 +19,7 @@ export const ALERT_TYPES = [
   'overdue_payable',
   'low_petty_cash',
   'budget_overrun',
+  'period_bill_unlock_request',
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -34,6 +35,7 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   overdue_payable: 'Overdue payables',
   low_petty_cash: 'Low petty cash',
   budget_overrun: 'Budget overruns',
+  period_bill_unlock_request: 'Period bill unlock requests',
 };
 
 export const ALERT_TYPE_DESCRIPTIONS: Record<AlertType, string> = {
@@ -42,6 +44,8 @@ export const ALERT_TYPE_DESCRIPTIONS: Record<AlertType, string> = {
   low_petty_cash:
     'Active petty cash funds whose expected cash balance is at or below your threshold % of authorized float.',
   budget_overrun: 'Active projects where actual category spending exceeds the configured budget.',
+  period_bill_unlock_request:
+    'Requests from accountants asking the owner to unlock a generated period bill and its linked records for editing.',
 };
 
 export const ALERT_TYPE_SEVERITIES: Record<AlertType, AlertSeverity> = {
@@ -49,6 +53,7 @@ export const ALERT_TYPE_SEVERITIES: Record<AlertType, AlertSeverity> = {
   overdue_payable: 'warning',
   low_petty_cash: 'warning',
   budget_overrun: 'error',
+  period_bill_unlock_request: 'info',
 };
 
 export const ALERT_SEVERITY_LABELS: Record<AlertSeverity, string> = {
@@ -466,6 +471,46 @@ export function evaluateBudgetOverrunAlerts(input: {
   return alerts;
 }
 
+export interface PeriodBillUnlockAlertInput {
+  invoiceId: string;
+  invoiceNumber: string;
+  projectName: string | null;
+  requestedByName: string | null;
+  requestedAt: string | null;
+  reason: string;
+}
+
+export function evaluatePeriodBillUnlockAlerts(input: {
+  company: AlertCompanyContext;
+  requests: readonly PeriodBillUnlockAlertInput[];
+}): AlertItem[] {
+  const { company, requests } = input;
+  if (company.role !== null) return [];
+  return requests.map((req) => {
+    const requester = req.requestedByName?.trim() || 'An accountant';
+    const projectPart = req.projectName ? ` (${req.projectName})` : '';
+    const date =
+      req.requestedAt && /^\d{4}-\d{2}-\d{2}/.test(req.requestedAt)
+        ? (req.requestedAt.slice(0, 10) as IsoDate)
+        : null;
+    return {
+      id: `period_bill_unlock_request:${company.id}:${req.invoiceId}`,
+      alertType: 'period_bill_unlock_request',
+      severity: ALERT_TYPE_SEVERITIES.period_bill_unlock_request,
+      companyId: company.id,
+      companyCode: company.code,
+      companyName: company.legalName,
+      title: `Unlock requested: Period bill ${req.invoiceNumber}${projectPart}`,
+      message: `${requester} requested edit permission: ${req.reason || 'Correction needed'}`,
+      metricLabel: 'Owner approval needed',
+      amountPaise: null,
+      date,
+      link: `/c/${company.id}/invoices/${req.invoiceId}`,
+      entityId: req.invoiceId,
+    };
+  });
+}
+
 const SEVERITY_RANK: Record<AlertSeverity, number> = { error: 0, warning: 1, info: 2 };
 const ALERT_TYPE_RANK = new Map<AlertType, number>(
   ALERT_TYPES.map((type, index) => [type, index]),
@@ -495,12 +540,14 @@ export function buildAlertDigest(input: {
     overdue_payable: 0,
     low_petty_cash: 0,
     budget_overrun: 0,
+    period_bill_unlock_request: 0,
   };
   const mutedByType: Record<AlertType, number> = {
     overdue_receivable: 0,
     overdue_payable: 0,
     low_petty_cash: 0,
     budget_overrun: 0,
+    period_bill_unlock_request: 0,
   };
 
   const activeAlerts: AlertItem[] = [];

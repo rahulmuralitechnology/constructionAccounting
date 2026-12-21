@@ -69,6 +69,10 @@ import {
 } from '../invoices/routes';
 import { listPettyCashFundsInTx, loadPettyCashFund } from '../petty-cash/routes';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
+import {
+  assertBilledInvoiceNotPeriodLockedInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 
 export interface BillableCostRouteOptions {
   db: Database;
@@ -344,6 +348,12 @@ export async function classifyBillableCostInTx(
       .for('update');
     if (!locked) throw new BillableCostError(404, NOT_FOUND);
     if (locked.billedInvoiceId) {
+      await assertBilledInvoiceNotPeriodLockedInTx(
+        tx,
+        actor,
+        [locked.billedInvoiceId],
+        'change billable status of this office expense',
+      );
       throw new BillableCostError(409, {
         code: 'CONFLICT',
         message:
@@ -414,6 +424,12 @@ export async function classifyBillableCostInTx(
       .for('update');
     if (!locked) throw new BillableCostError(404, NOT_FOUND);
     if (locked.billedInvoiceId) {
+      await assertBilledInvoiceNotPeriodLockedInTx(
+        tx,
+        actor,
+        [locked.billedInvoiceId],
+        'change billable status of this TA/DA claim',
+      );
       throw new BillableCostError(409, {
         code: 'CONFLICT',
         message:
@@ -491,6 +507,12 @@ export async function classifyBillableCostInTx(
       throw new BillableCostError(404, NOT_FOUND);
     }
     if (locked.billedInvoiceId) {
+      await assertBilledInvoiceNotPeriodLockedInTx(
+        tx,
+        actor,
+        [locked.billedInvoiceId],
+        'change billable status of this bill line',
+      );
       throw new BillableCostError(409, {
         code: 'CONFLICT',
         message:
@@ -570,6 +592,12 @@ export async function classifyBillableCostInTx(
     }
     ensureProjectAccess(locked.projectId, locked.projectId);
     if (locked.billedInvoiceId) {
+      await assertBilledInvoiceNotPeriodLockedInTx(
+        tx,
+        actor,
+        [locked.billedInvoiceId],
+        'change billable status of this item',
+      );
       throw new BillableCostError(409, {
         code: 'CONFLICT',
         message:
@@ -640,6 +668,12 @@ export async function classifyBillableCostInTx(
     }
     ensureProjectAccess(locked.projectId, locked.projectId);
     if (locked.billedInvoiceId) {
+      await assertBilledInvoiceNotPeriodLockedInTx(
+        tx,
+        actor,
+        [locked.billedInvoiceId],
+        'change billable status of this item',
+      );
       throw new BillableCostError(409, {
         code: 'CONFLICT',
         message:
@@ -709,6 +743,12 @@ export async function classifyBillableCostInTx(
     throw new BillableCostError(404, NOT_FOUND);
   }
   if (locked.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [locked.billedInvoiceId],
+      'change billable status of this petty cash entry',
+    );
     throw new BillableCostError(409, {
       code: 'CONFLICT',
       message:
@@ -1324,6 +1364,9 @@ export function registerBillableCostRoutes(
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof BillableCostError) {
+      return reply.code(error.status).send(error.body);
+    }
+    if (error instanceof PeriodBillLockError) {
       return reply.code(error.status).send(error.body);
     }
     throw error;

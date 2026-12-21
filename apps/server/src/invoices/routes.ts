@@ -101,6 +101,15 @@ import { requirePermission, withCompany, type Transaction } from '../companies/c
 import { toCompany } from '../companies/routes';
 import { loadDocumentTemplateInTx, loadPrimaryBankDetailsInTx } from '../documents/templates';
 import { loadUnbilledAttendanceForPeriodInTx } from '../projects/period-billing';
+import {
+  approvePeriodBillUnlockInTx,
+  assertInvoiceNotPeriodLockedInTx,
+  loadPeriodEditLockInfoInTx,
+  PeriodBillLockError,
+  rejectPeriodBillUnlockInTx,
+  relockPeriodBillInTx,
+  requestPeriodBillUnlockInTx,
+} from '../projects/period-lock';
 import { assignedProjectSet } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import {
@@ -1052,7 +1061,7 @@ async function loadPeriodBillingForInvoiceInTx(
   const periodFrom = invoiceRow.billingPeriodFrom as IsoDate;
   const periodTo = invoiceRow.billingPeriodTo as IsoDate;
 
-  const [itemRows, paymentRows, unbilledAttendance, projectBills] = await Promise.all([
+  const [itemRows, paymentRows, unbilledAttendance, projectBills, editLock] = await Promise.all([
     tx
       .select()
       .from(invoicePeriodItems)
@@ -1087,6 +1096,7 @@ async function loadPeriodBillingForInvoiceInTx(
             ),
           )
       : Promise.resolve([]),
+    loadPeriodEditLockInfoInTx(tx, invoiceRow),
   ]);
 
   const mapItem = (r: typeof invoicePeriodItems.$inferSelect) => ({
@@ -1292,6 +1302,7 @@ async function loadPeriodBillingForInvoiceInTx(
     cumulativeBilledPaise,
     cumulativeReceivedPaise,
     cumulativeNetBalancePaise: columnTotals.closingBalancePaise,
+    editLock,
   };
 }
 
@@ -1690,6 +1701,7 @@ export async function updateDraftInvoiceInTx(
   if (current.status !== 'draft') {
     throw invoiceConflict('Only draft invoices can be edited.');
   }
+  await assertInvoiceNotPeriodLockedInTx(tx, actor, current.id, 'edit this period bill');
   const linkedCosts = await loadBilledCostsForInvoiceInTx(tx, current.id);
   if (linkedCosts.length > 0) {
     const linkedSubtotal = linkedCosts.reduce((sum, item) => sum + item.amountPaise, 0);
@@ -1787,6 +1799,7 @@ export async function deleteDraftInvoiceInTx(
   actor: AuthUser,
 ): Promise<{ deleted: true; id: string }> {
   const current = await lockInvoiceRow(tx, invoiceId);
+  await assertInvoiceNotPeriodLockedInTx(tx, actor, current.id, 'delete this period bill');
   if (current.status !== 'draft') {
     throw invoiceConflict('Only draft invoices can be deleted.');
   }
@@ -1817,6 +1830,7 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof InvoiceError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     if (error instanceof PostingError) {
       return reply
         .code(error.status)
@@ -1935,6 +1949,100 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
       return fail(reply, error);
     }
   });
+
+  app.post(
+    `${base}/:invoiceId/period-lock/request-unlock`,
+    allowed('edit'),
+    async (request, reply) => {
+      const params = invoiceParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        return await withCompany(db, companyId, async (tx) => {
+          await requestPeriodBillUnlockInTx(
+            tx,
+            companyId,
+            params.data.invoiceId,
+            actor,
+            request.body,
+          );
+          return (await loadInvoice(tx, params.data.invoiceId))!;
+        });
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.post(
+    `${base}/:invoiceId/period-lock/approve-unlock`,
+    { preHandler: companyAccess },
+    async (request, reply) => {
+      const params = invoiceParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        return await withCompany(db, companyId, async (tx) => {
+          await approvePeriodBillUnlockInTx(
+            tx,
+            companyId,
+            params.data.invoiceId,
+            actor,
+            request.body,
+          );
+          return (await loadInvoice(tx, params.data.invoiceId))!;
+        });
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.post(
+    `${base}/:invoiceId/period-lock/reject-unlock`,
+    { preHandler: companyAccess },
+    async (request, reply) => {
+      const params = invoiceParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        return await withCompany(db, companyId, async (tx) => {
+          await rejectPeriodBillUnlockInTx(
+            tx,
+            companyId,
+            params.data.invoiceId,
+            actor,
+            request.body,
+          );
+          return (await loadInvoice(tx, params.data.invoiceId))!;
+        });
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.post(
+    `${base}/:invoiceId/period-lock/lock`,
+    { preHandler: companyAccess },
+    async (request, reply) => {
+      const params = invoiceParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        return await withCompany(db, companyId, async (tx) => {
+          await relockPeriodBillInTx(tx, companyId, params.data.invoiceId, actor, request.body);
+          return (await loadInvoice(tx, params.data.invoiceId))!;
+        });
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
 
   /** Posts a draft invoice: receivable (and any retention) debited, income and GST credited. */
   app.post(`${base}/:invoiceId/post`, allowed('post'), async (request, reply) => {
@@ -2228,6 +2336,12 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
     try {
       const updated = await withCompany(db, companyId, async (tx) => {
         const current = await lockInvoice(tx, params.data.invoiceId);
+        await assertInvoiceNotPeriodLockedInTx(
+          tx,
+          actor,
+          current.id,
+          'raise a credit note on this period bill',
+        );
         if (current.status !== 'posted') {
           throw conflict('Credit notes can only be raised against posted invoices.');
         }
@@ -2362,6 +2476,12 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
     try {
       const updated = await withCompany(db, companyId, async (tx) => {
         const current = await lockInvoice(tx, params.data.invoiceId);
+        await assertInvoiceNotPeriodLockedInTx(
+          tx,
+          actor,
+          current.id,
+          'release retention on this period bill',
+        );
         if (current.status !== 'posted') {
           throw conflict('Retention can only be released on posted invoices.');
         }

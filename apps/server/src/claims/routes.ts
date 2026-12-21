@@ -104,6 +104,11 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { listAudit, recordAudit } from '../audit/audit';
+import {
+  assertBilledInvoiceNotPeriodLockedInTx,
+  findPeriodBillLockForInvoiceIdsInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
@@ -843,6 +848,7 @@ export async function loadExpenseClaim(
     reimbursementPayment,
     createdAt: row.claim.createdAt.toISOString(),
     updatedAt: row.claim.updatedAt.toISOString(),
+    periodBillLock: await findPeriodBillLockForInvoiceIdsInTx(tx, [row.claim.billedInvoiceId]),
   };
 }
 
@@ -1369,6 +1375,12 @@ export async function updateDraftClaimInTx(
     });
   }
   if (current.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [current.billedInvoiceId],
+      'edit this TA/DA claim',
+    );
     throw new ClaimError(409, {
       code: 'CONFLICT',
       message: 'This TA/DA claim has already been billed on a client invoice and cannot be edited.',
@@ -1429,6 +1441,7 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof ClaimError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     throw error;
   };
 

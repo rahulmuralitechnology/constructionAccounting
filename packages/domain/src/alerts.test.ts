@@ -6,6 +6,7 @@ import {
   defaultUserAlertPreferences,
   evaluateBudgetOverrunAlerts,
   evaluateLowPettyCashAlerts,
+  evaluatePeriodBillUnlockAlerts,
   evaluateOverduePayableAlerts,
   evaluateOverdueReceivableAlerts,
   mergeAlertPreferenceUpdates,
@@ -454,5 +455,33 @@ describe('digest, preferences, muting and email alerts', () => {
     expect(email!.text).toContain('https://localhost:8443/c/comp-1/petty-cash/f1');
     expect(email!.html).toContain('Office &#60;Box&#62;');
     expect(email!.html).not.toContain('Bridge');
+  });
+
+  it('evaluates period_bill_unlock_request alerts only for owners', () => {
+    const requests = [
+      {
+        invoiceId: 'inv-1',
+        invoiceNumber: 'INV-00027',
+        projectName: 'Residential Building',
+        requestedByName: 'Asha',
+        requestedAt: '2026-12-21T09:00:00.000Z',
+        reason: 'Need to adjust supplier bill allocation',
+      },
+    ];
+    expect(evaluatePeriodBillUnlockAlerts({ company: COMPANY, requests })).toEqual([]);
+    const ownerAlerts = evaluatePeriodBillUnlockAlerts({
+      company: { ...COMPANY, role: null },
+      requests,
+    });
+    expect(ownerAlerts).toHaveLength(1);
+    expect(ownerAlerts[0]).toMatchObject({
+      alertType: 'period_bill_unlock_request',
+      severity: 'info',
+      link: '/c/comp-1/invoices/inv-1',
+      metricLabel: 'Owner approval needed',
+      entityId: 'inv-1',
+    });
+    expect(ownerAlerts[0]!.message).toContain('Asha');
+    expect(ownerAlerts[0]!.message).toContain('Need to adjust supplier bill allocation');
   });
 });

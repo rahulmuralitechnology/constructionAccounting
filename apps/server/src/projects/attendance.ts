@@ -36,6 +36,10 @@ import {
 } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
+import {
+  assertAttendanceNotPeriodLockedInTx,
+  assertBilledInvoiceNotPeriodLockedInTx,
+} from './period-lock';
 import { ensureDefaultExpenseLedgerInTx } from '../chart/chart';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
@@ -272,6 +276,12 @@ export async function toggleAttendanceBillableInTx(
   if (!row) {
     throw new AttendanceError(404, { code: 'NOT_FOUND', message: 'Attendance not found.' });
   }
+  await assertAttendanceNotPeriodLockedInTx(
+    tx,
+    actor,
+    row,
+    'change billable status of this labour activity',
+  );
   if (Boolean(row.isBillable) !== body.isBillable) {
     let resolvedBilledBillLineId: string | null = row.billedBillLineId ?? null;
 
@@ -307,6 +317,12 @@ export async function toggleAttendanceBillableInTx(
               })();
 
         if (matchedLines.some((l) => l.billedInvoiceId)) {
+          await assertBilledInvoiceNotPeriodLockedInTx(
+            tx,
+            actor,
+            matchedLines.map((l) => l.billedInvoiceId),
+            'change billable status of this labour activity',
+          );
           throw new AttendanceError(409, {
             code: 'CONFLICT',
             message:

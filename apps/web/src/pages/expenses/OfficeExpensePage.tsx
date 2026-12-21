@@ -68,6 +68,7 @@ import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { BillableStatusChip } from '../billable-costs/BillableStatusChip';
 import { PolicyFlagsAlert, PolicyFlagsSummaryChip } from './PolicyFlagsAlert';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PeriodBillLockBanner } from '../../components/PeriodBillLockBanner';
 import {
   NO_INPUT_GST_LEDGER_TEXT,
   filterInputGstLedgers,
@@ -113,9 +114,14 @@ export function OfficeExpensePage() {
 
   const payee = expensePayeeLabel(expense);
   const expenseActiveStep = expense.status === 'draft' ? 0 : 2;
+  const isOwner = company.role === null;
+  const isPeriodBillLockedForActor = Boolean(
+    expense.periodBillLock && !isOwner && expense.periodBillLock.status !== 'unlocked',
+  );
   const canCancelAndFix =
     !syncStatus?.offline &&
     !isOfflinePostingBlocked &&
+    !isPeriodBillLockedForActor &&
     expense.status === 'posted' &&
     Boolean(expense.voucher) &&
     !reversedBy &&
@@ -231,7 +237,7 @@ export function OfficeExpensePage() {
                 <Button
                   variant="outlined"
                   startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly}
+                  disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
                   onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
                 >
                   Edit expense
@@ -241,6 +247,18 @@ export function OfficeExpensePage() {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {expense.periodBillLock && (
+          <PeriodBillLockBanner
+            companyId={company.id}
+            isOwner={isOwner}
+            linkedLock={expense.periodBillLock}
+            disabled={isOfflineReadOnly}
+            onUpdated={async (msg) => {
+              await revalidator.revalidate();
+              setNotice(msg);
+            }}
+          />
+        )}
         {reversedBy && (
           <Alert
             severity="warning"

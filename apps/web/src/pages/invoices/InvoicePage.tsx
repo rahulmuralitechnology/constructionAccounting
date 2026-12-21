@@ -106,6 +106,7 @@ import { PeriodBillingStatementSection } from './PeriodBillingStatementSection';
 import { ShareClientBillDialog } from './ShareClientBillDialog';
 import { RetentionSection } from './RetentionSection';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PeriodBillLockBanner, PeriodLockStatusChip } from '../../components/PeriodBillLockBanner';
 
 export interface InvoiceData {
   company: CompanySummary;
@@ -284,8 +285,13 @@ export function InvoicePage() {
   const remainingReceivable = invoiceOutstanding(invoice);
   const invoiceSettled = invoice.status === 'posted' && remainingReceivable <= 0;
   const invoiceActiveStep = invoice.status === 'draft' ? 0 : invoiceSettled ? 3 : 2;
+  const isOwner = company.role === null;
+  const isPeriodBillLockedForActor = Boolean(
+    invoice.periodBilling && !isOwner && invoice.periodBilling.editLock?.status !== 'unlocked',
+  );
   const canCancelAndFix =
     !isOfflinePostingBlocked &&
+    !isPeriodBillLockedForActor &&
     invoice.status === 'posted' &&
     Boolean(invoice.voucher) &&
     !reversedBy &&
@@ -399,13 +405,16 @@ export function InvoicePage() {
                   />
                 )}
                 {invoice.billingMode === 'project_period' && (
-                  <Chip
-                    aria-label="Billing mode"
-                    size="small"
-                    color="primary"
-                    variant="outlined"
-                    label="Project period bill"
-                  />
+                  <>
+                    <Chip
+                      aria-label="Billing mode"
+                      size="small"
+                      color="primary"
+                      variant="outlined"
+                      label="Project period bill"
+                    />
+                    <PeriodLockStatusChip status={invoice.periodBilling?.editLock?.status} />
+                  </>
                 )}
                 {invoice.status === 'posted' && (
                   <Chip
@@ -680,7 +689,7 @@ export function InvoicePage() {
                   <Button
                     variant="outlined"
                     startIcon={<EditIcon />}
-                    disabled={isOfflineReadOnly}
+                    disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
                     onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
                   >
                     Edit invoice
@@ -689,7 +698,7 @@ export function InvoicePage() {
                     variant="outlined"
                     color="error"
                     startIcon={<DeleteOutlineIcon />}
-                    disabled={isOfflineReadOnly || deleting}
+                    disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
                     onClick={() => setConfirmDeleteOpen(true)}
                   >
                     Delete draft
@@ -701,6 +710,20 @@ export function InvoicePage() {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {invoice.periodBilling && (
+          <PeriodBillLockBanner
+            companyId={company.id}
+            isOwner={isOwner}
+            periodBillInvoiceId={invoice.id}
+            periodBillInvoiceNumber={invoice.invoiceNumber}
+            editLock={invoice.periodBilling.editLock}
+            disabled={isOfflineReadOnly}
+            onUpdated={async (msg) => {
+              await revalidator.revalidate();
+              setNotice(msg);
+            }}
+          />
+        )}
         {reversedBy && (
           <Alert
             severity="warning"
@@ -1254,7 +1277,11 @@ export function InvoicePage() {
           <RetentionSection
             companyId={company.id}
             invoice={invoice}
-            canRelease={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            canRelease={
+              !isOfflinePostingBlocked &&
+              !isPeriodBillLockedForActor &&
+              can(company.role, 'accounting', 'post')
+            }
             onReleased={async (updated) => {
               await revalidator.revalidate();
               const latest = updated.retentionReleases.at(-1);
@@ -1270,7 +1297,11 @@ export function InvoicePage() {
             companyId={company.id}
             invoice={invoice}
             ledgers={ledgers}
-            canRaise={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            canRaise={
+              !isOfflinePostingBlocked &&
+              !isPeriodBillLockedForActor &&
+              can(company.role, 'accounting', 'post')
+            }
             onRaised={async (updated) => {
               await revalidator.revalidate();
               const latest = updated.creditNotes.at(-1);

@@ -99,6 +99,7 @@ import { BillPaymentsSection } from '../payments/BillPaymentsSection';
 import { DebitNotesSection } from './DebitNotesSection';
 import { RetentionPayableSection } from './RetentionPayableSection';
 import { PageHelpLine } from '../../components/PageHelpLine';
+import { PeriodBillLockBanner } from '../../components/PeriodBillLockBanner';
 
 export interface BillData {
   company: CompanySummary;
@@ -244,8 +245,13 @@ export function BillPage() {
   const remainingPayable = billOutstanding(bill);
   const billSettled = bill.status === 'posted' && remainingPayable <= 0;
   const billActiveStep = bill.status === 'draft' ? 0 : billSettled ? 3 : 2;
+  const isOwner = company.role === null;
+  const isPeriodBillLockedForActor = Boolean(
+    bill.periodBillLock && !isOwner && bill.periodBillLock.status !== 'unlocked',
+  );
   const canCancelAndFix =
     !isOfflinePostingBlocked &&
+    !isPeriodBillLockedForActor &&
     bill.status === 'posted' &&
     Boolean(bill.voucher) &&
     !reversedBy &&
@@ -418,7 +424,7 @@ export function BillPage() {
                   <Button
                     variant="outlined"
                     startIcon={<EditIcon />}
-                    disabled={isOfflineReadOnly}
+                    disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
                     onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
                   >
                     Edit bill
@@ -429,6 +435,18 @@ export function BillPage() {
         </Box>
 
         {error && <Alert severity="error">{error}</Alert>}
+        {bill.periodBillLock && (
+          <PeriodBillLockBanner
+            companyId={company.id}
+            isOwner={isOwner}
+            linkedLock={bill.periodBillLock}
+            disabled={isOfflineReadOnly}
+            onUpdated={async (msg) => {
+              await revalidator.revalidate();
+              setNotice(msg);
+            }}
+          />
+        )}
         {reversedBy && (
           <Alert
             severity="warning"
@@ -637,7 +655,11 @@ export function BillPage() {
             companyId={company.id}
             bill={bill}
             ledgers={ledgers}
-            canRaise={!isOfflinePostingBlocked && can(company.role, 'accounting', 'post')}
+            canRaise={
+              !isOfflinePostingBlocked &&
+              !isPeriodBillLockedForActor &&
+              can(company.role, 'accounting', 'post')
+            }
             onRaised={async (updated) => {
               await revalidator.revalidate();
               setNotice(`Debit note ${updated.debitNotes.at(-1)?.voucher.number} raised.`);

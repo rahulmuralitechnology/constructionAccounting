@@ -3,9 +3,11 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   billLines,
+  invoices,
   projectBudgets,
   projects,
   userAlertPreferences,
+  users,
   uuidv7,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
@@ -17,6 +19,7 @@ import {
   evaluateLowPettyCashAlerts,
   evaluateOverduePayableAlerts,
   evaluateOverdueReceivableAlerts,
+  evaluatePeriodBillUnlockAlerts,
   isAlertType,
   isProjectScoped,
   mergeAlertPreferenceUpdates,
@@ -464,6 +467,42 @@ async function evaluateCompanyAlertsInTx(
         assignedProjectIds,
       }),
     );
+  }
+
+  if (company.role === null) {
+    const unlockRows = await tx
+      .select({
+        invoiceId: invoices.id,
+        invoiceNumber: invoices.invoiceNumber,
+        projectName: projects.name,
+        requestedByName: users.displayName,
+        requestedAt: invoices.periodUnlockRequestedAt,
+        reason: invoices.periodUnlockRequestReason,
+      })
+      .from(invoices)
+      .leftJoin(projects, eq(projects.id, invoices.projectId))
+      .leftJoin(users, eq(users.id, invoices.periodUnlockRequestedBy))
+      .where(
+        and(
+          eq(invoices.billingMode, 'project_period'),
+          eq(invoices.periodEditLockStatus, 'unlock_requested'),
+        ),
+      );
+    if (unlockRows.length > 0) {
+      alerts.push(
+        ...evaluatePeriodBillUnlockAlerts({
+          company: companyCtx,
+          requests: unlockRows.map((row) => ({
+            invoiceId: row.invoiceId,
+            invoiceNumber: row.invoiceNumber,
+            projectName: row.projectName ?? null,
+            requestedByName: row.requestedByName ?? null,
+            requestedAt: row.requestedAt ? row.requestedAt.toISOString() : null,
+            reason: row.reason ?? '',
+          })),
+        }),
+      );
+    }
   }
 
   return alerts;

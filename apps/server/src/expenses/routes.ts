@@ -73,6 +73,11 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { listAudit, recordAudit } from '../audit/audit';
+import {
+  assertBilledInvoiceNotPeriodLockedInTx,
+  findPeriodBillLockForInvoiceIdsInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 import { checkDefaultTaxCodeRefInTx, resolveSingleDocumentTaxInTx } from '../tax/tax-codes';
@@ -813,9 +818,10 @@ export async function loadOfficeExpense(
     .where(eq(officeExpenses.id, expenseId));
   if (!row) return null;
 
-  const [attachmentCounts, policyRules] = await Promise.all([
+  const [attachmentCounts, policyRules, periodBillLock] = await Promise.all([
     loadExpenseAttachmentCounts(tx, [row.expense.id]),
     listExpensePoliciesInTx(tx),
+    findPeriodBillLockForInvoiceIdsInTx(tx, [row.expense.billedInvoiceId]),
   ]);
   const attachmentCount = attachmentCounts.get(row.expense.id) ?? 0;
   const policyFlags = evaluateOfficeExpensePolicy(
@@ -833,6 +839,7 @@ export async function loadOfficeExpense(
     ...summary,
     companyGstin: comp.gstin,
     narration: row.expense.narration,
+    periodBillLock,
     paidFromLedgerId: row.expense.paidFromLedgerId,
     paidFromLedgerName: row.paidFromLedgerName ?? null,
     taxLedgerId: row.expense.taxLedgerId,
@@ -1183,6 +1190,12 @@ export async function updateDraftExpenseInTx(
     });
   }
   if (current.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [current.billedInvoiceId],
+      'edit this office expense',
+    );
     throw new ExpenseError(409, {
       code: 'CONFLICT',
       message: 'This office expense has already been billed on a client invoice and cannot be edited.',
@@ -1306,6 +1319,7 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof ExpenseError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     throw error;
   };
 

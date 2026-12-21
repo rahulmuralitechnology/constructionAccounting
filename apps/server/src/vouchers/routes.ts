@@ -55,6 +55,11 @@ import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { listAudit, recordAudit } from '../audit/audit';
+import {
+  assertVoucherNotPeriodLockedInTx,
+  findVoucherPeriodLockInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
 import { advanceSeries, findYear, findYearForDate, listRules, lockSeries } from './numbering';
 
@@ -254,22 +259,27 @@ export async function loadVoucher(
   }
 
   const link = { id: vouchers.id, number: vouchers.number };
-  const [reversalOf, reversedBy] = options?.newlyCreatedDraft
-    ? [null, null]
-    : await Promise.all([
-        row.reversalOfId
-          ? tx
-              .select(link)
-              .from(vouchers)
-              .where(eq(vouchers.id, row.reversalOfId))
-              .then((r) => r[0] ?? null)
-          : Promise.resolve(null),
-        tx
-          .select(link)
-          .from(vouchers)
-          .where(eq(vouchers.reversalOfId, row.id))
-          .then((r) => r[0] ?? null),
-      ]);
+  const [[reversalOf, reversedBy], periodBillLock] = await Promise.all([
+    options?.newlyCreatedDraft
+      ? Promise.resolve([null, null] as const)
+      : Promise.all([
+          row.reversalOfId
+            ? tx
+                .select(link)
+                .from(vouchers)
+                .where(eq(vouchers.id, row.reversalOfId))
+                .then((r) => r[0] ?? null)
+            : Promise.resolve(null),
+          tx
+            .select(link)
+            .from(vouchers)
+            .where(eq(vouchers.reversalOfId, row.id))
+            .then((r) => r[0] ?? null),
+        ]),
+    options?.newlyCreatedDraft
+      ? Promise.resolve(null)
+      : findVoucherPeriodLockInTx(tx, row.id),
+  ]);
   return {
     ...toSummary(row, voucherTotals(lines).debit),
     lines,
@@ -278,6 +288,7 @@ export async function loadVoucher(
     reversalOf,
     reversedBy,
     ...(partyBalances ? { partyBalances } : {}),
+    periodBillLock,
   };
 }
 
@@ -507,6 +518,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
       return reply.code(201).send(voucher);
     } catch (error) {
       if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
+      if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
       throw error;
     }
   });
@@ -543,6 +555,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
       );
     } catch (error) {
       if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
+      if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
       if (error instanceof PostingError) {
         return send(reply, error.status, error.code, error.message);
       }
@@ -628,6 +641,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
             'Only posted vouchers can be reversed. Edit or delete the draft instead.',
           );
         }
+        await assertVoucherNotPeriodLockedInTx(tx, actor, original.id, 'reverse this voucher');
         if (original.reversalOfId) {
           throw new PostingError(
             409,
@@ -706,6 +720,7 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
       return reply.code(201).send(reversal);
     } catch (error) {
       if (error instanceof VoucherValidationError) return invalid(reply, error.fieldErrors);
+      if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
       if (constraintOf(error) === 'vouchers_reversal_of_key') {
         return send(
           reply,

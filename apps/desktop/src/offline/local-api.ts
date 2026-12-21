@@ -2226,6 +2226,13 @@ export class LocalOfflineApi {
         if (denied) return denied;
         return this.saveInvoiceOffline(user, companyId, data, sub[1]!, body);
       }
+      if (method === 'POST' && sub.length === 4 && sub[2] === 'period-lock') {
+        return err(503, {
+          code: 'OFFLINE_UNAVAILABLE',
+          message:
+            'Period bill unlock requests and owner approvals require a connection to the server.',
+        });
+      }
       if (method === 'POST' && sub.length === 3 && sub[2] === 'attachments') {
         const denied = this.checkPermission(data, 'accounting', 'create');
         if (denied) return denied;
@@ -3648,6 +3655,16 @@ export class LocalOfflineApi {
       const isLockedVariation =
         existing.billingMode === 'variation' || (existing.billedVariations?.length ?? 0) > 0;
       const isLockedPeriodBill = existing.billingMode === 'project_period';
+      if (
+        isLockedPeriodBill &&
+        !user.isOwner &&
+        existing.periodBilling?.editLock?.status !== 'unlocked'
+      ) {
+        return err(403, {
+          code: 'PERIOD_BILL_LOCKED',
+          message: `Locked by period bill ${existing.invoiceNumber}. You cannot edit this period bill without owner permission. Request an unlock from the owner to make changes.`,
+        });
+      }
       if (isLockedAgreedRate || isLockedMilestone || isLockedVariation || isLockedPeriodBill) {
         const linesMatch =
           input.lines.length === existing.lines.length &&

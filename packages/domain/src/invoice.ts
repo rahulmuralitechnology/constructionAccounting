@@ -260,6 +260,26 @@ export interface InvoicePeriodLabourBreakdownRow {
   notes: string;
 }
 
+export type PeriodEditLockStatus = 'locked' | 'unlock_requested' | 'unlocked';
+
+export interface PeriodEditLockInfo {
+  status: PeriodEditLockStatus;
+  requestedById: string | null;
+  requestedByName: string | null;
+  requestedAt: string | null;
+  requestReason: string;
+  unlockedById: string | null;
+  unlockedByName: string | null;
+  unlockedAt: string | null;
+  decisionNote: string;
+}
+
+export interface LinkedPeriodBillLock {
+  invoiceId: string;
+  invoiceNumber: string;
+  status: PeriodEditLockStatus;
+}
+
 export interface InvoicePeriodBillingSummary {
   periodFrom: IsoDate;
   periodTo: IsoDate;
@@ -290,6 +310,7 @@ export interface InvoicePeriodBillingSummary {
   payments: InvoicePeriodPayment[];
   unbilledAttendance?: InvoicePeriodAttendanceLog[];
   labourBreakdown?: InvoicePeriodLabourBreakdownRow[];
+  editLock?: PeriodEditLockInfo;
 }
 
 export interface Invoice extends InvoiceSummary {

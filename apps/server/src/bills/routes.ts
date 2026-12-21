@@ -76,6 +76,11 @@ import type { Database, FileStore } from '../services';
 import { billRetentionReleasedPaise } from './withheld';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
+import {
+  assertBillNotPeriodLockedInTx,
+  findBillPeriodLockInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 import { listAudit, recordAudit } from '../audit/audit';
 import {
   decodeUpload,
@@ -923,6 +928,7 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
         billedInvoiceNumber: billedInvoiceNumber ?? null,
       }),
     ),
+    periodBillLock: await findBillPeriodLockInTx(tx, billId),
   };
 }
 
@@ -1205,6 +1211,7 @@ export async function updateDraftBillInTx(
       message: 'Only draft bills can be edited.',
     });
   }
+  await assertBillNotPeriodLockedInTx(tx, actor, current.id, 'edit this bill');
   const billedLines = await tx
     .select({ id: billLines.id })
     .from(billLines)
@@ -1274,6 +1281,7 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof BillError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     throw error;
   };
 
@@ -1447,6 +1455,12 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
             message: 'Debit notes can only be raised against posted bills.',
           });
         }
+        await assertBillNotPeriodLockedInTx(
+          tx,
+          actor,
+          current.id,
+          'raise a debit note on this bill',
+        );
         const before = (await loadBill(tx, current.id))!;
         const outstandingPaise = billOutstanding(before);
         const errors = validateDebitNote(input, {
@@ -1629,6 +1643,12 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
               message: 'Retention can only be released on posted bills that hold retention.',
             });
           }
+          await assertBillNotPeriodLockedInTx(
+            tx,
+            actor,
+            current.id,
+            'release retention on this bill',
+          );
           const before = (await loadBill(tx, current.id))!;
           const balancePaise = retentionBalance(before);
           const errors = validatePayableRetentionRelease(input, {
