@@ -175,7 +175,7 @@ export function ClassifyBillableDialog({
               setProject(next);
               setErrors((curr) => ({ ...curr, projectId: '' }));
             }}
-            getOptionLabel={(option) => `${option.code} · ${option.name}`}
+            getOptionLabel={(option) => option.name}
             isOptionEqualToValue={(a, b) => a.id === b.id}
             renderInput={(params) => (
               <TextField

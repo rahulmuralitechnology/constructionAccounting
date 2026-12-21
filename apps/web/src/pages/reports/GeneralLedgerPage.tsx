@@ -79,7 +79,7 @@ function GeneralLedgerView({
       : dimension === 'project'
         ? projects.map((project) => ({
           id: project.id,
-          label: `${project.code} — ${project.name}`,
+          label: project.name,
         }))
         : dimensionValues
           .filter((value) => value.kind === dimension)

@@ -314,7 +314,7 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
               <MenuItem value={ALL_PROJECTS}>All projects</MenuItem>
               {projects.map((project) => (
                 <MenuItem key={project.id} value={project.id}>
-                  {`${project.code} — ${project.name}`}
+                  {project.name}
                 </MenuItem>
               ))}
             </TextField>

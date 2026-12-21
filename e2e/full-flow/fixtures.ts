@@ -31,7 +31,16 @@ export const test = base.extend<FullFlowFixtures>({
       }
     });
 
-    await page.goto('/');
+    try {
+      await page.goto('/');
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('ERR_NO_BUFFER_SPACE')) {
+        await page.waitForTimeout(1000);
+        await page.goto('/');
+      } else {
+        throw err;
+      }
+    }
     await page.waitForLoadState('domcontentloaded');
 
     await use(page);

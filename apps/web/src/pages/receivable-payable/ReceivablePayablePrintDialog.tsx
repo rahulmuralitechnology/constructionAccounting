@@ -20,7 +20,6 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import PrintIcon from '@mui/icons-material/Print';
 import {
-  describeDue,
   formatIsoDate,
   formatPaise,
   partyTypeLabel,
@@ -31,13 +30,10 @@ import {
   type IsoDate,
   type PartyPayableRow,
   type PartyType,
-  type PayableDocumentItem,
-  type ReceivableInvoiceItem,
 } from '@ledgerworks/domain';
 
 interface CommonPrintProps {
   company: CompanySummary;
-  asOf: IsoDate;
   fromDate: IsoDate | null;
   toDate: IsoDate | null;
   search: string;
@@ -49,15 +45,11 @@ export type ReceivablePayablePrintDialogProps =
   | (CommonPrintProps & {
       kind: 'receivable';
       clients: readonly ClientReceivableRow[];
-      invoices: readonly ReceivableInvoiceItem[];
-      selectedClientName?: string | null;
     })
   | (CommonPrintProps & {
       kind: 'payable';
       parties: readonly PartyPayableRow[];
-      items: readonly PayableDocumentItem[];
       category: PartyType | 'all';
-      selectedPartyName?: string | null;
     });
 
 function formatPeriodLabel(fromDate: IsoDate | null, toDate: IsoDate | null): string {
@@ -119,7 +111,7 @@ function SummaryMetric({
  * Print preview button and formatted report dialog for the filtered Receivables or Payables view.
  */
 export function ReceivablePayablePrintDialog(props: ReceivablePayablePrintDialogProps) {
-  const { company, asOf, fromDate, toDate, search, mode, disabled = false } = props;
+  const { company, fromDate, toDate, search, mode, disabled = false } = props;
   const titleId = useId();
   const [open, setOpen] = useState(false);
 
@@ -134,12 +126,6 @@ export function ReceivablePayablePrintDialog(props: ReceivablePayablePrintDialog
   }
   if (search.trim()) {
     filterChips.push(`Search: "${search.trim()}"`);
-  }
-  if (props.kind === 'receivable' && props.selectedClientName) {
-    filterChips.push(`Invoices filtered to client: ${props.selectedClientName}`);
-  }
-  if (props.kind === 'payable' && props.selectedPartyName) {
-    filterChips.push(`Open items filtered to party: ${props.selectedPartyName}`);
   }
 
   return (
@@ -256,17 +242,9 @@ export function ReceivablePayablePrintDialog(props: ReceivablePayablePrintDialog
               <Divider />
 
               {props.kind === 'receivable' ? (
-                <ReceivableReportBody
-                  asOf={asOf}
-                  clients={props.clients}
-                  invoices={props.invoices}
-                />
+                <ReceivableReportBody clients={props.clients} />
               ) : (
-                <PayableReportBody
-                  asOf={asOf}
-                  parties={props.parties}
-                  items={props.items}
-                />
+                <PayableReportBody parties={props.parties} />
               )}
             </Stack>
           </Paper>
@@ -283,22 +261,15 @@ export function ReceivablePayablePrintDialog(props: ReceivablePayablePrintDialog
 }
 
 function ReceivableReportBody({
-  asOf,
   clients,
-  invoices,
 }: {
-  asOf: IsoDate;
   clients: readonly ClientReceivableRow[];
-  invoices: readonly ReceivableInvoiceItem[];
 }) {
   const totalOpenInvoices = clients.reduce((sum, row) => sum + row.openInvoiceCount, 0);
   const totalBilled = clients.reduce((sum, row) => sum + row.totalBilledPaise, 0);
   const totalReceived = clients.reduce((sum, row) => sum + row.receivedPaise, 0);
   const totalOverdue = clients.reduce((sum, row) => sum + row.overduePaise, 0);
   const totalReceivable = clients.reduce((sum, row) => sum + row.receivablePaise, 0);
-
-  const invoiceTotalsTotal = invoices.reduce((sum, inv) => sum + inv.totalPaise, 0);
-  const invoiceTotalsOutstanding = invoices.reduce((sum, inv) => sum + inv.outstandingPaise, 0);
 
   return (
     <>
@@ -423,97 +394,18 @@ function ReceivableReportBody({
           </TableFooter>
         </Table>
       </TableContainer>
-
-      {invoices.length > 0 && (
-        <Stack spacing={1}>
-          <Typography variant="subtitle1" fontWeight={700}>
-            Open client invoices
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small" aria-label="Receivables report open invoices">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Client</TableCell>
-                  <TableCell>Invoice no.</TableCell>
-                  <TableCell>Project</TableCell>
-                  <TableCell>Invoice date</TableCell>
-                  <TableCell>Due date</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Invoice total</TableCell>
-                  <TableCell align="right">Amount to receive</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {invoices.map((inv) => (
-                  <TableRow key={inv.id}>
-                    <TableCell>{inv.partyName}</TableCell>
-                    <TableCell>{inv.invoiceNumber}</TableCell>
-                    <TableCell>{inv.projectName || '—'}</TableCell>
-                    <TableCell>{formatIsoDate(inv.invoiceDate)}</TableCell>
-                    <TableCell>{formatIsoDate(inv.dueDate)}</TableCell>
-                    <TableCell>{describeDue(inv.dueDate, asOf)}</TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatPaise(inv.totalPaise)}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {formatPaise(inv.outstandingPaise)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow sx={{ bgcolor: 'action.hover' }}>
-                  <TableCell colSpan={6} sx={{ fontWeight: 700, color: 'text.primary' }}>
-                    Total ({invoices.length} {invoices.length === 1 ? 'invoice' : 'invoices'})
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 700,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(invoiceTotalsTotal)}
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 700,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(invoiceTotalsOutstanding)}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </TableContainer>
-        </Stack>
-      )}
     </>
   );
 }
 
 function PayableReportBody({
-  asOf,
   parties,
-  items,
 }: {
-  asOf: IsoDate;
   parties: readonly PartyPayableRow[];
-  items: readonly PayableDocumentItem[];
 }) {
   const totalOpenItems = parties.reduce((sum, row) => sum + row.openItemCount, 0);
   const totalOverdue = parties.reduce((sum, row) => sum + row.overduePaise, 0);
   const totalPayable = parties.reduce((sum, row) => sum + row.payablePaise, 0);
-
-  const itemTotalsTotal = items.reduce((sum, item) => sum + item.totalPaise, 0);
-  const itemTotalsPayable = items.reduce((sum, item) => sum + item.payablePaise, 0);
 
   return (
     <>
@@ -617,82 +509,6 @@ function PayableReportBody({
           </TableFooter>
         </Table>
       </TableContainer>
-
-      {items.length > 0 && (
-        <Stack spacing={1}>
-          <Typography variant="subtitle1" fontWeight={700}>
-            Open bills &amp; claims to pay
-          </Typography>
-          <TableContainer component={Paper} variant="outlined">
-            <Table size="small" aria-label="Payables report open items">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Category</TableCell>
-                  <TableCell>Type</TableCell>
-                  <TableCell>Reference</TableCell>
-                  <TableCell>Date</TableCell>
-                  <TableCell>Due date</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Total</TableCell>
-                  <TableCell align="right">Amount to pay</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {items.map((item) => (
-                  <TableRow key={`${item.source}-${item.id}`}>
-                    <TableCell>{item.partyName}</TableCell>
-                    <TableCell>{partyTypeLabel(item.partyType)}</TableCell>
-                    <TableCell>{item.source === 'claim' ? 'TA/DA Claim' : 'Bill'}</TableCell>
-                    <TableCell>{item.documentNumber}</TableCell>
-                    <TableCell>{formatIsoDate(item.date)}</TableCell>
-                    <TableCell>{item.dueDate ? formatIsoDate(item.dueDate) : '—'}</TableCell>
-                    <TableCell>
-                      {item.dueDate ? describeDue(item.dueDate, asOf) : 'Pending reimbursement'}
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatPaise(item.totalPaise)}
-                    </TableCell>
-                    <TableCell
-                      align="right"
-                      sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {formatPaise(item.payablePaise)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow sx={{ bgcolor: 'action.hover' }}>
-                  <TableCell colSpan={7} sx={{ fontWeight: 700, color: 'text.primary' }}>
-                    Total ({items.length} {items.length === 1 ? 'item' : 'items'})
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 700,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(itemTotalsTotal)}
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 700,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(itemTotalsPayable)}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </TableContainer>
-        </Stack>
-      )}
     </>
   );
 }

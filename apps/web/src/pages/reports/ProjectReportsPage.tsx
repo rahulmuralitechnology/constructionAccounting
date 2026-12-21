@@ -593,7 +593,7 @@ export function ProjectReportsPage() {
               ) : (
                 projects.map((p) => (
                   <MenuItem key={p.id} value={p.id}>
-                    {p.code} · {p.name}
+                    {p.name}
                   </MenuItem>
                 ))
               )}
@@ -709,7 +709,7 @@ export function ProjectReportsPage() {
               >
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                   <Typography variant="h6">
-                    {projectInfo.code} · {projectInfo.name}
+                    {projectInfo.name}
                   </Typography>
                   <Chip
                     size="small"

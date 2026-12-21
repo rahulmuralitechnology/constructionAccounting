@@ -54,7 +54,7 @@ const columns: GridColDef<LedgerEntry>[] = [
             key={tag.dimension}
             size="small"
             variant="outlined"
-            label={`${dimensionLabel(tag.dimension)}: ${tag.code}`}
+            label={`${dimensionLabel(tag.dimension)}: ${tag.dimension === 'project' ? tag.name : tag.code}`}
             title={tag.name}
           />
         ))}

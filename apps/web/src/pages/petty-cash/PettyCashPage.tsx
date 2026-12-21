@@ -477,7 +477,7 @@ function NewPettyCashFundDialog({
                   options={projects}
                   value={project}
                   onChange={(_event, next) => setProject(next)}
-                  getOptionLabel={(option) => `${option.code} · ${option.name}`}
+                  getOptionLabel={(option) => option.name}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
                   sx={{ flex: 1 }}
                   renderInput={(params) => (

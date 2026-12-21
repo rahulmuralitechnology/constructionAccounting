@@ -317,7 +317,7 @@ export function EmployeeAdvanceFormPage() {
                   options={projects}
                   value={project}
                   onChange={(_, next) => setProject(next)}
-                  getOptionLabel={dimLabel}
+                  getOptionLabel={(option) => option.name}
                   isOptionEqualToValue={(a, b) => a.id === b.id}
                   sx={{ flex: 1 }}
                   renderInput={(params) => (

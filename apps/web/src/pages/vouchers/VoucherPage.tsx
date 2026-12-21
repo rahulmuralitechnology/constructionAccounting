@@ -259,7 +259,10 @@ function VoucherView({
                   line.ledgerName,
                   line.partyName ?? '—',
                   line.tags
-                    .map((tag) => `${dimensionLabel(tag.dimension)}: ${tag.code}`)
+                    .map(
+                      (tag) =>
+                        `${dimensionLabel(tag.dimension)}: ${tag.dimension === 'project' ? tag.name : tag.code}`,
+                    )
                     .join(', ') || '—',
                   line.debitPaise ? formatPaise(line.debitPaise) : '—',
                   line.creditPaise ? formatPaise(line.creditPaise) : '—',
@@ -424,7 +427,7 @@ function VoucherView({
                             key={tag.dimension}
                             size="small"
                             variant="outlined"
-                            label={`${dimensionLabel(tag.dimension)}: ${tag.code}`}
+                            label={`${dimensionLabel(tag.dimension)}: ${tag.dimension === 'project' ? tag.name : tag.code}`}
                             title={tag.name}
                           />
                         ))}

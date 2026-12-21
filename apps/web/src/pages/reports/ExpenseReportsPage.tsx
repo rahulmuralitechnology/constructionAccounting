@@ -686,7 +686,7 @@ function ExpenseReportsView({
               <MenuItem value={ALL_VALUE}>All projects</MenuItem>
               {projects.map((project) => (
                 <MenuItem key={project.id} value={project.id}>
-                  {`${project.code} · ${project.name}`}
+                  {project.name}
                 </MenuItem>
               ))}
             </TextField>

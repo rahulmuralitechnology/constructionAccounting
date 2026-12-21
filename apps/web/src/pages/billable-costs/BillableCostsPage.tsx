@@ -451,7 +451,7 @@ export function BillableCostsPage() {
             options={projects}
             value={selectedProject}
             onChange={(_event, next) => updateFilters({ projectId: next?.id ?? null })}
-            getOptionLabel={(option) => `${option.code} · ${option.name}`}
+            getOptionLabel={(option) => option.name}
             isOptionEqualToValue={(a, b) => a.id === b.id}
             sx={{ minWidth: { xs: 0, sm: 240 } }}
             renderInput={(params) => <TextField {...params} label="Filter by project" />}

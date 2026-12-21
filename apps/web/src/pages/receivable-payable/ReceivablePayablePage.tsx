@@ -761,14 +761,11 @@ export function ReceivablePayablePage() {
                   <ReceivablePayablePrintDialog
                     kind="receivable"
                     company={company}
-                    asOf={asOf}
                     fromDate={parsedReceivableFrom.iso}
                     toDate={parsedReceivableTo.iso}
                     search={receivableSearch}
                     mode={receivableMode}
                     clients={filteredClients}
-                    invoices={visibleInvoices}
-                    selectedClientName={activeClient?.partyName ?? null}
                     disabled={
                       receivableRangeInvalid ||
                       !parsedReceivableFrom.valid ||
@@ -895,15 +892,12 @@ export function ReceivablePayablePage() {
                   <ReceivablePayablePrintDialog
                     kind="payable"
                     company={company}
-                    asOf={asOf}
                     fromDate={parsedPayableFrom.iso}
                     toDate={parsedPayableTo.iso}
                     search={payableSearch}
                     mode={payableMode}
                     category={payableCategory}
                     parties={filteredPayables}
-                    items={visiblePayableItems}
-                    selectedPartyName={activePayableParty?.partyName ?? null}
                     disabled={
                       payableRangeInvalid || !parsedPayableFrom.valid || !parsedPayableTo.valid
                     }

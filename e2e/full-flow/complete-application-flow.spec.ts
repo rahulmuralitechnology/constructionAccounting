@@ -1213,11 +1213,16 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         };
       });
       await appPage.getByRole('button', { name: 'Print' }).click();
+      const printDlg = appPage.getByRole('dialog');
+      await expect(printDlg).toBeVisible();
+      await printDlg.getByRole('button', { name: 'Print' }).click();
       expect(
         await appPage.evaluate(
           () => (window as unknown as { __lwPrintCount: number }).__lwPrintCount,
         ),
       ).toBe(1);
+      await printDlg.getByRole('button', { name: 'Close' }).click();
+      await expect(printDlg).toHaveCount(0);
     });
   });
 
@@ -2112,20 +2117,22 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       ).toBeVisible({ timeout: 15_000 });
     });
 
-    await caseStep('EDGE', 'Re-importing duplicate party code is caught during validation preview without partial writes', async () => {
+    await caseStep('EDGE', 'Re-importing duplicate ledger name is caught during validation preview without partial writes', async () => {
       await openRoute(`/c/${wsA.company.id}/import`);
+      await appPage.getByRole('tab', { name: 'Ledgers' }).click();
       const dupCsv = [
-        'code,name,type,contact_name,phone,email,address,state_code,pincode,pan,gstin,payment_terms_days,credit_limit,default_tds_section',
-        `${wsA.supplier.code},Dup Supplier,supplier,Ramesh,9820011223,ram@dup.in,MG Rd,27,411001,,,30,,`,
+        'name,group_name,nature,required_dimensions,cost_category,default_tax_code',
+        `${wsA.cashLedger.name},,asset,,,`,
       ].join('\n');
       await appPage.getByLabel('Bulk import file').setInputFiles({
-        name: 'dup-parties.csv',
+        name: 'dup-ledgers.csv',
         mimeType: 'text/csv',
         buffer: Buffer.from(dupCsv, 'utf8'),
       });
       await expect(
         appPage.getByText(/Import blocked: fix all errors before importing\. Zero records were imported\./),
       ).toBeVisible();
+      await expect(appPage.getByRole('button', { name: 'Import valid rows' })).toBeDisabled();
     });
   });
 

@@ -462,6 +462,7 @@ function snapshotStaticDir(rootDir, prefix = '', out = new Map()) {
 function startHttpsGateway({ certPem, keyPem, apiPort, webDistDir }) {
   const staticAssets = snapshotStaticDir(webDistDir);
   const indexAsset = staticAssets.get('index.html');
+  const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 32 });
 
   const server = https.createServer({ key: keyPem, cert: certPem }, (req, res) => {
     const rawUrl = req.url ?? '/';
@@ -493,6 +494,7 @@ function startHttpsGateway({ certPem, keyPem, apiPort, webDistDir }) {
           path: targetPath,
           method: req.method,
           headers,
+          agent: upstreamAgent,
         },
         (upstreamRes) => {
           res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
@@ -518,6 +520,7 @@ function startHttpsGateway({ certPem, keyPem, apiPort, webDistDir }) {
     res.end(asset.data);
   });
 
+  server.on('close', () => upstreamAgent.destroy());
   return server;
 }
 
