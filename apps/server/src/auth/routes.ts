@@ -89,6 +89,20 @@ function sendError(reply: FastifyReply, status: number, body: ApiErrorBody) {
   return reply.code(status).send(body);
 }
 
+/**
+ * Triggers the Windows supervisor's daily DB+code backup check (at most once per 24h)
+ * without blocking or failing sign-in if the supervisor is unavailable.
+ */
+function triggerDailyBackupOnLogin() {
+  if (process.env.NODE_ENV !== 'production') return;
+  void fetch('http://127.0.0.1:48081/backups/trigger-if-due', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ reason: 'app-login' }),
+    signal: AbortSignal.timeout(1500),
+  }).catch(() => {});
+}
+
 const uuidField = z.uuid();
 
 const DEVICE_DEREGISTERED_ERROR: ApiErrorBody = {
@@ -320,6 +334,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
       mfaRequired: false,
       session: await startSession(request, reply, user.id, clientOf(request)),
     };
+    triggerDailyBackupOnLogin();
     return reply.send(body);
   });
 
@@ -372,7 +387,9 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
       }
     }
     await recordLoginAttempt(db, { email: user!.email, ipAddress: request.ip, succeeded: true });
-    return reply.send(await startSession(request, reply, outcome.userId, outcome.client));
+    const session = await startSession(request, reply, outcome.userId, outcome.client);
+    triggerDailyBackupOnLogin();
+    return reply.send(session);
   });
 
   app.get('/auth/session', { preHandler: requireAnySession }, async (request) => {

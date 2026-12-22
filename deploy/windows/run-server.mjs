@@ -696,6 +696,17 @@ const controlServer = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'POST' && url.pathname === '/backups/trigger-if-due') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = triggerBackupIfDue({
+        reason: typeof body?.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'api',
+        force: Boolean(body?.force),
+      });
+      const code = result.status === 'started' || result.status === 'already_running' ? 202 : 200;
+      writeJson(res, code, result);
+      return;
+    }
+
     writeJson(res, 404, { ok: false, error: 'Not found' });
   } catch (err) {
     const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
@@ -722,22 +733,38 @@ setInterval(() => {
   }
 }, 30_000);
 
-// 7. Automatic daily encrypted backup scheduler (runs if last backup is >23h old)
+// 7. Automatic daily encrypted backup scheduler (DB + storage + complete git repo & code; every 24h & on login)
+const DAILY_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let backupInFlight = false;
-function scheduleDailyBackup() {
-  if (shuttingDown || backupInFlight) return;
+function readLastBackupMs() {
   const marker = path.join(root, 'last-backup.txt');
-  let lastMs = 0;
-  if (existsSync(marker)) {
-    const parsed = Date.parse(readFileSync(marker, 'utf8').trim());
-    if (Number.isFinite(parsed)) lastMs = parsed;
+  if (!existsSync(marker)) return 0;
+  const parsed = Date.parse(readFileSync(marker, 'utf8').trim());
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function triggerBackupIfDue({ reason = '24h-timer', force = false } = {}) {
+  if (shuttingDown) {
+    return { ok: false, status: 'shutting_down' };
+  }
+  const lastMs = readLastBackupMs();
+  const lastBackupAt = lastMs > 0 ? new Date(lastMs).toISOString() : null;
+  if (backupInFlight) {
+    return { ok: true, status: 'already_running', lastBackupAt };
   }
   const ageMs = Date.now() - lastMs;
-  if (ageMs < 23 * 60 * 60 * 1000) return;
+  if (!force && ageMs < DAILY_BACKUP_INTERVAL_MS) {
+    return {
+      ok: true,
+      status: 'not_due',
+      lastBackupAt,
+      nextDueAt: new Date(lastMs + DAILY_BACKUP_INTERVAL_MS).toISOString(),
+    };
+  }
 
   backupInFlight = true;
   const logStream = createWriteStream(path.join(logsDir, 'backup.log'), { flags: 'a' });
-  logStream.write(`\n[${new Date().toISOString()}] Starting scheduled daily backup...\n`);
+  logStream.write(`\n[${new Date().toISOString()}] Starting daily DB+code backup (reason=${reason})...\n`);
   const job = spawn(nodeExe, [path.join(root, 'backup-run.mjs')], {
     cwd: root,
     env: baseEnv,
@@ -747,13 +774,18 @@ function scheduleDailyBackup() {
   job.stdout.pipe(logStream);
   job.stderr.pipe(logStream);
   job.on('exit', (code) => {
-    logStream.write(`[${new Date().toISOString()}] Scheduled backup exited with code ${code}\n`);
+    logStream.write(`[${new Date().toISOString()}] Daily backup exited with code ${code}\n`);
     logStream.end();
     backupInFlight = false;
   });
+  return { ok: true, status: 'started', reason, lastBackupAt };
+}
+
+function scheduleDailyBackup() {
+  triggerBackupIfDue({ reason: '24h-timer' });
 }
 setTimeout(scheduleDailyBackup, 60_000);
-setInterval(scheduleDailyBackup, 30 * 60 * 1000);
+setInterval(scheduleDailyBackup, 15 * 60 * 1000);
 
 function shutdown() {
   if (shuttingDown) return;

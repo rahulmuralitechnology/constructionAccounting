@@ -1,0 +1,419 @@
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  openSync,
+  closeSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const pgBin = path.join(root, 'pgsql', 'bin');
+const resticExe = path.join(root, 'bin', 'restic.exe');
+const storageDir = path.join(root, 'storage');
+const apiDir = path.join(root, 'api');
+const nodeExe = process.execPath;
+
+const args = new Set(process.argv.slice(2));
+const ifDueOnly = args.has('--if-due');
+
+const cfg = {};
+for (const line of readFileSync(path.join(root, '.env'), 'utf8').split(/\r?\n/)) {
+  const m = line.match(/^\s*([A-Z0-9_]+)=(.*)$/);
+  if (m) cfg[m[1]] = m[2].trim();
+}
+
+const intervalHoursRaw = Number(cfg.BACKUP_INTERVAL_HOURS || process.env.BACKUP_INTERVAL_HOURS || 24);
+const intervalHours = Number.isFinite(intervalHoursRaw) && intervalHoursRaw > 0 ? intervalHoursRaw : 24;
+const intervalMs = intervalHours * 60 * 60 * 1000;
+
+const lastBackupMarker = path.join(root, 'last-backup.txt');
+if (ifDueOnly && existsSync(lastBackupMarker)) {
+  const lastMs = Date.parse(readFileSync(lastBackupMarker, 'utf8').trim());
+  if (Number.isFinite(lastMs)) {
+    const ageMs = Date.now() - lastMs;
+    if (ageMs < intervalMs) {
+      const ageHours = (ageMs / (60 * 60 * 1000)).toFixed(2);
+      console.log(`Backup skipped: last backup was ${ageHours}h ago (< ${intervalHours}h).`);
+      process.exit(0);
+    }
+  }
+}
+
+const lockPath = path.join(root, 'backup.lock');
+const STALE_LOCK_MS = 2 * 60 * 60 * 1000;
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function acquireLock() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const fd = openSync(lockPath, 'wx');
+      writeFileSync(fd, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+      closeSync(fd);
+      return true;
+    } catch (err) {
+      if (err?.code !== 'EEXIST') throw err;
+      try {
+        const st = statSync(lockPath);
+        const ageMs = Date.now() - st.mtimeMs;
+        let existingPid = null;
+        try {
+          existingPid = JSON.parse(readFileSync(lockPath, 'utf8')).pid;
+        } catch {}
+        if (ageMs > STALE_LOCK_MS || (existingPid && !isPidAlive(existingPid))) {
+          rmSync(lockPath, { force: true });
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      console.log('Backup skipped: another backup is already running.');
+      return false;
+    }
+  }
+  console.log('Backup skipped: could not acquire backup lock.');
+  return false;
+}
+
+if (!acquireLock()) {
+  process.exit(0);
+}
+
+const backupRoot = 'D:\\LedgerWorks-Backups';
+const resticRepo = cfg.RESTIC_REPOSITORY || path.join(backupRoot, 'restic-repo');
+const stagingDir = path.join(backupRoot, 'staging');
+const s3Bucket = cfg.BACKUP_S3_BUCKET || 'ledgerworks-backups';
+const s3Endpoint = 'http://127.0.0.1:8333';
+const codeRepoDir =
+  cfg.CODE_REPO_DIR ||
+  'C:\\Users\\User\\Downloads\\constructionAccounting-production\\constructionAccounting-production';
+
+mkdirSync(resticRepo, { recursive: true });
+mkdirSync(stagingDir, { recursive: true });
+
+function sha256Hex(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function hmac(key, data) {
+  return crypto.createHmac('sha256', key).update(data).digest();
+}
+
+function s3Request(method, urlPath, body = Buffer.alloc(0)) {
+  return new Promise((resolve, reject) => {
+    const now = new Date();
+    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+    const dateStamp = amzDate.slice(0, 8);
+    const region = 'us-east-1';
+    const service = 's3';
+    const host = '127.0.0.1:8333';
+    const payloadHash = sha256Hex(body);
+
+    const [canonicalUri, canonicalQuery = ''] = urlPath.split('?');
+    const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+    const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+    const canonicalRequest = [
+      method,
+      canonicalUri,
+      canonicalQuery,
+      canonicalHeaders,
+      signedHeaders,
+      payloadHash,
+    ].join('\n');
+
+    const scope = `${dateStamp}/${region}/${service}/aws4_request`;
+    const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
+    const kDate = hmac(`AWS4${cfg.S3_SECRET_KEY}`, dateStamp);
+    const kRegion = hmac(kDate, region);
+    const kService = hmac(kRegion, service);
+    const kSigning = hmac(kService, 'aws4_request');
+    const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');
+
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: 8333,
+        method,
+        path: urlPath,
+        headers: {
+          Host: host,
+          'x-amz-date': amzDate,
+          'x-amz-content-sha256': payloadHash,
+          Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.S3_ACCESS_KEY}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+          ...(body.length > 0 ? { 'Content-Length': body.length } : {}),
+        },
+        timeout: 30000,
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve({ status: res.statusCode, text });
+          } else {
+            reject(new Error(`S3 ${method} ${urlPath} failed (${res.statusCode}): ${text.slice(0, 300)}`));
+          }
+        });
+      },
+    );
+    req.on('error', reject);
+    if (body.length > 0) req.write(body);
+    req.end();
+  });
+}
+
+function encryptAes256Gcm(plaintextBuf, keyHex) {
+  const key = crypto.createHash('sha256').update(keyHex).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintextBuf), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([Buffer.from('LWENC1'), iv, tag, encrypted]);
+}
+
+function dirSizeBytes(dir) {
+  let total = 0;
+  if (!existsSync(dir)) return 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += dirSizeBytes(full);
+    else total += statSync(full).size;
+  }
+  return total;
+}
+
+function recordBackup(payload) {
+  const env = {
+    ...process.env,
+    NODE_ENV: 'production',
+    APP_VERSION: cfg.APP_VERSION || '1.0.0',
+    TRUST_PROXY: 'true',
+    PUBLIC_URL: cfg.PUBLIC_URL || 'http://localhost:8080',
+    DATABASE_URL: `postgres://ledgerworks_app:${cfg.APP_DB_PASSWORD}@127.0.0.1:5432/${cfg.POSTGRES_DB}`,
+    S3_ENDPOINT: s3Endpoint,
+    S3_REGION: 'us-east-1',
+    S3_ACCESS_KEY: cfg.S3_ACCESS_KEY,
+    S3_SECRET_KEY: cfg.S3_SECRET_KEY,
+    S3_BUCKET: cfg.S3_BUCKET || 'ledgerworks-attachments',
+    BACKUP_S3_BUCKET: s3Bucket,
+    MFA_ENCRYPTION_KEY: cfg.MFA_ENCRYPTION_KEY,
+    MIGRATIONS_DIR: path.join(apiDir, 'migrations'),
+    UPDATES_DIR: path.join(root, 'updates'),
+  };
+  execFileSync(nodeExe, [path.join(apiDir, 'dist', 'cli.js'), 'record-backup', '--json-stdin'], {
+    env,
+    input: JSON.stringify(payload),
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+}
+
+const startedAt = new Date();
+const stamp = startedAt.toISOString().replace(/[:.]/g, '-');
+const label = `win-full-${stamp}`;
+const dumpPath = path.join(stagingDir, 'ledgerworks.dump');
+const rolesPath = path.join(stagingDir, 'roles.sql');
+const bundlePath = path.join(stagingDir, 'repo.bundle');
+const pgEnv = { ...process.env, PGPASSWORD: cfg.POSTGRES_PASSWORD };
+const resticEnv = {
+  ...process.env,
+  RESTIC_REPOSITORY: resticRepo,
+  RESTIC_PASSWORD: cfg.BACKUP_ENCRYPTION_KEY,
+};
+
+let codeRepoIncluded = false;
+let gitBundleIncluded = false;
+let gitBundleSizeBytes = 0;
+
+try {
+  // 1. Query WAL LSN start & dump PostgreSQL 17 database
+  const walStart = execFileSync(
+    path.join(pgBin, 'psql.exe'),
+    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '-d', cfg.POSTGRES_DB, '-tAc', 'SELECT pg_current_wal_lsn()'],
+    { env: pgEnv, encoding: 'utf8' },
+  ).trim();
+
+  execFileSync(
+    path.join(pgBin, 'pg_dump.exe'),
+    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '-d', cfg.POSTGRES_DB, '-Fc', '-Z', '6', '-f', dumpPath],
+    { env: pgEnv, stdio: 'inherit' },
+  );
+
+  execFileSync(
+    path.join(pgBin, 'pg_dumpall.exe'),
+    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '--roles-only', '-f', rolesPath],
+    { env: pgEnv, stdio: 'inherit' },
+  );
+
+  const walStop = execFileSync(
+    path.join(pgBin, 'psql.exe'),
+    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '-d', cfg.POSTGRES_DB, '-tAc', 'SELECT pg_current_wal_lsn()'],
+    { env: pgEnv, encoding: 'utf8' },
+  ).trim();
+
+  const dumpBuf = readFileSync(dumpPath);
+  const dumpSizeBytes = dumpBuf.length;
+
+  // 2. Mirror AES-256-GCM encrypted dump to SeaweedFS S3 ledgerworks-backups bucket
+  const encBuf = encryptAes256Gcm(dumpBuf, cfg.BACKUP_ENCRYPTION_KEY);
+  const s3Key = `db/ledgerworks-${stamp}.dump.enc`;
+  await s3Request('PUT', `/${s3Bucket}/${s3Key}`, encBuf);
+
+  const listResp = await s3Request('GET', `/${s3Bucket}?list-type=2`);
+  const sizes = [...listResp.text.matchAll(/<Size>(\d+)<\/Size>/g)].map((m) => Number(m[1]));
+  const s3ObjectCount = sizes.length;
+  const s3SizeBytes = sizes.reduce((a, b) => a + b, 0);
+
+  // 3. Create portable Git bundle containing all branches & tags
+  if (existsSync(codeRepoDir)) {
+    codeRepoIncluded = true;
+    try {
+      execFileSync('git', ['-C', codeRepoDir, 'bundle', 'create', bundlePath, '--all'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      if (existsSync(bundlePath)) {
+        gitBundleIncluded = true;
+        gitBundleSizeBytes = statSync(bundlePath).size;
+      }
+    } catch (gitErr) {
+      console.warn(`Warning: git bundle skipped (${gitErr?.message || gitErr}). Full working tree + .git will still be backed up.`);
+    }
+  } else {
+    console.warn(`Warning: codeRepoDir not found at ${codeRepoDir}; backing up DB & storage only.`);
+  }
+
+  // 4. Initialize restic repository on D:\LedgerWorks-Backups\restic-repo if needed
+  if (!existsSync(path.join(resticRepo, 'config'))) {
+    execFileSync(resticExe, ['init'], { env: resticEnv, stdio: 'inherit' });
+  }
+
+  // 5. Encrypted restic snapshot of DB dump + roles + git bundle + SeaweedFS storage + .env + complete git repo & code
+  const resticArgs = [
+    'backup',
+    stagingDir,
+    storageDir,
+    path.join(root, '.env'),
+    ...(codeRepoIncluded ? [codeRepoDir] : []),
+    '--exclude',
+    'LOCK',
+    '--exclude',
+    '**/node_modules',
+    '--exclude',
+    '**/.turbo',
+    '--exclude',
+    '**/dist-installer',
+    '--exclude',
+    '**/test-results',
+    '--exclude',
+    '**/playwright-report',
+    '--exclude',
+    '*.tmp',
+    '--tag',
+    'ledgerworks',
+    '--tag',
+    'db-and-code',
+    '--json',
+  ];
+
+  const backupOut = execFileSync(resticExe, resticArgs, { env: resticEnv, encoding: 'utf8' });
+
+  let snapshotId = null;
+  for (const line of backupOut.split(/\r?\n/)) {
+    if (!line.trim().startsWith('{')) continue;
+    try {
+      const msg = JSON.parse(line);
+      if (msg.message_type === 'summary' && msg.snapshot_id) {
+        snapshotId = String(msg.snapshot_id).slice(0, 12);
+      }
+    } catch {}
+  }
+
+  // Retention: keep 30 daily, 12 weekly, 12 monthly encrypted snapshots
+  execFileSync(
+    resticExe,
+    ['forget', '--keep-daily', '30', '--keep-weekly', '12', '--keep-monthly', '12', '--prune'],
+    { env: resticEnv, stdio: 'ignore' },
+  );
+
+  const repoSizeBytes = dirSizeBytes(resticRepo);
+  const finishedAt = new Date();
+  const durationMs = finishedAt.getTime() - startedAt.getTime();
+
+  // Save last-backup timestamp marker for supervisor & Task Scheduler 24h checks
+  writeFileSync(lastBackupMarker, finishedAt.toISOString());
+
+  recordBackup({
+    runKind: 'full',
+    status: 'succeeded',
+    startedAt: startedAt.toISOString(),
+    finishedAt: finishedAt.toISOString(),
+    durationMs,
+    stanza: 'ledgerworks',
+    pgbackrestLabel: label,
+    backupSizeBytes: dumpSizeBytes,
+    repoSizeBytes,
+    walStartLsn: walStart,
+    walStopLsn: walStop,
+    pitrEarliestAt: startedAt.toISOString(),
+    pitrLatestAt: finishedAt.toISOString(),
+    s3Synced: true,
+    s3Bucket,
+    s3Endpoint,
+    s3ObjectCount,
+    s3SizeBytes,
+    resticSynced: true,
+    resticSnapshotId: snapshotId,
+    resticRepo,
+    details: {
+      mode: 'windows-native',
+      s3Key,
+      storageDir,
+      codeRepoDir: codeRepoIncluded ? codeRepoDir : null,
+      codeRepoIncluded,
+      gitBundleIncluded,
+      gitBundleSizeBytes,
+    },
+  });
+
+  console.log(
+    `Backup succeeded! Snapshot=${snapshotId} Dump=${dumpSizeBytes}B GitBundle=${gitBundleSizeBytes}B CodeIncluded=${codeRepoIncluded} Repo=${repoSizeBytes}B S3Objects=${s3ObjectCount}`,
+  );
+} catch (err) {
+  const finishedAt = new Date();
+  try {
+    recordBackup({
+      runKind: 'full',
+      status: 'failed',
+      startedAt: startedAt.toISOString(),
+      finishedAt: finishedAt.toISOString(),
+      durationMs: finishedAt.getTime() - startedAt.getTime(),
+      stanza: 'ledgerworks',
+      resticRepo,
+      errorMessage: String(err?.message || err).slice(0, 900),
+    });
+  } catch {}
+  console.error(err);
+  process.exit(1);
+} finally {
+  rmSync(dumpPath, { force: true });
+  rmSync(rolesPath, { force: true });
+  rmSync(bundlePath, { force: true });
+  rmSync(lockPath, { force: true });
+}
