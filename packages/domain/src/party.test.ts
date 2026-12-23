@@ -7,6 +7,7 @@ import {
   isSharedPartyType,
   normalizePartyInput,
   PARTY_TYPES,
+  signedPartyOpeningBalancePaise,
   validateParty,
   validatePartyOpeningBalance,
 } from './party';
@@ -107,5 +108,12 @@ describe('opening balance helpers', () => {
     ).toMatchObject({
       openingBalanceType: 'Choose Debit or Credit.',
     });
+  });
+
+  it('converts contact opening balance magnitude and side into signed paise', () => {
+    expect(signedPartyOpeningBalancePaise(0, 'debit')).toBe(0);
+    expect(signedPartyOpeningBalancePaise(0, 'credit')).toBe(0);
+    expect(signedPartyOpeningBalancePaise(125_000, 'debit')).toBe(125_000);
+    expect(signedPartyOpeningBalancePaise(125_000, 'credit')).toBe(-125_000);
   });
 });

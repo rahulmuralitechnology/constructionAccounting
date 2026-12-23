@@ -188,11 +188,20 @@ function PartyForm({
 }: PartyData) {
   const navigate = useNavigate();
   const location = useLocation();
+  const initialOpeningPaise = loaded?.openingBalancePaise ?? 0;
   const [party, setParty] = useState(loaded);
   const [values, setValues] = useState<FormValues>(toValues(loaded ?? EMPTY_PARTY));
-  const [openingBalance, setOpeningBalance] = useState('');
+  const [openingBalance, setOpeningBalance] = useState(() => {
+    if (!initialOpeningPaise) return '';
+    const abs = Math.abs(initialOpeningPaise);
+    return abs % 100 === 0 ? String(abs / 100) : (abs / 100).toFixed(2);
+  });
   const [openingBalanceType, setOpeningBalanceType] = useState<OpeningBalanceType>(() =>
-    defaultOpeningBalanceType((loaded ?? EMPTY_PARTY).type),
+    initialOpeningPaise < 0
+      ? 'credit'
+      : initialOpeningPaise > 0
+        ? 'debit'
+        : defaultOpeningBalanceType((loaded ?? EMPTY_PARTY).type),
   );
   const [openingBalanceTypeTouched, setOpeningBalanceTypeTouched] = useState(false);
   const [errors, setErrors] = useState<PartyCreateFieldErrors>({});
@@ -240,11 +249,20 @@ function PartyForm({
 
   async function save(allowDuplicate: boolean) {
     const input = toInput(values);
-    const openingBalancePaise =
-      isNew && openingBalance.trim() ? rupeesToPaise(openingBalance) : 0;
+    const openingBalancePaise = openingBalance.trim() ? rupeesToPaise(openingBalance) : 0;
+    const currentOpeningSigned = party?.openingBalancePaise ?? 0;
+    const nextOpeningSigned =
+      openingBalancePaise === 0
+        ? 0
+        : openingBalanceType === 'credit'
+          ? -openingBalancePaise
+          : openingBalancePaise;
+    const openingChanged = isNew ? openingBalancePaise > 0 : nextOpeningSigned !== currentOpeningSigned;
     const problems: PartyCreateFieldErrors = {
       ...validateParty(input),
-      ...(isNew ? validatePartyOpeningBalance({ openingBalancePaise, openingBalanceType }) : {}),
+      ...(isNew || openingChanged
+        ? validatePartyOpeningBalance({ openingBalancePaise, openingBalanceType })
+        : {}),
     };
     setErrors(problems);
     setDuplicates([]);
@@ -273,9 +291,27 @@ function PartyForm({
         navigate(`${listPath}/${created.id}`, { replace: true, state: { created: true } });
         return;
       }
-      const saved = await updateParty(company.id, party.id, input, allowDuplicate);
+      const updatePayload: PartyCreateInput = openingChanged
+        ? { ...input, openingBalancePaise, openingBalanceType }
+        : input;
+      const saved = await updateParty(company.id, party.id, updatePayload, allowDuplicate);
       setParty(saved);
       setValues(toValues(saved));
+      if (saved.openingBalancePaise !== undefined) {
+        const savedOpening = saved.openingBalancePaise;
+        setOpeningBalance(() => {
+          if (!savedOpening) return '';
+          const abs = Math.abs(savedOpening);
+          return abs % 100 === 0 ? String(abs / 100) : (abs / 100).toFixed(2);
+        });
+        setOpeningBalanceType(
+          savedOpening < 0
+            ? 'credit'
+            : savedOpening > 0
+              ? 'debit'
+              : defaultOpeningBalanceType(saved.type),
+        );
+      }
       navigate('.', { replace: true });
       setNotice('Party details saved.');
     } catch (error) {
@@ -449,57 +485,58 @@ function PartyForm({
               ))}
             </TextField>
           </Grid>
-          {isNew && (
-            <>
-              <Grid size={{ xs: 12, sm: 4 }}>
-                <TextField
-                  fullWidth
-                  label="Opening balance (₹)"
-                  name="openingBalance"
-                  value={openingBalance}
-                  disabled={!editable}
-                  placeholder="0.00"
-                  onChange={(event) => {
-                    setOpeningBalance(event.target.value);
-                    setErrors((current) => ({ ...current, openingBalancePaise: undefined }));
-                  }}
-                  error={Boolean(errors.openingBalancePaise)}
-                  helperText={errors.openingBalancePaise ?? 'Optional. Defaults to ₹0.00.'}
-                  slotProps={{
-                    htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                  }}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, sm: 3 }}>
-                <TextField
-                  select
-                  fullWidth
-                  label="Balance type"
-                  name="openingBalanceType"
-                  value={openingBalanceType}
-                  disabled={!editable}
-                  onChange={(event) => {
-                    setOpeningBalanceType(event.target.value as OpeningBalanceType);
-                    setOpeningBalanceTypeTouched(true);
-                    setErrors((current) => ({ ...current, openingBalanceType: undefined }));
-                  }}
-                  error={Boolean(errors.openingBalanceType)}
-                  helperText={
-                    errors.openingBalanceType ??
-                    (openingBalanceType === 'debit'
-                      ? 'Contact owes you (Dr)'
-                      : 'You owe contact (Cr)')
-                  }
-                >
-                  {OPENING_BALANCE_TYPES.map((option) => (
-                    <MenuItem key={option.value} value={option.value}>
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-            </>
-          )}
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField
+              fullWidth
+              label="Opening balance (₹)"
+              name="openingBalance"
+              value={openingBalance}
+              disabled={!editable || isOfflinePostingBlocked}
+              placeholder="0.00"
+              onChange={(event) => {
+                setOpeningBalance(event.target.value);
+                setErrors((current) => ({ ...current, openingBalancePaise: undefined }));
+              }}
+              error={Boolean(errors.openingBalancePaise)}
+              helperText={
+                errors.openingBalancePaise ??
+                (isOfflinePostingBlocked
+                  ? 'Reconnect to set or edit opening balance.'
+                  : 'Optional. Defaults to ₹0.00.')
+              }
+              slotProps={{
+                htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+              }}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 3 }}>
+            <TextField
+              select
+              fullWidth
+              label="Balance type"
+              name="openingBalanceType"
+              value={openingBalanceType}
+              disabled={!editable || isOfflinePostingBlocked}
+              onChange={(event) => {
+                setOpeningBalanceType(event.target.value as OpeningBalanceType);
+                setOpeningBalanceTypeTouched(true);
+                setErrors((current) => ({ ...current, openingBalanceType: undefined }));
+              }}
+              error={Boolean(errors.openingBalanceType)}
+              helperText={
+                errors.openingBalanceType ??
+                (openingBalanceType === 'debit'
+                  ? 'Contact owes you (Dr)'
+                  : 'You owe contact (Cr)')
+              }
+            >
+              {OPENING_BALANCE_TYPES.map((option) => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
           {values.type === 'employee' && (
             <Grid size={{ xs: 12, sm: 6 }}>
               <TextField

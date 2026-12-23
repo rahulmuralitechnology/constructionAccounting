@@ -13,13 +13,16 @@ import {
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
   currentPeriod,
+  defaultLedgerOpeningBalanceType,
   diffRecords,
   DIMENSIONS,
+  formatPaise,
   isDimensionKey,
   isLedgerNature,
   type DimensionKey,
   natureLabel,
   projectCostCategoryLabel,
+  signedLedgerOpeningBalancePaise,
   taxCodeLabel,
   todayInIndia,
   validateLedger,
@@ -27,13 +30,20 @@ import {
   type LedgerStatement,
   type Ledger,
   type LedgerInput,
+  type OpeningBalanceType,
   type ProjectCostCategory,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
-import { findGroup, findPrimaryGroup, seedStarterLedgers } from '../chart/chart';
+import {
+  findGroup,
+  findOrCreateOpeningEquityLedgerInTx,
+  findPrimaryGroup,
+  seedStarterLedgers,
+} from '../chart/chart';
 import { listFinancialYears } from '../financial-years/years';
+import { openingYear } from '../opening-balances/routes';
 import { DIMENSION_COLUMNS, rowDimensions, withTags } from '../dimensions/columns';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 
@@ -51,6 +61,8 @@ const ledgerBody = z.object({
   requiredDimensions: z.array(z.string().max(30)).max(10).optional(),
   costCategory: z.string().max(40).nullable().optional(),
   defaultTaxCodeId: z.string().max(100).nullable().optional(),
+  openingBalancePaise: z.number().optional(),
+  openingBalanceType: z.string().max(16).optional(),
 });
 const ledgerParams = z.object({ companyId: z.uuid(), ledgerId: z.uuid() });
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -73,6 +85,7 @@ const LEDGER_FIELDS = {
   name: 'Ledger name',
   group: 'Group',
   nature: 'Nature',
+  openingBalance: 'Opening balance',
   required: 'Required dimensions',
   costCategory: 'Project cost category',
   defaultTaxCode: 'Default tax code',
@@ -82,9 +95,15 @@ interface LedgerSnapshot {
   name: string;
   group: string;
   nature: string;
+  openingBalance: string;
   required: string;
   costCategory: string;
   defaultTaxCode: string;
+}
+
+function formatSignedOpening(signedPaise: number): string {
+  if (signedPaise === 0) return formatPaise(0);
+  return signedPaise < 0 ? `${formatPaise(-signedPaise)} Cr` : `${formatPaise(signedPaise)} Dr`;
 }
 
 const requiredLabel = (keys: readonly string[]) =>
@@ -99,19 +118,43 @@ const requiredKeys = (keys: readonly string[]): DimensionKey[] =>
 const ledgerChanges = (before: LedgerSnapshot | null, after: LedgerSnapshot) =>
   diffRecords(before, after, LEDGER_FIELDS);
 
-export function toLedger(row: typeof ledgers.$inferSelect, balancePaise = 0): Ledger {
+export function toLedger(
+  row: typeof ledgers.$inferSelect,
+  balancePaise = 0,
+  openingBalancePaise?: number,
+): Ledger {
   return {
     id: row.id,
     companyId: row.companyId,
     name: row.name,
     groupId: row.groupId,
     nature: row.nature,
+    ...(openingBalancePaise !== undefined ? { openingBalancePaise } : {}),
     balancePaise,
     requiredDimensions: requiredKeys(row.requiredDimensions),
     costCategory: row.costCategory ?? null,
     defaultTaxCodeId: row.defaultTaxCodeId ?? null,
     createdAt: row.createdAt.toISOString(),
   };
+}
+
+async function ledgerOpeningBalances(tx: Transaction, ledgerIds?: string[]) {
+  const rows = await tx
+    .select({
+      ledgerId: openingBalances.ledgerId,
+      balance: sql<string>`coalesce(sum(${openingBalances.debitPaise} - ${openingBalances.creditPaise}), 0)`,
+    })
+    .from(openingBalances)
+    .where(
+      and(
+        sql`${openingBalances.projectId} is null`,
+        ledgerIds ? inArray(openingBalances.ledgerId, ledgerIds) : undefined,
+      ),
+    )
+    .groupBy(openingBalances.ledgerId);
+  const map = new Map<string, number>();
+  for (const row of rows) map.set(row.ledgerId, Number(row.balance));
+  return map;
 }
 
 /** Opening balances plus posted debits minus posted credits; drafts do not affect balances. */
@@ -148,9 +191,167 @@ export async function ledgerBalances(tx: Transaction, ledgerIds?: string[]) {
 }
 
 class FieldError extends Error {
-  constructor(readonly fieldErrors: Record<string, string>) {
-    super('Check the highlighted fields.');
+  constructor(
+    readonly fieldErrors: Record<string, string>,
+    readonly status = 400,
+    readonly code: ApiErrorBody['code'] = 'VALIDATION_FAILED',
+    message = 'Check the highlighted fields.',
+  ) {
+    super(message);
   }
+}
+
+async function upsertLedgerOpeningBalanceInTx(
+  tx: Transaction,
+  params: {
+    companyId: string;
+    ledgerId: string;
+    ledgerName: string;
+    openingBalancePaise: number;
+    openingBalanceType: OpeningBalanceType;
+    actor: Parameters<typeof recordAudit>[1]['actor'];
+  },
+): Promise<number> {
+  const { companyId, ledgerId, ledgerName, openingBalancePaise, openingBalanceType, actor } =
+    params;
+  const targetSigned = signedLedgerOpeningBalancePaise(openingBalancePaise, openingBalanceType);
+
+  const year = await openingYear(tx);
+  if (!year) {
+    if (targetSigned === 0) return 0;
+    throw new FieldError({
+      openingBalancePaise: 'Create a financial year before entering an opening balance.',
+    });
+  }
+
+  const [existing] = await tx
+    .select()
+    .from(openingBalances)
+    .where(
+      and(
+        eq(openingBalances.financialYearId, year.id),
+        eq(openingBalances.ledgerId, ledgerId),
+        sql`${openingBalances.projectId} is null`,
+      ),
+    )
+    .for('update');
+
+  const prevSigned = existing ? existing.debitPaise - existing.creditPaise : 0;
+  const delta = targetSigned - prevSigned;
+  if (delta === 0) return prevSigned;
+
+  if (ledgerName.trim().toLowerCase() === 'opening balance equity') {
+    throw new FieldError({
+      openingBalancePaise:
+        'Opening Balance Equity is balanced automatically and cannot set its own opening balance.',
+    });
+  }
+
+  if (year.status === 'closed') {
+    throw new FieldError(
+      {
+        openingBalancePaise: `Opening balances belong to ${year.label}, which is closed. The owner must reopen it first.`,
+      },
+      409,
+      'YEAR_CLOSED',
+      `Opening balances belong to ${year.label}, which is closed. The owner must reopen it first.`,
+    );
+  }
+
+  const contraLedger = await findOrCreateOpeningEquityLedgerInTx(tx, companyId, actor);
+  if (contraLedger.id === ledgerId) {
+    throw new FieldError({
+      openingBalancePaise:
+        'Opening Balance Equity is balanced automatically and cannot set its own opening balance.',
+    });
+  }
+
+  const [maxRow] = await tx
+    .select({ maxLine: sql<number>`coalesce(max(${openingBalances.lineNo}), 0)`.mapWith(Number) })
+    .from(openingBalances)
+    .where(eq(openingBalances.financialYearId, year.id));
+  let nextLine = (maxRow?.maxLine ?? 0) + 1;
+
+  if (targetSigned === 0) {
+    if (existing) {
+      await tx.delete(openingBalances).where(eq(openingBalances.id, existing.id));
+    }
+  } else {
+    const nextDebit = targetSigned > 0 ? targetSigned : 0;
+    const nextCredit = targetSigned < 0 ? -targetSigned : 0;
+    if (existing) {
+      await tx
+        .update(openingBalances)
+        .set({ debitPaise: nextDebit, creditPaise: nextCredit })
+        .where(eq(openingBalances.id, existing.id));
+    } else {
+      await tx.insert(openingBalances).values({
+        id: uuidv7(),
+        companyId,
+        financialYearId: year.id,
+        ledgerId,
+        projectId: null,
+        lineNo: nextLine++,
+        debitPaise: nextDebit,
+        creditPaise: nextCredit,
+      });
+    }
+  }
+
+  const [existingContra] = await tx
+    .select()
+    .from(openingBalances)
+    .where(
+      and(
+        eq(openingBalances.financialYearId, year.id),
+        eq(openingBalances.ledgerId, contraLedger.id),
+        sql`${openingBalances.projectId} is null`,
+      ),
+    )
+    .for('update');
+
+  const contraSigned = existingContra
+    ? existingContra.debitPaise - existingContra.creditPaise
+    : 0;
+  const nextContraSigned = contraSigned - delta;
+
+  if (!existingContra) {
+    if (nextContraSigned !== 0) {
+      await tx.insert(openingBalances).values({
+        id: uuidv7(),
+        companyId,
+        financialYearId: year.id,
+        ledgerId: contraLedger.id,
+        projectId: null,
+        lineNo: nextLine,
+        debitPaise: nextContraSigned > 0 ? nextContraSigned : 0,
+        creditPaise: nextContraSigned < 0 ? -nextContraSigned : 0,
+      });
+    }
+  } else if (nextContraSigned === 0) {
+    await tx.delete(openingBalances).where(eq(openingBalances.id, existingContra.id));
+  } else if (nextContraSigned > 0) {
+    await tx
+      .update(openingBalances)
+      .set({ debitPaise: nextContraSigned, creditPaise: 0 })
+      .where(eq(openingBalances.id, existingContra.id));
+  } else {
+    await tx
+      .update(openingBalances)
+      .set({ debitPaise: 0, creditPaise: -nextContraSigned })
+      .where(eq(openingBalances.id, existingContra.id));
+  }
+
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'opening_balances',
+    entityId: year.id,
+    action: 'edit',
+    actor,
+    summary: `Opening balance ${formatSignedOpening(targetSigned)} recorded for ${ledgerName} (contra ${contraLedger.name})`,
+  });
+
+  return targetSigned;
 }
 
 /** Parses the body; the group is resolved later, inside the company's transaction. */
@@ -168,6 +369,12 @@ function parseLedger(request: FastifyRequest, reply: FastifyReply) {
       : {}),
     ...(body.defaultTaxCodeId !== undefined
       ? { defaultTaxCodeId: body.defaultTaxCodeId?.trim() || null }
+      : {}),
+    ...(body.openingBalancePaise !== undefined
+      ? { openingBalancePaise: body.openingBalancePaise }
+      : {}),
+    ...(body.openingBalanceType !== undefined
+      ? { openingBalanceType: body.openingBalanceType as OpeningBalanceType }
       : {}),
   };
   const fieldErrors: Record<string, string> = validateLedger(input);
@@ -215,6 +422,7 @@ async function resolveDefaultTaxCode(
 async function snapshot(
   tx: Transaction,
   row: typeof ledgers.$inferSelect,
+  openingBalancePaise = 0,
 ): Promise<LedgerSnapshot> {
   const [group, tcRow] = await Promise.all([
     findGroup(tx, row.groupId),
@@ -230,6 +438,7 @@ async function snapshot(
     name: row.name,
     group: group?.name ?? '',
     nature: natureLabel(row.nature),
+    openingBalance: formatSignedOpening(openingBalancePaise),
     required: requiredLabel(row.requiredDimensions),
     costCategory: row.costCategory ? projectCostCategoryLabel(row.costCategory) : '',
     defaultTaxCode: tcRow ? taxCodeLabel(tcRow) : '',
@@ -237,7 +446,13 @@ async function snapshot(
 }
 
 function sendError(reply: FastifyReply, error: unknown) {
-  if (error instanceof FieldError) return sendFieldErrors(reply, error.fieldErrors);
+  if (error instanceof FieldError) {
+    return reply.code(error.status).send({
+      code: error.code,
+      message: error.message,
+      fieldErrors: error.fieldErrors,
+    } satisfies ApiErrorBody);
+  }
   if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
   return reply.code(409).send({
     code: 'CONFLICT',
@@ -265,8 +480,11 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
       if (!includeBalances) {
         return rows.map((row) => toLedger(row));
       }
-      const balances = await ledgerBalances(tx);
-      return rows.map((row) => toLedger(row, balances.get(row.id)));
+      const [balances, openings] = await Promise.all([
+        ledgerBalances(tx),
+        ledgerOpeningBalances(tx),
+      ]);
+      return rows.map((row) => toLedger(row, balances.get(row.id), openings.get(row.id) ?? 0));
     });
   });
 
@@ -301,17 +519,30 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
             defaultTaxCodeId: input.defaultTaxCodeId ?? null,
           })
           .returning();
+        let signedOpening = 0;
+        if ((input.openingBalancePaise ?? 0) > 0) {
+          const openingType: OpeningBalanceType =
+            input.openingBalanceType ?? defaultLedgerOpeningBalanceType(group.nature);
+          signedOpening = await upsertLedgerOpeningBalanceInTx(tx, {
+            companyId,
+            ledgerId: created!.id,
+            ledgerName: created!.name,
+            openingBalancePaise: input.openingBalancePaise!,
+            openingBalanceType: openingType,
+            actor: request.auth!.user,
+          });
+        }
         await recordAudit(tx, {
           companyId,
           entityType: 'ledger',
           entityId: created!.id,
           action: 'create',
           actor: request.auth!.user,
-          changes: ledgerChanges(null, await snapshot(tx, created!)),
+          changes: ledgerChanges(null, await snapshot(tx, created!, signedOpening)),
         });
-        return created!;
+        return { row: created!, signedOpening };
       });
-      return reply.code(201).send(toLedger(row));
+      return reply.code(201).send(toLedger(row.row, row.signedOpening, row.signedOpening));
     } catch (error) {
       return sendError(reply, error);
     }
@@ -323,7 +554,12 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
     // Deliberately filtered by ID only: row-level security limits it to the current company.
     const ledger = await withCompany(db, request.company!.id, async (tx) => {
       const [row] = await tx.select().from(ledgers).where(eq(ledgers.id, params.data.ledgerId));
-      return row ? toLedger(row, (await ledgerBalances(tx, [row.id])).get(row.id)) : null;
+      if (!row) return null;
+      const [balances, openings] = await Promise.all([
+        ledgerBalances(tx, [row.id]),
+        ledgerOpeningBalances(tx, [row.id]),
+      ]);
+      return toLedger(row, balances.get(row.id), openings.get(row.id) ?? 0);
     });
     return ledger ?? reply.code(404).send(NOT_FOUND);
   });
@@ -343,7 +579,8 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
           .for('update');
         if (!current) return null;
         const group = await resolveGroup(tx, input.groupId);
-        const before = await snapshot(tx, current);
+        const beforeOpening = (await ledgerOpeningBalances(tx, [current.id])).get(current.id) ?? 0;
+        const before = await snapshot(tx, current, beforeOpening);
         const required = input.requiredDimensions ?? requiredKeys(current.requiredDimensions);
         const nextCostCategory =
           group.nature === 'expense'
@@ -358,17 +595,36 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
           nextDefaultTaxCodeId,
           current.defaultTaxCodeId,
         );
+        let nextOpening = beforeOpening;
+        if (input.openingBalancePaise !== undefined) {
+          const nextType: OpeningBalanceType =
+            input.openingBalanceType ??
+            (beforeOpening < 0
+              ? 'credit'
+              : beforeOpening > 0
+                ? 'debit'
+                : defaultLedgerOpeningBalanceType(group.nature));
+          nextOpening = await upsertLedgerOpeningBalanceInTx(tx, {
+            companyId,
+            ledgerId: current.id,
+            ledgerName: input.name,
+            openingBalancePaise: input.openingBalancePaise,
+            openingBalanceType: nextType,
+            actor: request.auth!.user,
+          });
+        }
         const after = {
           name: input.name,
           group: group.name,
           nature: natureLabel(group.nature),
+          openingBalance: formatSignedOpening(nextOpening),
           required: requiredLabel(required),
           costCategory: nextCostCategory ? projectCostCategoryLabel(nextCostCategory) : '',
           defaultTaxCode: nextTaxCode ? taxCodeLabel(nextTaxCode) : '',
         };
         const changes = ledgerChanges(before, after);
         const balance = (await ledgerBalances(tx, [current.id])).get(current.id);
-        if (changes.length === 0) return toLedger(current, balance);
+        if (changes.length === 0) return toLedger(current, balance, nextOpening);
         const [updated] = await tx
           .update(ledgers)
           .set({
@@ -390,7 +646,7 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
           actor: request.auth!.user,
           changes,
         });
-        return toLedger(updated!, balance);
+        return toLedger(updated!, balance, nextOpening);
       });
       return row ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {

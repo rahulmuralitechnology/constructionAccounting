@@ -86,9 +86,20 @@ export interface Party extends PartyInput {
   gradeId: string | null;
   defaultTaxCodeId?: string | null;
   defaultTdsSection?: string | null;
+  /** Signed opening balance recorded for this contact in the current company (Debit = +, Credit = -). */
+  openingBalancePaise?: number;
   active: boolean;
   createdAt: string;
   updatedAt?: string;
+}
+
+/** Converts a non-negative contact opening balance magnitude + Debit/Credit side into signed paise. */
+export function signedPartyOpeningBalancePaise(
+  amountPaise: number,
+  type: OpeningBalanceType = 'debit',
+): number {
+  if (!amountPaise) return 0;
+  return type === 'credit' ? -amountPaise : amountPaise;
 }
 
 export type PartyField = keyof PartyInput;

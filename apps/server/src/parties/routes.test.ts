@@ -181,7 +181,7 @@ describe('party scoping helpers', () => {
             if (table === partyCompanySettings) {
               return { where: async () => [] };
             }
-            return { where: async () => [] };
+            return { where: async () => [], innerJoin: () => ({ where: async () => [] }) };
           },
         })),
         execute: vi.fn(async () => ({ rows: [{ used: usedOutside }] })),
@@ -267,7 +267,7 @@ describe('party scoping helpers', () => {
               leftJoin: () => ({ orderBy: async () => [] }),
             };
           }
-          return { where: async () => [] };
+          return { where: async () => [], innerJoin: () => ({ where: async () => [] }) };
         },
       })),
       update: vi.fn((table: unknown) => ({

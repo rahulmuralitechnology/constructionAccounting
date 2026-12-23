@@ -3854,12 +3854,17 @@ export class LocalOfflineApi {
       });
     }
 
-    if (!existing && openingBalancePaise > 0) {
-      return err(409, {
-        code: 'OFFLINE_POSTING_BLOCKED',
-        message:
-          'Reconnect to record a contact opening balance, or leave Opening Balance at ₹0.00 while offline.',
-      });
+    if ((!existing && openingBalancePaise > 0) || (existing && rawOpeningAmount !== undefined)) {
+      const existingOpening = existing?.openingBalancePaise ?? 0;
+      const requestedSigned =
+        rawOpeningType === 'credit' ? -openingBalancePaise : openingBalancePaise;
+      if (!existing || requestedSigned !== existingOpening) {
+        return err(409, {
+          code: 'OFFLINE_POSTING_BLOCKED',
+          message:
+            'Reconnect to record or change a contact opening balance, or leave Opening Balance unchanged while offline.',
+        });
+      }
     }
 
     if (!input.code) {

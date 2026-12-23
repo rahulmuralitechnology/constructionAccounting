@@ -1,6 +1,7 @@
 import type { DimensionKey, LineDimensions, LineTag } from './dimension';
+import { isOpeningBalanceType, type OpeningBalanceType } from './party';
 import { isProjectCostCategory, type ProjectCostCategory } from './project';
-import type { VoucherType } from './voucher';
+import { MAX_LINE_PAISE, type VoucherType } from './voucher';
 
 export const LEDGER_NATURES = [
   { value: 'asset', label: 'Asset' },
@@ -18,6 +19,19 @@ export const natureLabel = (nature: LedgerNature) =>
 export const isLedgerNature = (value: unknown): value is LedgerNature =>
   LEDGER_NATURES.some((nature) => nature.value === value);
 
+/** Natural opening balance side for a ledger nature: Assets/Expenses are Debit, Liabilities/Equity/Income are Credit. */
+export const defaultLedgerOpeningBalanceType = (nature: LedgerNature): OpeningBalanceType =>
+  nature === 'asset' || nature === 'expense' ? 'debit' : 'credit';
+
+/** Converts a non-negative opening balance magnitude + Debit/Credit side into signed paise (Debit = +, Credit = -). */
+export function signedLedgerOpeningBalancePaise(
+  amountPaise: number,
+  type: OpeningBalanceType = 'debit',
+): number {
+  if (!amountPaise) return 0;
+  return type === 'credit' ? -amountPaise : amountPaise;
+}
+
 export interface LedgerInput {
   name: string;
   groupId: string;
@@ -27,14 +41,20 @@ export interface LedgerInput {
   costCategory?: ProjectCostCategory | null;
   /** Optional default tax code applied when this ledger is chosen on a bill, invoice or expense. */
   defaultTaxCodeId?: string | null;
+  /** Optional non-negative opening balance magnitude in paise. */
+  openingBalancePaise?: number;
+  /** Optional opening balance side ('debit' or 'credit'). */
+  openingBalanceType?: OpeningBalanceType;
 }
 
-export interface Ledger extends LedgerInput {
+export interface Ledger extends Omit<LedgerInput, 'openingBalancePaise' | 'openingBalanceType'> {
   id: string;
   companyId: string;
   /** Taken from the ledger's group. */
   nature: LedgerNature;
-  /** Posted debits minus posted credits, in paise. */
+  /** Signed opening balance in paise (Debit = +, Credit = -), when loaded. */
+  openingBalancePaise?: number;
+  /** Posted debits minus posted credits (including opening balance), in paise. */
   balancePaise: number;
   requiredDimensions: DimensionKey[];
   costCategory?: ProjectCostCategory | null;
@@ -51,6 +71,18 @@ export function validateLedger(input: LedgerInput): Partial<Record<keyof LedgerI
     if (!isProjectCostCategory(input.costCategory)) {
       errors.costCategory = 'Choose a valid project cost category.';
     }
+  }
+  if (input.openingBalancePaise !== undefined) {
+    if (
+      !Number.isSafeInteger(input.openingBalancePaise) ||
+      input.openingBalancePaise < 0 ||
+      input.openingBalancePaise > MAX_LINE_PAISE
+    ) {
+      errors.openingBalancePaise = 'Enter a valid opening balance (zero or more).';
+    }
+  }
+  if (input.openingBalanceType !== undefined && !isOpeningBalanceType(input.openingBalanceType)) {
+    errors.openingBalanceType = 'Choose Debit or Credit.';
   }
   return errors;
 }

@@ -6,10 +6,19 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-// import MenuItem from '@mui/material/MenuItem';
+import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
-import { type Ledger, type LedgerGroup, type TaxCode } from '@ledgerworks/domain';
+import {
+  defaultLedgerOpeningBalanceType,
+  OPENING_BALANCE_TYPES,
+  rupeesToPaise,
+  validateLedger,
+  type Ledger,
+  type LedgerGroup,
+  type OpeningBalanceType,
+  type TaxCode,
+} from '@ledgerworks/domain';
 import { ApiError, createLedger, createLedgerGroup } from '../../api';
 import { GroupSelect } from './GroupSelect';
 
@@ -46,7 +55,7 @@ function NameAndGroupDialog({
 }) {
   const [name, setName] = useState(initialName ?? '');
   const [groupId, setGroupId] = useState(initialGroupId);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -124,26 +133,141 @@ export function NewLedgerDialog({
   onCreated: (ledger: Ledger) => void;
 }) {
   const assets = groups.find((group) => group.isPrimary && group.nature === 'asset');
+  const resolvedInitialGroupId = initialGroupId ?? assets?.id ?? '';
+  const initialGroup = groups.find((group) => group.id === resolvedInitialGroupId);
+
+  const [name, setName] = useState(initialName ?? '');
+  const [groupId, setGroupId] = useState(resolvedInitialGroupId);
+  const [openingBalance, setOpeningBalance] = useState('');
+  const [openingBalanceType, setOpeningBalanceType] = useState<OpeningBalanceType>(() =>
+    defaultLedgerOpeningBalanceType(initialGroup?.nature ?? 'asset'),
+  );
+  const [balanceTypeTouched, setBalanceTypeTouched] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [saving, setSaving] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const openingBalancePaise = openingBalance.trim() ? rupeesToPaise(openingBalance) : 0;
+    const localErrors: Record<string, string> = {
+      ...validateLedger({
+        name: name.trim(),
+        groupId,
+        openingBalancePaise: Number.isSafeInteger(openingBalancePaise) ? openingBalancePaise : -1,
+        openingBalanceType,
+      }),
+    };
+    if (!Number.isSafeInteger(openingBalancePaise)) {
+      localErrors.openingBalancePaise = 'Enter a valid amount in rupees.';
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setErrors({ ...localErrors, form: 'Check the highlighted fields.' });
+      return;
+    }
+
+    setSaving(true);
+    setErrors({});
+    try {
+      const created = await createLedger(companyId, {
+        name: name.trim(),
+        groupId,
+        defaultTaxCodeId: null,
+        ...(openingBalancePaise > 0 ? { openingBalancePaise, openingBalanceType } : {}),
+      });
+      onCreated(created);
+    } catch (error) {
+      setErrors(toErrors(error));
+      setSaving(false);
+    }
+  }
+
   return (
-    <NameAndGroupDialog
-      title={title}
-      nameLabel="Ledger name"
-      groupLabel="Group"
-      submitLabel={submitLabel}
-      groups={groups}
-      initialGroupId={initialGroupId ?? assets?.id ?? ''}
-      initialName={initialName}
-      groupField="groupId"
-      onClose={onClose}
-      onSubmit={async (name, groupId) => {
-        const created = await createLedger(companyId, {
-          name: name.trim(),
-          groupId,
-          defaultTaxCodeId: null,
-        });
-        onCreated(created);
-      }}
-    />
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <Box component="form" onSubmit={handleSubmit} noValidate>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {errors.form && <Alert severity="error">{errors.form}</Alert>}
+            <TextField
+              label="Ledger name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setErrors((current) => ({ ...current, name: undefined }));
+              }}
+              required
+              autoFocus
+              fullWidth
+              error={Boolean(errors.name)}
+              helperText={errors.name}
+            />
+            <GroupSelect
+              label="Group"
+              groups={groups}
+              value={groupId}
+              onChange={(nextGroupId) => {
+                setGroupId(nextGroupId);
+                setErrors((current) => ({ ...current, groupId: undefined }));
+                if (!balanceTypeTouched) {
+                  const chosen = groups.find((group) => group.id === nextGroupId);
+                  if (chosen) {
+                    setOpeningBalanceType(defaultLedgerOpeningBalanceType(chosen.nature));
+                  }
+                }
+              }}
+              error={errors.groupId}
+            />
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Opening balance (₹)"
+                value={openingBalance}
+                onChange={(event) => {
+                  setOpeningBalance(event.target.value);
+                  setErrors((current) => ({ ...current, openingBalancePaise: undefined }));
+                }}
+                fullWidth
+                placeholder="0.00"
+                slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                error={Boolean(errors.openingBalancePaise)}
+                helperText={errors.openingBalancePaise ?? 'Optional. Defaults to ₹0.00.'}
+              />
+              <TextField
+                select
+                label="Balance type"
+                value={openingBalanceType}
+                onChange={(event) => {
+                  setOpeningBalanceType(event.target.value as OpeningBalanceType);
+                  setBalanceTypeTouched(true);
+                  setErrors((current) => ({ ...current, openingBalanceType: undefined }));
+                }}
+                sx={{ minWidth: { sm: 170 } }}
+                error={Boolean(errors.openingBalanceType)}
+                helperText={
+                  errors.openingBalanceType ??
+                  (openingBalanceType === 'debit' ? 'Debit balance (Dr)' : 'Credit balance (Cr)')
+                }
+              >
+                {OPENING_BALANCE_TYPES.map((option) => (
+                  <MenuItem key={option.value} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Stack>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="contained" disabled={saving}>
+            {submitLabel}
+          </Button>
+        </DialogActions>
+      </Box>
+    </Dialog>
   );
 }
 

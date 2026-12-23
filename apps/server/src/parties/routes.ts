@@ -29,6 +29,7 @@ import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   currentPeriod,
   defaultOpeningBalanceType,
+  signedPartyOpeningBalancePaise,
   describeDuplicate,
   diffRecords,
   duplicatePartyMessage,
@@ -171,6 +172,29 @@ export async function listPartiesInTx(
   return rows.map((row) => toParty(row.party, companyId, row.settings));
 }
 
+async function loadPartyOpeningBalanceInTx(tx: Transaction, partyId: string): Promise<number> {
+  const [row] = await tx
+    .select({
+      amount: sql<string>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .where(
+      and(
+        eq(voucherLines.partyId, partyId),
+        eq(vouchers.type, 'journal'),
+        eq(vouchers.status, 'posted'),
+        sql`${vouchers.narration} like 'Opening balance%'`,
+      ),
+    );
+  return Number(row?.amount ?? 0);
+}
+
+function formatPartyOpeningLabel(signedPaise: number): string {
+  if (signedPaise === 0) return formatPaise(0);
+  return signedPaise < 0 ? `${formatPaise(-signedPaise)} Cr` : `${formatPaise(signedPaise)} Dr`;
+}
+
 export async function loadPartyInTx(
   tx: Transaction,
   companyId: string,
@@ -188,7 +212,9 @@ export async function loadPartyInTx(
     .from(parties)
     .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
     .where(eq(parties.id, partyId));
-  return row ? toParty(row.party, companyId, row.settings) : null;
+  if (!row) return null;
+  const openingBalancePaise = await loadPartyOpeningBalanceInTx(tx, partyId);
+  return { ...toParty(row.party, companyId, row.settings), openingBalancePaise };
 }
 
 const partyChanges = (
@@ -357,9 +383,11 @@ async function recordPartyOpeningBalanceInTx(
     openingBalancePaise: number;
     openingBalanceType: OpeningBalanceType;
     actor: AuthUser;
+    narrationPrefix?: string;
   },
 ): Promise<string> {
-  const { companyId, party, openingBalancePaise, openingBalanceType, actor } = params;
+  const { companyId, party, openingBalancePaise, openingBalanceType, actor, narrationPrefix } =
+    params;
   const [voucherDate, controlLedger, equityLedger] = await Promise.all([
     resolveOpeningBalanceDateInTx(tx),
     ensureStarterLedgerInTx(
@@ -388,7 +416,7 @@ async function recordPartyOpeningBalanceInTx(
     type: 'journal',
     status: 'draft',
     voucherDate,
-    narration: `Opening balance — ${party.name}`,
+    narration: `${narrationPrefix ?? 'Opening balance'} — ${party.name}`,
     createdBy: actor.id,
   });
   await insertLines(tx, companyId, voucherId, lines);
@@ -603,7 +631,11 @@ export async function updatePartyInTx(
   actor: AuthUser,
   body: unknown,
 ): Promise<Party> {
-  const { input, allowDuplicate } = validatedParty(body);
+  const rawBodyObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const hasOpeningInput = rawBodyObj.openingBalancePaise !== undefined;
+  const { input, allowDuplicate, openingBalancePaise, openingBalanceType } = validatedParty(body, {
+    validateOpeningBalance: hasOpeningInput,
+  });
   const [current] = await tx.select().from(parties).where(eq(parties.id, partyId)).for('update');
   if (!current) throw new PartyError(404, NOT_FOUND);
   const [currentSettings] = await tx
@@ -647,8 +679,24 @@ export async function updatePartyInTx(
     code: input.code || current.code,
     defaultTdsSection: tdsCheck.section,
   };
+  const currentOpeningSigned = await loadPartyOpeningBalanceInTx(tx, current.id);
+  const nextOpeningSigned = hasOpeningInput
+    ? signedPartyOpeningBalancePaise(openingBalancePaise, openingBalanceType)
+    : currentOpeningSigned;
+  const openingDelta = nextOpeningSigned - currentOpeningSigned;
+
   const changes = partyChanges(currentParty, normalizedInput, gradeLabels, taxCodeLabels);
-  if (changes.length === 0) return currentParty;
+  if (openingDelta !== 0) {
+    changes.push({
+      field: 'openingBalance',
+      label: 'Opening balance',
+      before: formatPartyOpeningLabel(currentOpeningSigned),
+      after: formatPartyOpeningLabel(nextOpeningSigned),
+    });
+  }
+  if (changes.length === 0) {
+    return { ...currentParty, openingBalancePaise: currentOpeningSigned };
+  }
   const [sameCode] = await tx
     .select({ id: parties.id })
     .from(parties)
@@ -709,6 +757,17 @@ export async function updatePartyInTx(
         updatedAt: now,
       },
     });
+  if (openingDelta !== 0) {
+    await recordPartyOpeningBalanceInTx(tx, {
+      companyId,
+      party: { id: current.id, name: updated!.name, type: updated!.type },
+      openingBalancePaise: Math.abs(openingDelta),
+      openingBalanceType: openingDelta > 0 ? 'debit' : 'credit',
+      actor,
+      narrationPrefix:
+        currentOpeningSigned === 0 ? 'Opening balance' : 'Opening balance adjustment',
+    });
+  }
   await recordAudit(tx, {
     companyId,
     entityType: 'party',
@@ -718,7 +777,10 @@ export async function updatePartyInTx(
     changes,
     summary: note,
   });
-  return toParty(updated!, companyId, { gradeId: nextGradeId, defaultTaxCodeId: nextTaxCodeId });
+  return {
+    ...toParty(updated!, companyId, { gradeId: nextGradeId, defaultTaxCodeId: nextTaxCodeId }),
+    openingBalancePaise: nextOpeningSigned,
+  };
 }
 
 export async function loadPartyLedgerInTx(

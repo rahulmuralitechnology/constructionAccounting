@@ -992,7 +992,7 @@ export const createParty = (companyId: string, input: PartyCreateInput, allowDup
 export const updateParty = (
   companyId: string,
   partyId: string,
-  input: PartyInput,
+  input: PartyCreateInput,
   allowDuplicate = false,
 ) =>
   call<Party>({

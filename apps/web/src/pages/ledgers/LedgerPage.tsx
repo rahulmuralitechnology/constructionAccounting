@@ -15,7 +15,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
-// import MenuItem from '@mui/material/MenuItem';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
@@ -26,6 +26,7 @@ import DeleteIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import {
   can,
+  defaultLedgerOpeningBalanceType,
   groupPath,
   dimensionLabel,
   DIMENSIONS,
@@ -33,12 +34,16 @@ import {
   type DimensionKey,
   formatPaise,
   natureLabel,
+  OPENING_BALANCE_TYPES,
+  rupeesToPaise,
+  validateLedger,
   // taxCodeLabel,
   type AuditEntry,
   type CompanySummary,
   type Ledger,
   type LedgerGroup,
   type LedgerStatement,
+  type OpeningBalanceType,
   type TaxCode,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
@@ -192,14 +197,49 @@ function EditLedgerDialog({
   onSaved: () => void;
 }) {
   const revalidator = useRevalidator();
+  const isOpeningEquity = ledger.name.trim().toLowerCase() === 'opening balance equity';
+  const initialOpeningPaise = ledger.openingBalancePaise ?? 0;
   const [name, setName] = useState(ledger.name);
   const [groupId, setGroupId] = useState(ledger.groupId);
+  const [openingBalance, setOpeningBalance] = useState(() => {
+    if (!initialOpeningPaise) return '';
+    const abs = Math.abs(initialOpeningPaise);
+    return abs % 100 === 0 ? String(abs / 100) : (abs / 100).toFixed(2);
+  });
+  const [openingBalanceType, setOpeningBalanceType] = useState<OpeningBalanceType>(() =>
+    initialOpeningPaise < 0
+      ? 'credit'
+      : initialOpeningPaise > 0
+        ? 'debit'
+        : defaultLedgerOpeningBalanceType(ledger.nature),
+  );
   const [required, setRequired] = useState<DimensionKey[]>(ledger.requiredDimensions);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const openingBalancePaise = openingBalance.trim() ? rupeesToPaise(openingBalance) : 0;
+    const localErrors: Record<string, string> = isOpeningEquity
+      ? {}
+      : {
+          ...validateLedger({
+            name: name.trim(),
+            groupId,
+            openingBalancePaise: Number.isSafeInteger(openingBalancePaise)
+              ? openingBalancePaise
+              : -1,
+            openingBalanceType,
+          }),
+        };
+    if (!isOpeningEquity && !Number.isSafeInteger(openingBalancePaise)) {
+      localErrors.openingBalancePaise = 'Enter a valid amount in rupees.';
+    }
+    if (Object.keys(localErrors).length > 0) {
+      setErrors({ ...localErrors, form: 'Check the highlighted fields.' });
+      return;
+    }
+
     setSaving(true);
     setErrors({});
     try {
@@ -208,6 +248,7 @@ function EditLedgerDialog({
         groupId,
         requiredDimensions: required,
         defaultTaxCodeId: ledger.defaultTaxCodeId ?? null,
+        ...(!isOpeningEquity ? { openingBalancePaise, openingBalanceType } : {}),
       });
       await revalidator.revalidate();
       onSaved();
@@ -222,7 +263,7 @@ function EditLedgerDialog({
   }
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <DialogTitle>Edit ledger</DialogTitle>
         <DialogContent>
@@ -245,6 +286,46 @@ function EditLedgerDialog({
               onChange={setGroupId}
               error={errors.groupId}
             />
+            {!isOpeningEquity && (
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Opening balance (₹)"
+                  value={openingBalance}
+                  onChange={(event) => {
+                    setOpeningBalance(event.target.value);
+                    setErrors((current) => ({ ...current, openingBalancePaise: undefined }));
+                  }}
+                  fullWidth
+                  placeholder="0.00"
+                  slotProps={{
+                    htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                  }}
+                  error={Boolean(errors.openingBalancePaise)}
+                  helperText={errors.openingBalancePaise ?? 'Optional. Defaults to ₹0.00.'}
+                />
+                <TextField
+                  select
+                  label="Balance type"
+                  value={openingBalanceType}
+                  onChange={(event) => {
+                    setOpeningBalanceType(event.target.value as OpeningBalanceType);
+                    setErrors((current) => ({ ...current, openingBalanceType: undefined }));
+                  }}
+                  sx={{ minWidth: { sm: 170 } }}
+                  error={Boolean(errors.openingBalanceType)}
+                  helperText={
+                    errors.openingBalanceType ??
+                    (openingBalanceType === 'debit' ? 'Debit balance (Dr)' : 'Credit balance (Cr)')
+                  }
+                >
+                  {OPENING_BALANCE_TYPES.map((option) => (
+                    <MenuItem key={option.value} value={option.value}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
+            )}
             {/* Default tax code select hidden while tax is disabled */}
             <FormControl component="fieldset" error={Boolean(errors.requiredDimensions)}>
               <FormLabel component="legend">Required on every voucher line</FormLabel>
