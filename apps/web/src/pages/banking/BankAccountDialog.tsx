@@ -13,12 +13,14 @@ import TextField from '@mui/material/TextField';
 import {
   BANK_ACCOUNT_TYPES,
   BANK_ACCOUNT_TYPE_LABELS,
+  OPENING_BALANCE_TYPES,
   rupeesToPaise,
   validateBankAccount,
   type BankAccount,
   type BankAccountInput,
   type BankAccountType,
   type Ledger,
+  type OpeningBalanceType,
 } from '@ledgerworks/domain';
 import { ApiError, createBankAccount, updateBankAccount } from '../../api';
 import {
@@ -48,7 +50,15 @@ export function BankAccountDialog({
   const [name, setName] = useState(account?.name ?? '');
   const [ledgerMode, setLedgerMode] = useState<'create' | 'link'>('create');
   const [selectedLedger, setSelectedLedger] = useState<Ledger | null>(null);
-  const [openingRupees, setOpeningRupees] = useState('');
+  const initialOpeningPaise = account?.openingBalancePaise ?? 0;
+  const [openingRupees, setOpeningRupees] = useState(() => {
+    if (!initialOpeningPaise) return '';
+    const abs = Math.abs(initialOpeningPaise);
+    return abs % 100 === 0 ? String(abs / 100) : (abs / 100).toFixed(2);
+  });
+  const [openingBalanceType, setOpeningBalanceType] = useState<OpeningBalanceType>(
+    initialOpeningPaise < 0 ? 'credit' : 'debit',
+  );
   const [bankName, setBankName] = useState(account?.bankName ?? '');
   const [accountNumber, setAccountNumber] = useState(account?.accountNumber ?? '');
   const [ifsc, setIfsc] = useState(account?.ifsc ?? '');
@@ -63,7 +73,7 @@ export function BankAccountDialog({
     const nextErrors: Record<string, string> = {};
 
     const openingPaise = openingRupees.trim() ? rupeesToPaise(openingRupees) : 0;
-    if (!isEdit && !Number.isSafeInteger(openingPaise)) {
+    if (!Number.isSafeInteger(openingPaise)) {
       nextErrors.openingBalancePaise = 'Enter a valid amount in rupees.';
     }
 
@@ -78,8 +88,9 @@ export function BankAccountDialog({
         ? {}
         : {
             ledgerId: ledgerMode === 'link' ? (selectedLedger?.id ?? null) : null,
-            openingBalancePaise: Number.isSafeInteger(openingPaise) ? openingPaise : -1,
           }),
+      openingBalancePaise: Number.isSafeInteger(openingPaise) ? openingPaise : -1,
+      openingBalanceType,
       bankName,
       accountNumber,
       ifsc,
@@ -105,6 +116,8 @@ export function BankAccountDialog({
         ? await updateBankAccount(companyId, account!.id, {
             accountType,
             name,
+            openingBalancePaise: openingPaise,
+            openingBalanceType,
             bankName,
             accountNumber,
             ifsc,
@@ -211,21 +224,46 @@ export function BankAccountDialog({
                   />
                 )}
 
-                <TextField
-                  label="Opening balance (INR)"
-                  value={openingRupees}
-                  onChange={(event) => setOpeningRupees(event.target.value)}
-                  fullWidth
-                  placeholder="0.00"
-                  slotProps={{ htmlInput: { inputMode: 'decimal' } }}
-                  error={Boolean(errors.openingBalancePaise)}
-                  helperText={
-                    errors.openingBalancePaise ??
-                    'Optional opening balance posted into Opening Balance Equity.'
-                  }
-                />
               </>
             )}
+
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+              <TextField
+                label="Opening balance (INR)"
+                value={openingRupees}
+                onChange={(event) => setOpeningRupees(event.target.value)}
+                fullWidth
+                placeholder="0.00"
+                slotProps={{ htmlInput: { inputMode: 'decimal' } }}
+                error={Boolean(errors.openingBalancePaise)}
+                helperText={
+                  errors.openingBalancePaise ??
+                  'Optional opening balance posted into Opening Balance Equity.'
+                }
+              />
+              <TextField
+                select
+                label="Balance type"
+                value={openingBalanceType}
+                onChange={(event) =>
+                  setOpeningBalanceType(event.target.value as OpeningBalanceType)
+                }
+                sx={{ minWidth: { sm: 170 } }}
+                error={Boolean(errors.openingBalanceType)}
+                helperText={
+                  errors.openingBalanceType ??
+                  (openingBalanceType === 'debit'
+                    ? 'Positive balance (Dr)'
+                    : 'Overdraft / OD (Cr)')
+                }
+              >
+                {OPENING_BALANCE_TYPES.map((option) => (
+                  <MenuItem key={option.value} value={option.value}>
+                    {option.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Stack>
 
             {accountType === 'bank' && (
               <>

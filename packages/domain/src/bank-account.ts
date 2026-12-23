@@ -1,4 +1,5 @@
 import type { IsoDate } from './financial-year';
+import { isOpeningBalanceType, type OpeningBalanceType } from './party';
 import type { PaymentMode } from './payment';
 import { MAX_LINE_PAISE, type VoucherType } from './voucher';
 
@@ -45,6 +46,7 @@ export interface BankAccountInput {
   name: string;
   ledgerId?: string | null;
   openingBalancePaise?: number;
+  openingBalanceType?: OpeningBalanceType;
   openingContraLedgerId?: string | null;
   bankName?: string;
   accountNumber?: string;
@@ -57,12 +59,24 @@ export interface BankAccountInput {
 export interface BankAccountUpdateInput {
   accountType: BankAccountType;
   name: string;
+  openingBalancePaise?: number;
+  openingBalanceType?: OpeningBalanceType;
+  openingContraLedgerId?: string | null;
   bankName?: string;
   accountNumber?: string;
   ifsc?: string;
   branch?: string;
   notes?: string;
   active?: boolean;
+}
+
+/** Converts a non-negative opening balance magnitude + Debit/Credit side into signed asset paise (Debit = +, Credit/OD = -). */
+export function signedBankOpeningBalancePaise(
+  amountPaise: number,
+  type: OpeningBalanceType = 'debit',
+): number {
+  if (!amountPaise) return 0;
+  return type === 'credit' ? -amountPaise : amountPaise;
 }
 
 export interface BankAccountSummaryTotals {
@@ -115,6 +129,7 @@ export interface BankAccountHistory {
 export const BANK_ACCOUNT_AUDIT_FIELDS = {
   accountType: 'Account type',
   name: 'Account name',
+  openingBalance: 'Opening balance',
   bankName: 'Bank name',
   accountNumber: 'Account number',
   ifsc: 'IFSC',
@@ -140,8 +155,9 @@ export function normalizeBankAccountInput(input: BankAccountInput): BankAccountI
 
 export function validateBankAccount(
   raw: BankAccountInput,
-  options?: { isUpdate?: boolean },
+  _options?: { isUpdate?: boolean },
 ): Record<string, string> {
+  void _options;
   const input = normalizeBankAccountInput(raw);
   const errors: Record<string, string> = {};
 
@@ -176,7 +192,7 @@ export function validateBankAccount(
     errors.notes = 'Use at most 500 characters.';
   }
 
-  if (!options?.isUpdate && input.openingBalancePaise !== undefined) {
+  if (input.openingBalancePaise !== undefined) {
     if (
       !Number.isSafeInteger(input.openingBalancePaise) ||
       input.openingBalancePaise < 0 ||
@@ -184,6 +200,10 @@ export function validateBankAccount(
     ) {
       errors.openingBalancePaise = 'Enter a valid opening balance (zero or more).';
     }
+  }
+
+  if (input.openingBalanceType !== undefined && !isOpeningBalanceType(input.openingBalanceType)) {
+    errors.openingBalanceType = 'Choose Debit or Credit.';
   }
 
   return errors;

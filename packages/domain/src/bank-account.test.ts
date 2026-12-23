@@ -3,6 +3,7 @@ import {
   computeBankAccountHistory,
   isValidIfsc,
   normalizeBankAccountInput,
+  signedBankOpeningBalancePaise,
   summarizeBankAccounts,
   validateBankAccount,
   type BankAccount,
@@ -143,7 +144,7 @@ describe('bank-account domain', () => {
       });
       expect(badType.accountType).toBeDefined();
 
-      // Update skips openingBalancePaise validation
+      // Update validates openingBalancePaise & openingBalanceType when provided, allows omission
       expect(
         validateBankAccount(
           {
@@ -152,8 +153,47 @@ describe('bank-account domain', () => {
             openingBalancePaise: -1,
           },
           { isUpdate: true },
+        ).openingBalancePaise,
+      ).toBeDefined();
+
+      expect(
+        validateBankAccount(
+          {
+            accountType: 'bank',
+            name: 'OD Account',
+            bankName: 'Kerala Grameena Bank',
+            openingBalancePaise: 500_000,
+            openingBalanceType: 'credit',
+          },
+          { isUpdate: true },
         ),
       ).toEqual({});
+
+      expect(
+        validateBankAccount(
+          {
+            accountType: 'bank',
+            name: 'OD Account',
+            bankName: 'Kerala Grameena Bank',
+            openingBalanceType: 'invalid' as never,
+          },
+          { isUpdate: true },
+        ).openingBalanceType,
+      ).toBeDefined();
+
+      expect(
+        validateBankAccount(
+          {
+            accountType: 'cash',
+            name: 'Cash',
+          },
+          { isUpdate: true },
+        ),
+      ).toEqual({});
+
+      expect(signedBankOpeningBalancePaise(0, 'credit')).toBe(0);
+      expect(signedBankOpeningBalancePaise(500_000, 'debit')).toBe(500_000);
+      expect(signedBankOpeningBalancePaise(500_000, 'credit')).toBe(-500_000);
     });
   });
 

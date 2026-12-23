@@ -32,10 +32,12 @@ import {
   formatPaise,
   normalizeBankAccountInput,
   partyLabel,
+  signedBankOpeningBalancePaise,
   summarizeBankAccounts,
   validateBankAccount,
   voucherTypeLabel,
   type BankAccount,
+  type OpeningBalanceType,
   type BankAccountHistory,
   type BankAccountInput,
   type BankAccountListResponse,
@@ -72,6 +74,7 @@ const createAccountBody = z.object({
   name: z.string().max(300).default(''),
   ledgerId: z.string().max(100).nullable().optional(),
   openingBalancePaise: z.number().optional(),
+  openingBalanceType: z.string().max(16).optional(),
   openingContraLedgerId: z.string().max(100).nullable().optional(),
   bankName: z.string().max(300).default(''),
   accountNumber: z.string().max(100).default(''),
@@ -84,6 +87,9 @@ const createAccountBody = z.object({
 const updateAccountBody = z.object({
   accountType: z.string().max(30).optional(),
   name: z.string().max(300).optional(),
+  openingBalancePaise: z.number().optional(),
+  openingBalanceType: z.string().max(16).optional(),
+  openingContraLedgerId: z.string().max(100).nullable().optional(),
   bankName: z.string().max(300).optional(),
   accountNumber: z.string().max(100).optional(),
   ifsc: z.string().max(40).optional(),
@@ -119,6 +125,7 @@ const validationError = (fieldErrors: Record<string, string>, message?: string) 
     fieldErrors.ifsc ??
     fieldErrors.ledgerId ??
     fieldErrors.openingBalancePaise ??
+    fieldErrors.openingBalanceType ??
     Object.values(fieldErrors)[0] ??
     'Check the highlighted fields.';
   return sendError(400, 'VALIDATION_FAILED', first, fieldErrors);
@@ -749,6 +756,12 @@ async function findOrCreateOpeningEquityLedger(
   return created!;
 }
 
+function formatSignedOpeningLabel(signedPaise: number): string {
+  if (signedPaise === 0) return formatPaise(0);
+  if (signedPaise < 0) return `${formatPaise(-signedPaise)} Cr`;
+  return `${formatPaise(signedPaise)} Dr`;
+}
+
 async function applyOpeningBalancePairInTx(
   tx: Transaction,
   params: {
@@ -756,26 +769,30 @@ async function applyOpeningBalancePairInTx(
     ledgerId: string;
     ledgerName: string;
     openingBalancePaise: number;
+    openingBalanceType: OpeningBalanceType;
     openingContraLedgerId: string | null;
+    allowOverwrite: boolean;
     actor: Parameters<typeof recordAudit>[1]['actor'];
   },
 ) {
-  const { companyId, ledgerId, ledgerName, openingBalancePaise, openingContraLedgerId, actor } =
-    params;
-  if (openingBalancePaise <= 0) return;
+  const {
+    companyId,
+    ledgerId,
+    ledgerName,
+    openingBalancePaise,
+    openingBalanceType,
+    openingContraLedgerId,
+    allowOverwrite,
+    actor,
+  } = params;
+  const targetSigned = signedBankOpeningBalancePaise(openingBalancePaise, openingBalanceType);
 
   const year = await openingYear(tx);
   if (!year) {
+    if (targetSigned === 0) return;
     throw validationError({
       openingBalancePaise: 'Create a financial year before entering an opening balance.',
     });
-  }
-  if (year.status === 'closed') {
-    throw sendError(
-      409,
-      'YEAR_CLOSED',
-      `Opening balances belong to ${year.label}, which is closed. The owner must reopen it first.`,
-    );
   }
 
   const [existingAssetOpening] = await tx
@@ -787,8 +804,32 @@ async function applyOpeningBalancePairInTx(
         eq(openingBalances.ledgerId, ledgerId),
         sql`${openingBalances.projectId} is null`,
       ),
+    )
+    .for('update');
+
+  const prevSigned = existingAssetOpening
+    ? existingAssetOpening.debitPaise - existingAssetOpening.creditPaise
+    : 0;
+  const delta = targetSigned - prevSigned;
+
+  if (delta === 0) {
+    if (!allowOverwrite && existingAssetOpening && targetSigned !== 0) {
+      throw sendError(409, 'CONFLICT', 'This ledger already has an opening balance recorded.', {
+        openingBalancePaise: 'This ledger already has an opening balance recorded.',
+      });
+    }
+    return;
+  }
+
+  if (year.status === 'closed') {
+    throw sendError(
+      409,
+      'YEAR_CLOSED',
+      `Opening balances belong to ${year.label}, which is closed. The owner must reopen it first.`,
     );
-  if (existingAssetOpening) {
+  }
+
+  if (!allowOverwrite && existingAssetOpening) {
     throw sendError(409, 'CONFLICT', 'This ledger already has an opening balance recorded.', {
       openingBalancePaise: 'This ledger already has an opening balance recorded.',
     });
@@ -811,18 +852,33 @@ async function applyOpeningBalancePairInTx(
     .select({ maxLine: sql<number>`coalesce(max(${openingBalances.lineNo}), 0)`.mapWith(Number) })
     .from(openingBalances)
     .where(eq(openingBalances.financialYearId, year.id));
-  const nextLine = (maxRow?.maxLine ?? 0) + 1;
+  let nextLine = (maxRow?.maxLine ?? 0) + 1;
 
-  await tx.insert(openingBalances).values({
-    id: uuidv7(),
-    companyId,
-    financialYearId: year.id,
-    ledgerId,
-    projectId: null,
-    lineNo: nextLine,
-    debitPaise: openingBalancePaise,
-    creditPaise: 0,
-  });
+  if (targetSigned === 0) {
+    if (existingAssetOpening) {
+      await tx.delete(openingBalances).where(eq(openingBalances.id, existingAssetOpening.id));
+    }
+  } else {
+    const nextDebit = targetSigned > 0 ? targetSigned : 0;
+    const nextCredit = targetSigned < 0 ? -targetSigned : 0;
+    if (existingAssetOpening) {
+      await tx
+        .update(openingBalances)
+        .set({ debitPaise: nextDebit, creditPaise: nextCredit })
+        .where(eq(openingBalances.id, existingAssetOpening.id));
+    } else {
+      await tx.insert(openingBalances).values({
+        id: uuidv7(),
+        companyId,
+        financialYearId: year.id,
+        ledgerId,
+        projectId: null,
+        lineNo: nextLine++,
+        debitPaise: nextDebit,
+        creditPaise: nextCredit,
+      });
+    }
+  }
 
   const [existingContra] = await tx
     .select()
@@ -836,32 +892,36 @@ async function applyOpeningBalancePairInTx(
     )
     .for('update');
 
+  const contraSigned = existingContra
+    ? existingContra.debitPaise - existingContra.creditPaise
+    : 0;
+  const nextContraSigned = contraSigned - delta;
+
   if (!existingContra) {
-    await tx.insert(openingBalances).values({
-      id: uuidv7(),
-      companyId,
-      financialYearId: year.id,
-      ledgerId: contraLedger.id,
-      projectId: null,
-      lineNo: nextLine + 1,
-      debitPaise: 0,
-      creditPaise: openingBalancePaise,
-    });
-  } else {
-    const netSigned = existingContra.debitPaise - existingContra.creditPaise - openingBalancePaise;
-    if (netSigned === 0) {
-      await tx.delete(openingBalances).where(eq(openingBalances.id, existingContra.id));
-    } else if (netSigned > 0) {
-      await tx
-        .update(openingBalances)
-        .set({ debitPaise: netSigned, creditPaise: 0 })
-        .where(eq(openingBalances.id, existingContra.id));
-    } else {
-      await tx
-        .update(openingBalances)
-        .set({ debitPaise: 0, creditPaise: -netSigned })
-        .where(eq(openingBalances.id, existingContra.id));
+    if (nextContraSigned !== 0) {
+      await tx.insert(openingBalances).values({
+        id: uuidv7(),
+        companyId,
+        financialYearId: year.id,
+        ledgerId: contraLedger.id,
+        projectId: null,
+        lineNo: nextLine,
+        debitPaise: nextContraSigned > 0 ? nextContraSigned : 0,
+        creditPaise: nextContraSigned < 0 ? -nextContraSigned : 0,
+      });
     }
+  } else if (nextContraSigned === 0) {
+    await tx.delete(openingBalances).where(eq(openingBalances.id, existingContra.id));
+  } else if (nextContraSigned > 0) {
+    await tx
+      .update(openingBalances)
+      .set({ debitPaise: nextContraSigned, creditPaise: 0 })
+      .where(eq(openingBalances.id, existingContra.id));
+  } else {
+    await tx
+      .update(openingBalances)
+      .set({ debitPaise: 0, creditPaise: -nextContraSigned })
+      .where(eq(openingBalances.id, existingContra.id));
   }
 
   await recordAudit(tx, {
@@ -870,23 +930,27 @@ async function applyOpeningBalancePairInTx(
     entityId: year.id,
     action: 'edit',
     actor,
-    summary: `Opening balance ${formatPaise(openingBalancePaise)} recorded for ${ledgerName} (contra ${contraLedger.name})`,
+    summary: `Opening balance ${formatSignedOpeningLabel(targetSigned)} recorded for ${ledgerName} (contra ${contraLedger.name})`,
   });
 }
 
-function accountAuditSnapshot(account: {
-  accountType: BankAccountType;
-  name: string;
-  bankName: string;
-  accountNumber: string;
-  ifsc: string;
-  branch: string;
-  notes: string;
-  active: boolean;
-}) {
+function accountAuditSnapshot(
+  account: {
+    accountType: BankAccountType;
+    name: string;
+    bankName: string;
+    accountNumber: string;
+    ifsc: string;
+    branch: string;
+    notes: string;
+    active: boolean;
+  },
+  openingBalancePaise = 0,
+) {
   return {
     accountType: bankAccountTypeLabel(account.accountType),
     name: account.name,
+    openingBalance: formatSignedOpeningLabel(openingBalancePaise),
     bankName: account.bankName,
     accountNumber: account.accountNumber,
     ifsc: account.ifsc,
@@ -954,6 +1018,7 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
       name: parsed.data.name,
       ledgerId: parsed.data.ledgerId ?? null,
       openingBalancePaise: parsed.data.openingBalancePaise ?? 0,
+      openingBalanceType: (parsed.data.openingBalanceType ?? 'debit') as OpeningBalanceType,
       openingContraLedgerId: parsed.data.openingContraLedgerId ?? null,
       bankName: parsed.data.bankName,
       accountNumber: parsed.data.accountNumber,
@@ -1081,13 +1146,17 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
         }
 
         const openingPaise = input.openingBalancePaise ?? 0;
+        const openingType: OpeningBalanceType = input.openingBalanceType ?? 'debit';
+        const signedOpening = signedBankOpeningBalancePaise(openingPaise, openingType);
         if (openingPaise > 0) {
           await applyOpeningBalancePairInTx(tx, {
             companyId,
             ledgerId: resolvedLedgerId,
             ledgerName: resolvedLedgerName,
             openingBalancePaise: openingPaise,
+            openingBalanceType: openingType,
             openingContraLedgerId: input.openingContraLedgerId ?? null,
+            allowOverwrite: false,
             actor,
           });
         }
@@ -1117,9 +1186,15 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
           entityId: inserted!.id,
           action: 'create',
           actor,
-          changes: diffRecords(null, accountAuditSnapshot(inserted!), BANK_ACCOUNT_AUDIT_FIELDS),
+          changes: diffRecords(
+            null,
+            accountAuditSnapshot(inserted!, signedOpening),
+            BANK_ACCOUNT_AUDIT_FIELDS,
+          ),
           summary: `Created ${bankAccountTypeLabel(inserted!.accountType).toLowerCase()} account ${inserted!.name}${
-            openingPaise > 0 ? ` with opening balance ${formatPaise(openingPaise)}` : ''
+            signedOpening !== 0
+              ? ` with opening balance ${formatSignedOpeningLabel(signedOpening)}`
+              : ''
           }`,
         });
 
@@ -1184,6 +1259,13 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
         const merged = normalizeBankAccountInput({
           accountType: (parsed.data.accountType ?? current.accountType) as BankAccountType,
           name: parsed.data.name ?? current.name,
+          ...(parsed.data.openingBalancePaise !== undefined
+            ? { openingBalancePaise: parsed.data.openingBalancePaise }
+            : {}),
+          ...(parsed.data.openingBalanceType !== undefined
+            ? { openingBalanceType: parsed.data.openingBalanceType as OpeningBalanceType }
+            : {}),
+          openingContraLedgerId: parsed.data.openingContraLedgerId ?? null,
           bankName: parsed.data.bankName ?? current.bankName,
           accountNumber: parsed.data.accountNumber ?? current.accountNumber,
           ifsc: parsed.data.ifsc ?? current.ifsc,
@@ -1193,6 +1275,10 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
         });
 
         const fieldErrors = validateBankAccount(merged, { isUpdate: true });
+        const uuid = z.uuid();
+        if (merged.openingContraLedgerId && !uuid.safeParse(merged.openingContraLedgerId).success) {
+          fieldErrors.openingContraLedgerId = 'Choose a contra ledger from this company.';
+        }
         if (Object.keys(fieldErrors).length > 0) {
           throw validationError(fieldErrors);
         }
@@ -1216,18 +1302,52 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
           );
         }
 
+        const beforeSnapshots = await computeBankAccountBalancesInTx(tx, [current.ledgerId]);
+        const beforeOpeningSigned = beforeSnapshots.get(current.ledgerId)?.openingPaise ?? 0;
+
+        let nextOpeningSigned = beforeOpeningSigned;
+        if (parsed.data.openingBalancePaise !== undefined) {
+          const nextOpeningType: OpeningBalanceType =
+            (merged.openingBalanceType as OpeningBalanceType | undefined) ??
+            (beforeOpeningSigned < 0 ? 'credit' : 'debit');
+          nextOpeningSigned = signedBankOpeningBalancePaise(
+            parsed.data.openingBalancePaise,
+            nextOpeningType,
+          );
+          if (nextOpeningSigned !== beforeOpeningSigned) {
+            const [linkedLedger] = await tx
+              .select({ name: ledgers.name })
+              .from(ledgers)
+              .where(eq(ledgers.id, current.ledgerId))
+              .limit(1);
+            await applyOpeningBalancePairInTx(tx, {
+              companyId,
+              ledgerId: current.ledgerId,
+              ledgerName: linkedLedger?.name ?? merged.name,
+              openingBalancePaise: parsed.data.openingBalancePaise,
+              openingBalanceType: nextOpeningType,
+              openingContraLedgerId: merged.openingContraLedgerId ?? null,
+              allowOverwrite: true,
+              actor,
+            });
+          }
+        }
+
         const nextActive = merged.active ?? current.active;
-        const beforeSnap = accountAuditSnapshot(current);
-        const afterSnap = accountAuditSnapshot({
-          accountType: merged.accountType,
-          name: merged.name,
-          bankName: merged.bankName ?? '',
-          accountNumber: merged.accountNumber ?? '',
-          ifsc: merged.ifsc ?? '',
-          branch: merged.branch ?? '',
-          notes: merged.notes ?? '',
-          active: nextActive,
-        });
+        const beforeSnap = accountAuditSnapshot(current, beforeOpeningSigned);
+        const afterSnap = accountAuditSnapshot(
+          {
+            accountType: merged.accountType,
+            name: merged.name,
+            bankName: merged.bankName ?? '',
+            accountNumber: merged.accountNumber ?? '',
+            ifsc: merged.ifsc ?? '',
+            branch: merged.branch ?? '',
+            notes: merged.notes ?? '',
+            active: nextActive,
+          },
+          nextOpeningSigned,
+        );
         const changes = diffRecords(beforeSnap, afterSnap, BANK_ACCOUNT_AUDIT_FIELDS);
         if (changes.length === 0) {
           return loadBankAccountInTx(tx, current.id);
