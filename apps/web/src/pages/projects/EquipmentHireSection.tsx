@@ -1,16 +1,26 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link as RouterLink } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Chip from '@mui/material/Chip';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import Tooltip from '@mui/material/Tooltip';
+import IconButton from '@mui/material/IconButton';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Dialog from '@mui/material/Dialog';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import CheckIcon from '@mui/icons-material/Check';
@@ -33,7 +43,7 @@ import {
   type ProjectDetail,
 } from '@ledgerworks/domain';
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
-import { ApiError, recordEquipmentHire, toggleEquipmentHireBillable } from '../../api';
+import { ApiError, deleteProjectEquipmentHire, recordEquipmentHire, toggleEquipmentHireBillable, updateProjectEquipmentHire } from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 
 const UNREACHABLE_MESSAGE =
@@ -112,6 +122,92 @@ export function EquipmentHireSection({
   const [savingBatch, setSavingBatch] = useState(false);
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [editingHire, setEditingHire] = useState<EquipmentHire | null>(null);
+  const [editStartDate, setEditStartDate] = useState<Dayjs | null>(null);
+  const [editEndDate, setEditEndDate] = useState<Dayjs | null>(null);
+  const [editSiteId, setEditSiteId] = useState('');
+  const [editEquipment, setEditEquipment] = useState('');
+  const [editSupplierId, setEditSupplierId] = useState('');
+  const [editRateBasis, setEditRateBasis] = useState('day');
+  const [editRate, setEditRate] = useState('');
+  const [editDuration, setEditDuration] = useState('');
+  const [editReference, setEditReference] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editBillable, setEditBillable] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingHire, setDeletingHire] = useState<EquipmentHire | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  function openEditHire(row: EquipmentHire) {
+    setEditingHire(row);
+    setEditStartDate(dayjs(row.startDate));
+    setEditEndDate(row.endDate ? dayjs(row.endDate) : null);
+    setEditSiteId(row.siteId);
+    setEditEquipment(row.equipment);
+    setEditSupplierId(row.supplierId ?? '');
+    setEditRateBasis(row.rateBasis);
+    setEditRate(String(row.ratePaise / 100));
+    setEditDuration(String(row.durationMilli / 1000));
+    setEditReference(row.reference);
+    setEditNotes(row.notes);
+    setEditBillable(Boolean(row.isBillable));
+    setEditError(null);
+  }
+
+  async function handleSaveEditHire(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingHire) return;
+    const startIso = editStartDate && editStartDate.isValid() ? editStartDate.format('YYYY-MM-DD') : '';
+    const endIso = editEndDate && editEndDate.isValid() ? editEndDate.format('YYYY-MM-DD') : null;
+    const ratePaise = rupeesToPaise(editRate);
+    const durationMilli = parseQuantity(editDuration);
+    if (!startIso || !editEquipment.trim() || !Number.isSafeInteger(ratePaise) || ratePaise <= 0 || !Number.isSafeInteger(durationMilli) || durationMilli <= 0) {
+      setEditError('Enter a valid start date, equipment name, positive rate, and positive duration.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateProjectEquipmentHire(companyId, project.id, editingHire.id, {
+        siteId: editSiteId || defaultSiteId,
+        equipment: editEquipment.trim(),
+        supplierId: editSupplierId || null,
+        billId: editingHire.billId,
+        startDate: startIso,
+        endDate: endIso,
+        rateBasis: editRateBasis,
+        ratePaise,
+        durationMilli,
+        reference: editReference.trim(),
+        notes: editNotes.trim(),
+        isBillable: editBillable,
+      });
+      setEditingHire(null);
+      setToast('Equipment hire updated.');
+      onRecorded();
+    } catch (caught) {
+      setEditError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleConfirmDeleteHire() {
+    if (!deletingHire) return;
+    setDeletingBusy(true);
+    try {
+      await deleteProjectEquipmentHire(companyId, project.id, deletingHire.id);
+      setDeletingHire(null);
+      setToast('Equipment hire deleted.');
+      onRecorded();
+    } catch (caught) {
+      setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+      setDeletingHire(null);
+    } finally {
+      setDeletingBusy(false);
+    }
+  }
   const [toast, setToast] = useState('');
   const hires = project.equipmentHires ?? [];
   const open = canRecord && project.status !== 'closed';
@@ -522,23 +618,50 @@ export function EquipmentHireSection({
           {
             field: 'actions',
             headerName: 'Actions',
-            width: 155,
+            width: 235,
             sortable: false,
             renderCell: ({ row }: { row: EquipmentHire }) => {
               if (row.billedInvoiceId) return null;
               const next = !row.isBillable;
               return (
-                <Button
-                  size="small"
-                  disabled={togglingId !== null || (next && !project.clientId)}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleToggleBillable(row);
-                  }}
-                  aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} equipment hire ${row.equipment}`}
-                >
-                  {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                </Button>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', height: '100%' }}>
+                  <Button
+                    size="small"
+                    disabled={togglingId !== null || (next && !project.clientId)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleToggleBillable(row);
+                    }}
+                    aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} equipment hire ${row.equipment}`}
+                  >
+                    {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                  </Button>
+                  <Tooltip title="Edit equipment hire">
+                    <IconButton
+                      size="small"
+                      aria-label={`Edit equipment hire ${row.equipment}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openEditHire(row);
+                      }}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Delete equipment hire">
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={`Delete equipment hire ${row.equipment}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDeletingHire(row);
+                      }}
+                    >
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
               );
             },
           } satisfies GridColDef<EquipmentHire>,
@@ -700,6 +823,162 @@ export function EquipmentHireSection({
           setToast(`Supplier ${party.name} added.`);
         }}
       />
+
+      <Dialog
+        open={Boolean(editingHire)}
+        onClose={() => !savingEdit && setEditingHire(null)}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="edit-hire-title"
+      >
+        <Box component="form" onSubmit={handleSaveEditHire} noValidate>
+          <DialogTitle id="edit-hire-title">Edit equipment hire</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {editError && <Alert severity="error">{editError}</Alert>}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <DatePicker
+                  label="Start date"
+                  value={editStartDate}
+                  onChange={setEditStartDate}
+                  slotProps={{ textField: { fullWidth: true, required: true } }}
+                />
+                <DatePicker
+                  label="End date"
+                  value={editEndDate}
+                  onChange={setEditEndDate}
+                  slotProps={{ textField: { fullWidth: true } }}
+                />
+              </Stack>
+              {showSite && (
+                <TextField
+                  select
+                  label="Site"
+                  value={editSiteId}
+                  onChange={(event) => setEditSiteId(event.target.value)}
+                  fullWidth
+                >
+                  {activeSites.map((site) => (
+                    <MenuItem key={site.id} value={site.id}>
+                      {site.code} · {site.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+              <TextField
+                label="Equipment"
+                value={editEquipment}
+                onChange={(event) => setEditEquipment(event.target.value)}
+                required
+                fullWidth
+              />
+              <TextField
+                select
+                label="Supplier"
+                value={editSupplierId}
+                onChange={(event) => setEditSupplierId(event.target.value)}
+                fullWidth
+              >
+                <MenuItem value="">None</MenuItem>
+                {suppliers.map((sup) => (
+                  <MenuItem key={sup.id} value={sup.id}>
+                    {sup.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  select
+                  label="Rate basis"
+                  value={editRateBasis}
+                  onChange={(event) => setEditRateBasis(event.target.value)}
+                  fullWidth
+                >
+                  {Object.entries(EQUIPMENT_RATE_BASIS_LABELS).map(([value, label]) => (
+                    <MenuItem key={value} value={value}>
+                      {label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  label="Rate (₹)"
+                  value={editRate}
+                  onChange={(event) => setEditRate(event.target.value)}
+                  required
+                  fullWidth
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+                <TextField
+                  label="Duration"
+                  value={editDuration}
+                  onChange={(event) => setEditDuration(event.target.value)}
+                  required
+                  fullWidth
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+              </Stack>
+              <TextField
+                label="Reference"
+                value={editReference}
+                onChange={(event) => setEditReference(event.target.value)}
+                fullWidth
+              />
+              <TextField
+                label="Notes"
+                value={editNotes}
+                onChange={(event) => setEditNotes(event.target.value)}
+                fullWidth
+              />
+              {project.clientId && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={editBillable}
+                      onChange={(event) => setEditBillable(event.target.checked)}
+                    />
+                  }
+                  label="Billable to client"
+                />
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setEditingHire(null)} disabled={savingEdit}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={savingEdit}>
+              {savingEdit ? 'Saving…' : 'Save changes'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingHire)}
+        onClose={() => !deletingBusy && setDeletingHire(null)}
+        aria-labelledby="delete-hire-title"
+      >
+        <DialogTitle id="delete-hire-title">Delete equipment hire?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete the equipment hire entry for {deletingHire?.equipment} (
+            {deletingHire ? formatPaise(deletingHire.amountPaise) : ''})?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingHire(null)} disabled={deletingBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => void handleConfirmDeleteHire()}
+            disabled={deletingBusy}
+          >
+            {deletingBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(toast)}

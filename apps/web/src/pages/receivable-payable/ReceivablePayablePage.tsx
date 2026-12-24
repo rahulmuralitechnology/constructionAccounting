@@ -238,6 +238,7 @@ export function ReceivablePayablePage() {
       align: 'right',
       headerAlign: 'right',
     },
+    moneyColumn<ClientRow>('openingBalancePaise', 'Opening balance', 145),
     moneyColumn<ClientRow>('totalBilledPaise', 'Total billed', 140),
     moneyColumn<ClientRow>('receivedPaise', 'Received', 135),
     {
@@ -376,6 +377,7 @@ export function ReceivablePayablePage() {
       align: 'right',
       headerAlign: 'right',
     },
+    moneyColumn<PayableRow>('openingBalancePaise', 'Opening balance', 145),
     {
       field: 'oldestDueDate',
       headerName: 'Oldest due',

@@ -18,6 +18,12 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Dialog from '@mui/material/Dialog';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import {
   can,
@@ -29,7 +35,7 @@ import {
   type Netting,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import { ApiError, postNetting } from '../../api';
+import { ApiError, deleteNetting, postNetting } from '../../api';
 import { DocumentStatusChip } from '../../components/StatusChip';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
@@ -66,6 +72,21 @@ export function NettingPage() {
   );
   const [error, setError] = useState<string | null>(null);
   const [posting, setPosting] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDeleteDraft() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteNetting(company.id, netting.id);
+      navigate(nettingsPath, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
 
   const nettingsPath = `/c/${company.id}/netting`;
 
@@ -128,13 +149,24 @@ export function NettingPage() {
             {netting.status === 'draft' && (
               <Stack direction="row" spacing={1.5}>
                 {can(company.role, 'accounting', 'edit') && (
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    onClick={() => navigate(`${nettingsPath}/${netting.id}/edit`)}
-                  >
-                    Edit netting
-                  </Button>
+                  <>
+                    <Button
+                      variant="outlined"
+                      startIcon={<EditIcon />}
+                      onClick={() => navigate(`${nettingsPath}/${netting.id}/edit`)}
+                    >
+                      Edit netting
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      startIcon={<DeleteOutlineIcon />}
+                      disabled={deleting}
+                      onClick={() => setConfirmDeleteOpen(true)}
+                    >
+                      Delete draft
+                    </Button>
+                  </>
                 )}
                 {can(company.role, 'accounting', 'post') && (
                   <Button
@@ -278,6 +310,32 @@ export function NettingPage() {
 
         <RecordHistory entries={history} />
       </Stack>
+
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        aria-labelledby="delete-draft-netting-title"
+      >
+        <DialogTitle id="delete-draft-netting-title">Delete draft netting?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Deleting {netting.nettingNumber} permanently removes this draft netting document.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDeleteDraft()}
+          >
+            {deleting ? 'Deleting…' : 'Delete draft'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={notice !== null}

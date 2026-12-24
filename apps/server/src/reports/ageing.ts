@@ -17,6 +17,8 @@ import {
   receiptAllocations,
   retentionReleases,
   supplierPayments,
+  voucherLines,
+  vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
@@ -307,6 +309,80 @@ async function loadUnallocatedReceiptsPaise(
   return total;
 }
 
+async function loadOpeningBalanceAgeingInputsInTx(
+  tx: Transaction,
+  asAt: string,
+  partyId: string | undefined,
+): Promise<{ payables: AgeingBillInput[]; receivables: AgeingInvoiceInput[] }> {
+  const rows = await tx
+    .select({
+      partyId: parties.id,
+      partyCode: parties.code,
+      partyName: parties.name,
+      partyType: parties.type,
+      netPaise: sql<string>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`,
+      openingDate: sql<string>`min(${vouchers.voucherDate})`,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .innerJoin(parties, eq(parties.id, voucherLines.partyId))
+    .where(
+      and(
+        sql`${voucherLines.partyId} is not null`,
+        eq(vouchers.type, 'journal'),
+        eq(vouchers.status, 'posted'),
+        sql`${vouchers.narration} like 'Opening balance%'`,
+        lte(vouchers.voucherDate, asAt),
+        partyId ? eq(voucherLines.partyId, partyId) : undefined,
+      ),
+    )
+    .groupBy(parties.id, parties.code, parties.name, parties.type);
+
+  const payables: AgeingBillInput[] = [];
+  const receivables: AgeingInvoiceInput[] = [];
+
+  for (const row of rows) {
+    const net = Number(row.netPaise ?? 0);
+    const openingDate = row.openingDate || asAt;
+    if (row.partyType === 'customer' && net > 0) {
+      receivables.push({
+        invoiceId: `opening:${row.partyId}`,
+        partyId: row.partyId,
+        partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+        partyType: row.partyType,
+        projectId: null,
+        projectLabel: null,
+        invoiceNumber: 'Opening balance',
+        invoiceDate: openingDate,
+        dueDate: openingDate,
+        totalPaise: net,
+        retentionPaise: 0,
+        receivedPaise: 0,
+        creditNotePaise: 0,
+        retentionReleasedPaise: 0,
+        nettedPaise: 0,
+      });
+    } else if (row.partyType !== 'customer' && net < 0) {
+      payables.push({
+        billId: `opening:${row.partyId}`,
+        partyId: row.partyId,
+        partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+        partyType: row.partyType,
+        supplierInvoiceNumber: 'Opening balance',
+        invoiceDate: openingDate,
+        dueDate: openingDate,
+        totalPaise: -net,
+        tdsPaise: 0,
+        paidPaise: 0,
+        debitNotePaise: 0,
+        nettedPaise: 0,
+        lines: [],
+      });
+    }
+  }
+  return { payables, receivables };
+}
+
 export async function loadAgeingReportInTx(
   tx: Transaction,
   options: {
@@ -337,15 +413,22 @@ export async function loadAgeingReportInTx(
     }
   }
 
-  const [billInputs, invoiceInputs, unallocatedReceiptsPaise] = await Promise.all([
+  const [billInputs, invoiceInputs, unallocatedReceiptsPaise, openingInputs] = await Promise.all([
     loadPayablesInputs(tx, asAt, partyId, projectLabels),
     loadReceivablesInputs(tx, asAt, projectId, partyId, projectLabels),
     projectId ? Promise.resolve(0) : loadUnallocatedReceiptsPaise(tx, asAt, partyId),
+    projectId
+      ? Promise.resolve({ payables: [] as AgeingBillInput[], receivables: [] as AgeingInvoiceInput[] })
+      : loadOpeningBalanceAgeingInputsInTx(tx, asAt, partyId),
   ]);
 
   const filter = { projectId: projectId ?? null, partyId: partyId ?? null };
-  const payables = buildPayablesAgeing(billInputs, asAt, filter);
-  const receivables = buildReceivablesAgeing(invoiceInputs, asAt, filter);
+  const payables = buildPayablesAgeing([...billInputs, ...openingInputs.payables], asAt, filter);
+  const receivables = buildReceivablesAgeing(
+    [...invoiceInputs, ...openingInputs.receivables],
+    asAt,
+    filter,
+  );
 
   const report: AgeingReport = {
     asAt,

@@ -71,7 +71,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
   tx: Transaction,
   asAtDate: IsoDate,
 ): Promise<DashboardAgeingTotals> {
-  const [payablesRes, receivablesRes, unallocatedRes] = await Promise.all([
+  const [payablesRes, receivablesRes, unallocatedRes, openingRes] = await Promise.all([
     tx.execute(sql`
       with paid as (
         select pa.bill_id, sum(pa.amount_paise) as amount
@@ -187,16 +187,41 @@ async function loadOwnerDashboardAgeingTotalsInTx(
       left join allocated a on a.receipt_id = cr.id
       where cr.receipt_date <= ${asAtDate}
     `),
+    tx.execute(sql`
+      with party_openings as (
+        select
+          p.type,
+          sum(vl.debit_paise - vl.credit_paise)::bigint as net_paise
+        from voucher_lines vl
+        inner join vouchers v on v.id = vl.voucher_id
+        inner join parties p on p.id = vl.party_id
+        where vl.party_id is not null
+          and v.type = 'journal'
+          and v.status = 'posted'
+          and v.narration like 'Opening balance%'
+          and v.voucher_date <= ${asAtDate}
+        group by p.id, p.type
+      )
+      select
+        coalesce(sum(case when type = 'customer' and net_paise > 0 then net_paise else 0 end), 0)::bigint as opening_receivables_paise,
+        coalesce(sum(case when type <> 'customer' and net_paise < 0 then -net_paise else 0 end), 0)::bigint as opening_payables_paise
+      from party_openings
+    `),
   ]);
 
   const payRow = (payablesRes.rows[0] ?? {}) as { total_paise?: string; overdue_paise?: string };
   const recRow = (receivablesRes.rows[0] ?? {}) as { total_paise?: string; overdue_paise?: string };
   const unallocRow = (unallocatedRes.rows[0] ?? {}) as { unallocated_paise?: string };
+  const openRow = (openingRes.rows[0] ?? {}) as {
+    opening_receivables_paise?: string;
+    opening_payables_paise?: string;
+  };
 
   return {
-    payablesPaise: Number(payRow.total_paise ?? 0),
+    payablesPaise: Number(payRow.total_paise ?? 0) + Number(openRow.opening_payables_paise ?? 0),
     overduePayablesPaise: Number(payRow.overdue_paise ?? 0),
-    receivablesPaise: Number(recRow.total_paise ?? 0),
+    receivablesPaise:
+      Number(recRow.total_paise ?? 0) + Number(openRow.opening_receivables_paise ?? 0),
     overdueReceivablesPaise: Number(recRow.overdue_paise ?? 0),
     unallocatedReceiptsPaise: Number(unallocRow.unallocated_paise ?? 0),
   };

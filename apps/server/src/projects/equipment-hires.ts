@@ -289,6 +289,189 @@ export async function recordEquipmentHireInTx(
   return detail!;
 }
 
+/** Edits an unbilled equipment hire entry on a project. */
+export async function updateEquipmentHireInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  hireId: string,
+  rawBody: unknown,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new EquipmentHireError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and equipment hire cannot be edited.`,
+    });
+  }
+  const [row] = UUID_RE.test(hireId)
+    ? await tx
+        .select()
+        .from(equipmentHires)
+        .where(and(eq(equipmentHires.id, hireId), eq(equipmentHires.projectId, project.id)))
+        .for('update')
+    : [];
+  if (!row) {
+    throw new EquipmentHireError(404, { code: 'NOT_FOUND', message: 'Equipment hire not found.' });
+  }
+  if (row.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [row.billedInvoiceId],
+      'edit this equipment hire',
+    );
+    throw new EquipmentHireError(409, {
+      code: 'CONFLICT',
+      message: 'This equipment hire has already been billed to a client invoice.',
+    });
+  }
+
+  const body = (rawBody ?? {}) as Partial<EquipmentHireInput>;
+  const resolvedSite = await resolveOptionalProjectSiteInTx(
+    tx,
+    company.id,
+    project,
+    String(body.siteId ?? row.siteId),
+  );
+  const input: EquipmentHireInput = {
+    siteId: resolvedSite.siteId,
+    equipment: String(body.equipment ?? row.equipment).trim(),
+    supplierId:
+      body.supplierId !== undefined
+        ? typeof body.supplierId === 'string' && body.supplierId
+          ? body.supplierId
+          : null
+        : row.supplierId,
+    billId:
+      body.billId !== undefined
+        ? typeof body.billId === 'string' && body.billId
+          ? body.billId
+          : null
+        : row.billId,
+    startDate: String(body.startDate ?? row.startDate),
+    endDate:
+      body.endDate !== undefined
+        ? typeof body.endDate === 'string' && body.endDate
+          ? body.endDate
+          : null
+        : row.endDate,
+    rateBasis: String(body.rateBasis ?? row.rateBasis),
+    ratePaise: Number(body.ratePaise ?? row.ratePaise),
+    durationMilli: Number(body.durationMilli ?? row.durationMilli),
+    reference: body.reference !== undefined ? String(body.reference).trim() : row.reference,
+    notes: body.notes !== undefined ? String(body.notes).trim() : row.notes,
+    isBillable: body.isBillable !== undefined ? Boolean(body.isBillable) : Boolean(row.isBillable),
+  };
+  const fieldErrors = validateEquipmentHire(input, resolvedSite.sites);
+  if (input.isBillable && !project.clientId) {
+    fieldErrors.isBillable = 'Link a client to this project before marking equipment hire billable.';
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new EquipmentHireError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Check the equipment hire details.',
+      fieldErrors,
+    });
+  }
+
+  if (input.supplierId) {
+    const [sup] = UUID_RE.test(input.supplierId)
+      ? await tx.select({ id: parties.id }).from(parties).where(eq(parties.id, input.supplierId))
+      : [];
+    if (!sup) {
+      throw new EquipmentHireError(400, {
+        code: 'VALIDATION_FAILED',
+        message: 'Check the equipment hire details.',
+        fieldErrors: { supplierId: 'Choose a valid supplier.' },
+      });
+    }
+  }
+
+  const amountPaise = equipmentHireAmountPaise(input.ratePaise, input.durationMilli);
+  await tx
+    .update(equipmentHires)
+    .set({
+      siteId: input.siteId,
+      equipment: input.equipment,
+      supplierId: input.supplierId,
+      billId: input.billId,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      rateBasis: input.rateBasis as typeof row.rateBasis,
+      ratePaise: input.ratePaise,
+      durationMilli: input.durationMilli,
+      amountPaise,
+      reference: input.reference,
+      notes: input.notes,
+      isBillable: Boolean(input.isBillable),
+    })
+    .where(eq(equipmentHires.id, row.id));
+
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'edit',
+    actor,
+    summary: `Updated equipment hire ${input.equipment} (${formatQuantity(input.durationMilli)} ${EQUIPMENT_DURATION_UNITS[input.rateBasis as keyof typeof EQUIPMENT_DURATION_UNITS] ?? ''}, ${formatPaise(amountPaise)})`,
+  });
+
+  const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+  return fresh!;
+}
+
+/** Deletes an unbilled equipment hire entry on a project. */
+export async function deleteEquipmentHireInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  hireId: string,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new EquipmentHireError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and equipment hire cannot be deleted.`,
+    });
+  }
+  const [row] = UUID_RE.test(hireId)
+    ? await tx
+        .select()
+        .from(equipmentHires)
+        .where(and(eq(equipmentHires.id, hireId), eq(equipmentHires.projectId, project.id)))
+        .for('update')
+    : [];
+  if (!row) {
+    throw new EquipmentHireError(404, { code: 'NOT_FOUND', message: 'Equipment hire not found.' });
+  }
+  if (row.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [row.billedInvoiceId],
+      'delete this equipment hire',
+    );
+    throw new EquipmentHireError(409, {
+      code: 'CONFLICT',
+      message: 'This equipment hire has already been billed to a client invoice.',
+    });
+  }
+
+  await tx.delete(equipmentHires).where(eq(equipmentHires.id, row.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted equipment hire ${row.equipment} (${formatPaise(row.amountPaise)})`,
+  });
+
+  const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+  return fresh!;
+}
+
 /** Toggles whether an unbilled equipment hire is billable to the client (F5.14). */
 export async function toggleEquipmentHireBillableInTx(
   tx: Transaction,

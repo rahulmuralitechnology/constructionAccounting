@@ -1194,6 +1194,47 @@ export async function createDraftBillInTx(
   return created;
 }
 
+export async function deleteDraftBillInTx(
+  tx: Transaction,
+  companyId: string,
+  billId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string }> {
+  const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
+  if (!current) throw new BillError(404, NOT_FOUND);
+  if (current.status !== 'draft') {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message: 'Only draft bills can be deleted. Use Cancel & Fix to reverse a posted bill.',
+    });
+  }
+  await assertBillNotPeriodLockedInTx(tx, actor, current.id, 'delete this bill');
+  const billedLines = await tx
+    .select({ id: billLines.id })
+    .from(billLines)
+    .where(and(eq(billLines.billId, current.id), isNotNull(billLines.billedInvoiceId)));
+  if (billedLines.length > 0) {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message: 'This draft bill has lines linked to a client invoice and cannot be deleted.',
+    });
+  }
+  await tx
+    .update(labourAttendance)
+    .set({ billedBillId: null, billedBillLineId: null, billedOtBillLineId: null })
+    .where(eq(labourAttendance.billedBillId, current.id));
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted draft bill ${current.supplierInvoiceNumber}`,
+  });
+  await tx.delete(bills).where(eq(bills.id, current.id));
+  return { deleted: true, id: current.id };
+}
+
 export async function updateDraftBillInTx(
   tx: Transaction,
   companyId: string,
@@ -1367,6 +1408,19 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     try {
       return await withCompany(db, companyId, (tx) =>
         updateDraftBillInTx(tx, companyId, params.data.billId, request.auth!.user, request.body),
+      );
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  app.delete('/c/:companyId/bills/:billId', allowed('edit'), async (request, reply) => {
+    const params = billParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    try {
+      return await withCompany(db, companyId, (tx) =>
+        deleteDraftBillInTx(tx, companyId, params.data.billId, request.auth!.user),
       );
     } catch (error) {
       return fail(reply, error);

@@ -152,6 +152,30 @@ export const toParty = (
   };
 };
 
+async function loadPartyOpeningBalancesMapInTx(tx: Transaction): Promise<Map<string, number>> {
+  const rows = await tx
+    .select({
+      partyId: voucherLines.partyId,
+      amount: sql<string>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .where(
+      and(
+        sql`${voucherLines.partyId} is not null`,
+        eq(vouchers.type, 'journal'),
+        eq(vouchers.status, 'posted'),
+        sql`${vouchers.narration} like 'Opening balance%'`,
+      ),
+    )
+    .groupBy(voucherLines.partyId);
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    if (row.partyId) map.set(row.partyId, Number(row.amount ?? 0));
+  }
+  return map;
+}
+
 export async function listPartiesInTx(
   tx: Transaction,
   companyId: string,
@@ -169,7 +193,12 @@ export async function listPartiesInTx(
     .from(parties)
     .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
     .orderBy(asc(orderBy === 'name' ? parties.name : parties.code));
-  return rows.map((row) => toParty(row.party, companyId, row.settings));
+  if (rows.length === 0) return [];
+  const openingMap = await loadPartyOpeningBalancesMapInTx(tx);
+  return rows.map((row) => ({
+    ...toParty(row.party, companyId, row.settings),
+    openingBalancePaise: openingMap.get(row.party.id) ?? 0,
+  }));
 }
 
 async function loadPartyOpeningBalanceInTx(tx: Transaction, partyId: string): Promise<number> {
@@ -1085,6 +1114,65 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
       );
     } catch (error) {
       return sendConflict(reply, error, code);
+    }
+  });
+
+  app.delete('/c/:companyId/parties/:partyId', allowed('edit'), async (request, reply) => {
+    const params = partyParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(parties)
+          .where(eq(parties.id, params.data.partyId))
+          .for('update');
+        if (!current) return null;
+
+        const usedOutsideRes = await tx.execute(
+          sql`select party_used_outside_company(${current.id}::uuid, ${companyId}::uuid) as used`,
+        );
+        const usedOutside = (usedOutsideRes.rows?.[0] as { used?: boolean } | undefined)?.used;
+        if (usedOutside) {
+          throw new PartyError(409, {
+            code: 'CONFLICT',
+            message:
+              'This contact is used in another company and cannot be deleted. Deactivate it instead.',
+          });
+        }
+
+        try {
+          await tx.delete(parties).where(eq(parties.id, current.id));
+        } catch (err) {
+          const pgCode =
+            (err as { code?: string; cause?: { code?: string } })?.code ??
+            (err as { cause?: { code?: string } })?.cause?.code;
+          if (pgCode === '23503') {
+            throw new PartyError(409, {
+              code: 'CONFLICT',
+              message:
+                'This contact has recorded entries or opening balances and cannot be permanently deleted. Edit its details, set Opening Balance to ₹0.00, and deactivate it instead.',
+            });
+          }
+          throw err;
+        }
+
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'party',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted contact ${current.name}`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof PartyError) return reply.code(error.status).send(error.body);
+      throw error;
     }
   });
 

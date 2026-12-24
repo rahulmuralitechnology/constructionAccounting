@@ -758,6 +758,50 @@ export const toggleMaterialIssueBillable = (
     body: { isBillable },
   });
 
+export const updateProjectAttendance = (
+  companyId: string,
+  projectId: string,
+  attendanceId: string,
+  input: LabourAttendanceInput,
+) =>
+  call<ProjectDetail>({
+    method: 'PUT',
+    path: `${projectPath(companyId, projectId)}/attendance/${encodeURIComponent(attendanceId)}`,
+    body: input,
+  });
+
+export const deleteProjectAttendance = (
+  companyId: string,
+  projectId: string,
+  attendanceId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/attendance/${encodeURIComponent(attendanceId)}`,
+  });
+
+export const updateProjectEquipmentHire = (
+  companyId: string,
+  projectId: string,
+  hireId: string,
+  input: EquipmentHireInput,
+) =>
+  call<ProjectDetail>({
+    method: 'PUT',
+    path: `${projectPath(companyId, projectId)}/equipment-hires/${encodeURIComponent(hireId)}`,
+    body: input,
+  });
+
+export const deleteProjectEquipmentHire = (
+  companyId: string,
+  projectId: string,
+  hireId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/equipment-hires/${encodeURIComponent(hireId)}`,
+  });
+
 export const toggleEquipmentHireBillable = (
   companyId: string,
   projectId: string,
@@ -989,6 +1033,12 @@ export const createParty = (companyId: string, input: PartyCreateInput, allowDup
     body: { ...input, allowDuplicate },
   });
 
+export const deleteParty = (companyId: string, partyId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/parties/${encodeURIComponent(partyId)}`,
+  });
+
 export const updateParty = (
   companyId: string,
   partyId: string,
@@ -1055,6 +1105,12 @@ export const createBill = (companyId: string, input: BillInput, allowDuplicate =
     method: 'POST',
     path: `${companyPath(companyId)}/bills`,
     body: { ...input, allowDuplicate },
+  });
+
+export const deleteBill = (companyId: string, billId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: billPath(companyId, billId),
   });
 
 export const updateBill = (
@@ -1638,6 +1694,12 @@ export const getNetting = (companyId: string, nettingId: string) =>
 export const createNetting = (companyId: string, input: NettingInput) =>
   call<Netting>({ method: 'POST', path: nettingsPath(companyId), body: input });
 
+export const deleteNetting = (companyId: string, nettingId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: nettingPath(companyId, nettingId),
+  });
+
 export const updateNetting = (companyId: string, nettingId: string, input: NettingInput) =>
   call<Netting>({ method: 'PUT', path: nettingPath(companyId, nettingId), body: input });
 
@@ -1737,6 +1799,12 @@ export const getOfficeExpense = (companyId: string, expenseId: string) =>
 export const createOfficeExpense = (companyId: string, input: OfficeExpenseInput) =>
   call<OfficeExpense>({ method: 'POST', path: expensesPath(companyId), body: input });
 
+export const deleteOfficeExpense = (companyId: string, expenseId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: expensePath(companyId, expenseId),
+  });
+
 export const updateOfficeExpense = (
   companyId: string,
   expenseId: string,
@@ -1830,6 +1898,12 @@ export const getExpenseClaim = (companyId: string, claimId: string) =>
 
 export const createExpenseClaim = (companyId: string, input: ExpenseClaimInput) =>
   call<ExpenseClaim>({ method: 'POST', path: claimsPath(companyId), body: input });
+
+export const deleteExpenseClaim = (companyId: string, claimId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: claimPath(companyId, claimId),
+  });
 
 export const updateExpenseClaim = (companyId: string, claimId: string, input: ExpenseClaimInput) =>
   call<ExpenseClaim>({ method: 'PUT', path: claimPath(companyId, claimId), body: input });
@@ -2199,6 +2273,12 @@ export const getBankAccountHistory = (
       from: range?.from,
       to: range?.to,
     })}`,
+  });
+
+export const deleteBankAccount = (companyId: string, accountId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${bankAccountsPath(companyId)}/${encodeURIComponent(accountId)}`,
   });
 
 export const updateBankAccount = (

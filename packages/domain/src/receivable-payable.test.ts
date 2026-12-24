@@ -647,3 +647,66 @@ describe('buildReceivablePayableSummary', () => {
     ).toHaveLength(0);
   });
 });
+
+describe('opening balances in receivable-payable summary', () => {
+  it('includes client debit and supplier credit opening balances in totals and With balance filter', () => {
+    const clientWithOb = makeParty({
+      id: 'cli-ob',
+      code: 'CLI-010',
+      name: 'Greenfield Villas',
+      type: 'customer',
+      openingBalancePaise: 5_000_000, // ₹50,000 Dr receivable
+    });
+    const clientWithAdvance = makeParty({
+      id: 'cli-adv',
+      code: 'CLI-011',
+      name: 'Advance Client',
+      type: 'customer',
+      openingBalancePaise: -2_000_000, // ₹20,000 Cr advance (not receivable)
+    });
+    const supplierWithOb = makeParty({
+      id: 'sup-ob',
+      code: 'SUP-010',
+      name: 'Malabar Steel',
+      type: 'supplier',
+      openingBalancePaise: -3_500_000, // ₹35,000 Cr payable
+    });
+    const supplierWithAdvance = makeParty({
+      id: 'sup-adv',
+      code: 'SUP-011',
+      name: 'Prepaid Supplier',
+      type: 'supplier',
+      openingBalancePaise: 1_000_000, // ₹10,000 Dr advance (not payable)
+    });
+
+    const summary = buildReceivablePayableSummary({
+      parties: [clientWithOb, clientWithAdvance, supplierWithOb, supplierWithAdvance],
+      invoices: [],
+      payables: [],
+      payableClaims: [],
+      receipts: [],
+      asOf: '2026-11-15',
+    });
+
+    expect(summary.receivables.totalPaise).toBe(5_000_000);
+    expect(summary.receivables.clientsWithDuesCount).toBe(1);
+    const activeClients = filterClientReceivables(summary.receivables.clients, {
+      mode: 'with_balance',
+    });
+    expect(activeClients.map((c) => c.partyId)).toEqual(['cli-ob']);
+    expect(activeClients[0]!.openingBalancePaise).toBe(5_000_000);
+    expect(activeClients[0]!.receivablePaise).toBe(5_000_000);
+
+    expect(summary.payables.totalPaise).toBe(3_500_000);
+    expect(summary.payables.partiesWithDuesCount).toBe(1);
+    const activePayables = filterPartyPayables(summary.payables.parties, {
+      mode: 'with_balance',
+    });
+    expect(activePayables.map((p) => p.partyId)).toEqual(['sup-ob']);
+    expect(activePayables[0]!.openingBalancePaise).toBe(3_500_000);
+    expect(activePayables[0]!.payablePaise).toBe(3_500_000);
+    expect(summary.payables.byCategory).toHaveLength(1);
+    expect(summary.payables.byCategory[0]!.payablePaise).toBe(3_500_000);
+    expect(summary.netPositionPaise).toBe(1_500_000);
+  });
+});

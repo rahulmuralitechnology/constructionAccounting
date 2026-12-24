@@ -247,6 +247,162 @@ async function resolveProjectBillableLineFieldsInTx(
   return { billableStatus: 'pending_review', clientId: null };
 }
 
+/** Edits an unbilled attendance entry on a project. */
+export async function updateAttendanceInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  attendanceId: string,
+  rawBody: unknown,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new AttendanceError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and attendance cannot be edited.`,
+    });
+  }
+  const [row] = UUID_RE.test(attendanceId)
+    ? await tx
+        .select()
+        .from(labourAttendance)
+        .where(
+          and(eq(labourAttendance.id, attendanceId), eq(labourAttendance.projectId, project.id)),
+        )
+        .for('update')
+    : [];
+  if (!row) {
+    throw new AttendanceError(404, { code: 'NOT_FOUND', message: 'Attendance not found.' });
+  }
+  if (row.billedBillId) {
+    throw new AttendanceError(409, {
+      code: 'CONFLICT',
+      message:
+        'This attendance entry is already linked to a labour bill. Delete or cancel the bill before editing.',
+    });
+  }
+  await assertAttendanceNotPeriodLockedInTx(tx, actor, row, 'edit this attendance entry');
+
+  const body = (rawBody ?? {}) as Partial<LabourAttendanceInput>;
+  const resolvedSite = await resolveOptionalProjectSiteInTx(
+    tx,
+    company.id,
+    project,
+    String(body.siteId ?? row.siteId),
+  );
+  const input = normalizeLabourAttendanceInput({
+    siteId: resolvedSite.siteId,
+    contractorId: String(body.contractorId ?? row.contractorId),
+    workDate: String(body.workDate ?? row.workDate),
+    activity: String(body.activity ?? row.activity),
+    workers: Number(body.workers ?? row.workers),
+    hoursCenti: Number(body.hoursCenti ?? row.hoursCenti),
+    otRatePaise: Number(body.otRatePaise ?? row.otRatePaise ?? 0),
+    notes: body.notes !== undefined ? String(body.notes) : row.notes,
+    isBillable: body.isBillable !== undefined ? Boolean(body.isBillable) : Boolean(row.isBillable),
+  });
+  const partyRows = UUID_RE.test(input.contractorId)
+    ? await tx
+        .select({
+          id: parties.id,
+          code: parties.code,
+          name: parties.name,
+          type: parties.type,
+          active: parties.active,
+        })
+        .from(parties)
+        .where(eq(parties.id, input.contractorId))
+    : [];
+  const fieldErrors = validateLabourAttendance(input, resolvedSite.sites, partyRows);
+  if (input.isBillable && !project.clientId) {
+    fieldErrors.isBillable = 'Link a client to this project before marking labour billable.';
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new AttendanceError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Check the attendance details.',
+      fieldErrors,
+    });
+  }
+  const contractor = partyRows[0]!;
+
+  await tx
+    .update(labourAttendance)
+    .set({
+      siteId: input.siteId,
+      contractorId: contractor.id,
+      workDate: input.workDate,
+      activity: input.activity,
+      workers: input.workers,
+      hoursCenti: input.hoursCenti,
+      otRatePaise: input.otRatePaise ?? 0,
+      notes: input.notes,
+      isBillable: Boolean(input.isBillable),
+    })
+    .where(eq(labourAttendance.id, row.id));
+
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'edit',
+    actor,
+    summary: `Updated attendance on ${input.workDate}: ${contractor.name} · ${input.activity} (${input.workers} workers, ${formatHoursCenti(input.hoursCenti)} OT hrs)`,
+  });
+
+  const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+  return fresh!;
+}
+
+/** Deletes an unbilled attendance entry on a project. */
+export async function deleteAttendanceInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  attendanceId: string,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new AttendanceError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and attendance cannot be deleted.`,
+    });
+  }
+  const [row] = UUID_RE.test(attendanceId)
+    ? await tx
+        .select()
+        .from(labourAttendance)
+        .where(
+          and(eq(labourAttendance.id, attendanceId), eq(labourAttendance.projectId, project.id)),
+        )
+        .for('update')
+    : [];
+  if (!row) {
+    throw new AttendanceError(404, { code: 'NOT_FOUND', message: 'Attendance not found.' });
+  }
+  if (row.billedBillId) {
+    throw new AttendanceError(409, {
+      code: 'CONFLICT',
+      message:
+        'This attendance entry is already linked to a labour bill. Delete the draft bill first.',
+    });
+  }
+  await assertAttendanceNotPeriodLockedInTx(tx, actor, row, 'delete this attendance entry');
+
+  await tx.delete(labourAttendance).where(eq(labourAttendance.id, row.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted attendance on ${row.workDate}: ${row.activity} (${row.workers} workers)`,
+  });
+
+  const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+  return fresh!;
+}
+
 /** Toggles whether a daily labour activity is billable to the client (F5.14). */
 export async function toggleAttendanceBillableInTx(
   tx: Transaction,

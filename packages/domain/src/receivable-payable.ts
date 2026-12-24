@@ -46,6 +46,7 @@ export interface ClientReceivableRow {
   phone: string;
   active: boolean;
   openInvoiceCount: number;
+  openingBalancePaise: number;
   totalBilledPaise: number;
   receivedPaise: number;
   retentionHeldPaise: number;
@@ -81,6 +82,7 @@ export interface PartyPayableRow {
   phone: string;
   active: boolean;
   openItemCount: number;
+  openingBalancePaise: number;
   openBillCount: number;
   openClaimCount: number;
   billPayablePaise: number;
@@ -183,6 +185,7 @@ function createEmptyClientRow(partyId: string, info: ResolvedPartyInfo): ClientR
     phone: info.phone,
     active: info.active,
     openInvoiceCount: 0,
+    openingBalancePaise: 0,
     totalBilledPaise: 0,
     receivedPaise: 0,
     retentionHeldPaise: 0,
@@ -203,6 +206,7 @@ function createEmptyPayableRow(partyId: string, info: ResolvedPartyInfo): PartyP
     phone: info.phone,
     active: info.active,
     openItemCount: 0,
+    openingBalancePaise: 0,
     openBillCount: 0,
     openClaimCount: 0,
     billPayablePaise: 0,
@@ -244,16 +248,28 @@ export function buildReceivablePayableSummary(input: {
   const clientMap = new Map<string, ClientReceivableRow>();
   const payableMap = new Map<string, PartyPayableRow>();
 
+  let receivablesTotalPaise = 0;
+  let payablesOpeningTotalPaise = 0;
+
   for (const party of parties) {
     const info = resolvePartyInfo(partyById, party.id, { type: party.type });
+    const rawOpening = party.openingBalancePaise ?? 0;
     if (party.type === 'customer') {
-      clientMap.set(party.id, createEmptyClientRow(party.id, info));
+      const row = createEmptyClientRow(party.id, info);
+      const openingReceivable = rawOpening > 0 ? rawOpening : 0;
+      row.openingBalancePaise = openingReceivable;
+      row.receivablePaise += openingReceivable;
+      receivablesTotalPaise += openingReceivable;
+      clientMap.set(party.id, row);
     } else {
-      payableMap.set(party.id, createEmptyPayableRow(party.id, info));
+      const row = createEmptyPayableRow(party.id, info);
+      const openingPayable = rawOpening < 0 ? -rawOpening : 0;
+      row.openingBalancePaise = openingPayable;
+      row.payablePaise += openingPayable;
+      payablesOpeningTotalPaise += openingPayable;
+      payableMap.set(party.id, row);
     }
   }
-
-  let receivablesTotalPaise = 0;
   let receivablesOverduePaise = 0;
   let receivablesRetentionHeldPaise = 0;
   let unallocatedReceiptsPaise = 0;
@@ -322,7 +338,7 @@ export function buildReceivablePayableSummary(input: {
     }
   }
 
-  let payablesTotalPaise = 0;
+  let payablesTotalPaise = payablesOpeningTotalPaise;
   let payablesOverduePaise = 0;
   let billPayablePaise = 0;
   let claimPayablePaise = 0;

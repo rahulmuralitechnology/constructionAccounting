@@ -44,6 +44,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import DownloadIcon from '@mui/icons-material/Download';
 import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import PhotoCameraIcon from '@mui/icons-material/PhotoCamera';
 import PostAddIcon from '@mui/icons-material/PostAdd';
@@ -102,6 +103,7 @@ import {
   settleExpenseClaim,
   uploadClaimLineReceipt,
   uploadExpenseClaimAttachment,
+  deleteExpenseClaim,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
@@ -157,6 +159,21 @@ export function ClaimPage() {
   const [uploadingLineNo, setUploadingLineNo] = useState<number | null>(null);
   const [capturingLineNo, setCapturingLineNo] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDeleteDraft() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteExpenseClaim(company.id, claim.id);
+      navigate(claimsPath, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
@@ -437,14 +454,25 @@ export function ClaimPage() {
               )}
 
               {editable && can(company.role, 'accounting', 'edit') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
-                  onClick={() => navigate(`${claimsPath}/${claim.id}/edit`)}
-                >
-                  Edit claim
-                </Button>
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
+                    onClick={() => navigate(`${claimsPath}/${claim.id}/edit`)}
+                  >
+                    Edit claim
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete draft
+                  </Button>
+                </>
               )}
             </Stack>
           </Stack>
@@ -936,6 +964,32 @@ export function ClaimPage() {
           }
         }}
       />
+
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        aria-labelledby="delete-draft-claim-title"
+      >
+        <DialogTitle id="delete-draft-claim-title">Delete draft claim?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Deleting {claim.claimNumber} permanently removes this draft TA/DA claim.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDeleteDraft()}
+          >
+            {deleting ? 'Deleting…' : 'Delete draft'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(notice)}

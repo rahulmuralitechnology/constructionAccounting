@@ -1182,11 +1182,32 @@ export class LocalOfflineApi {
     }
 
     if (sub[0] === 'parties') {
-      if (sub.length === 1) return ok(data.parties);
+      const openingMap = new Map<string, number>();
+      for (const voucher of data.vouchers) {
+        if (
+          voucher.type !== 'journal' ||
+          voucher.status !== 'posted' ||
+          !voucher.narration.startsWith('Opening balance')
+        ) {
+          continue;
+        }
+        for (const line of voucher.lines) {
+          if (!line.partyId) continue;
+          openingMap.set(
+            line.partyId,
+            (openingMap.get(line.partyId) ?? 0) + (line.debitPaise - line.creditPaise),
+          );
+        }
+      }
+      const enrichOfflinePartyOpeningBalances = (item: Party): Party => ({
+        ...item,
+        openingBalancePaise: item.openingBalancePaise ?? openingMap.get(item.id) ?? 0,
+      });
+      if (sub.length === 1) return ok(data.parties.map(enrichOfflinePartyOpeningBalances));
       const partyId = sub[1]!;
       const party = data.parties.find((item) => item.id === partyId);
       if (!party) return err(404, { code: 'NOT_FOUND', message: 'Party not found.' });
-      if (sub.length === 2) return ok(party);
+      if (sub.length === 2) return ok(enrichOfflinePartyOpeningBalances(party));
       if (sub.length === 3 && sub[2] === 'ledger') {
         return ok(buildOfflinePartyLedger(data, partyId)!);
       }

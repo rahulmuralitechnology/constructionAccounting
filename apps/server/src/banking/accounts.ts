@@ -1387,4 +1387,62 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
       return fail(reply, error);
     }
   });
+
+  app.delete(`${base}/:accountId`, allowed('edit'), async (request, reply) => {
+    const params = accountParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(bankAccounts)
+          .where(eq(bankAccounts.id, params.data.accountId))
+          .for('update');
+        if (!current) return null;
+
+        const [txCount] = await tx
+          .select({ count: sql<number>`count(*)`.mapWith(Number) })
+          .from(voucherLines)
+          .where(eq(voucherLines.ledgerId, current.ledgerId));
+        if ((txCount?.count ?? 0) > 0) {
+          throw new BankAccountError(409, {
+            code: 'CONFLICT',
+            message:
+              'This account has recorded transactions and cannot be deleted. Set its status to Inactive instead.',
+          });
+        }
+
+        try {
+          await tx.delete(bankAccounts).where(eq(bankAccounts.id, current.id));
+        } catch (err) {
+          const pgCode =
+            (err as { code?: string; cause?: { code?: string } })?.code ??
+            (err as { cause?: { code?: string } })?.cause?.code;
+          if (pgCode === '23503') {
+            throw new BankAccountError(409, {
+              code: 'CONFLICT',
+              message:
+                'This account is referenced by statements or reconciliations and cannot be deleted. Set its status to Inactive instead.',
+            });
+          }
+          throw err;
+        }
+
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'bank_account',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted ${current.accountType} account ${current.name}`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
 }

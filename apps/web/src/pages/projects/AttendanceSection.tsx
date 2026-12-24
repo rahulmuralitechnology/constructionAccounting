@@ -9,6 +9,11 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import Tooltip from '@mui/material/Tooltip';
+import IconButton from '@mui/material/IconButton';
+import DialogContentText from '@mui/material/DialogContentText';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import MenuItem from '@mui/material/MenuItem';
@@ -71,6 +76,8 @@ import {
   recordProjectAttendanceWithBills,
   toggleProjectAttendanceBillable,
   uploadBillAttachment,
+  deleteProjectAttendance,
+  updateProjectAttendance,
 } from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 import { CameraCaptureDialog } from '../attachments/CameraCaptureDialog';
@@ -587,6 +594,89 @@ export function AttendanceSection({
 
   const [billOpen, setBillOpen] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
+  const [editingRecord, setEditingRecord] = useState<LabourAttendance | null>(null);
+  const [editDate, setEditDate] = useState<Dayjs | null>(null);
+  const [editSiteId, setEditSiteId] = useState('');
+  const [editContractorId, setEditContractorId] = useState('');
+  const [editActivity, setEditActivity] = useState('');
+  const [editWorkers, setEditWorkers] = useState('');
+  const [editHours, setEditHours] = useState('');
+  const [editOtRate, setEditOtRate] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editBillable, setEditBillable] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingRecord, setDeletingRecord] = useState<LabourAttendance | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+
+  function openEditDialog(record: LabourAttendance) {
+    setEditingRecord(record);
+    setEditDate(dayjs(record.workDate));
+    setEditSiteId(record.siteId);
+    setEditContractorId(record.contractorId);
+    setEditActivity(record.activity);
+    setEditWorkers(String(record.workers));
+    setEditHours(record.hoursCenti > 0 ? String(record.hoursCenti / 100) : '');
+    setEditOtRate((record.otRatePaise ?? 0) > 0 ? String((record.otRatePaise ?? 0) / 100) : '');
+    setEditNotes(record.notes);
+    setEditBillable(Boolean(record.isBillable));
+    setEditError(null);
+  }
+
+  async function handleSaveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingRecord) return;
+    const workDate = editDate && editDate.isValid() ? editDate.format('YYYY-MM-DD') : '';
+    const workers = Number(editWorkers);
+    const hoursParsed = editHours.trim() ? Math.round(Number(editHours) * 100) : 0;
+    const otRateParsed = editOtRate.trim() ? rupeesToPaise(editOtRate) : 0;
+    if (!workDate || !editContractorId || !editActivity.trim() || !Number.isInteger(workers) || workers <= 0) {
+      setEditError('Enter a valid date, contractor/labour, activity, and positive worker count.');
+      return;
+    }
+    if (!Number.isSafeInteger(hoursParsed) || hoursParsed < 0 || !Number.isSafeInteger(otRateParsed) || otRateParsed < 0) {
+      setEditError('Enter valid non-negative OT hours and OT rate.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateProjectAttendance(companyId, project.id, editingRecord.id, {
+        siteId: editSiteId || defaultSiteId,
+        contractorId: editContractorId,
+        workDate,
+        activity: editActivity.trim(),
+        workers,
+        hoursCenti: hoursParsed,
+        otRatePaise: otRateParsed,
+        notes: editNotes.trim(),
+        isBillable: editBillable,
+      });
+      setEditingRecord(null);
+      setNotice('Attendance updated.');
+      onRecorded();
+    } catch (caught) {
+      setEditError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingRecord) return;
+    setDeletingBusy(true);
+    try {
+      await deleteProjectAttendance(companyId, project.id, deletingRecord.id);
+      setDeletingRecord(null);
+      setNotice('Attendance deleted.');
+      onRecorded();
+    } catch (caught) {
+      setNotice(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+      setDeletingRecord(null);
+    } finally {
+      setDeletingBusy(false);
+    }
+  }
   const [notice, setNotice] = useState<string | null>(null);
 
   const records = useMemo(() => sortLabourAttendance(project.attendance ?? []), [project]);
@@ -1596,14 +1686,39 @@ export function AttendanceSection({
                     <TableCell align="right">
                       <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
                         {canRecord && (
-                          <Button
-                            size="small"
-                            disabled={toggling !== null}
-                            onClick={() => void toggleBillable(record)}
-                            aria-label={`${record.isBillable ? 'Mark non-billable' : 'Mark billable'} attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
-                          >
-                            {record.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                          </Button>
+                          <>
+                            <Button
+                              size="small"
+                              disabled={toggling !== null}
+                              onClick={() => void toggleBillable(record)}
+                              aria-label={`${record.isBillable ? 'Mark non-billable' : 'Mark billable'} attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                            >
+                              {record.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                            </Button>
+                            {!record.billedBillId && (
+                              <>
+                                <Tooltip title="Edit attendance">
+                                  <IconButton
+                                    size="small"
+                                    aria-label={`Edit attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                                    onClick={() => openEditDialog(record)}
+                                  >
+                                    <EditIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Delete attendance">
+                                  <IconButton
+                                    size="small"
+                                    color="error"
+                                    aria-label={`Delete attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                                    onClick={() => setDeletingRecord(record)}
+                                  >
+                                    <DeleteOutlineIcon fontSize="small" />
+                                  </IconButton>
+                                </Tooltip>
+                              </>
+                            )}
+                          </>
                         )}
                         {record.billedBillId && (
                           <Button
@@ -1624,6 +1739,145 @@ export function AttendanceSection({
           </Table>
         </TableContainer>
       </Box>
+
+      <Dialog
+        open={Boolean(editingRecord)}
+        onClose={() => !savingEdit && setEditingRecord(null)}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="edit-attendance-title"
+      >
+        <Box component="form" onSubmit={handleSaveEdit} noValidate>
+          <DialogTitle id="edit-attendance-title">Edit attendance</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {editError && <Alert severity="error">{editError}</Alert>}
+              <DatePicker
+                label="Date"
+                value={editDate}
+                onChange={setEditDate}
+                slotProps={{ textField: { fullWidth: true, required: true } }}
+              />
+              {showSite && (
+                <TextField
+                  select
+                  label="Site"
+                  value={editSiteId}
+                  onChange={(event) => setEditSiteId(event.target.value)}
+                  fullWidth
+                >
+                  {activeSites.map((site) => (
+                    <MenuItem key={site.id} value={site.id}>
+                      {site.code} · {site.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+              <TextField
+                select
+                label="Labour / Contractor"
+                value={editContractorId}
+                onChange={(event) => setEditContractorId(event.target.value)}
+                required
+                fullWidth
+              >
+                {contractorOptions.map((c) => (
+                  <MenuItem key={c.id} value={c.id}>
+                    {c.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+              <TextField
+                label="Activity"
+                value={editActivity}
+                onChange={(event) => setEditActivity(event.target.value)}
+                required
+                fullWidth
+              />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Workers"
+                  value={editWorkers}
+                  onChange={(event) => setEditWorkers(event.target.value)}
+                  required
+                  fullWidth
+                  slotProps={{ htmlInput: { inputMode: 'numeric', style: { textAlign: 'right' } } }}
+                />
+                <TextField
+                  label="Total OT hours"
+                  value={editHours}
+                  onChange={(event) => setEditHours(event.target.value)}
+                  fullWidth
+                  placeholder="0"
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+                <TextField
+                  label="OT rate (₹/hr)"
+                  value={editOtRate}
+                  onChange={(event) => setEditOtRate(event.target.value)}
+                  fullWidth
+                  placeholder="0.00"
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+              </Stack>
+              <TextField
+                label="Notes"
+                value={editNotes}
+                onChange={(event) => setEditNotes(event.target.value)}
+                fullWidth
+              />
+              {project.clientId && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={editBillable}
+                      onChange={(event) => setEditBillable(event.target.checked)}
+                    />
+                  }
+                  label="Billable to client"
+                />
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setEditingRecord(null)} disabled={savingEdit}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={savingEdit}>
+              {savingEdit ? 'Saving…' : 'Save changes'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingRecord)}
+        onClose={() => !deletingBusy && setDeletingRecord(null)}
+        aria-labelledby="delete-attendance-title"
+      >
+        <DialogTitle id="delete-attendance-title">Delete attendance entry?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete the attendance entry on{' '}
+            {deletingRecord ? formatIsoDate(deletingRecord.workDate) : ''} for{' '}
+            {deletingRecord?.contractorName} ({deletingRecord?.activity},{' '}
+            {deletingRecord?.workers} workers)?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingRecord(null)} disabled={deletingBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => void handleConfirmDelete()}
+            disabled={deletingBusy}
+          >
+            {deletingBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <QuickAddContactDialog
         open={quickAddOpen}

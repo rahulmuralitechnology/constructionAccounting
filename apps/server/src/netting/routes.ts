@@ -1297,6 +1297,49 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
   });
 
   /** Posts a draft netting: debits the party's payable ledger and credits its receivable ledger. */
+  app.delete(`${base}/:nettingId`, allowed('edit'), async (request, reply) => {
+    const params = nettingParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      return await withCompany(db, companyId, async (tx) => {
+        const current = await lockNetting(tx, params.data.nettingId);
+        if (current.status !== 'draft') {
+          throw conflict('Only draft netting documents can be deleted.');
+        }
+        if (current.billId) {
+          await assertBillNotPeriodLockedInTx(
+            tx,
+            actor,
+            current.billId,
+            'delete a netting against this bill',
+          );
+        }
+        if (current.invoiceId) {
+          await assertInvoiceNotPeriodLockedInTx(
+            tx,
+            actor,
+            current.invoiceId,
+            'delete a netting against this period bill',
+          );
+        }
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'netting',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted draft netting ${current.nettingNumber}`,
+        });
+        await tx.delete(partyNettings).where(eq(partyNettings.id, current.id));
+        return { deleted: true as const, id: current.id };
+      });
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
   app.post(`${base}/:nettingId/post`, allowed('post'), async (request, reply) => {
     const params = nettingParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);

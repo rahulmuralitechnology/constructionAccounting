@@ -14,6 +14,12 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Dialog from '@mui/material/Dialog';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
@@ -33,6 +39,7 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { BankAccountDialog } from './BankAccountDialog';
+import { ApiError, deleteBankAccount } from '../../api';
 import { TransferDialog } from './TransferDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
@@ -97,6 +104,26 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
   const [to, setTo] = useState<Dayjs | null>(toDate(history.to));
   const [filterError, setFilterError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleDeleteAccount() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteBankAccount(company.id, account.id);
+      navigate(`/c/${company.id}/banking`, { replace: true });
+    } catch (err) {
+      setDeleteError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not reach the SAAMS Accountings server. Check your connection and try again.',
+      );
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const [transferring, setTransferring] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -279,19 +306,31 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
                 </Button>
               )}
               {canEdit && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  onClick={() => setEditing(true)}
-                >
-                  Edit account
-                </Button>
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    onClick={() => setEditing(true)}
+                  >
+                    Edit account
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={deleting}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete account
+                  </Button>
+                </>
               )}
             </Stack>
           </Stack>
           <PageHelpLine />
         </Box>
 
+        {deleteError && <Alert severity="error">{deleteError}</Alert>}
         <UnsyncedReportBanner companyId={company.id} />
 
         <Paper variant="outlined" sx={{ p: 3 }}>
@@ -463,6 +502,34 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
           }}
         />
       )}
+
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        aria-labelledby="delete-bank-account-title"
+      >
+        <DialogTitle id="delete-bank-account-title">Delete {account.name}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Permanently removes this cash or bank account if it has no posted transactions,
+            statements, or reconciliations. Otherwise, edit the account and set its status to
+            Inactive.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDeleteAccount()}
+          >
+            {deleting ? 'Deleting…' : 'Delete account'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={notice !== null}

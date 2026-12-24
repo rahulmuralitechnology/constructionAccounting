@@ -32,6 +32,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import ReplayIcon from '@mui/icons-material/Replay';
 import {
@@ -53,6 +54,7 @@ import {
   getOfficeExpenseAttachmentContent,
   postOfficeExpense,
   uploadOfficeExpenseAttachment,
+  deleteOfficeExpense,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
@@ -106,6 +108,21 @@ export function OfficeExpensePage() {
   const [posting, setPosting] = useState(false);
   const [cancellingFix, setCancellingFix] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDeleteDraft() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteOfficeExpense(company.id, expense.id);
+      navigate(expensesPath, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
@@ -234,14 +251,25 @@ export function OfficeExpensePage() {
 
             {expense.status === 'draft' &&
               can(company.role, 'accounting', 'edit') && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
-                  onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
-                >
-                  Edit expense
-                </Button>
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
+                    onClick={() => navigate(`${expensesPath}/${expense.id}/edit`)}
+                  >
+                    Edit expense
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete draft
+                  </Button>
+                </>
               )}
           </Stack>
         </Box>
@@ -437,6 +465,32 @@ export function OfficeExpensePage() {
           }}
         />
       )}
+
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        aria-labelledby="delete-draft-expense-title"
+      >
+        <DialogTitle id="delete-draft-expense-title">Delete draft expense?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Permanently removes this draft office expense.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDeleteDraft()}
+          >
+            {deleting ? 'Deleting…' : 'Delete draft'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(notice)}

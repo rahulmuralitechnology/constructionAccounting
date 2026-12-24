@@ -1354,6 +1354,42 @@ export async function createDraftClaimInTx(
   return created;
 }
 
+export async function deleteDraftClaimInTx(
+  tx: Transaction,
+  companyId: string,
+  claimId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string }> {
+  const [current] = await tx
+    .select()
+    .from(expenseClaims)
+    .where(eq(expenseClaims.id, claimId))
+    .for('update');
+  if (!current) throw new ClaimError(404, NOT_FOUND);
+  if (!isClaimEditable(current.status)) {
+    throw new ClaimError(409, {
+      code: 'CONFLICT',
+      message: 'Only draft TA/DA claims can be deleted.',
+    });
+  }
+  if (current.billedInvoiceId) {
+    throw new ClaimError(409, {
+      code: 'CONFLICT',
+      message: 'This claim is linked to a client invoice and cannot be deleted.',
+    });
+  }
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'claim',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted draft TA/DA claim ${current.claimNumber}`,
+  });
+  await tx.delete(expenseClaims).where(eq(expenseClaims.id, current.id));
+  return { deleted: true, id: current.id };
+}
+
 export async function updateDraftClaimInTx(
   tx: Transaction,
   companyId: string,
@@ -1547,6 +1583,19 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
     try {
       return await withCompany(db, companyId, (tx) =>
         updateDraftClaimInTx(tx, companyId, params.data.claimId, request.auth!.user, request.body),
+      );
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  app.delete('/c/:companyId/claims/:claimId', allowed('edit'), async (request, reply) => {
+    const params = claimParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    try {
+      return await withCompany(db, companyId, (tx) =>
+        deleteDraftClaimInTx(tx, companyId, params.data.claimId, request.auth!.user),
       );
     } catch (error) {
       return fail(reply, error);

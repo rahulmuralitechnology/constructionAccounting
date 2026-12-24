@@ -11,6 +11,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
@@ -62,6 +63,7 @@ import {
   createParty,
   setPartyActive,
   updateParty,
+  deleteParty,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 // import { mergeTdsSectionOptions } from '../tax/tdsUtils';
@@ -208,6 +210,7 @@ function PartyForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [duplicates, setDuplicates] = useState<PartyDuplicate[]>([]);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { created?: boolean } | null)?.created ? 'Party created.' : null,
@@ -347,6 +350,21 @@ function PartyForm({
       setSaving(false);
     }
   }
+
+  async function handleDelete() {
+    if (!party) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await deleteParty(company.id, party.id);
+      navigate(listPath, { replace: true });
+    } catch (error) {
+      setFormError(error instanceof ApiError ? error.message : UNREACHABLE);
+      setSaving(false);
+      setConfirmDelete(false);
+    }
+  }
+
 
   return (
     <Container component="main" maxWidth={party ? 'xl' : 'md'} sx={{ py: 4 }}>
@@ -644,14 +662,27 @@ function PartyForm({
                 Cancel
               </Button>
             </Stack>
-            {party?.active && (
-              <Button
-                color="error"
-                onClick={() => setConfirmDeactivate(true)}
-                disabled={saving || isOfflineReadOnly}
-              >
-                Deactivate party
-              </Button>
+            {party && (
+              <Stack direction="row" spacing={1}>
+                {party.active && (
+                  <Button
+                    color="warning"
+                    onClick={() => setConfirmDeactivate(true)}
+                    disabled={saving || isOfflineReadOnly}
+                  >
+                    Deactivate party
+                  </Button>
+                )}
+                <Button
+                  color="error"
+                  variant="outlined"
+                  startIcon={<DeleteOutlineIcon />}
+                  onClick={() => setConfirmDelete(true)}
+                  disabled={saving || isOfflineReadOnly}
+                >
+                  Delete party
+                </Button>
+              </Stack>
             )}
           </Stack>
         )}
@@ -724,6 +755,33 @@ function PartyForm({
           <Button onClick={() => setConfirmDeactivate(false)}>Cancel</Button>
           <Button color="error" variant="contained" onClick={() => changeStatus(false)}>
             Deactivate
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={confirmDelete}
+        onClose={() => !saving && setConfirmDelete(false)}
+        aria-labelledby="delete-party-title"
+      >
+        <DialogTitle id="delete-party-title">Delete {party?.name}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Permanently deletes this contact if it has no recorded transactions or opening
+            balances. If it has already been used, edit its details or deactivate it instead.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDelete(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => void handleDelete()}
+            disabled={saving}
+          >
+            {saving ? 'Deleting…' : 'Delete party'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -430,7 +430,11 @@ function AgeingView({ company, projects, report: initialReport, initialTab }: Ag
             disableRowSelectionOnClick
             hideFooter={section.documents.length <= 50}
             onRowClick={({ row }) =>
-              navigate(`/c/${company.id}/${isPayables ? 'bills' : 'invoices'}/${row.id}`)
+              navigate(
+                row.id.startsWith('opening:')
+                  ? `/c/${company.id}/parties/${row.partyId}`
+                  : `/c/${company.id}/${isPayables ? 'bills' : 'invoices'}/${row.id}`,
+              )
             }
             localeText={{
               noRowsLabel: isPayables

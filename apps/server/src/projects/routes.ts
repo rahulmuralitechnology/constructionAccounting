@@ -87,7 +87,9 @@ import {
   createAttendanceWithBillsInTx,
   createLabourBillInTx,
   loadAttendanceByProjectInTx,
+  deleteAttendanceInTx,
   toggleAttendanceBillableInTx,
+  updateAttendanceInTx,
 } from './attendance';
 import {
   createMaterialInTx,
@@ -103,7 +105,9 @@ import {
   EquipmentHireError,
   loadEquipmentHiresByProjectInTx,
   recordEquipmentHireInTx,
+  deleteEquipmentHireInTx,
   toggleEquipmentHireBillableInTx,
+  updateEquipmentHireInTx,
 } from './equipment-hires';
 import {
   allocateProjectOverheadInTx,
@@ -1827,6 +1831,57 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
     },
   );
 
+  app.put(
+    '/c/:companyId/projects/:projectId/attendance/:attendanceId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { attendanceId } = request.params as { attendanceId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return updateAttendanceInTx(
+            tx,
+            company,
+            request.auth!.user,
+            fresh!,
+            attendanceId,
+            request.body,
+          );
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/attendance/:attendanceId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { attendanceId } = request.params as { attendanceId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteAttendanceInTx(tx, company, request.auth!.user, fresh!, attendanceId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof AttendanceError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
   app.patch(
     '/c/:companyId/projects/:projectId/attendance/:attendanceId/billable',
     allowed('edit'),
@@ -1879,6 +1934,57 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.send(detail);
       } catch (error) {
         if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.put(
+    '/c/:companyId/projects/:projectId/equipment-hires/:hireId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { hireId } = request.params as { hireId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return updateEquipmentHireInTx(
+            tx,
+            company,
+            request.auth!.user,
+            fresh!,
+            hireId,
+            request.body,
+          );
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof EquipmentHireError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/equipment-hires/:hireId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { hireId } = request.params as { hireId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteEquipmentHireInTx(tx, company, request.auth!.user, fresh!, hireId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof EquipmentHireError) return reply.code(error.status).send(error.body);
         if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
         throw error;
       }

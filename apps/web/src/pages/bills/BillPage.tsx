@@ -33,6 +33,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PaymentIcon from '@mui/icons-material/Payment';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -68,6 +69,7 @@ import {
   getBillAttachmentContent,
   postBill,
   uploadBillAttachment,
+  deleteBill,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
@@ -158,6 +160,21 @@ export function BillPage() {
   const navigate = useNavigate();
   const revalidator = useRevalidator();
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDeleteDraft() {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteBill(company.id, bill.id);
+      navigate(billsPath, { replace: true });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
 
   async function handlePostBill() {
     if (postingRef.current || postingDirect || isOfflinePostingBlocked) return;
@@ -421,14 +438,25 @@ export function BillPage() {
               )}
               {bill.status === 'draft' &&
                 can(company.role, 'accounting', 'edit') && (
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
-                    onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
-                  >
-                    Edit bill
-                  </Button>
+                  <>
+                    <Button
+                      variant="outlined"
+                      startIcon={<EditIcon />}
+                      disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
+                      onClick={() => navigate(`${billsPath}/${bill.id}/edit`)}
+                    >
+                      Edit bill
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      startIcon={<DeleteOutlineIcon />}
+                      disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
+                      onClick={() => setConfirmDeleteOpen(true)}
+                    >
+                      Delete draft
+                    </Button>
+                  </>
                 )}
             </Stack>
           </Stack>
@@ -733,6 +761,33 @@ export function BillPage() {
           }}
         />
       )}
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        aria-labelledby="delete-draft-bill-title"
+      >
+        <DialogTitle id="delete-draft-bill-title">Delete draft bill?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Deleting {bill.supplierInvoiceNumber} permanently removes this draft bill and releases
+            any linked labour attendance back to unbilled.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleDeleteDraft()}
+          >
+            {deleting ? 'Deleting…' : 'Delete draft'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar
         open={Boolean(notice)}
         autoHideDuration={4000}

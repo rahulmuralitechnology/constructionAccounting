@@ -1166,6 +1166,42 @@ export async function createDraftExpenseInTx(
   return created;
 }
 
+export async function deleteDraftExpenseInTx(
+  tx: Transaction,
+  companyId: string,
+  expenseId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string }> {
+  const [current] = await tx
+    .select()
+    .from(officeExpenses)
+    .where(eq(officeExpenses.id, expenseId))
+    .for('update');
+  if (!current) throw new ExpenseError(404, NOT_FOUND);
+  if (current.status !== 'draft') {
+    throw new ExpenseError(409, {
+      code: 'CONFLICT',
+      message: 'Only draft office expenses can be deleted. Use Cancel & Fix to reverse a posted expense.',
+    });
+  }
+  if (current.billedInvoiceId) {
+    throw new ExpenseError(409, {
+      code: 'CONFLICT',
+      message: 'This expense is linked to a client invoice and cannot be deleted.',
+    });
+  }
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'expense',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted draft office expense ${current.description || current.id}`,
+  });
+  await tx.delete(officeExpenses).where(eq(officeExpenses.id, current.id));
+  return { deleted: true, id: current.id };
+}
+
 export async function updateDraftExpenseInTx(
   tx: Transaction,
   companyId: string,
@@ -1454,6 +1490,19 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
           request.auth!.user,
           request.body,
         ),
+      );
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  app.delete('/c/:companyId/expenses/:expenseId', allowed('edit'), async (request, reply) => {
+    const params = expenseParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    try {
+      return await withCompany(db, companyId, (tx) =>
+        deleteDraftExpenseInTx(tx, companyId, params.data.expenseId, request.auth!.user),
       );
     } catch (error) {
       return fail(reply, error);
