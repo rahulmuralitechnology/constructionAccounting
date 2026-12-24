@@ -767,8 +767,9 @@ function PartyForm({
         <DialogTitle id="delete-party-title">Delete {party?.name}?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Permanently deletes this contact if it has no recorded transactions or opening
-            balances. If it has already been used, edit its details or deactivate it instead.
+            Permanently deletes this contact along with any standalone opening-balance or manual
+            journal entries (if it has no invoices, bills, payments, receipts, or project records).
+            If it has linked business documents, deactivate it instead.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

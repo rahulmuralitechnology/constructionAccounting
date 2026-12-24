@@ -1,14 +1,25 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useRevalidator } from 'react-router';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import EditIcon from '@mui/icons-material/Edit';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import {
+  can,
   filterAndSortPartyLedger,
   formatIsoDate,
   formatPaise,
@@ -26,6 +37,7 @@ import {
   type PartyLedgerSort,
   type VoucherType,
 } from '@ledgerworks/domain';
+import { ApiError, deleteVoucher } from '../../api';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { PartyLedgerPrintDialog } from './PartyLedgerPrintDialog';
 
@@ -117,8 +129,31 @@ export function PartyLedgerSection({
   ledger: PartyLedger;
 }) {
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
+  const canEdit = can(company.role, 'accounting', 'edit');
   const [projectFilter, setProjectFilter] = useState<string>('');
   const [sortBy, setSortBy] = useState<PartyLedgerSort>('date_asc');
+  const [deletingEntry, setDeletingEntry] = useState<Row | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleConfirmDelete() {
+    if (!deletingEntry) return;
+    setDeletingBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteVoucher(company.id, deletingEntry.voucherId);
+      setDeletingEntry(null);
+      await revalidator.revalidate();
+    } catch (err) {
+      setDeleteError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not delete this entry. Check your connection and try again.',
+      );
+      setDeletingBusy(false);
+    }
+  }
 
   const projectOptions = useMemo(
     () => partyLedgerProjectNames(ledger.entries),
@@ -246,7 +281,55 @@ export function PartyLedgerSection({
       <DataGrid
         aria-label="Party transactions"
         rows={rows}
-        columns={columns}
+        columns={[
+          ...columns,
+          ...(canEdit
+            ? [
+                {
+                  field: 'actions',
+                  headerName: 'Actions',
+                  width: 96,
+                  sortable: false,
+                  filterable: false,
+                  renderCell: ({ row }: { row: Row }) =>
+                    row.voucherType === 'journal' || row.voucherType === 'adjustment' ? (
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{ alignItems: 'center', height: '100%' }}
+                      >
+                        <Tooltip title="Edit journal entry">
+                          <IconButton
+                            size="small"
+                            aria-label={`Edit entry ${row.narration}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigate(`/c/${company.id}/vouchers/${row.voucherId}/edit`);
+                            }}
+                          >
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Delete journal entry">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label={`Delete entry ${row.narration}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setDeleteError(null);
+                              setDeletingEntry(row);
+                            }}
+                          >
+                            <DeleteOutlineIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
+                    ) : null,
+                } satisfies GridColDef<Row>,
+              ]
+            : []),
+        ]}
         autoHeight
         disableRowSelectionOnClick
         hideFooter={rows.length <= 25}
@@ -258,6 +341,38 @@ export function PartyLedgerSection({
         }}
         sx={{ border: 0, borderTop: 1, borderColor: 'divider', borderRadius: 0 }}
       />
+      <Dialog
+        open={Boolean(deletingEntry)}
+        onClose={() => !deletingBusy && setDeletingEntry(null)}
+        aria-labelledby="delete-party-ledger-entry-title"
+      >
+        <DialogTitle id="delete-party-ledger-entry-title">Delete journal entry?</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            {deleteError && <Alert severity="error">{deleteError}</Alert>}
+            <DialogContentText>
+              Delete the posted journal entry dated{' '}
+              {deletingEntry ? formatIsoDate(deletingEntry.voucherDate) : ''} (
+              {deletingEntry?.narration})? This removes it completely from the party ledger and
+              reports. Entries created by bills, invoices, receipts, or payments must be cancelled
+              from those documents.
+            </DialogContentText>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingEntry(null)} disabled={deletingBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingBusy}
+            onClick={() => void handleConfirmDelete()}
+          >
+            {deletingBusy ? 'Deleting…' : 'Delete entry'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Paper>
   );
 }

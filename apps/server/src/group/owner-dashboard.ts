@@ -198,7 +198,14 @@ async function loadOwnerDashboardAgeingTotalsInTx(
         where vl.party_id is not null
           and v.type = 'journal'
           and v.status = 'posted'
-          and v.narration like 'Opening balance%'
+          and (
+            v.narration like 'Opening balance%'
+            or exists (
+              select 1 from vouchers orig
+              where orig.id = v.reversal_of_id
+                and orig.narration like 'Opening balance%'
+            )
+          )
           and v.voucher_date <= ${asAtDate}
         group by p.id, p.type
       )

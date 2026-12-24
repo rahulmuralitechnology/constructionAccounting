@@ -1182,15 +1182,23 @@ export class LocalOfflineApi {
     }
 
     if (sub[0] === 'parties') {
+      const openingVoucherIds = new Set(
+        data.vouchers
+          .filter(
+            (v) =>
+              v.type === 'journal' &&
+              v.status === 'posted' &&
+              v.narration.startsWith('Opening balance'),
+          )
+          .map((v) => v.id),
+      );
       const openingMap = new Map<string, number>();
       for (const voucher of data.vouchers) {
-        if (
-          voucher.type !== 'journal' ||
-          voucher.status !== 'posted' ||
-          !voucher.narration.startsWith('Opening balance')
-        ) {
-          continue;
-        }
+        if (voucher.type !== 'journal' || voucher.status !== 'posted') continue;
+        const isOpeningOrReversal =
+          openingVoucherIds.has(voucher.id) ||
+          Boolean(voucher.reversalOf && openingVoucherIds.has(voucher.reversalOf.id));
+        if (!isOpeningOrReversal) continue;
         for (const line of voucher.lines) {
           if (!line.partyId) continue;
           openingMap.set(

@@ -619,11 +619,12 @@ export function VoucherFormPage() {
     setErrors({});
     let voucherId: string | null = null;
     try {
+      const isPostedEdit = draft?.status === 'posted';
       let saved = draft
         ? await updateVoucher(company.id, draft.id, input)
         : await createVoucher(company.id, input);
       voucherId = saved.id;
-      if (post) saved = await postVoucher(company.id, saved.id);
+      if (post && !isPostedEdit) saved = await postVoucher(company.id, saved.id);
       primeSavedVoucherNavigation({ company, voucher: saved, ledgers: activeLedgers, ledgerGroups });
       navigate(`/c/${company.id}/vouchers/${saved.id}`, { replace: true });
     } catch (error) {
@@ -680,7 +681,11 @@ export function VoucherFormPage() {
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Typography variant="h4" component="h1">
-                  {draft ? 'Edit draft voucher' : 'New voucher'}
+                  {draft
+                    ? draft.status === 'posted'
+                      ? `Edit posted voucher ${draft.number ?? ''}`.trim()
+                      : 'Edit draft voucher'
+                    : 'New voucher'}
                 </Typography>
                 <HelpTip label="Voucher entry" title={PLAIN_HELP.voucherPage} />
               </Stack>
@@ -1554,27 +1559,39 @@ export function VoucherFormPage() {
                 >
                   Cancel
                 </Button>
-                <Button
-                  type="submit"
-                  variant={canPost ? 'outlined' : 'contained'}
-                  disabled={saving || isOfflineReadOnly}
-                >
-                  Save draft
-                </Button>
-                {canPost && (
+                {draft?.status === 'posted' ? (
                   <Button
-                    type="button"
+                    type="submit"
                     variant="contained"
-                    disabled={
-                      saving ||
-                      !totals.balanced ||
-                      Boolean(offlineRoleBlocker) ||
-                      isOfflinePostingBlocked
-                    }
-                    onClick={() => void save(true)}
+                    disabled={saving || !totals.balanced || isOfflineReadOnly}
                   >
-                    Post voucher
+                    Save changes
                   </Button>
+                ) : (
+                  <>
+                    <Button
+                      type="submit"
+                      variant={canPost ? 'outlined' : 'contained'}
+                      disabled={saving || isOfflineReadOnly}
+                    >
+                      Save draft
+                    </Button>
+                    {canPost && (
+                      <Button
+                        type="button"
+                        variant="contained"
+                        disabled={
+                          saving ||
+                          !totals.balanced ||
+                          Boolean(offlineRoleBlocker) ||
+                          isOfflinePostingBlocked
+                        }
+                        onClick={() => void save(true)}
+                      >
+                        Post voucher
+                      </Button>
+                    )}
+                  </>
                 )}
               </>
             }

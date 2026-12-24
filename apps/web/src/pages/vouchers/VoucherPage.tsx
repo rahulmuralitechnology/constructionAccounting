@@ -289,21 +289,21 @@ function VoucherView({
                 })()}
                 onExported={() => void revalidator.revalidate()}
               />
-              {isDraft && allowed('edit') && (
+              {allowed('edit') && (
                 <>
                   <Button
                     color="error"
                     onClick={() => setDialog('delete')}
                     disabled={busy || isOfflineReadOnly}
                   >
-                    Delete draft
+                    {isDraft ? 'Delete draft' : 'Delete voucher'}
                   </Button>
                   <Button
                     variant="outlined"
                     onClick={() => navigate(`${vouchersPath}/${voucher.id}/edit`)}
                     disabled={busy || isOfflineReadOnly}
                   >
-                    Edit draft
+                    {isDraft ? 'Edit draft' : 'Edit voucher'}
                   </Button>
                 </>
               )}
@@ -538,6 +538,8 @@ function VoucherView({
 
       {dialog === 'delete' && (
         <DeleteDraftDialog
+          isPosted={!isDraft}
+          voucherLabel={voucher.number ?? 'this voucher'}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
             await deleteVoucher(company.id, voucher.id);
@@ -613,9 +615,13 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 function DeleteDraftDialog({
+  isPosted = false,
+  voucherLabel = 'this voucher',
   onClose,
   onConfirm,
 }: {
+  isPosted?: boolean;
+  voucherLabel?: string;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }) {
@@ -623,12 +629,16 @@ function DeleteDraftDialog({
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open onClose={onClose} aria-labelledby="delete-draft-title">
-      <DialogTitle id="delete-draft-title">Delete draft voucher?</DialogTitle>
+      <DialogTitle id="delete-draft-title">
+        {isPosted ? `Delete posted voucher ${voucherLabel}?` : 'Delete draft voucher?'}
+      </DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
           <DialogContentText>
-            The draft and its lines are removed. Its history is kept.
+            {isPosted
+              ? 'This permanently removes this standalone posted voucher and its lines from ledgers and reports. Vouchers created by bills, invoices, receipts, or payments cannot be deleted here. An audit log entry is kept.'
+              : 'The draft and its lines are removed. Its history is kept.'}
           </DialogContentText>
         </Stack>
       </DialogContent>
@@ -650,7 +660,7 @@ function DeleteDraftDialog({
             }
           }}
         >
-          Delete draft
+          {isPosted ? 'Delete voucher' : 'Delete draft'}
         </Button>
       </DialogActions>
     </Dialog>

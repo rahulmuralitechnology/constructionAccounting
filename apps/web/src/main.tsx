@@ -1321,10 +1321,7 @@ const routes: RouteObject[] = [
                 getVoucher(params.companyId!, params.voucherId!),
                 window.ledgerworks ? getSyncStatus().catch(() => null) : null,
               ]);
-              if (
-                draft.status !== 'draft' ||
-                !can(company.role, 'accounting', 'edit')
-              ) {
+              if (!can(company.role, 'accounting', 'edit')) {
                 throw redirect(`/c/${company.id}/vouchers/${draft.id}`);
               }
               const projects = await projectsFor(company);

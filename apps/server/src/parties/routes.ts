@@ -165,7 +165,7 @@ async function loadPartyOpeningBalancesMapInTx(tx: Transaction): Promise<Map<str
         sql`${voucherLines.partyId} is not null`,
         eq(vouchers.type, 'journal'),
         eq(vouchers.status, 'posted'),
-        sql`${vouchers.narration} like 'Opening balance%'`,
+        sql`(${vouchers.narration} like 'Opening balance%' or exists (select 1 from vouchers orig where orig.id = ${vouchers.reversalOfId} and orig.narration like 'Opening balance%'))`,
       ),
     )
     .groupBy(voucherLines.partyId);
@@ -213,7 +213,7 @@ async function loadPartyOpeningBalanceInTx(tx: Transaction, partyId: string): Pr
         eq(voucherLines.partyId, partyId),
         eq(vouchers.type, 'journal'),
         eq(vouchers.status, 'posted'),
-        sql`${vouchers.narration} like 'Opening balance%'`,
+        sql`(${vouchers.narration} like 'Opening balance%' or exists (select 1 from vouchers orig where orig.id = ${vouchers.reversalOfId} and orig.narration like 'Opening balance%'))`,
       ),
     );
   return Number(row?.amount ?? 0);
@@ -1143,9 +1143,59 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
           });
         }
 
+        const linkedVoucherRows = await tx
+          .selectDistinct({ voucherId: voucherLines.voucherId })
+          .from(voucherLines)
+          .where(eq(voucherLines.partyId, current.id));
+        const candidateVoucherIds = linkedVoucherRows.map((r) => r.voucherId);
+
+        let deletableStandaloneVoucherIds: string[] = [];
+        if (candidateVoucherIds.length > 0) {
+          const checkRes = await tx.execute(sql`
+            select
+              v.id,
+              voucher_linked_table(v.id) as linked_tbl,
+              exists (
+                select 1 from voucher_lines vl2
+                where vl2.voucher_id = v.id
+                  and vl2.party_id is not null
+                  and vl2.party_id <> ${current.id}::uuid
+              ) as has_other_party
+            from vouchers v
+            where v.id = any(array[${sql.join(
+              candidateVoucherIds.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )}])
+          `);
+          const rowsCheck = (checkRes.rows ?? []) as Array<{
+            id: string;
+            linked_tbl: string | null;
+            has_other_party: boolean;
+          }>;
+          const allStandaloneSingleParty =
+            rowsCheck.length === candidateVoucherIds.length &&
+            rowsCheck.every((r) => !r.linked_tbl && !r.has_other_party);
+          if (allStandaloneSingleParty) {
+            deletableStandaloneVoucherIds = rowsCheck.map((r) => r.id);
+          }
+        }
+
+        await tx.execute(sql`savepoint sp_delete_party`);
         try {
+          if (deletableStandaloneVoucherIds.length > 0) {
+            await tx.execute(
+              sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+            );
+            await tx
+              .update(vouchers)
+              .set({ reversalOfId: null })
+              .where(inArray(vouchers.reversalOfId, deletableStandaloneVoucherIds));
+            await tx.delete(vouchers).where(inArray(vouchers.id, deletableStandaloneVoucherIds));
+          }
           await tx.delete(parties).where(eq(parties.id, current.id));
+          await tx.execute(sql`release savepoint sp_delete_party`);
         } catch (err) {
+          await tx.execute(sql`rollback to savepoint sp_delete_party`);
           const pgCode =
             (err as { code?: string; cause?: { code?: string } })?.code ??
             (err as { cause?: { code?: string } })?.cause?.code;
@@ -1153,7 +1203,7 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
             throw new PartyError(409, {
               code: 'CONFLICT',
               message:
-                'This contact has recorded entries or opening balances and cannot be permanently deleted. Edit its details, set Opening Balance to ₹0.00, and deactivate it instead.',
+                'This contact is linked to invoices, bills, payments, receipts, or project records and cannot be permanently deleted. Deactivate it instead.',
             });
           }
           throw err;

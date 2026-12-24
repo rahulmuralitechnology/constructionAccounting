@@ -342,6 +342,41 @@ export async function createDraftVoucherInTx(
   return (await loadVoucher(tx, id, { newlyCreatedDraft: true }))!;
 }
 
+const LINKED_TABLE_LABELS: Record<string, string> = {
+  bills: 'a purchase bill',
+  debit_notes: 'a debit note',
+  invoices: 'a sales invoice',
+  credit_notes: 'a credit note',
+  supplier_payments: 'a supplier payment',
+  customer_receipts: 'a customer receipt',
+  office_expenses: 'an office expense',
+  expense_claims: 'a TA/DA claim',
+  employee_advances: 'an employee advance',
+  employee_reimbursements: 'an employee reimbursement',
+  petty_cash_vouchers: 'a petty cash voucher',
+  petty_cash_reconciliations: 'a petty cash reconciliation',
+  party_nettings: 'a party netting',
+  account_transfers: 'an account transfer',
+  intercompany_entries: 'an inter-company entry',
+  bank_statement_lines: 'a reconciled bank statement line',
+  financial_years: 'a year-end closing entry',
+  retention_releases: 'a retention release',
+  payable_retention_releases: 'a retention release',
+};
+
+export async function findSubledgerLinkForVoucherInTx(
+  tx: Transaction,
+  voucherId: string,
+): Promise<string | null> {
+  const res = await tx.execute(sql`select voucher_linked_table(${voucherId}::uuid) as tbl`);
+  const tbl = (res.rows?.[0] as { tbl?: string | null } | undefined)?.tbl ?? null;
+  return tbl;
+}
+
+function linkedVoucherLabel(tableName: string): string {
+  return LINKED_TABLE_LABELS[tableName] ?? `a linked ${tableName.replace(/_/g, ' ')} record`;
+}
+
 export async function updateDraftVoucherInTx(
   tx: Transaction,
   companyId: string,
@@ -352,23 +387,59 @@ export async function updateDraftVoucherInTx(
   const draft = parseDraft(body);
   if ('errors' in draft) throw new VoucherValidationError(draft.errors);
   const { input } = draft;
-  const before = await lockDraft(tx, voucherId, 'edited');
+  const [before] = await tx
+    .select()
+    .from(vouchers)
+    .where(eq(vouchers.id, voucherId))
+    .for('update');
+  if (!before) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
   if (!(await referencesExist(tx, input))) throw new VoucherValidationError(FOREIGN_LEDGERS);
   await checkPartiesActive(tx, input);
   await checkProjectsOpenForDraft(tx, input);
+
   const previous = auditView((await loadVoucher(tx, before.id))!);
-  await tx
-    .update(vouchers)
-    .set({
-      type: input.type,
-      status: 'draft',
-      voucherDate: input.voucherDate,
-      narration: input.narration,
-      updatedAt: new Date(),
-    })
-    .where(eq(vouchers.id, before.id));
-  await tx.delete(voucherLines).where(eq(voucherLines.voucherId, before.id));
-  await insertLines(tx, companyId, before.id, input.lines);
+
+  if (before.status === 'posted') {
+    const linked = await findSubledgerLinkForVoucherInTx(tx, before.id);
+    if (linked) {
+      throw new PostingError(
+        409,
+        'VOUCHER_POSTED',
+        `This voucher belongs to ${linkedVoucherLabel(linked)} and cannot be edited directly. Use Cancel & Fix from that document instead.`,
+      );
+    }
+    await validatePeriodAndYearForPosting(tx, before);
+    await validatePeriodAndYearForPosting(tx, { ...before, voucherDate: input.voucherDate });
+    await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+    await tx
+      .update(vouchers)
+      .set({
+        type: input.type,
+        voucherDate: input.voucherDate,
+        narration: input.narration,
+        updatedAt: new Date(),
+      })
+      .where(eq(vouchers.id, before.id));
+    await tx.delete(voucherLines).where(eq(voucherLines.voucherId, before.id));
+    await insertLines(tx, companyId, before.id, input.lines);
+    await validateLinesAndDimensionsForPosting(tx, { ...before, voucherDate: input.voucherDate });
+  } else if (before.status === 'draft') {
+    await tx
+      .update(vouchers)
+      .set({
+        type: input.type,
+        status: 'draft',
+        voucherDate: input.voucherDate,
+        narration: input.narration,
+        updatedAt: new Date(),
+      })
+      .where(eq(vouchers.id, before.id));
+    await tx.delete(voucherLines).where(eq(voucherLines.voucherId, before.id));
+    await insertLines(tx, companyId, before.id, input.lines);
+  } else {
+    throw new PostingError(409, 'CONFLICT', 'This voucher cannot be edited.');
+  }
+
   const after = (await loadVoucher(tx, before.id))!;
   const changes = diffRecords(previous, auditView(after), DRAFT_FIELDS);
   await recordAudit(tx, {
@@ -378,6 +449,10 @@ export async function updateDraftVoucherInTx(
     action: 'edit',
     actor,
     changes,
+    summary:
+      before.status === 'posted'
+        ? `Edited posted voucher ${before.number ?? before.id}`
+        : undefined,
   });
   return after;
 }
@@ -388,15 +463,52 @@ export async function deleteDraftVoucherInTx(
   voucherId: string,
   actor: AuthUser,
 ): Promise<void> {
-  const draft = await lockDraft(tx, voucherId, 'deleted');
-  await tx.delete(vouchers).where(eq(vouchers.id, draft.id));
+  const [target] = await tx
+    .select()
+    .from(vouchers)
+    .where(eq(vouchers.id, voucherId))
+    .for('update');
+  if (!target) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
+
+  if (target.status === 'posted') {
+    const linked = await findSubledgerLinkForVoucherInTx(tx, target.id);
+    if (linked) {
+      throw new PostingError(
+        409,
+        'VOUCHER_POSTED',
+        `This voucher belongs to ${linkedVoucherLabel(linked)} and cannot be deleted directly. Reverse or cancel it from that document instead.`,
+      );
+    }
+    await validatePeriodAndYearForPosting(tx, target);
+    await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+    await tx
+      .update(vouchers)
+      .set({ reversalOfId: null })
+      .where(eq(vouchers.reversalOfId, target.id));
+    await tx.delete(vouchers).where(eq(vouchers.id, target.id));
+    await recordAudit(tx, {
+      companyId,
+      entityType: 'voucher',
+      entityId: target.id,
+      action: 'delete',
+      actor,
+      summary: `Deleted posted ${voucherTypeLabel(target.type).toLowerCase()} voucher ${target.number ?? target.id} dated ${target.voucherDate}${target.narration ? ` (${target.narration})` : ''}`,
+    });
+    return;
+  }
+
+  if (target.status !== 'draft') {
+    throw new PostingError(409, 'CONFLICT', 'Only draft or standalone posted vouchers can be deleted.');
+  }
+
+  await tx.delete(vouchers).where(eq(vouchers.id, target.id));
   await recordAudit(tx, {
     companyId,
     entityType: 'voucher',
-    entityId: draft.id,
+    entityId: target.id,
     action: 'delete',
     actor,
-    summary: `${voucherTypeLabel(draft.type)} draft dated ${draft.voucherDate}`,
+    summary: `${voucherTypeLabel(target.type)} draft dated ${target.voucherDate}`,
   });
 }
 
@@ -895,26 +1007,6 @@ export async function insertLines(
       partyId: line.partyId ?? null,
     })),
   );
-}
-
-async function lockDraft(tx: Transaction, voucherId: string, verb: 'edited' | 'deleted') {
-  const [voucher] = await tx
-    .select()
-    .from(vouchers)
-    .where(eq(vouchers.id, voucherId))
-    .for('update');
-  if (!voucher) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
-  if (voucher.status === 'posted') {
-    throw new PostingError(
-      409,
-      'VOUCHER_POSTED',
-      `Posted vouchers cannot be ${verb}. Reverse the voucher instead.`,
-    );
-  }
-  if (voucher.status !== 'draft') {
-    throw new PostingError(409, 'CONFLICT', `Only draft vouchers can be ${verb}.`);
-  }
-  return voucher;
 }
 
 async function validateLinesAndDimensionsForPosting(

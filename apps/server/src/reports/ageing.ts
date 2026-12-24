@@ -331,7 +331,7 @@ async function loadOpeningBalanceAgeingInputsInTx(
         sql`${voucherLines.partyId} is not null`,
         eq(vouchers.type, 'journal'),
         eq(vouchers.status, 'posted'),
-        sql`${vouchers.narration} like 'Opening balance%'`,
+        sql`(${vouchers.narration} like 'Opening balance%' or exists (select 1 from vouchers orig where orig.id = ${vouchers.reversalOfId} and orig.narration like 'Opening balance%'))`,
         lte(vouchers.voucherDate, asAt),
         partyId ? eq(voucherLines.partyId, partyId) : undefined,
       ),
