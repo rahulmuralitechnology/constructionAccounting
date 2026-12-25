@@ -190,6 +190,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
     tx.execute(sql`
       with party_openings as (
         select
+          p.id as party_id,
           p.type,
           sum(vl.debit_paise - vl.credit_paise)::bigint as net_paise
         from voucher_lines vl
@@ -208,11 +209,92 @@ async function loadOwnerDashboardAgeingTotalsInTx(
           )
           and v.voucher_date <= ${asAtDate}
         group by p.id, p.type
+      ),
+      rec_alloc as (
+        select ra.receipt_id, sum(ra.amount_paise) as allocated
+        from receipt_allocations ra
+        inner join invoices i on i.id = ra.invoice_id
+        where i.invoice_date <= ${asAtDate}
+        group by ra.receipt_id
+      ),
+      unalloc_rec as (
+        select
+          cr.party_id,
+          coalesce(sum(greatest(0, cr.amount_paise - coalesce(a.allocated, 0))), 0)::bigint as amount
+        from customer_receipts cr
+        left join rec_alloc a on a.receipt_id = cr.id
+        where cr.receipt_date <= ${asAtDate}
+        group by cr.party_id
+      ),
+      pay_alloc as (
+        select pa.payment_id, sum(pa.amount_paise) as allocated
+        from payment_allocations pa
+        inner join bills b on b.id = pa.bill_id
+        where b.invoice_date <= ${asAtDate}
+        group by pa.payment_id
+      ),
+      unalloc_pay as (
+        select
+          sp.party_id,
+          coalesce(sum(greatest(0, sp.amount_paise - coalesce(a.allocated, 0))), 0)::bigint as amount
+        from supplier_payments sp
+        left join pay_alloc a on a.payment_id = sp.id
+        where sp.payment_date <= ${asAtDate}
+        group by sp.party_id
+      ),
+      standalone as (
+        select
+          vl.party_id,
+          coalesce(sum(case when l.nature = 'asset' and lower(l.name) not like '%retention%' then vl.credit_paise - vl.debit_paise else 0 end), 0)::bigint as asset_credit,
+          coalesce(sum(case when l.nature = 'liability' and lower(l.name) not like '%retention%' then vl.debit_paise - vl.credit_paise else 0 end), 0)::bigint as liab_debit
+        from voucher_lines vl
+        inner join vouchers v on v.id = vl.voucher_id
+        inner join ledgers l on l.id = vl.ledger_id
+        where vl.party_id is not null
+          and v.status = 'posted'
+          and v.voucher_date <= ${asAtDate}
+          and not (
+            v.type = 'journal'
+            and (
+              v.narration like 'Opening balance%'
+              or exists (
+                select 1 from vouchers orig
+                where orig.id = v.reversal_of_id
+                  and orig.narration like 'Opening balance%'
+              )
+            )
+          )
+          and voucher_linked_table(v.id) is null
+        group by vl.party_id
+      ),
+      settled as (
+        select
+          po.type,
+          case
+            when po.type = 'customer' and po.net_paise > 0
+              then greatest(0, po.net_paise - (coalesce(ur.amount, 0) + greatest(0, coalesce(s.asset_credit, 0))))
+            else 0
+          end::bigint as rem_rec,
+          case
+            when po.type = 'customer' and po.net_paise > 0
+              then least(coalesce(ur.amount, 0), least(po.net_paise, coalesce(ur.amount, 0) + greatest(0, coalesce(s.asset_credit, 0))))
+            else 0
+          end::bigint as applied_rec,
+          case
+            when po.type <> 'customer' and po.net_paise < 0
+              then greatest(0, (-po.net_paise) - (coalesce(up.amount, 0) + greatest(0, coalesce(s.liab_debit, 0))))
+            else 0
+          end::bigint as rem_pay
+        from party_openings po
+        left join unalloc_rec ur on ur.party_id = po.party_id
+        left join unalloc_pay up on up.party_id = po.party_id
+        left join standalone s on s.party_id = po.party_id
       )
       select
-        coalesce(sum(case when type = 'customer' and net_paise > 0 then net_paise else 0 end), 0)::bigint as opening_receivables_paise,
-        coalesce(sum(case when type <> 'customer' and net_paise < 0 then -net_paise else 0 end), 0)::bigint as opening_payables_paise
-      from party_openings
+        coalesce(sum(rem_rec), 0)::bigint as opening_receivables_paise,
+        coalesce(sum(rem_pay), 0)::bigint as opening_payables_paise,
+        coalesce(sum(applied_rec), 0)::bigint as applied_from_receipts_paise
+      from settled
     `),
   ]);
 
@@ -222,6 +304,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
   const openRow = (openingRes.rows[0] ?? {}) as {
     opening_receivables_paise?: string;
     opening_payables_paise?: string;
+    applied_from_receipts_paise?: string;
   };
 
   return {
@@ -230,7 +313,10 @@ async function loadOwnerDashboardAgeingTotalsInTx(
     receivablesPaise:
       Number(recRow.total_paise ?? 0) + Number(openRow.opening_receivables_paise ?? 0),
     overdueReceivablesPaise: Number(recRow.overdue_paise ?? 0),
-    unallocatedReceiptsPaise: Number(unallocRow.unallocated_paise ?? 0),
+    unallocatedReceiptsPaise: Math.max(
+      0,
+      Number(unallocRow.unallocated_paise ?? 0) - Number(openRow.applied_from_receipts_paise ?? 0),
+    ),
   };
 }
 

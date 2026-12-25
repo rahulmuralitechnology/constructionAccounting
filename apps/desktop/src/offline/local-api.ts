@@ -1207,9 +1207,52 @@ export class LocalOfflineApi {
           );
         }
       }
+      const linkedVoucherIds = new Set<string>([
+        ...data.bills.flatMap((b) => (b.voucher?.id ? [b.voucher.id] : [])),
+        ...data.invoices.flatMap((i) => (i.voucher?.id ? [i.voucher.id] : [])),
+        ...data.payments.flatMap((pm) => (pm.voucher?.id ? [pm.voucher.id] : [])),
+        ...data.receipts.flatMap((rc) => (rc.voucher?.id ? [rc.voucher.id] : [])),
+      ]);
+      const ledgerById = new Map(data.ledgers.map((l) => [l.id, l]));
+      const standaloneRecMap = new Map<string, number>();
+      const unallocPayMap = new Map<string, number>();
+      for (const voucher of data.vouchers) {
+        if (voucher.status !== 'posted') continue;
+        const isOpeningOrReversal =
+          voucher.type === 'journal' &&
+          (openingVoucherIds.has(voucher.id) ||
+            Boolean(voucher.reversalOf && openingVoucherIds.has(voucher.reversalOf.id)));
+        if (isOpeningOrReversal || linkedVoucherIds.has(voucher.id)) continue;
+        for (const line of voucher.lines) {
+          if (!line.partyId) continue;
+          const l = ledgerById.get(line.ledgerId);
+          if (!l || l.name.toLowerCase().includes('retention')) continue;
+          if (l.nature === 'asset') {
+            standaloneRecMap.set(
+              line.partyId,
+              (standaloneRecMap.get(line.partyId) ?? 0) + (line.creditPaise - line.debitPaise),
+            );
+          } else if (l.nature === 'liability') {
+            unallocPayMap.set(
+              line.partyId,
+              (unallocPayMap.get(line.partyId) ?? 0) + (line.debitPaise - line.creditPaise),
+            );
+          }
+        }
+      }
+      for (const pm of data.payments) {
+        const allocated = pm.allocations.reduce((sum, a) => sum + a.amountPaise, 0);
+        const unalloc = Math.max(0, pm.amountPaise - allocated);
+        if (unalloc > 0) {
+          unallocPayMap.set(pm.partyId, (unallocPayMap.get(pm.partyId) ?? 0) + unalloc);
+        }
+      }
       const enrichOfflinePartyOpeningBalances = (item: Party): Party => ({
         ...item,
         openingBalancePaise: item.openingBalancePaise ?? openingMap.get(item.id) ?? 0,
+        standaloneReceivableCreditPaise:
+          item.standaloneReceivableCreditPaise ?? standaloneRecMap.get(item.id) ?? 0,
+        unallocatedPaymentPaise: item.unallocatedPaymentPaise ?? unallocPayMap.get(item.id) ?? 0,
       });
       if (sub.length === 1) return ok(data.parties.map(enrichOfflinePartyOpeningBalances));
       const partyId = sub[1]!;

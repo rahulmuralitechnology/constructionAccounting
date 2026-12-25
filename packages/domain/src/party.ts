@@ -88,6 +88,10 @@ export interface Party extends PartyInput {
   defaultTdsSection?: string | null;
   /** Signed opening balance recorded for this contact in the current company (Debit = +, Credit = -). */
   openingBalancePaise?: number;
+  /** Net credits (credit - debit) on receivable asset ledgers from standalone (non-subledger, non-opening) posted vouchers. */
+  standaloneReceivableCreditPaise?: number;
+  /** Unallocated supplier payments plus net debits (debit - credit) on payable liability ledgers from standalone posted vouchers. */
+  unallocatedPaymentPaise?: number;
   active: boolean;
   createdAt: string;
   updatedAt?: string;

@@ -249,25 +249,13 @@ export function buildReceivablePayableSummary(input: {
   const payableMap = new Map<string, PartyPayableRow>();
 
   let receivablesTotalPaise = 0;
-  let payablesOpeningTotalPaise = 0;
 
   for (const party of parties) {
     const info = resolvePartyInfo(partyById, party.id, { type: party.type });
-    const rawOpening = party.openingBalancePaise ?? 0;
     if (party.type === 'customer') {
-      const row = createEmptyClientRow(party.id, info);
-      const openingReceivable = rawOpening > 0 ? rawOpening : 0;
-      row.openingBalancePaise = openingReceivable;
-      row.receivablePaise += openingReceivable;
-      receivablesTotalPaise += openingReceivable;
-      clientMap.set(party.id, row);
+      clientMap.set(party.id, createEmptyClientRow(party.id, info));
     } else {
-      const row = createEmptyPayableRow(party.id, info);
-      const openingPayable = rawOpening < 0 ? -rawOpening : 0;
-      row.openingBalancePaise = openingPayable;
-      row.payablePaise += openingPayable;
-      payablesOpeningTotalPaise += openingPayable;
-      payableMap.set(party.id, row);
+      payableMap.set(party.id, createEmptyPayableRow(party.id, info));
     }
   }
   let receivablesOverduePaise = 0;
@@ -338,7 +326,30 @@ export function buildReceivablePayableSummary(input: {
     }
   }
 
-  let payablesTotalPaise = payablesOpeningTotalPaise;
+  // Apply client opening balances dynamically, netting unallocated receipts and standalone receipt/journal credits
+  for (const party of parties) {
+    if (party.type !== 'customer') continue;
+    const client = clientMap.get(party.id);
+    if (!client) continue;
+    const rawOpening = party.openingBalancePaise ?? 0;
+    const openingReceivable = rawOpening > 0 ? rawOpening : 0;
+    const standaloneCredit = party.standaloneReceivableCreditPaise ?? 0;
+    const extraManualDebit = standaloneCredit < 0 ? -standaloneCredit : 0;
+    const availableCredits =
+      client.unallocatedReceiptPaise + (standaloneCredit > 0 ? standaloneCredit : 0);
+    const appliedToOpening = Math.min(openingReceivable, availableCredits);
+    const appliedFromReceipts = Math.min(appliedToOpening, client.unallocatedReceiptPaise);
+    const openingRemaining = openingReceivable - appliedToOpening;
+
+    client.openingBalancePaise = openingReceivable;
+    client.receivedPaise += appliedToOpening;
+    client.unallocatedReceiptPaise -= appliedFromReceipts;
+    unallocatedReceiptsPaise -= appliedFromReceipts;
+    client.receivablePaise += openingRemaining + extraManualDebit;
+    receivablesTotalPaise += openingRemaining + extraManualDebit;
+  }
+
+  let payablesTotalPaise = 0;
   let payablesOverduePaise = 0;
   let billPayablePaise = 0;
   let claimPayablePaise = 0;
@@ -431,6 +442,24 @@ export function buildReceivablePayableSummary(input: {
     };
     row.items.push(item);
     allOpenPayableItems.push(item);
+  }
+
+  // Apply non-client opening balances dynamically, netting unallocated payments and standalone payment/journal debits
+  for (const party of parties) {
+    if (party.type === 'customer') continue;
+    const row = payableMap.get(party.id);
+    if (!row) continue;
+    const rawOpening = party.openingBalancePaise ?? 0;
+    const openingPayable = rawOpening < 0 ? -rawOpening : 0;
+    const unallocatedPay = party.unallocatedPaymentPaise ?? 0;
+    const extraManualCredit = unallocatedPay < 0 ? -unallocatedPay : 0;
+    const availableDebits = unallocatedPay > 0 ? unallocatedPay : 0;
+    const appliedToOpening = Math.min(openingPayable, availableDebits);
+    const openingRemaining = openingPayable - appliedToOpening;
+
+    row.openingBalancePaise = openingPayable;
+    row.payablePaise += openingRemaining + extraManualCredit;
+    payablesTotalPaise += openingRemaining + extraManualCredit;
   }
 
   const sortInvoices = (list: ReceivableInvoiceItem[]) =>

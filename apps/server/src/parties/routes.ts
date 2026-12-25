@@ -176,6 +176,98 @@ async function loadPartyOpeningBalancesMapInTx(tx: Transaction): Promise<Map<str
   return map;
 }
 
+async function loadPartySettlementMapsInTx(tx: Transaction): Promise<{
+  standaloneReceivableCredit: Map<string, number>;
+  unallocatedPayment: Map<string, number>;
+}> {
+  const [standaloneRes, unallocPayRes] = await Promise.all([
+    tx.execute(sql`
+      select
+        vl.party_id,
+        coalesce(
+          sum(
+            case
+              when l.nature = 'asset' and lower(l.name) not like '%retention%'
+                then vl.credit_paise - vl.debit_paise
+              else 0
+            end
+          ),
+          0
+        )::bigint as asset_net_credit,
+        coalesce(
+          sum(
+            case
+              when l.nature = 'liability' and lower(l.name) not like '%retention%'
+                then vl.debit_paise - vl.credit_paise
+              else 0
+            end
+          ),
+          0
+        )::bigint as liability_net_debit
+      from voucher_lines vl
+      inner join vouchers v on v.id = vl.voucher_id
+      inner join ledgers l on l.id = vl.ledger_id
+      where vl.party_id is not null
+        and v.status = 'posted'
+        and not (
+          v.type = 'journal'
+          and (
+            v.narration like 'Opening balance%'
+            or exists (
+              select 1 from vouchers orig
+              where orig.id = v.reversal_of_id
+                and orig.narration like 'Opening balance%'
+            )
+          )
+        )
+        and voucher_linked_table(v.id) is null
+      group by vl.party_id
+    `),
+    tx.execute(sql`
+      with alloc as (
+        select pa.payment_id, sum(pa.amount_paise) as allocated
+        from payment_allocations pa
+        group by pa.payment_id
+      )
+      select
+        sp.party_id,
+        coalesce(sum(greatest(0, sp.amount_paise - coalesce(a.allocated, 0))), 0)::bigint as unallocated_paise
+      from supplier_payments sp
+      left join alloc a on a.payment_id = sp.id
+      group by sp.party_id
+    `),
+  ]);
+
+  const standaloneReceivableCredit = new Map<string, number>();
+  const unallocatedPayment = new Map<string, number>();
+
+  for (const raw of (standaloneRes.rows ?? []) as Array<{
+    party_id?: string;
+    asset_net_credit?: string;
+    liability_net_debit?: string;
+  }>) {
+    if (!raw.party_id) continue;
+    const assetNet = Number(raw.asset_net_credit ?? 0);
+    const liabNet = Number(raw.liability_net_debit ?? 0);
+    if (assetNet !== 0) standaloneReceivableCredit.set(raw.party_id, assetNet);
+    if (liabNet !== 0) {
+      unallocatedPayment.set(raw.party_id, (unallocatedPayment.get(raw.party_id) ?? 0) + liabNet);
+    }
+  }
+  for (const raw of (unallocPayRes.rows ?? []) as Array<{
+    party_id?: string;
+    unallocated_paise?: string;
+  }>) {
+    if (!raw.party_id) continue;
+    const unalloc = Number(raw.unallocated_paise ?? 0);
+    if (unalloc !== 0) {
+      unallocatedPayment.set(raw.party_id, (unallocatedPayment.get(raw.party_id) ?? 0) + unalloc);
+    }
+  }
+
+  return { standaloneReceivableCredit, unallocatedPayment };
+}
+
 export async function listPartiesInTx(
   tx: Transaction,
   companyId: string,
@@ -194,10 +286,15 @@ export async function listPartiesInTx(
     .leftJoin(partyCompanySettings, eq(partyCompanySettings.partyId, parties.id))
     .orderBy(asc(orderBy === 'name' ? parties.name : parties.code));
   if (rows.length === 0) return [];
-  const openingMap = await loadPartyOpeningBalancesMapInTx(tx);
+  const [openingMap, settlements] = await Promise.all([
+    loadPartyOpeningBalancesMapInTx(tx),
+    loadPartySettlementMapsInTx(tx),
+  ]);
   return rows.map((row) => ({
     ...toParty(row.party, companyId, row.settings),
     openingBalancePaise: openingMap.get(row.party.id) ?? 0,
+    standaloneReceivableCreditPaise: settlements.standaloneReceivableCredit.get(row.party.id) ?? 0,
+    unallocatedPaymentPaise: settlements.unallocatedPayment.get(row.party.id) ?? 0,
   }));
 }
 

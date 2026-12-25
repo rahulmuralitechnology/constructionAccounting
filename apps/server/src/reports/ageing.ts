@@ -313,74 +313,190 @@ async function loadOpeningBalanceAgeingInputsInTx(
   tx: Transaction,
   asAt: string,
   partyId: string | undefined,
-): Promise<{ payables: AgeingBillInput[]; receivables: AgeingInvoiceInput[] }> {
-  const rows = await tx
-    .select({
-      partyId: parties.id,
-      partyCode: parties.code,
-      partyName: parties.name,
-      partyType: parties.type,
-      netPaise: sql<string>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`,
-      openingDate: sql<string>`min(${vouchers.voucherDate})`,
-    })
-    .from(voucherLines)
-    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
-    .innerJoin(parties, eq(parties.id, voucherLines.partyId))
-    .where(
-      and(
-        sql`${voucherLines.partyId} is not null`,
-        eq(vouchers.type, 'journal'),
-        eq(vouchers.status, 'posted'),
-        sql`(${vouchers.narration} like 'Opening balance%' or exists (select 1 from vouchers orig where orig.id = ${vouchers.reversalOfId} and orig.narration like 'Opening balance%'))`,
-        lte(vouchers.voucherDate, asAt),
-        partyId ? eq(voucherLines.partyId, partyId) : undefined,
-      ),
-    )
-    .groupBy(parties.id, parties.code, parties.name, parties.type);
+): Promise<{
+  payables: AgeingBillInput[];
+  receivables: AgeingInvoiceInput[];
+  appliedFromReceiptsPaise: number;
+}> {
+  const [rows, unallocRecRes, unallocPayRes, standaloneRes] = await Promise.all([
+    tx
+      .select({
+        partyId: parties.id,
+        partyCode: parties.code,
+        partyName: parties.name,
+        partyType: parties.type,
+        netPaise: sql<string>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`,
+        openingDate: sql<string>`min(${vouchers.voucherDate})`,
+      })
+      .from(voucherLines)
+      .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+      .innerJoin(parties, eq(parties.id, voucherLines.partyId))
+      .where(
+        and(
+          sql`${voucherLines.partyId} is not null`,
+          eq(vouchers.type, 'journal'),
+          eq(vouchers.status, 'posted'),
+          sql`(${vouchers.narration} like 'Opening balance%' or exists (select 1 from vouchers orig where orig.id = ${vouchers.reversalOfId} and orig.narration like 'Opening balance%'))`,
+          lte(vouchers.voucherDate, asAt),
+          partyId ? eq(voucherLines.partyId, partyId) : undefined,
+        ),
+      )
+      .groupBy(parties.id, parties.code, parties.name, parties.type),
+    tx.execute(sql`
+      with alloc as (
+        select ra.receipt_id, sum(ra.amount_paise) as allocated
+        from receipt_allocations ra
+        inner join invoices i on i.id = ra.invoice_id
+        where i.invoice_date <= ${asAt}
+        group by ra.receipt_id
+      )
+      select
+        cr.party_id,
+        coalesce(sum(greatest(0, cr.amount_paise - coalesce(a.allocated, 0))), 0)::bigint as unallocated
+      from customer_receipts cr
+      left join alloc a on a.receipt_id = cr.id
+      where cr.receipt_date <= ${asAt}
+      group by cr.party_id
+    `),
+    tx.execute(sql`
+      with alloc as (
+        select pa.payment_id, sum(pa.amount_paise) as allocated
+        from payment_allocations pa
+        inner join bills b on b.id = pa.bill_id
+        where b.invoice_date <= ${asAt}
+        group by pa.payment_id
+      )
+      select
+        sp.party_id,
+        coalesce(sum(greatest(0, sp.amount_paise - coalesce(a.allocated, 0))), 0)::bigint as unallocated
+      from supplier_payments sp
+      left join alloc a on a.payment_id = sp.id
+      where sp.payment_date <= ${asAt}
+      group by sp.party_id
+    `),
+    tx.execute(sql`
+      select
+        vl.party_id,
+        coalesce(
+          sum(
+            case
+              when l.nature = 'asset' and lower(l.name) not like '%retention%'
+                then vl.credit_paise - vl.debit_paise
+              else 0
+            end
+          ),
+          0
+        )::bigint as asset_net_credit,
+        coalesce(
+          sum(
+            case
+              when l.nature = 'liability' and lower(l.name) not like '%retention%'
+                then vl.debit_paise - vl.credit_paise
+              else 0
+            end
+          ),
+          0
+        )::bigint as liability_net_debit
+      from voucher_lines vl
+      inner join vouchers v on v.id = vl.voucher_id
+      inner join ledgers l on l.id = vl.ledger_id
+      where vl.party_id is not null
+        and v.status = 'posted'
+        and v.voucher_date <= ${asAt}
+        and not (
+          v.type = 'journal'
+          and (
+            v.narration like 'Opening balance%'
+            or exists (
+              select 1 from vouchers orig
+              where orig.id = v.reversal_of_id
+                and orig.narration like 'Opening balance%'
+            )
+          )
+        )
+        and voucher_linked_table(v.id) is null
+      group by vl.party_id
+    `),
+  ]);
+
+  const unallocRecByParty = new Map<string, number>();
+  for (const r of (unallocRecRes.rows ?? []) as Array<{ party_id?: string; unallocated?: string }>) {
+    if (r.party_id) unallocRecByParty.set(r.party_id, Number(r.unallocated ?? 0));
+  }
+  const unallocPayByParty = new Map<string, number>();
+  for (const r of (unallocPayRes.rows ?? []) as Array<{ party_id?: string; unallocated?: string }>) {
+    if (r.party_id) unallocPayByParty.set(r.party_id, Number(r.unallocated ?? 0));
+  }
+  const standaloneRecCredit = new Map<string, number>();
+  const standalonePayDebit = new Map<string, number>();
+  for (const r of (standaloneRes.rows ?? []) as Array<{
+    party_id?: string;
+    asset_net_credit?: string;
+    liability_net_debit?: string;
+  }>) {
+    if (!r.party_id) continue;
+    standaloneRecCredit.set(r.party_id, Number(r.asset_net_credit ?? 0));
+    standalonePayDebit.set(r.party_id, Number(r.liability_net_debit ?? 0));
+  }
 
   const payables: AgeingBillInput[] = [];
   const receivables: AgeingInvoiceInput[] = [];
+  let appliedFromReceiptsPaise = 0;
 
   for (const row of rows) {
     const net = Number(row.netPaise ?? 0);
     const openingDate = row.openingDate || asAt;
     if (row.partyType === 'customer' && net > 0) {
-      receivables.push({
-        invoiceId: `opening:${row.partyId}`,
-        partyId: row.partyId,
-        partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
-        partyType: row.partyType,
-        projectId: null,
-        projectLabel: null,
-        invoiceNumber: 'Opening balance',
-        invoiceDate: openingDate,
-        dueDate: openingDate,
-        totalPaise: net,
-        retentionPaise: 0,
-        receivedPaise: 0,
-        creditNotePaise: 0,
-        retentionReleasedPaise: 0,
-        nettedPaise: 0,
-      });
+      const unallocRec = unallocRecByParty.get(row.partyId) ?? 0;
+      const standalone = Math.max(0, standaloneRecCredit.get(row.partyId) ?? 0);
+      const applied = Math.min(net, unallocRec + standalone);
+      appliedFromReceiptsPaise += Math.min(applied, unallocRec);
+      const remaining = net - applied;
+      if (remaining > 0) {
+        receivables.push({
+          invoiceId: `opening:${row.partyId}`,
+          partyId: row.partyId,
+          partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+          partyType: row.partyType,
+          projectId: null,
+          projectLabel: null,
+          invoiceNumber: 'Opening balance',
+          invoiceDate: openingDate,
+          dueDate: openingDate,
+          totalPaise: net,
+          retentionPaise: 0,
+          receivedPaise: applied,
+          creditNotePaise: 0,
+          retentionReleasedPaise: 0,
+          nettedPaise: 0,
+        });
+      }
     } else if (row.partyType !== 'customer' && net < 0) {
-      payables.push({
-        billId: `opening:${row.partyId}`,
-        partyId: row.partyId,
-        partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
-        partyType: row.partyType,
-        supplierInvoiceNumber: 'Opening balance',
-        invoiceDate: openingDate,
-        dueDate: openingDate,
-        totalPaise: -net,
-        tdsPaise: 0,
-        paidPaise: 0,
-        debitNotePaise: 0,
-        nettedPaise: 0,
-        lines: [],
-      });
+      const openingPayable = -net;
+      const unallocPay = unallocPayByParty.get(row.partyId) ?? 0;
+      const standalone = Math.max(0, standalonePayDebit.get(row.partyId) ?? 0);
+      const applied = Math.min(openingPayable, unallocPay + standalone);
+      const remaining = openingPayable - applied;
+      if (remaining > 0) {
+        payables.push({
+          billId: `opening:${row.partyId}`,
+          partyId: row.partyId,
+          partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+          partyType: row.partyType,
+          supplierInvoiceNumber: 'Opening balance',
+          invoiceDate: openingDate,
+          dueDate: openingDate,
+          totalPaise: openingPayable,
+          tdsPaise: 0,
+          paidPaise: applied,
+          debitNotePaise: 0,
+          nettedPaise: 0,
+          lines: [],
+        });
+      }
     }
   }
-  return { payables, receivables };
+  return { payables, receivables, appliedFromReceiptsPaise };
 }
 
 export async function loadAgeingReportInTx(
@@ -418,7 +534,11 @@ export async function loadAgeingReportInTx(
     loadReceivablesInputs(tx, asAt, projectId, partyId, projectLabels),
     projectId ? Promise.resolve(0) : loadUnallocatedReceiptsPaise(tx, asAt, partyId),
     projectId
-      ? Promise.resolve({ payables: [] as AgeingBillInput[], receivables: [] as AgeingInvoiceInput[] })
+      ? Promise.resolve({
+          payables: [] as AgeingBillInput[],
+          receivables: [] as AgeingInvoiceInput[],
+          appliedFromReceiptsPaise: 0,
+        })
       : loadOpeningBalanceAgeingInputsInTx(tx, asAt, partyId),
   ]);
 

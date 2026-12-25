@@ -709,4 +709,96 @@ describe('opening balances in receivable-payable summary', () => {
     expect(summary.payables.byCategory[0]!.payablePaise).toBe(3_500_000);
     expect(summary.netPositionPaise).toBe(1_500_000);
   });
+
+  it('reduces client opening receivable when receipts or standalone receipt vouchers are recorded, and adds new invoices', () => {
+    const client = makeParty({
+      id: 'cli-nizam',
+      code: 'CLI-100',
+      name: 'Nizam Pookiparamb',
+      type: 'customer',
+      openingBalancePaise: 64_845_200, // ₹6,48,452.00 Dr
+    });
+
+    // Case 1: Unallocated customer receipt of ₹4,53,900 against ₹6,48,452 opening balance
+    const summary1 = buildReceivablePayableSummary({
+      parties: [client],
+      invoices: [],
+      payables: [],
+      payableClaims: [],
+      receipts: [
+        makeReceipt({
+          id: 'rcp-nizam',
+          partyId: client.id,
+          amountPaise: 45_390_000,
+          allocatedPaise: 0,
+          unallocatedPaise: 45_390_000,
+        }),
+      ],
+      asOf: '2026-12-25',
+    });
+
+    expect(summary1.receivables.totalPaise).toBe(19_455_200);
+    expect(summary1.receivables.unallocatedReceiptsPaise).toBe(0);
+    expect(summary1.netPositionPaise).toBe(19_455_200);
+    const row1 = summary1.receivables.clients[0]!;
+    expect(row1.openingBalancePaise).toBe(64_845_200);
+    expect(row1.receivedPaise).toBe(45_390_000);
+    expect(row1.receivablePaise).toBe(19_455_200);
+
+    // Case 2: Standalone receipt voucher + a new invoice of ₹1,00,000
+    const clientStandalone = {
+      ...client,
+      standaloneReceivableCreditPaise: 45_390_000,
+    };
+    const summary2 = buildReceivablePayableSummary({
+      parties: [clientStandalone],
+      invoices: [
+        makeInvoice({
+          id: 'inv-new',
+          invoiceNumber: 'INV-00100',
+          partyId: client.id,
+          totalPaise: 10_000_000,
+        }),
+      ],
+      payables: [],
+      payableClaims: [],
+      receipts: [],
+      asOf: '2026-12-25',
+    });
+    expect(summary2.receivables.totalPaise).toBe(29_455_200);
+    expect(summary2.receivables.clients[0]!.receivedPaise).toBe(45_390_000);
+    expect(summary2.receivables.clients[0]!.totalBilledPaise).toBe(10_000_000);
+    expect(summary2.receivables.clients[0]!.receivablePaise).toBe(29_455_200);
+
+    // Case 3: Supplier credit opening balance reduced by unallocated payment + new bill added
+    const supplier = makeParty({
+      id: 'sup-pay',
+      code: 'SUP-100',
+      name: 'Malabar Steel',
+      type: 'supplier',
+      openingBalancePaise: -50_000_000, // ₹5,00,000 Cr
+      unallocatedPaymentPaise: 20_000_000, // ₹2,00,000 paid
+    });
+    const summary3 = buildReceivablePayableSummary({
+      parties: [supplier],
+      invoices: [],
+      payables: [
+        makeBill({
+          billId: 'bill-new',
+          partyId: supplier.id,
+          partyName: 'SUP-100 · Malabar Steel',
+          partyType: 'supplier',
+          supplierInvoiceNumber: 'STL-1',
+          totalPaise: 10_000_000,
+          outstandingPaise: 10_000_000,
+        }),
+      ],
+      payableClaims: [],
+      receipts: [],
+      asOf: '2026-12-25',
+    });
+    expect(summary3.payables.totalPaise).toBe(40_000_000);
+    expect(summary3.payables.parties[0]!.openingBalancePaise).toBe(50_000_000);
+    expect(summary3.payables.parties[0]!.payablePaise).toBe(40_000_000);
+  });
 });
