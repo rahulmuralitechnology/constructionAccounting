@@ -4,6 +4,7 @@ import { loadConfig } from './config';
 import { createMailer } from './mailer';
 import { backfillEquipmentHireBills } from './projects/equipment-hires';
 import { backfillMaterialReceiptBills } from './projects/materials';
+import { backfillCashExpenseAndClaimPartyLines } from './vouchers/backfill-party-lines';
 import {
   createFileStore,
   createHealthChecks,
@@ -86,6 +87,12 @@ try {
   await backfillMaterialReceiptBills(services.db, app.log);
 } catch (error) {
   app.log.warn({ err: error }, 'Material receipt bill backfill failed');
+}
+
+try {
+  await backfillCashExpenseAndClaimPartyLines(services.db, app.log);
+} catch (error) {
+  app.log.warn({ err: error }, 'Cash expense/claim party line backfill failed');
 }
 
 try {

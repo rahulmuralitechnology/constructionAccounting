@@ -272,6 +272,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
       ),
       settled as (
         select
+          po.party_id,
           po.type,
           case
             when po.type = 'customer' and po.net_paise > 0
@@ -285,6 +286,11 @@ async function loadOwnerDashboardAgeingTotalsInTx(
           end::bigint as applied_rec,
           case
             when po.type <> 'customer' and po.net_paise < 0
+              then least(-po.net_paise, coalesce(up.amount, 0) + greatest(0, coalesce(s.liab_debit, 0)))
+            else 0
+          end::bigint as applied_pay,
+          case
+            when po.type <> 'customer' and po.net_paise < 0
               then greatest(0, (-po.net_paise) - (coalesce(up.amount, 0) + greatest(0, coalesce(s.liab_debit, 0))))
             else 0
           end::bigint as rem_pay
@@ -292,12 +298,93 @@ async function loadOwnerDashboardAgeingTotalsInTx(
         left join unalloc_rec ur on ur.party_id = po.party_id
         left join unalloc_pay up on up.party_id = po.party_id
         left join standalone s on s.party_id = po.party_id
+      ),
+      rem_pay_pool as (
+        select
+          ids.party_id,
+          greatest(
+            0,
+            coalesce(up.amount, 0)
+              + greatest(0, coalesce(s.liab_debit, 0))
+              - coalesce(op.applied_pay, 0)
+          )::bigint as pool
+        from (
+          select party_id from unalloc_pay
+          union
+          select party_id from standalone
+        ) ids
+        left join unalloc_pay up on up.party_id = ids.party_id
+        left join standalone s on s.party_id = ids.party_id
+        left join settled op on op.party_id = ids.party_id
+      ),
+      linked_exp_raw as (
+        select
+          oe.party_id,
+          oe.expense_date,
+          vl.credit_paise::bigint as credit_paise,
+          sum(vl.credit_paise::bigint) over (
+            partition by oe.party_id
+            order by oe.expense_date asc, oe.created_at asc, oe.id asc
+            rows between unbounded preceding and current row
+          ) as cum_paise
+        from office_expenses oe
+        inner join voucher_lines vl
+          on vl.voucher_id = oe.voucher_id
+          and vl.party_id = oe.party_id
+          and vl.credit_paise > 0
+        inner join ledgers l
+          on l.id = vl.ledger_id
+          and l.nature = 'liability'
+        where oe.status = 'posted'
+          and oe.party_id is not null
+          and oe.expense_date <= ${asAtDate}
+          and not exists (
+            select 1 from vouchers rv
+            where rv.reversal_of_id = oe.voucher_id
+              and rv.status = 'posted'
+          )
+      ),
+      linked_exp_settled as (
+        select
+          greatest(
+            0,
+            r.credit_paise - greatest(0, least(r.credit_paise, coalesce(p.pool, 0) - (r.cum_paise - r.credit_paise)))
+          )::bigint as rem_paise,
+          r.expense_date
+        from linked_exp_raw r
+        left join rem_pay_pool p on p.party_id = r.party_id
+      ),
+      linked_claims as (
+        select
+          vl.credit_paise::bigint as rem_paise,
+          ec.to_date as doc_date
+        from expense_claims ec
+        inner join voucher_lines vl
+          on vl.voucher_id = ec.voucher_id
+          and vl.party_id = ec.employee_id
+          and vl.credit_paise > 0
+        inner join ledgers l
+          on l.id = vl.ledger_id
+          and l.nature = 'liability'
+        where ec.status = 'posted'
+          and ec.to_date <= ${asAtDate}
+          and not exists (
+            select 1 from vouchers rv
+            where rv.reversal_of_id = ec.voucher_id
+              and rv.status = 'posted'
+          )
+      ),
+      linked_all as (
+        select rem_paise, expense_date as doc_date from linked_exp_settled where rem_paise > 0
+        union all
+        select rem_paise, doc_date from linked_claims where rem_paise > 0
       )
       select
-        coalesce(sum(rem_rec), 0)::bigint as opening_receivables_paise,
-        coalesce(sum(rem_pay), 0)::bigint as opening_payables_paise,
-        coalesce(sum(applied_rec), 0)::bigint as applied_from_receipts_paise
-      from settled
+        (select coalesce(sum(rem_rec), 0)::bigint from settled) as opening_receivables_paise,
+        (select coalesce(sum(rem_pay), 0)::bigint from settled) as opening_payables_paise,
+        (select coalesce(sum(applied_rec), 0)::bigint from settled) as applied_from_receipts_paise,
+        (select coalesce(sum(rem_paise), 0)::bigint from linked_all) as linked_payables_paise,
+        (select coalesce(sum(case when doc_date < ${asAtDate} then rem_paise else 0 end), 0)::bigint from linked_all) as linked_overdue_payables_paise
     `),
   ]);
 
@@ -308,11 +395,17 @@ async function loadOwnerDashboardAgeingTotalsInTx(
     opening_receivables_paise?: string;
     opening_payables_paise?: string;
     applied_from_receipts_paise?: string;
+    linked_payables_paise?: string;
+    linked_overdue_payables_paise?: string;
   };
 
   return {
-    payablesPaise: Number(payRow.total_paise ?? 0) + Number(openRow.opening_payables_paise ?? 0),
-    overduePayablesPaise: Number(payRow.overdue_paise ?? 0),
+    payablesPaise:
+      Number(payRow.total_paise ?? 0) +
+      Number(openRow.opening_payables_paise ?? 0) +
+      Number(openRow.linked_payables_paise ?? 0),
+    overduePayablesPaise:
+      Number(payRow.overdue_paise ?? 0) + Number(openRow.linked_overdue_payables_paise ?? 0),
     receivablesPaise:
       Number(recRow.total_paise ?? 0) + Number(openRow.opening_receivables_paise ?? 0),
     overdueReceivablesPaise: Number(recRow.overdue_paise ?? 0),

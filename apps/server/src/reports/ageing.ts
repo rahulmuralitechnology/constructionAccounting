@@ -324,6 +324,7 @@ async function loadOpeningBalanceAgeingInputsInTx(
   payables: AgeingBillInput[];
   receivables: AgeingInvoiceInput[];
   appliedFromReceiptsPaise: number;
+  remainingPayableSettlementByParty: Map<string, number>;
 }> {
   const [rows, unallocRecRes, unallocPayRes, standaloneRes] = await Promise.all([
     tx
@@ -450,6 +451,7 @@ async function loadOpeningBalanceAgeingInputsInTx(
 
   const payables: AgeingBillInput[] = [];
   const receivables: AgeingInvoiceInput[] = [];
+  const appliedOpeningByParty = new Map<string, number>();
   let appliedFromReceiptsPaise = 0;
 
   for (const row of rows) {
@@ -485,6 +487,7 @@ async function loadOpeningBalanceAgeingInputsInTx(
       const unallocPay = unallocPayByParty.get(row.partyId) ?? 0;
       const standalone = Math.max(0, standalonePayDebit.get(row.partyId) ?? 0);
       const applied = Math.min(openingPayable, unallocPay + standalone);
+      appliedOpeningByParty.set(row.partyId, applied);
       const remaining = openingPayable - applied;
       if (remaining > 0) {
         payables.push({
@@ -505,7 +508,49 @@ async function loadOpeningBalanceAgeingInputsInTx(
       }
     }
   }
-  return { payables, receivables, appliedFromReceiptsPaise };
+  const remainingPayableSettlementByParty = new Map<string, number>();
+  const settlementPartyIds = new Set<string>([
+    ...unallocPayByParty.keys(),
+    ...standalonePayDebit.keys(),
+  ]);
+  for (const pid of settlementPartyIds) {
+    const totalPool =
+      (unallocPayByParty.get(pid) ?? 0) + Math.max(0, standalonePayDebit.get(pid) ?? 0);
+    const rem = Math.max(0, totalPool - (appliedOpeningByParty.get(pid) ?? 0));
+    if (rem > 0) remainingPayableSettlementByParty.set(pid, rem);
+  }
+  return {
+    payables,
+    receivables,
+    appliedFromReceiptsPaise,
+    remainingPayableSettlementByParty,
+  };
+}
+
+/**
+ * Applies each party's remaining unallocated payment / standalone liability debit pool FIFO
+ * across liability-posted `office_expenses` (`billId` starting with `expense:`), leaving
+ * `claim:` entries untouched because claims transition to `settled` when reimbursed.
+ */
+export function applyRemainingPayableSettlements(
+  items: readonly AgeingBillInput[],
+  remainingByParty: ReadonlyMap<string, number>,
+): AgeingBillInput[] {
+  const remaining = new Map(remainingByParty);
+  const settled: AgeingBillInput[] = [];
+  for (const item of items) {
+    if (!item.billId.startsWith('expense:')) {
+      settled.push(item);
+      continue;
+    }
+    const open = Math.max(0, item.totalPaise - item.paidPaise);
+    const avail = remaining.get(item.partyId) ?? 0;
+    const applied = Math.min(open, avail);
+    if (applied > 0) remaining.set(item.partyId, avail - applied);
+    if (open - applied <= 0) continue;
+    settled.push({ ...item, paidPaise: item.paidPaise + applied });
+  }
+  return settled;
 }
 
 async function loadLinkedLiabilityPayablesInputs(
@@ -551,6 +596,11 @@ async function loadLinkedLiabilityPayablesInputs(
           projectId ? eq(officeExpenses.projectId, projectId) : undefined,
           partyId ? eq(officeExpenses.partyId, partyId) : undefined,
         ),
+      )
+      .orderBy(
+        asc(officeExpenses.expenseDate),
+        asc(officeExpenses.createdAt),
+        asc(officeExpenses.id),
       ),
     tx
       .select({
@@ -690,13 +740,19 @@ export async function loadAgeingReportInTx(
             payables: [] as AgeingBillInput[],
             receivables: [] as AgeingInvoiceInput[],
             appliedFromReceiptsPaise: 0,
+            remainingPayableSettlementByParty: new Map<string, number>(),
           })
         : loadOpeningBalanceAgeingInputsInTx(tx, asAt, partyId),
     ]);
 
+  const settledLinkedPayables = applyRemainingPayableSettlements(
+    linkedPayables,
+    openingInputs.remainingPayableSettlementByParty,
+  );
+
   const filter = { projectId: projectId ?? null, partyId: partyId ?? null };
   const payables = buildPayablesAgeing(
-    [...billInputs, ...linkedPayables, ...openingInputs.payables],
+    [...billInputs, ...settledLinkedPayables, ...openingInputs.payables],
     asAt,
     filter,
   );

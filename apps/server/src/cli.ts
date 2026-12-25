@@ -10,6 +10,7 @@ import { createMailer } from './mailer';
 import { recordBackupRunInDb } from './operations/backups';
 import { backfillEquipmentHireBills } from './projects/equipment-hires';
 import { backfillMaterialReceiptBills } from './projects/materials';
+import { backfillCashExpenseAndClaimPartyLines } from './vouchers/backfill-party-lines';
 import { createServices } from './services';
 
 const USAGE = `Usage:
@@ -21,6 +22,7 @@ const USAGE = `Usage:
   node dist/cli.js record-backup --json-stdin
   node dist/cli.js backfill-equipment-hire-bills
   node dist/cli.js backfill-material-receipt-bills
+  node dist/cli.js backfill-cash-party-lines
 
 create-user reads the password from standard input so it never appears in shell history;
 --owner makes the user the group owner, who manages companies.
@@ -41,6 +43,7 @@ const COMMANDS = [
   'record-backup',
   'backfill-equipment-hire-bills',
   'backfill-material-receipt-bills',
+  'backfill-cash-party-lines',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 
@@ -77,6 +80,7 @@ if (
   command !== 'record-backup' &&
   command !== 'backfill-equipment-hire-bills' &&
   command !== 'backfill-material-receipt-bills' &&
+  command !== 'backfill-cash-party-lines' &&
   !email
 ) {
   fail(USAGE);
@@ -226,6 +230,14 @@ try {
     });
     console.log(
       `Backfill complete: checked=${result.checked}, created=${result.created}, skipped=${result.skipped}, failed=${result.failed}.`,
+    );
+  } else if (command === 'backfill-cash-party-lines') {
+    const result = await backfillCashExpenseAndClaimPartyLines(services.db, {
+      info: (obj, msg) => console.log(msg, obj),
+      warn: (obj, msg) => console.warn(msg, obj),
+    });
+    console.log(
+      `Backfill complete: companies=${result.companiesProcessed}, expenseLines=${result.expenseLinesUpdated}, claimLines=${result.claimLinesUpdated}.`,
     );
   } else if (command === 'create-user') await createUser(email!);
   else if (command === 'force-password-reset') await forcePasswordReset(email!);
