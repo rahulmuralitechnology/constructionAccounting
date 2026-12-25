@@ -40,10 +40,11 @@ import {
   assertAttendanceNotPeriodLockedInTx,
   assertBilledInvoiceNotPeriodLockedInTx,
 } from './period-lock';
-import { ensureDefaultExpenseLedgerInTx } from '../chart/chart';
+import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
-import { createDraftBillInTx } from '../bills/routes';
+import { BillError, createDraftBillInTx, postBillInTx } from '../bills/routes';
+import { PostingError } from '../vouchers/routes';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -565,10 +566,42 @@ export async function toggleAttendanceBillableInTx(
   return detail!;
 }
 
+async function maybePostLabourBillInTx(
+  tx: Transaction,
+  companyId: string,
+  bill: Bill,
+  actor: AuthUser,
+  autoPost: boolean,
+): Promise<Bill> {
+  if (!autoPost) return bill;
+  try {
+    const payableLedger = await ensureStarterLedgerInTx(tx, companyId, 'Trade Payables');
+    return await postBillInTx(
+      tx,
+      companyId,
+      bill.id,
+      {
+        payableLedgerId: payableLedger.id,
+        taxLedgerId: null,
+        tdsLedgerId: null,
+      },
+      actor,
+      { number: '' },
+      { system: true },
+    );
+  } catch (error) {
+    if (error instanceof BillError) throw new AttendanceError(error.status, error.body);
+    if (error instanceof PostingError) {
+      throw new AttendanceError(error.status, { code: error.code, message: error.message });
+    }
+    throw error;
+  }
+}
+
 /**
- * Creates a draft labour contractor bill from unbilled attendance (F5.04). Quantities
- * are man-days at the agreed rate, charged to Labour Charges with cost category `labour`; the
- * attendance is then linked to the bill so it cannot be billed again.
+ * Creates a draft (or auto-posted) labour contractor bill from unbilled attendance (F5.04).
+ * Quantities are man-days at the agreed rate, charged to Labour Charges with cost category
+ * `labour`; the attendance is then linked to the bill so it cannot be billed again.
  */
 export async function createLabourBillInTx(
   tx: Transaction,
@@ -578,6 +611,7 @@ export async function createLabourBillInTx(
   rawBody: unknown,
 ) {
   const body = (rawBody ?? {}) as Record<string, unknown>;
+  const autoPost = Boolean(body.autoPost);
   const request = {
     contractorId: String(body.contractorId ?? ''),
     attendanceIds: Array.isArray(body.attendanceIds)
@@ -693,9 +727,9 @@ export async function createLabourBillInTx(
       entityId: project.id,
       action: 'edit',
       actor,
-      summary: `Billed ${selected.length} attendance entries (${days} man-days) on labour bill ${bill.supplierInvoiceNumber}.`,
+      summary: `Billed ${selected.length} attendance entries (${days} man-days) on labour bill ${bill.supplierInvoiceNumber}${autoPost ? ' (auto-posted)' : ''}.`,
     });
-    return bill;
+    return await maybePostLabourBillInTx(tx, company.id, bill, actor, autoPost);
   } catch (error) {
     if (error instanceof AttendanceError) throw error;
     const body = (error as { body?: ApiErrorBody; status?: number }).body;
@@ -761,6 +795,7 @@ export async function createAttendanceWithBillsInTx(
   }
 
   const body = (rawBody ?? {}) as Partial<AttendanceWithBillsRequest>;
+  const autoPost = Boolean(body.autoPost);
   const rawEntries: unknown[] = Array.isArray(body.entries) ? body.entries : [];
   const request: AttendanceWithBillsRequest = {
     entries: rawEntries.map((item) => {
@@ -999,7 +1034,7 @@ export async function createAttendanceWithBillsInTx(
           })
           .where(eq(labourAttendance.id, link.attendanceId));
       }
-      createdBills.push(bill);
+      createdBills.push(await maybePostLabourBillInTx(tx, company.id, bill, actor, autoPost));
     }
   } catch (error) {
     if (error instanceof AttendanceError) throw error;

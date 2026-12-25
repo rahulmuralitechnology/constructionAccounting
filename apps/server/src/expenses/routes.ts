@@ -1425,6 +1425,53 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
     }),
   );
 
+  app.delete(
+    '/c/:companyId/expense-categories/:categoryId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = categoryParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(CATEGORY_NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const deleted = await withCompany(db, companyId, async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(expenseCategories)
+            .where(eq(expenseCategories.id, params.data.categoryId))
+            .for('update');
+          if (!current) return null;
+          try {
+            await tx.delete(expenseCategories).where(eq(expenseCategories.id, current.id));
+          } catch (err) {
+            const pgCode =
+              (err as { code?: string; cause?: { code?: string } })?.code ??
+              (err as { cause?: { code?: string } })?.cause?.code;
+            if (pgCode === '23503') {
+              throw new ExpenseError(409, {
+                code: 'CONFLICT',
+                message: 'This expense category is already used by expenses and cannot be deleted.',
+              });
+            }
+            throw err;
+          }
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'expense_category',
+            entityId: current.id,
+            action: 'delete',
+            actor,
+            summary: `Deleted expense category ${current.name}`,
+          });
+          return { deleted: true as const, id: current.id };
+        });
+        return deleted ?? reply.code(404).send(CATEGORY_NOT_FOUND);
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
   app.get('/c/:companyId/expenses', allowed('view'), async (request, reply) => {
     const parsedQuery = listQuery.safeParse(request.query);
     if (!parsedQuery.success) {

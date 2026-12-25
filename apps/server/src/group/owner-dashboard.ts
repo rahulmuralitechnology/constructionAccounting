@@ -114,7 +114,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
         left join debited d on d.bill_id = b.id
         left join netted n on n.bill_id = b.id
         left join released r on r.bill_id = b.id
-        where b.status = 'posted' and b.invoice_date <= ${asAtDate}
+        where b.status = 'posted' and b.invoice_date <= ${asAtDate} and (b.voucher_id is null or not exists (select 1 from vouchers rv where rv.reversal_of_id = b.voucher_id and rv.status = 'posted'))
       )
       select
         coalesce(sum(outstanding), 0)::bigint as total_paise,
@@ -165,7 +165,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
         left join credited cn on cn.invoice_id = i.id
         left join released rl on rl.invoice_id = i.id
         left join netted nt on nt.invoice_id = i.id
-        where i.status = 'posted' and i.invoice_date <= ${asAtDate}
+        where i.status = 'posted' and i.invoice_date <= ${asAtDate} and (i.voucher_id is null or not exists (select 1 from vouchers rv where rv.reversal_of_id = i.voucher_id and rv.status = 'posted'))
       )
       select
         coalesce(sum(outstanding), 0)::bigint as total_paise,
@@ -186,6 +186,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
       from customer_receipts cr
       left join allocated a on a.receipt_id = cr.id
       where cr.receipt_date <= ${asAtDate}
+        and not exists (select 1 from vouchers rv where rv.reversal_of_id = cr.voucher_id and rv.status = 'posted')
     `),
     tx.execute(sql`
       with party_openings as (
@@ -224,6 +225,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
         from customer_receipts cr
         left join rec_alloc a on a.receipt_id = cr.id
         where cr.receipt_date <= ${asAtDate}
+          and not exists (select 1 from vouchers rv where rv.reversal_of_id = cr.voucher_id and rv.status = 'posted')
         group by cr.party_id
       ),
       pay_alloc as (
@@ -240,6 +242,7 @@ async function loadOwnerDashboardAgeingTotalsInTx(
         from supplier_payments sp
         left join pay_alloc a on a.payment_id = sp.id
         where sp.payment_date <= ${asAtDate}
+          and not exists (select 1 from vouchers rv where rv.reversal_of_id = sp.voucher_id and rv.status = 'posted')
         group by sp.party_id
       ),
       standalone as (

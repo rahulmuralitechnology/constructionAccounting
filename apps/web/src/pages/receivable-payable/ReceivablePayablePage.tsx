@@ -49,6 +49,7 @@ import {
   type ReceivablePayableTab,
 } from '@ledgerworks/domain';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
+import { listParties } from '../../api';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
 import { ReceivablePayablePrintDialog } from './ReceivablePayablePrintDialog';
@@ -108,6 +109,7 @@ export function ReceivablePayablePage() {
   const [receivableSearch, setReceivableSearch] = useState('');
   const [receivableFromDate, setReceivableFromDate] = useState<Dayjs | null>(null);
   const [receivableToDate, setReceivableToDate] = useState<Dayjs | null>(null);
+  const [asAtParties, setAsAtParties] = useState<Party[] | null>(null);
   const [receivableMode, setReceivableMode] = useState<BalanceFilterMode>('with_balance');
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
 
@@ -139,7 +141,7 @@ export function ReceivablePayablePage() {
   const summary = useMemo(
     () =>
       buildReceivablePayableSummary({
-        parties,
+        parties: asAtParties ?? parties,
         invoices,
         payables,
         payableClaims,
@@ -153,6 +155,7 @@ export function ReceivablePayablePage() {
           : { from: parsedPayableFrom.iso, to: parsedPayableTo.iso },
       }),
     [
+      asAtParties,
       parties,
       invoices,
       payables,
@@ -736,7 +739,17 @@ export function ReceivablePayablePage() {
                   <DatePicker
                     label="To Date"
                     value={receivableToDate}
-                    onChange={setReceivableToDate}
+                    onChange={(next) => {
+                      setReceivableToDate(next);
+                      const resolved = resolvePickerIso(next);
+                      if (resolved.valid && resolved.iso) {
+                        void listParties(company.id, { asAt: resolved.iso })
+                          .then(setAsAtParties)
+                          .catch(() => undefined);
+                      } else if (next === null) {
+                        setAsAtParties(null);
+                      }
+                    }}
                     format="DD/MM/YYYY"
                     minDate={receivableFromDate?.isValid() ? receivableFromDate : undefined}
                     slotProps={{
@@ -853,7 +866,17 @@ export function ReceivablePayablePage() {
                   <DatePicker
                     label="To Date"
                     value={payableToDate}
-                    onChange={setPayableToDate}
+                    onChange={(next) => {
+                      setPayableToDate(next);
+                      const resolved = resolvePickerIso(next);
+                      if (resolved.valid && resolved.iso) {
+                        void listParties(company.id, { asAt: resolved.iso })
+                          .then(setAsAtParties)
+                          .catch(() => undefined);
+                      } else if (next === null) {
+                        setAsAtParties(null);
+                      }
+                    }}
                     format="DD/MM/YYYY"
                     minDate={payableFromDate?.isValid() ? payableFromDate : undefined}
                     slotProps={{

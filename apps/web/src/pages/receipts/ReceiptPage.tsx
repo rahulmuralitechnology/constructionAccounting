@@ -24,6 +24,12 @@ import TableFooter from '@mui/material/TableFooter';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Dialog from '@mui/material/Dialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import {
@@ -42,6 +48,8 @@ import {
   deleteReceiptAttachment,
   getReceiptAttachmentContent,
   uploadReceiptAttachment,
+  deleteReceipt,
+  ApiError,
 } from '../../api';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AllocateReceiptDialog } from './AllocateReceiptDialog';
@@ -77,6 +85,22 @@ export function ReceiptPage() {
   const { company, receipt, history, attachments } = useLoaderData() as ReceiptData;
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleConfirmDelete() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteReceipt(company.id, receipt.id);
+      navigate(`/c/${company.id}/receipts`, { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete this entry.');
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const location = useLocation();
   const locationState = location.state as { notice?: string; warnings?: string[] } | null;
   const [notice, setNotice] = useState<string | null>(locationState?.notice ?? null);
@@ -120,6 +144,7 @@ export function ReceiptPage() {
               </Stack>
               <PageHelpLine />
             </Box>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             {receipt.unallocatedPaise > 0 && can(company.role, 'accounting', 'post') && (
               <Button
                 variant="contained"
@@ -130,6 +155,18 @@ export function ReceiptPage() {
                 Allocate receipt
               </Button>
             )}
+            {can(company.role, 'accounting', 'edit') && (
+              <Button
+                variant="outlined"
+                color="error"
+                startIcon={<DeleteOutlineIcon />}
+                disabled={deleting}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                Delete
+              </Button>
+            )}
+          </Stack>
           </Stack>
         </Box>
 
@@ -150,6 +187,7 @@ export function ReceiptPage() {
           />
         )}
 
+        {deleteError && <Alert severity="error">{deleteError}</Alert>}
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
             <Detail label="Client">{receipt.partyName}</Detail>
@@ -276,6 +314,28 @@ export function ReceiptPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+      >
+        <DialogTitle>Delete customer receipt?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>This permanently removes this receipt, releases any invoice allocations, and deletes its linked accounting voucher (if the period is open and not bank-reconciled).</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleConfirmDelete()}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 }

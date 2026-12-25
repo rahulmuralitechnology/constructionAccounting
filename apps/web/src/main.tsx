@@ -558,6 +558,9 @@ async function officeExpenseFormData(
     expenseLedgers: ledgers.filter(
       (ledger) => ledger.nature === 'expense' || ledger.id === sourceExpense?.expenseLedgerId,
     ),
+    settlementLedgers: ledgers.filter(
+      (ledger) => ledger.nature === 'asset' || ledger.nature === 'liability',
+    ),
     parties: parties.filter(
       (party) =>
         party.active || party.id === sourceExpense?.partyId || party.id === sourceExpense?.clientId,
@@ -608,6 +611,9 @@ async function claimFormData(companyId: string, claimId: string | null): Promise
     policies,
     expenseLedgers: ledgers.filter(
       (ledger) => ledger.nature === 'expense' || draftLedgerIds.has(ledger.id),
+    ),
+    settlementLedgers: ledgers.filter(
+      (ledger) => ledger.nature === 'asset' || ledger.nature === 'liability',
     ),
     departments: dimensionValues.filter(
       (value) => value.kind === 'department' && (value.active || value.id === draft?.departmentId),

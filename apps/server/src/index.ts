@@ -2,6 +2,8 @@ import { buildApp } from './app';
 import { deriveMfaKey } from './auth/mfa';
 import { loadConfig } from './config';
 import { createMailer } from './mailer';
+import { backfillEquipmentHireBills } from './projects/equipment-hires';
+import { backfillMaterialReceiptBills } from './projects/materials';
 import {
   createFileStore,
   createHealthChecks,
@@ -72,6 +74,18 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     app.log.info({ signal }, 'Shutting down');
     void app.close().then(() => process.exit(0));
   });
+}
+
+try {
+  await backfillEquipmentHireBills(services.db, app.log);
+} catch (error) {
+  app.log.warn({ err: error }, 'Equipment hire bill backfill failed');
+}
+
+try {
+  await backfillMaterialReceiptBills(services.db, app.log);
+} catch (error) {
+  app.log.warn({ err: error }, 'Material receipt bill backfill failed');
 }
 
 try {

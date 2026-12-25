@@ -31,6 +31,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
@@ -54,7 +55,7 @@ import {
   type PaymentMode,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import { ApiError, recordEmployeeAdvanceReturn } from '../../api';
+import { ApiError, recordEmployeeAdvanceReturn, deleteEmployeeAdvance } from '../../api';
 import { ensureDefaultLedgers } from '../../api';
 import {
   isCashOrBankLedger,
@@ -114,6 +115,22 @@ export function EmployeeAdvancePage() {
   const revalidator = useRevalidator();
   const location = useLocation();
   const [recordingReturn, setRecordingReturn] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleConfirmDelete() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteEmployeeAdvance(company.id, advance.id);
+      navigate(`/c/${company.id}/employee-advances`, { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete this advance.');
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
@@ -179,19 +196,35 @@ export function EmployeeAdvancePage() {
               <PageHelpLine />
             </Box>
 
-            {advance.outstandingPaise > 0 && can(company.role, 'accounting', 'post') && (
-              <Button
-                variant="contained"
-                startIcon={<KeyboardReturnIcon />}
-                disabled={Boolean(syncStatus?.offline) || isOfflinePostingBlocked}
-                onClick={() => setRecordingReturn(true)}
-              >
-                Record return
-              </Button>
-            )}
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+              {advance.outstandingPaise > 0 && can(company.role, 'accounting', 'post') && (
+                <Button
+                  variant="contained"
+                  startIcon={<KeyboardReturnIcon />}
+                  disabled={Boolean(syncStatus?.offline) || isOfflinePostingBlocked}
+                  onClick={() => setRecordingReturn(true)}
+                >
+                  Record return
+                </Button>
+              )}
+              {advance.settledPaise === 0 &&
+                advance.returns.length === 0 &&
+                can(company.role, 'accounting', 'edit') && (
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={deleting || Boolean(syncStatus?.offline) || isOfflinePostingBlocked}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete
+                  </Button>
+                )}
+            </Stack>
           </Stack>
         </Box>
 
+        {deleteError && <Alert severity="error">{deleteError}</Alert>}
         <DocumentFlowStepper
           steps={ADVANCE_LIFECYCLE_STEPS}
           activeStep={advanceSettled ? 2 : 1}
@@ -366,6 +399,31 @@ export function EmployeeAdvancePage() {
         />
       )}
 
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+      >
+        <DialogTitle>Delete employee advance {advance.advanceNumber}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Permanently removes this unsettled employee advance and its linked voucher.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleConfirmDelete()}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar
         open={Boolean(notice)}
         autoHideDuration={4000}
@@ -407,7 +465,7 @@ function RecordAdvanceReturnDialog({
   async function saveReturn() {
     setBusy(true);
     setErrors({});
-    let targetLedger: Ledger | null = null;
+    let targetLedger: Ledger | null;
     try {
       const preferred =
         mode === advance.mode

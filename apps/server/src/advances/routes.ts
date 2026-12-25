@@ -52,6 +52,7 @@ import { listAudit, recordAudit } from '../audit/audit';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
 export interface AdvanceRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -734,6 +735,56 @@ export function registerAdvanceRoutes(app: FastifyInstance, options: AdvanceRout
           return reply.code(409).send({
             code: 'DUPLICATE_VOUCHER_NUMBER',
             message: `Voucher number ${attempt.number} is already used. Change the next number in Voucher numbering, then record the return again.`,
+          } satisfies ApiErrorBody);
+        }
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/employee-advances/:advanceId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = advanceParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const deleted = await withCompany(db, companyId, async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(employeeAdvances)
+            .where(eq(employeeAdvances.id, params.data.advanceId))
+            .for('update');
+          if (!current) return null;
+          const loaded = await loadEmployeeAdvance(tx, current.id);
+          if (loaded && (loaded.settledPaise > 0 || loaded.returns.length > 0)) {
+            throw new LinkedVoucherDeleteError(
+              409,
+              'CONFLICT',
+              'This advance already has settlements or returns recorded and cannot be deleted.',
+            );
+          }
+          await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+          await tx.delete(employeeAdvances).where(eq(employeeAdvances.id, current.id));
+          await deleteLinkedVoucherInTx(tx, current.voucherId);
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'employee_advance',
+            entityId: current.id,
+            action: 'delete',
+            actor,
+            summary: `Deleted employee advance ${current.advanceNumber} (${formatPaise(current.amountPaise)})`,
+          });
+          return { deleted: true as const, id: current.id };
+        });
+        return deleted ?? reply.code(404).send(NOT_FOUND);
+      } catch (error) {
+        if (error instanceof LinkedVoucherDeleteError) {
+          return reply.code(error.status).send({
+            code: error.code,
+            message: error.message,
           } satisfies ApiErrorBody);
         }
         return fail(reply, error);

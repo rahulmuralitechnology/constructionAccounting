@@ -190,6 +190,7 @@ export interface LabourBillRequest {
   invoiceDate: string;
   dueDate: string;
   ledgerId?: string;
+  autoPost?: boolean;
 }
 
 /** Validates a request to bill attendance against what is still unbilled for the contractor. */
@@ -243,6 +244,7 @@ export interface AttendanceWithBillsRequest {
   supplierInvoiceNumber?: string;
   invoiceDate: string;
   dueDate: string;
+  autoPost?: boolean;
 }
 
 export interface AttendanceWithBillsResponse {

@@ -114,6 +114,8 @@ export type PartyFieldErrors = Partial<Record<PartyField, string>>;
 export interface PartyOpeningBalanceInput {
   openingBalancePaise?: number;
   openingBalanceType?: OpeningBalanceType;
+  /** Optional posting date (YYYY-MM-DD) for the opening balance journal; defaults to earliest open FY start. */
+  openingBalanceDate?: string;
 }
 
 export type PartyCreateInput = PartyInput & PartyOpeningBalanceInput;

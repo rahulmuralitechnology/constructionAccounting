@@ -33,6 +33,7 @@ import {
   type PermissionAction,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
+import { isNotReversedVoucher } from '../vouchers/reversals';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 
 export interface ChequeRegisterRouteOptions {
@@ -108,7 +109,7 @@ export async function loadCompanyChequeEntriesInTx(
       .from(supplierPayments)
       .innerJoin(parties, eq(parties.id, supplierPayments.partyId))
       .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
-      .where(eq(supplierPayments.mode, 'cheque')),
+      .where(and(eq(supplierPayments.mode, 'cheque'), isNotReversedVoucher(supplierPayments.voucherId))),
     tx
       .select({
         receipt: customerReceipts,
@@ -119,7 +120,7 @@ export async function loadCompanyChequeEntriesInTx(
       .from(customerReceipts)
       .innerJoin(parties, eq(parties.id, customerReceipts.partyId))
       .innerJoin(vouchers, eq(vouchers.id, customerReceipts.voucherId))
-      .where(eq(customerReceipts.mode, 'cheque')),
+      .where(and(eq(customerReceipts.mode, 'cheque'), isNotReversedVoucher(customerReceipts.voucherId))),
     tx
       .select({
         transfer: accountTransfers,
@@ -132,7 +133,7 @@ export async function loadCompanyChequeEntriesInTx(
       .innerJoin(fromAccountAlias, eq(fromAccountAlias.id, accountTransfers.fromAccountId))
       .innerJoin(toAccountAlias, eq(toAccountAlias.id, accountTransfers.toAccountId))
       .innerJoin(vouchers, eq(vouchers.id, accountTransfers.voucherId))
-      .where(eq(accountTransfers.mode, 'cheque')),
+      .where(and(eq(accountTransfers.mode, 'cheque'), isNotReversedVoucher(accountTransfers.voucherId))),
     tx
       .select({
         advance: employeeAdvances,

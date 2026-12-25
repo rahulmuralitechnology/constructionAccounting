@@ -262,7 +262,7 @@ function LabourBillForm({
   const otGross = attendanceOtAmountPaise(totalOtHoursCenti, otRatePaise);
   const gross = baseGross + otGross;
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>, autoPost = false) {
     event.preventDefault();
     const request = {
       contractorId,
@@ -284,6 +284,7 @@ function LabourBillForm({
       const bill = await createLabourBill(companyId, project.id, {
         ...request,
         ...(ledgerId ? { ledgerId } : {}),
+        autoPost,
       });
       if (files.length > 0) {
         for (const file of files) {
@@ -304,7 +305,11 @@ function LabourBillForm({
       }
       onClose();
       navigate(`/c/${companyId}/bills/${bill.id}`, {
-        state: { notice: `Draft contractor bill created from ${chosen.length} attendance entries.` },
+        state: {
+          notice: autoPost
+            ? `Contractor bill posted from ${chosen.length} attendance entries.`
+            : `Draft contractor bill created from ${chosen.length} attendance entries.`,
+        },
       });
     } catch (caught) {
       setErrors(
@@ -526,8 +531,16 @@ function LabourBillForm({
         <Button onClick={onClose} disabled={saving}>
           Cancel
         </Button>
-        <Button type="submit" variant="contained" disabled={saving || billable.length === 0}>
+        <Button type="submit" variant="outlined" disabled={saving || billable.length === 0}>
           Create bill
+        </Button>
+        <Button
+          type="button"
+          variant="contained"
+          disabled={saving || billable.length === 0}
+          onClick={(event) => void handleSubmit(event as unknown as FormEvent<HTMLFormElement>, true)}
+        >
+          Create &amp; post bill
         </Button>
       </DialogActions>
       <CameraCaptureDialog
@@ -583,6 +596,7 @@ export function AttendanceSection({
   const [savingBatch, setSavingBatch] = useState(false);
 
   const [createBillNow, setCreateBillNow] = useState(false);
+  const [postBillsImmediately, setPostBillsImmediately] = useState(true);
   const [billDate, setBillDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [dueDate, setDueDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [defaultBillNumber, setDefaultBillNumber] = useState('');
@@ -973,6 +987,7 @@ export function AttendanceSection({
           supplierInvoiceNumber: defaultBillNumber.trim(),
           invoiceDate: billIso,
           dueDate: dueIso,
+          autoPost: postBillsImmediately,
         });
 
         let attachFailed = 0;
@@ -1478,6 +1493,17 @@ export function AttendanceSection({
                         Total: {formatPaise(totalBillPaise)}
                       </Typography>
                     </Stack>
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={postBillsImmediately}
+                          disabled={savingBatch}
+                          onChange={(event) => setPostBillsImmediately(event.target.checked)}
+                        />
+                      }
+                      label="Post bills immediately (update party ledger)"
+                    />
                     <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                       <DatePicker
                         label="Bill date"

@@ -532,7 +532,8 @@ export function officeExpenseVoucherNarration(
 
 /**
  * Balanced voucher lines for posting a draft office expense:
- * - Debits `expenseLedgerId` for `amountPaise` with optional department/project/site dimensions.
+ * - Debits `expenseLedgerId` for `amountPaise` with optional department/project/site dimensions
+ *   (and tags `partyId` on Cash/Bank-paid expenses so they appear in the party's ledger).
  * - Debits `taxLedgerId` for `taxPaise` when GST applies.
  * - Credits `paidFromLedgerId` for `totalPaise` (tagging `partyId` when settled against a liability ledger).
  */
@@ -562,6 +563,7 @@ export function officeExpensePostingLines(
       debitPaise: expense.amountPaise,
       creditPaise: 0,
       ...(Object.keys(dimensions).length > 0 ? { dimensions } : {}),
+      ...(settlementNature !== 'liability' && expense.partyId ? { partyId: expense.partyId } : {}),
     },
   ];
 

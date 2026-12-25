@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { billWithheldPaise } from '../bills/withheld';
-import { and, asc, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   billLines,
@@ -8,7 +8,10 @@ import {
   creditNotes,
   customerReceipts,
   debitNotes,
+  expenseClaims,
   invoices,
+  ledgers,
+  officeExpenses,
   parties,
   partyNettings,
   paymentAllocations,
@@ -36,6 +39,7 @@ import {
 } from '@ledgerworks/domain';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import type { ReportRouteOptions } from './trial-balance';
+import { isNotReversedVoucher } from '../vouchers/reversals';
 
 const query = z.object({
   asAt: z
@@ -61,6 +65,7 @@ async function loadPayablesInputs(
 ): Promise<AgeingBillInput[]> {
   const billWhere = and(
     eq(bills.status, 'posted'),
+    isNotReversedVoucher(bills.voucherId),
     lte(bills.invoiceDate, asAt),
     partyId ? eq(bills.partyId, partyId) : undefined,
   );
@@ -172,6 +177,7 @@ async function loadReceivablesInputs(
 ): Promise<AgeingInvoiceInput[]> {
   const invoiceWhere = and(
     eq(invoices.status, 'posted'),
+    isNotReversedVoucher(invoices.voucherId),
     lte(invoices.invoiceDate, asAt),
     projectId ? eq(invoices.projectId, projectId) : undefined,
     partyId ? eq(invoices.partyId, partyId) : undefined,
@@ -275,6 +281,7 @@ async function loadUnallocatedReceiptsPaise(
 ): Promise<number> {
   const receiptWhere = and(
     lte(customerReceipts.receiptDate, asAt),
+    isNotReversedVoucher(customerReceipts.voucherId),
     partyId ? eq(customerReceipts.partyId, partyId) : undefined,
   );
   const receipts = await tx
@@ -356,6 +363,7 @@ async function loadOpeningBalanceAgeingInputsInTx(
       from customer_receipts cr
       left join alloc a on a.receipt_id = cr.id
       where cr.receipt_date <= ${asAt}
+        and not exists (select 1 from vouchers rv where rv.reversal_of_id = cr.voucher_id and rv.status = 'posted')
       group by cr.party_id
     `),
     tx.execute(sql`
@@ -372,6 +380,7 @@ async function loadOpeningBalanceAgeingInputsInTx(
       from supplier_payments sp
       left join alloc a on a.payment_id = sp.id
       where sp.payment_date <= ${asAt}
+        and not exists (select 1 from vouchers rv where rv.reversal_of_id = sp.voucher_id and rv.status = 'posted')
       group by sp.party_id
     `),
     tx.execute(sql`
@@ -499,6 +508,147 @@ async function loadOpeningBalanceAgeingInputsInTx(
   return { payables, receivables, appliedFromReceiptsPaise };
 }
 
+async function loadLinkedLiabilityPayablesInputs(
+  tx: Transaction,
+  asAt: string,
+  projectId: string | undefined,
+  partyId: string | undefined,
+  projectLabels: ReadonlyMap<string, string>,
+): Promise<AgeingBillInput[]> {
+  const [expenseRows, claimRows] = await Promise.all([
+    tx
+      .select({
+        id: officeExpenses.id,
+        expenseNumber: officeExpenses.expenseNumber,
+        expenseDate: officeExpenses.expenseDate,
+        partyId: officeExpenses.partyId,
+        partyCode: parties.code,
+        partyName: parties.name,
+        partyType: parties.type,
+        projectId: officeExpenses.projectId,
+        creditPaise: voucherLines.creditPaise,
+      })
+      .from(officeExpenses)
+      .innerJoin(parties, eq(parties.id, officeExpenses.partyId))
+      .innerJoin(
+        voucherLines,
+        and(
+          eq(voucherLines.voucherId, officeExpenses.voucherId),
+          eq(voucherLines.partyId, officeExpenses.partyId),
+          gt(voucherLines.creditPaise, 0),
+        ),
+      )
+      .innerJoin(
+        ledgers,
+        and(eq(ledgers.id, voucherLines.ledgerId), eq(ledgers.nature, 'liability')),
+      )
+      .where(
+        and(
+          eq(officeExpenses.status, 'posted'),
+          isNotNull(officeExpenses.partyId),
+          lte(officeExpenses.expenseDate, asAt),
+          isNotReversedVoucher(officeExpenses.voucherId),
+          projectId ? eq(officeExpenses.projectId, projectId) : undefined,
+          partyId ? eq(officeExpenses.partyId, partyId) : undefined,
+        ),
+      ),
+    tx
+      .select({
+        id: expenseClaims.id,
+        claimNumber: expenseClaims.claimNumber,
+        toDate: expenseClaims.toDate,
+        employeeId: expenseClaims.employeeId,
+        partyCode: parties.code,
+        partyName: parties.name,
+        partyType: parties.type,
+        projectId: expenseClaims.projectId,
+        creditPaise: voucherLines.creditPaise,
+      })
+      .from(expenseClaims)
+      .innerJoin(parties, eq(parties.id, expenseClaims.employeeId))
+      .innerJoin(
+        voucherLines,
+        and(
+          eq(voucherLines.voucherId, expenseClaims.voucherId),
+          eq(voucherLines.partyId, expenseClaims.employeeId),
+          gt(voucherLines.creditPaise, 0),
+        ),
+      )
+      .innerJoin(
+        ledgers,
+        and(eq(ledgers.id, voucherLines.ledgerId), eq(ledgers.nature, 'liability')),
+      )
+      .where(
+        and(
+          eq(expenseClaims.status, 'posted'),
+          lte(expenseClaims.toDate, asAt),
+          isNotReversedVoucher(expenseClaims.voucherId),
+          projectId ? eq(expenseClaims.projectId, projectId) : undefined,
+          partyId ? eq(expenseClaims.employeeId, partyId) : undefined,
+        ),
+      ),
+  ]);
+
+  const result: AgeingBillInput[] = [];
+  for (const row of expenseRows) {
+    if (!row.partyId || row.creditPaise <= 0) continue;
+    result.push({
+      billId: `expense:${row.id}`,
+      partyId: row.partyId,
+      partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+      partyType: row.partyType,
+      supplierInvoiceNumber: row.expenseNumber,
+      invoiceDate: row.expenseDate,
+      dueDate: row.expenseDate,
+      totalPaise: row.creditPaise,
+      tdsPaise: 0,
+      paidPaise: 0,
+      debitNotePaise: 0,
+      nettedPaise: 0,
+      lines: row.projectId
+        ? [
+            {
+              lineNo: 1,
+              amountPaise: row.creditPaise,
+              taxPaise: 0,
+              projectId: row.projectId,
+              projectLabel: projectLabels.get(row.projectId) ?? null,
+            },
+          ]
+        : [],
+    });
+  }
+  for (const row of claimRows) {
+    if (row.creditPaise <= 0) continue;
+    result.push({
+      billId: `claim:${row.id}`,
+      partyId: row.employeeId,
+      partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+      partyType: row.partyType,
+      supplierInvoiceNumber: row.claimNumber,
+      invoiceDate: row.toDate,
+      dueDate: row.toDate,
+      totalPaise: row.creditPaise,
+      tdsPaise: 0,
+      paidPaise: 0,
+      debitNotePaise: 0,
+      nettedPaise: 0,
+      lines: row.projectId
+        ? [
+            {
+              lineNo: 1,
+              amountPaise: row.creditPaise,
+              taxPaise: 0,
+              projectId: row.projectId,
+              projectLabel: projectLabels.get(row.projectId) ?? null,
+            },
+          ]
+        : [],
+    });
+  }
+  return result;
+}
+
 export async function loadAgeingReportInTx(
   tx: Transaction,
   options: {
@@ -529,21 +679,27 @@ export async function loadAgeingReportInTx(
     }
   }
 
-  const [billInputs, invoiceInputs, unallocatedReceiptsPaise, openingInputs] = await Promise.all([
-    loadPayablesInputs(tx, asAt, partyId, projectLabels),
-    loadReceivablesInputs(tx, asAt, projectId, partyId, projectLabels),
-    projectId ? Promise.resolve(0) : loadUnallocatedReceiptsPaise(tx, asAt, partyId),
-    projectId
-      ? Promise.resolve({
-          payables: [] as AgeingBillInput[],
-          receivables: [] as AgeingInvoiceInput[],
-          appliedFromReceiptsPaise: 0,
-        })
-      : loadOpeningBalanceAgeingInputsInTx(tx, asAt, partyId),
-  ]);
+  const [billInputs, linkedPayables, invoiceInputs, unallocatedReceiptsPaise, openingInputs] =
+    await Promise.all([
+      loadPayablesInputs(tx, asAt, partyId, projectLabels),
+      loadLinkedLiabilityPayablesInputs(tx, asAt, projectId, partyId, projectLabels),
+      loadReceivablesInputs(tx, asAt, projectId, partyId, projectLabels),
+      projectId ? Promise.resolve(0) : loadUnallocatedReceiptsPaise(tx, asAt, partyId),
+      projectId
+        ? Promise.resolve({
+            payables: [] as AgeingBillInput[],
+            receivables: [] as AgeingInvoiceInput[],
+            appliedFromReceiptsPaise: 0,
+          })
+        : loadOpeningBalanceAgeingInputsInTx(tx, asAt, partyId),
+    ]);
 
   const filter = { projectId: projectId ?? null, partyId: partyId ?? null };
-  const payables = buildPayablesAgeing([...billInputs, ...openingInputs.payables], asAt, filter);
+  const payables = buildPayablesAgeing(
+    [...billInputs, ...linkedPayables, ...openingInputs.payables],
+    asAt,
+    filter,
+  );
   const receivables = buildReceivablesAgeing(
     [...invoiceInputs, ...openingInputs.receivables],
     asAt,

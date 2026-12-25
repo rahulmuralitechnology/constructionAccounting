@@ -40,6 +40,7 @@ import { listFinancialYears } from '../financial-years/years';
 import { assignedProjectSet } from '../projects/routes';
 import { buildPartyTdsSummaryInTx, listTdsSectionsInTx } from '../tax/tds';
 import type { ReportRouteOptions } from './trial-balance';
+import { isNotReversedVoucher } from '../vouchers/reversals';
 
 const isoDateField = z
   .string()
@@ -147,7 +148,7 @@ export async function buildTaxReportInTx(
       })
       .from(invoices)
       .innerJoin(parties, eq(parties.id, invoices.partyId))
-      .where(eq(invoices.status, 'posted')),
+      .where(and(eq(invoices.status, 'posted'), isNotReversedVoucher(invoices.voucherId))),
     tx
       .select({
         id: creditNotes.id,
@@ -200,7 +201,7 @@ export async function buildTaxReportInTx(
       })
       .from(bills)
       .innerJoin(parties, eq(parties.id, bills.partyId))
-      .where(eq(bills.status, 'posted')),
+      .where(and(eq(bills.status, 'posted'), isNotReversedVoucher(bills.voucherId))),
     tx
       .select({
         id: debitNotes.id,

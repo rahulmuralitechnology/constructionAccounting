@@ -4,13 +4,19 @@ import type { AuthUser } from '@ledgerworks/core';
 import type { ProjectDetail } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
 
-const { loadProjectDetailsMock, ensureDefaultExpenseLedgerMock, createDraftBillMock } = vi.hoisted(
-  () => ({
-    loadProjectDetailsMock: vi.fn(),
-    ensureDefaultExpenseLedgerMock: vi.fn(),
-    createDraftBillMock: vi.fn(),
-  }),
-);
+const {
+  loadProjectDetailsMock,
+  ensureDefaultExpenseLedgerMock,
+  ensureStarterLedgerMock,
+  createDraftBillMock,
+  postBillMock,
+} = vi.hoisted(() => ({
+  loadProjectDetailsMock: vi.fn(),
+  ensureDefaultExpenseLedgerMock: vi.fn(),
+  ensureStarterLedgerMock: vi.fn(),
+  createDraftBillMock: vi.fn(),
+  postBillMock: vi.fn(),
+}));
 
 vi.mock('./routes', () => ({
   loadProjectDetailsInTx: loadProjectDetailsMock,
@@ -18,10 +24,32 @@ vi.mock('./routes', () => ({
 
 vi.mock('../chart/chart', () => ({
   ensureDefaultExpenseLedgerInTx: ensureDefaultExpenseLedgerMock,
+  ensureStarterLedgerInTx: ensureStarterLedgerMock,
 }));
 
 vi.mock('../bills/routes', () => ({
+  BillError: class BillError extends Error {
+    constructor(
+      readonly status: number,
+      readonly body: { code: string; message: string },
+    ) {
+      super(body.message);
+    }
+  },
   createDraftBillInTx: createDraftBillMock,
+  postBillInTx: postBillMock,
+}));
+
+vi.mock('../vouchers/routes', () => ({
+  PostingError: class PostingError extends Error {
+    constructor(
+      readonly status: number,
+      readonly code: string,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
 }));
 
 import {
@@ -670,5 +698,103 @@ describe('createAttendanceWithBillsInTx', () => {
       billedBillLineId: '01950000-0000-7000-8000-000000000103',
       billedOtBillLineId: null,
     });
+    expect(postBillMock).not.toHaveBeenCalled();
+  });
+
+  it('auto-posts created labour bills when autoPost is true', async () => {
+    const PAYABLE_LEDGER_ID = '01950000-0000-7000-8000-000000000222';
+    loadProjectDetailsMock.mockReset();
+    ensureDefaultExpenseLedgerMock.mockReset();
+    ensureStarterLedgerMock.mockReset();
+    createDraftBillMock.mockReset();
+    postBillMock.mockReset();
+
+    const projectWithSite = {
+      ...PROJECT,
+      sites: [
+        {
+          id: SITE_ID,
+          code: 'S1',
+          name: 'Main Site',
+          location: '',
+          status: 'active',
+        },
+      ],
+    } as unknown as ProjectDetail;
+
+    loadProjectDetailsMock.mockResolvedValue([projectWithSite]);
+    ensureDefaultExpenseLedgerMock.mockResolvedValue({
+      id: '01950000-0000-7000-8000-000000000099',
+      name: 'Site Labour Charges',
+      costCategory: 'labour',
+    });
+    ensureStarterLedgerMock.mockResolvedValue({
+      id: PAYABLE_LEDGER_ID,
+      name: 'Trade Payables',
+    });
+    createDraftBillMock.mockResolvedValue({
+      id: BILL_ID,
+      supplierInvoiceNumber: 'ATT-20261208-LC-1-AUTO',
+      status: 'draft',
+      lines: [{ id: '01950000-0000-7000-8000-000000000101' }],
+    });
+    postBillMock.mockResolvedValue({
+      id: BILL_ID,
+      supplierInvoiceNumber: 'ATT-20261208-LC-1-AUTO',
+      status: 'posted',
+      lines: [{ id: '01950000-0000-7000-8000-000000000101' }],
+    });
+
+    const state = createFakeTx({
+      attendance: [],
+      bills: [],
+      billLines: [],
+      parties: [
+        {
+          id: CONTRACTOR_ID,
+          code: 'LC-1',
+          name: 'Test Gang',
+          type: 'labour_contractor',
+          active: true,
+        } as FakePartyRow,
+      ],
+    });
+
+    const res = await createAttendanceWithBillsInTx(
+      state.tx,
+      { id: COMPANY_ID, role: 'accountant' },
+      ACTOR,
+      projectWithSite,
+      {
+        invoiceDate: '2026-12-08',
+        dueDate: '2026-12-08',
+        autoPost: true,
+        entries: [
+          {
+            siteId: SITE_ID,
+            contractorId: CONTRACTOR_ID,
+            workDate: '2026-12-08',
+            activity: 'Shuttering',
+            workers: 10,
+            hoursCenti: 0,
+            pricingMode: 'per_day',
+            ratePaise: 80_000,
+            otRatePaise: 0,
+            isBillable: false,
+          },
+        ],
+      },
+    );
+
+    expect(createDraftBillMock).toHaveBeenCalledTimes(1);
+    expect(postBillMock).toHaveBeenCalledTimes(1);
+    expect(postBillMock.mock.calls[0]![2]).toBe(BILL_ID);
+    expect(postBillMock.mock.calls[0]![3]).toMatchObject({
+      payableLedgerId: PAYABLE_LEDGER_ID,
+      taxLedgerId: null,
+      tdsLedgerId: null,
+    });
+    expect(postBillMock.mock.calls[0]![6]).toMatchObject({ system: true });
+    expect(res.bills[0]).toMatchObject({ id: BILL_ID, status: 'posted' });
   });
 });

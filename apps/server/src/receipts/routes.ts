@@ -55,6 +55,7 @@ import {
 import { duplicateChequeWarningsInTx } from '../banking/cheques';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, isReversedVoucherExpr, LinkedVoucherDeleteError } from '../vouchers/reversals';
 export interface ReceiptRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -252,6 +253,7 @@ const summaryColumns = {
   partyName: parties.name,
   voucherNumber: vouchers.number,
   allocatedPaise: receiptAllocatedPaise,
+  reversed: isReversedVoucherExpr(customerReceipts.voucherId),
 };
 
 async function loadReceiptAttachmentCounts(
@@ -278,6 +280,7 @@ const toSummary = ({
   partyName,
   voucherNumber,
   allocatedPaise,
+  reversed,
   attachmentCount = 0,
 }: {
   receipt: typeof customerReceipts.$inferSelect;
@@ -285,6 +288,7 @@ const toSummary = ({
   partyName: string;
   voucherNumber: string | null;
   allocatedPaise: number;
+  reversed?: boolean;
   attachmentCount?: number;
 }): ReceiptSummary => ({
   id: receipt.id,
@@ -300,6 +304,7 @@ const toSummary = ({
   amountPaise: receipt.amountPaise,
   allocatedPaise,
   unallocatedPaise: receiptUnallocated(receipt.amountPaise, allocatedPaise),
+  reversed: Boolean(reversed),
   voucher: { id: receipt.voucherId, number: voucherNumber },
 });
 
@@ -592,6 +597,45 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
    * The receipt voucher already credited the customer's receivable when the money arrived, so
    * allocating later updates invoice balances without posting another voucher.
    */
+  app.delete(`${base}/:receiptId`, allowed('edit'), async (request, reply) => {
+    const params = receiptParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(customerReceipts)
+          .where(eq(customerReceipts.id, params.data.receiptId))
+          .for('update');
+        if (!current) return null;
+        await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+        await tx.delete(receiptAllocations).where(eq(receiptAllocations.receiptId, current.id));
+        await tx.delete(customerReceipts).where(eq(customerReceipts.id, current.id));
+        await deleteLinkedVoucherInTx(tx, current.voucherId);
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'receipt',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted customer receipt dated ${current.receiptDate} (${formatPaise(current.amountPaise)})`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply.code(error.status).send({
+          code: error.code,
+          message: error.message,
+        } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
+
   app.post(`${base}/:receiptId/allocations`, allowed('post'), async (request, reply) => {
     const params = receiptParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);

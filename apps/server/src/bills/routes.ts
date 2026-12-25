@@ -895,7 +895,6 @@ export async function loadBill(tx: Transaction, billId: string): Promise<Bill | 
       ({
         line,
         ledgerName,
-        projectCode,
         projectName,
         clientCode,
         clientName,
@@ -980,6 +979,7 @@ export async function postBillInTx(
   accounts: BillPostingAccounts,
   actor: AuthUser,
   attempt: { number: string } = { number: '' },
+  options?: { system?: boolean; voucherNarration?: string },
 ): Promise<Bill> {
   const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
   if (!current) throw new BillError(404, NOT_FOUND);
@@ -1060,12 +1060,12 @@ export async function postBillInTx(
     type: 'journal',
     status: 'draft',
     voucherDate: bill.invoiceDate,
-    narration: `Bill ${bill.supplierInvoiceNumber} from ${bill.partyName}`,
+    narration: options?.voucherNarration ?? `Bill ${bill.supplierInvoiceNumber} from ${bill.partyName}`,
     createdBy: actor.id,
   });
   await insertLines(tx, companyId, voucherId, billPostingLines(bill, accounts));
   const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
-  const number = await postDraft(tx, draft!, actor, attempt);
+  const number = await postDraft(tx, draft!, actor, attempt, { system: options?.system });
   await tx
     .update(bills)
     .set({

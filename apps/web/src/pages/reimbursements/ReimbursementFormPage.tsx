@@ -201,7 +201,7 @@ export function ReimbursementFormPage() {
     event.preventDefault();
     setSaving(true);
     setErrors({});
-    let paidFrom: Ledger | null = null;
+    let paidFrom: Ledger | null;
     try {
       const resolved = await resolveCashOrBankLedger(availableLedgers, mode, () =>
         ensureDefaultLedgers(company.id),

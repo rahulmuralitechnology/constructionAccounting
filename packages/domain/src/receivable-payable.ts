@@ -264,7 +264,7 @@ export function buildReceivablePayableSummary(input: {
   const allOpenInvoices: ReceivableInvoiceItem[] = [];
 
   for (const inv of invoices) {
-    if (inv.status !== 'posted') continue;
+    if (inv.status !== 'posted' || inv.reversed) continue;
     if (!isWithinDateRange(inv.invoiceDate, receivableDateRange)) continue;
     let client = clientMap.get(inv.partyId);
     if (!client) {
@@ -317,7 +317,7 @@ export function buildReceivablePayableSummary(input: {
   }
 
   for (const receipt of receipts) {
-    if (receipt.unallocatedPaise <= 0) continue;
+    if (receipt.reversed || receipt.unallocatedPaise <= 0) continue;
     if (!isWithinDateRange(receipt.receiptDate, receivableDateRange)) continue;
     unallocatedReceiptsPaise += receipt.unallocatedPaise;
     const client = clientMap.get(receipt.partyId);

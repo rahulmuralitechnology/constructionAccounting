@@ -851,6 +851,43 @@ export function registerIntercompanyRoutes(
     }
   });
 
+  app.delete('/inter-company/:id', { preHandler: [requireSession] }, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const actor = request.auth!.user;
+    const { byId } = await loadCompanyAccessMap(db, actor);
+    try {
+      const deleted = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(intercompanyTransactions)
+          .where(eq(intercompanyTransactions.id, params.data.id))
+          .for('update');
+        if (!existing) return null;
+        if (existing.status !== 'draft') {
+          throw new IntercompanyError(409, {
+            code: 'CONFLICT',
+            message: 'Only draft inter-company entries can be deleted.',
+          });
+        }
+        const src = byId.get(existing.sourceCompanyId);
+        const tgt = byId.get(existing.targetCompanyId);
+        if (!src || !tgt) {
+          throw new IntercompanyError(403, {
+            code: 'FORBIDDEN',
+            message: 'You need access to both companies to delete this inter-company draft.',
+          });
+        }
+        await tx.delete(intercompanyTransactions).where(eq(intercompanyTransactions.id, existing.id));
+        return { deleted: true as const, id: existing.id };
+      });
+      return deleted ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof IntercompanyError) return reply.code(error.status).send(error.body);
+      throw error;
+    }
+  });
+
   app.post(
     '/inter-company/:id/post',
     { preHandler: [requireSession] },

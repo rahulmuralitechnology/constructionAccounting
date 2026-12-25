@@ -10,6 +10,7 @@ import { recordAudit } from '../audit/audit';
 import {
   decodeUpload,
   listAttachments,
+  deleteAttachment,
   readAttachment,
   storeAttachment,
   UPLOAD_BODY_LIMIT,
@@ -103,6 +104,39 @@ export function registerPartyDocumentRoutes(
       );
       if (!content) return reply.code(404).send(DOCUMENT_NOT_FOUND);
       return reply.header('cache-control', 'no-store').send(content);
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/parties/:partyId/documents/:documentId',
+    { preHandler: allowed('edit') },
+    async (request, reply) => {
+      const params = documentParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(DOCUMENT_NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      const removed = await withCompany(db, companyId, async (tx) => {
+        if (!(await partyExists(tx, params.data.partyId))) return null;
+        const deleted = await deleteAttachment(
+          tx,
+          files,
+          'party',
+          params.data.partyId,
+          params.data.documentId,
+        );
+        if (!deleted) return null;
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'party',
+          entityId: params.data.partyId,
+          action: 'delete',
+          actor,
+          summary: `Removed party document ${deleted.fileName}`,
+        });
+        return deleted;
+      });
+      if (!removed) return reply.code(404).send(DOCUMENT_NOT_FOUND);
+      return { deleted: true, id: removed.id };
     },
   );
 }

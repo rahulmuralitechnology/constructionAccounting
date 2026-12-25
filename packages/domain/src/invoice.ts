@@ -125,6 +125,8 @@ export interface InvoiceSummary extends InvoiceTotals {
   customerEmail?: string;
   customerPhone?: string;
   status: InvoiceStatus;
+  /** True when the invoice's posted voucher has been reversed. */
+  reversed?: boolean;
   /** Billing method that produced this invoice (standard, exact_cost, cost_plus, agreed_rate, milestone, variation, project_period). */
   billingMode?: InvoiceBillingMode;
   billingMarkupType?: ProjectBillingMarkupType;

@@ -198,6 +198,7 @@ function PartyForm({
     const abs = Math.abs(initialOpeningPaise);
     return abs % 100 === 0 ? String(abs / 100) : (abs / 100).toFixed(2);
   });
+  const [openingBalanceDate, setOpeningBalanceDate] = useState('');
   const [openingBalanceType, setOpeningBalanceType] = useState<OpeningBalanceType>(() =>
     initialOpeningPaise < 0
       ? 'credit'
@@ -289,13 +290,19 @@ function PartyForm({
           ...input,
           openingBalancePaise,
           openingBalanceType,
+          ...(openingBalanceDate ? { openingBalanceDate } : {}),
         };
         const created = await createParty(company.id, payload, allowDuplicate);
         navigate(`${listPath}/${created.id}`, { replace: true, state: { created: true } });
         return;
       }
       const updatePayload: PartyCreateInput = openingChanged
-        ? { ...input, openingBalancePaise, openingBalanceType }
+        ? {
+            ...input,
+            openingBalancePaise,
+            openingBalanceType,
+            ...(openingBalanceDate ? { openingBalanceDate } : {}),
+          }
         : input;
       const saved = await updateParty(company.id, party.id, updatePayload, allowDuplicate);
       setParty(saved);
@@ -554,6 +561,19 @@ function PartyForm({
                 </MenuItem>
               ))}
             </TextField>
+          </Grid>
+          <Grid size={{ xs: 12, sm: 4 }}>
+            <TextField
+              fullWidth
+              type="date"
+              label="Opening balance date"
+              name="openingBalanceDate"
+              value={openingBalanceDate}
+              disabled={!editable || isOfflinePostingBlocked}
+              onChange={(event) => setOpeningBalanceDate(event.target.value)}
+              slotProps={{ inputLabel: { shrink: true } }}
+              helperText="Optional. Defaults to financial year start."
+            />
           </Grid>
           {values.type === 'employee' && (
             <Grid size={{ xs: 12, sm: 6 }}>

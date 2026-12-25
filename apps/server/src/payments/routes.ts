@@ -56,6 +56,7 @@ import { duplicateChequeWarningsInTx } from '../banking/cheques';
 import { ensureStarterLedgerInTx } from '../chart/chart';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, isNotReversedVoucher, LinkedVoucherDeleteError } from '../vouchers/reversals';
 export interface PaymentRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -544,7 +545,7 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
         })
         .from(bills)
         .innerJoin(parties, eq(parties.id, bills.partyId))
-        .where(eq(bills.status, 'posted'));
+        .where(and(eq(bills.status, 'posted'), isNotReversedVoucher(bills.voucherId)));
       if (rows.length === 0) return [];
       const paid = await tx
         .select({
@@ -552,6 +553,8 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
           paidPaise: sql<number>`sum(${paymentAllocations.amountPaise})`.mapWith(Number),
         })
         .from(paymentAllocations)
+        .innerJoin(supplierPayments, eq(supplierPayments.id, paymentAllocations.paymentId))
+        .where(isNotReversedVoucher(supplierPayments.voucherId))
         .groupBy(paymentAllocations.billId);
       const paidByBill = new Map(paid.map((entry) => [entry.billId, entry.paidPaise]));
       const notes = await tx
@@ -1060,4 +1063,43 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
       return { deleted: true, id: deleted.id };
     },
   );
+
+  app.delete('/c/:companyId/payments/:paymentId', allowed('edit'), async (request, reply) => {
+    const params = paymentParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(supplierPayments)
+          .where(eq(supplierPayments.id, params.data.paymentId))
+          .for('update');
+        if (!current) return null;
+        await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+        await tx.delete(paymentAllocations).where(eq(paymentAllocations.paymentId, current.id));
+        await tx.delete(supplierPayments).where(eq(supplierPayments.id, current.id));
+        await deleteLinkedVoucherInTx(tx, current.voucherId);
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'payment',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted supplier payment dated ${current.paymentDate} (${formatPaise(current.amountPaise)})`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply.code(error.status).send({
+          code: error.code,
+          message: error.message,
+        } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
 }

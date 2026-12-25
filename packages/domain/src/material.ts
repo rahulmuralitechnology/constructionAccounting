@@ -10,8 +10,11 @@ import type { ProjectSite } from './project';
  *   It is NOT a project cost.
  * - A site issue moves stock to the project at the site's **weighted average** rate; the issue
  *   value is the project's `material` cost (source `material_issue`).
- * - A supplier bill linked to a GRN funds stock, so it is excluded from project cost tracking to
- *   avoid counting the same material twice. Unlinked bills keep their normal cost treatment.
+ * - When a goods receipt (GRN) has an active eligible supplier selected, saving it automatically
+ *   creates and posts a linked supplier bill (`billId`) with `billableStatus: 'non_billable'` on
+ *   its bill line so the supplier payable posts to the Party Ledger / Payables without double-
+ *   counting project costs (excluded via `stockBillIds`) or client billable costs (tracked on
+ *   material issues).
  */
 
 export interface Material {
@@ -59,6 +62,7 @@ export interface MaterialMovement {
   supplierId: string | null;
   supplierName: string | null;
   billId: string | null;
+  billNumber?: string | null;
   /** GRN / challan number for receipts. */
   reference: string;
   /** Activity the material was issued for. */

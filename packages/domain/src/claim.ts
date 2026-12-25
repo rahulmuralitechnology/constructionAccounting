@@ -923,6 +923,9 @@ export function expenseClaimPostingLines(
       debitPaise: line.amountPaise,
       creditPaise: 0,
       ...(hasDimensions ? { dimensions } : {}),
+      ...(accounts.paidFromNature !== 'liability' && claim.employeeId
+        ? { partyId: claim.employeeId }
+        : {}),
     };
   });
 

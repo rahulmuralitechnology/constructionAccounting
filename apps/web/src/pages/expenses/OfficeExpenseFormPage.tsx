@@ -31,6 +31,7 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   applyCategoryDefaults,
   BILLABLE_STATUS_OPTIONS,
+  can,
   DOCUMENT_EXTENSIONS,
   evaluateOfficeExpensePolicy,
   expenseTotals,
@@ -73,6 +74,7 @@ import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import {
   ApiError,
   createOfficeExpense,
+  postOfficeExpense,
   updateOfficeExpense,
   uploadOfficeExpenseAttachment,
 } from '../../api';
@@ -99,6 +101,7 @@ export interface OfficeExpenseFormData {
   categories: ExpenseCategory[];
   policies: ExpensePolicyRule[];
   expenseLedgers: Ledger[];
+  settlementLedgers?: Ledger[];
   parties: Party[];
   departments: DimensionValue[];
   projects: Project[];
@@ -141,6 +144,7 @@ export function OfficeExpenseFormPage() {
     categories: initialCategories,
     policies,
     expenseLedgers,
+    settlementLedgers = [],
     parties,
     departments,
     projects,
@@ -154,6 +158,15 @@ export function OfficeExpenseFormPage() {
   const source = draft ?? copyOfExpense;
 
   const [entryMode, setEntryMode] = useState<'single' | 'batch'>('single');
+  const canPost = can(company.role, 'accounting', 'post') && settlementLedgers.length > 0;
+  const [settlementLedger, setSettlementLedger] = useState<Ledger | null>(
+    () =>
+      settlementLedgers.find((l) => /cash/i.test(l.name) && l.nature === 'asset') ??
+      settlementLedgers.find((l) => /bank/i.test(l.name) && l.nature === 'asset') ??
+      settlementLedgers.find((l) => l.nature === 'asset') ??
+      settlementLedgers[0] ??
+      null,
+  );
 
   const [categoryOptions, setCategoryOptions] = useState<ExpenseCategory[]>(() =>
     sortExpenseCategories(initialCategories),
@@ -331,7 +344,7 @@ export function OfficeExpenseFormPage() {
     });
   }
 
-  async function saveSingle() {
+  async function saveSingle(andPost = false) {
     const input = toInput();
     const fieldErrors = validateOfficeExpense(input);
     for (const file of pendingReceipts) {
@@ -344,6 +357,9 @@ export function OfficeExpenseFormPage() {
         fieldErrors.receipt = fileProblems.file;
         break;
       }
+    }
+    if (andPost && !settlementLedger) {
+      fieldErrors.settlementLedger = 'Choose the cash, bank, or payable account to post from.';
     }
     if (Object.keys(fieldErrors).length > 0) {
       if (fieldErrors.billableStatus || fieldErrors.clientId) {
@@ -367,6 +383,30 @@ export function OfficeExpenseFormPage() {
           contentType: file.type,
           dataBase64: await readBase64(file),
         });
+      }
+      if (andPost && settlementLedger) {
+        try {
+          await postOfficeExpense(company.id, saved.id, {
+            paidFromLedgerId: settlementLedger.id,
+            taxLedgerId: null,
+          });
+          navigate(`/c/${company.id}/expenses/${saved.id}`, {
+            replace: true,
+            state: { notice: 'Office expense saved and posted.' },
+          });
+          return;
+        } catch (postError) {
+          navigate(`/c/${company.id}/expenses/${saved.id}`, {
+            replace: true,
+            state: {
+              notice:
+                postError instanceof ApiError
+                  ? `Saved as draft (could not post: ${postError.message})`
+                  : 'Saved as draft (could not post right now).',
+            },
+          });
+          return;
+        }
       }
       navigate(`/c/${company.id}/expenses/${saved.id}`, {
         replace: true,
@@ -1309,6 +1349,43 @@ export function OfficeExpenseFormPage() {
                 </PlainMoneySummary>
               )}
 
+              {canPost && (
+                <Paper variant="outlined" sx={{ p: 2.5 }}>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={2}
+                    sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+                  >
+                    <Box>
+                      <Typography variant="subtitle2">Post immediately (optional)</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Choose the cash, bank, or payable account for &ldquo;Save &amp; post&rdquo;.
+                      </Typography>
+                    </Box>
+                    <Autocomplete
+                      options={settlementLedgers}
+                      value={settlementLedger}
+                      onChange={(_e, next) => {
+                        setSettlementLedger(next);
+                        setErrors((current) => ({ ...current, settlementLedger: '' }));
+                      }}
+                      getOptionLabel={(opt) => opt.name}
+                      isOptionEqualToValue={(a, b) => a.id === b.id}
+                      sx={{ minWidth: { sm: 280 } }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          size="small"
+                          label="Pay / book from account"
+                          error={Boolean(errors.settlementLedger)}
+                          helperText={errors.settlementLedger}
+                        />
+                      )}
+                    />
+                  </Stack>
+                </Paper>
+              )}
+
               <StickyActionBar
                 summary={
                   <Typography variant="subtitle2" color="text.secondary">
@@ -1329,9 +1406,23 @@ export function OfficeExpenseFormPage() {
                     >
                       Cancel
                     </Button>
-                    <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
+                    <Button
+                      type="submit"
+                      variant={canPost ? 'outlined' : 'contained'}
+                      disabled={saving || isOfflineReadOnly}
+                    >
                       {draft ? 'Save changes' : 'Save expense'}
                     </Button>
+                    {canPost && (
+                      <Button
+                        type="button"
+                        variant="contained"
+                        disabled={saving || isOfflineReadOnly || !settlementLedger}
+                        onClick={() => void saveSingle(true)}
+                      >
+                        Save &amp; post
+                      </Button>
+                    )}
                   </>
                 }
               />

@@ -218,6 +218,47 @@ describe('claim domain helpers', () => {
         partyId: 'emp-1',
       },
     ]);
+
+    const cashLines = expenseClaimPostingLines(
+      {
+        employeeId: 'emp-1',
+        departmentId: null,
+        projectId: 'proj-1',
+        siteId: 'site-1',
+        totalPaise: 405_000,
+        lines: [
+          { amountPaise: 85_000, ledgerId: 'led-travel' },
+          { amountPaise: 320_000, ledgerId: null },
+        ],
+      },
+      {
+        paidFromLedgerId: 'led-bank',
+        paidFromNature: 'asset',
+        defaultExpenseLedgerId: 'led-lodging',
+      },
+    );
+    expect(cashLines).toEqual([
+      {
+        ledgerId: 'led-travel',
+        debitPaise: 85_000,
+        creditPaise: 0,
+        dimensions: { project: 'proj-1', site: 'site-1' },
+        partyId: 'emp-1',
+      },
+      {
+        ledgerId: 'led-lodging',
+        debitPaise: 320_000,
+        creditPaise: 0,
+        dimensions: { project: 'proj-1', site: 'site-1' },
+        partyId: 'emp-1',
+      },
+      {
+        ledgerId: 'led-bank',
+        debitPaise: 0,
+        creditPaise: 405_000,
+        partyId: null,
+      },
+    ]);
   });
 
   it('validates employee grades, permitted claim methods, and Ex 4 fixed-rate calculation (120 km × rate + DA)', () => {

@@ -122,6 +122,7 @@ import {
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { isReversedVoucherExpr } from '../vouchers/reversals';
 export interface InvoiceRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -476,6 +477,7 @@ const summaryColumns = {
   creditNotePaise: invoiceCreditNotePaise,
   retentionReleasedPaise: invoiceRetentionReleasedPaise,
   nettedPaise: invoiceNettedPaise,
+  reversed: isReversedVoucherExpr(invoices.voucherId),
 };
 
 const toSummary = ({
@@ -484,13 +486,13 @@ const toSummary = ({
   partyName,
   partyEmail,
   partyPhone,
-  projectCode,
   projectName,
   projectLocation,
   receivedPaise,
   creditNotePaise,
   retentionReleasedPaise,
   nettedPaise,
+  reversed,
 }: {
   invoice: typeof invoices.$inferSelect;
   partyCode: string;
@@ -504,6 +506,7 @@ const toSummary = ({
   creditNotePaise: number;
   retentionReleasedPaise: number;
   nettedPaise: number;
+  reversed?: boolean;
 }): InvoiceSummary => ({
   id: invoice.id,
   invoiceNumber: invoice.invoiceNumber,
@@ -541,6 +544,7 @@ const toSummary = ({
   receivedPaise,
   creditNotePaise,
   nettedPaise,
+  reversed: Boolean(reversed),
 });
 
 const selectSummaries = (tx: Transaction) =>

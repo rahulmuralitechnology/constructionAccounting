@@ -47,6 +47,8 @@ export interface ReceiptSummary {
   amountPaise: number;
   allocatedPaise: number;
   unallocatedPaise: number;
+  /** True when the receipt's posted voucher has been reversed. */
+  reversed?: boolean;
   voucher: { id: string; number: string | null };
 }
 

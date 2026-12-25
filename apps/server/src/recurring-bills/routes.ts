@@ -531,6 +531,30 @@ export function registerRecurringBillRoutes(
   });
 
   /** Skips the next occurrence without a bill, e.g. when the supplier waived a month. */
+  app.delete(`${base}/:recurringBillId`, allowed('edit'), async (request, reply) => {
+    const params = templateParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      return await withCompany(db, companyId, async (tx) => {
+        const current = await lockTemplate(tx, params.data.recurringBillId);
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'recurring_bill',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted recurring bill template ${current.name}`,
+        });
+        await tx.delete(recurringBills).where(eq(recurringBills.id, current.id));
+        return { deleted: true as const, id: current.id };
+      });
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
   app.post(`${base}/:recurringBillId/skip`, allowed('edit'), async (request, reply) => {
     const params = templateParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);

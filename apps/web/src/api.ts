@@ -1017,8 +1017,11 @@ export const removeProjectMember = (companyId: string, projectId: string, userId
 const partyPath = (companyId: string, partyId: string) =>
   `${companyPath(companyId)}/parties/${encodeURIComponent(partyId)}`;
 
-export const listParties = (companyId: string) =>
-  call<Party[]>({ method: 'GET', path: `${companyPath(companyId)}/parties` });
+export const listParties = (companyId: string, opts?: { asAt?: string }) =>
+  call<Party[]>({
+    method: 'GET',
+    path: `${companyPath(companyId)}/parties${opts?.asAt ? `?asAt=${encodeURIComponent(opts.asAt)}` : ''}`,
+  });
 
 export const getParty = (companyId: string, partyId: string) =>
   call<Party>({ method: 'GET', path: partyPath(companyId, partyId) });
@@ -1244,6 +1247,54 @@ export const getPaymentAttachmentContent = (
   call<DocumentContent>({
     method: 'GET',
     path: `${paymentPath(companyId, paymentId)}/attachments/${encodeURIComponent(attachmentId)}/content`,
+  });
+
+export const deletePayment = (companyId: string, paymentId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/payments/${encodeURIComponent(paymentId)}`,
+  });
+
+export const deleteEmployeeAdvance = (companyId: string, advanceId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/employee-advances/${encodeURIComponent(advanceId)}`,
+  });
+
+export const deleteReimbursement = (companyId: string, reimbursementId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/reimbursements/${encodeURIComponent(reimbursementId)}`,
+  });
+
+export const deletePettyCashVoucher = (companyId: string, fundId: string, entryId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/petty-cash/${encodeURIComponent(fundId)}/vouchers/${encodeURIComponent(entryId)}`,
+  });
+
+export const deleteAccountTransfer = (companyId: string, transferId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/bank-transfers/${encodeURIComponent(transferId)}`,
+  });
+
+export const deleteIntercompany = (id: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `/inter-company/${encodeURIComponent(id)}`,
+  });
+
+export const deleteRecurringBill = (companyId: string, recurringBillId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/recurring-bills/${encodeURIComponent(recurringBillId)}`,
+  });
+
+export const deletePartyDocument = (companyId: string, partyId: string, documentId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/parties/${encodeURIComponent(partyId)}/documents/${encodeURIComponent(documentId)}`,
   });
 
 export const deletePaymentAttachment = (
@@ -1650,6 +1701,12 @@ export const getReceiptAttachmentContent = (
   call<DocumentContent>({
     method: 'GET',
     path: `${receiptPath(companyId, receiptId)}/attachments/${encodeURIComponent(attachmentId)}/content`,
+  });
+
+export const deleteReceipt = (companyId: string, receiptId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/receipts/${encodeURIComponent(receiptId)}`,
   });
 
 export const deleteReceiptAttachment = (

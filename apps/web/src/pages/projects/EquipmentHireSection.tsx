@@ -566,6 +566,26 @@ export function EquipmentHireSection({
       valueGetter: (_v, r) => r.supplierName ?? '—',
     },
     {
+      field: 'billNumber',
+      headerName: 'Supplier bill',
+      width: 140,
+      sortable: false,
+      renderCell: ({ row }) =>
+        row.billId && row.billNumber ? (
+          <Chip
+            component={RouterLink}
+            to={`/c/${companyId}/bills/${row.billId}`}
+            clickable
+            onClick={(event) => event.stopPropagation()}
+            size="small"
+            variant="outlined"
+            label={row.billNumber}
+          />
+        ) : (
+          '—'
+        ),
+    },
+    {
       field: 'durationMilli',
       headerName: 'Duration',
       ...money,

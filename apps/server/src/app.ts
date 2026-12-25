@@ -111,6 +111,14 @@ export function buildApp({
 }: AppOptions) {
   const app = Fastify({ logger, trustProxy });
   void app.register(cookie);
+  app.addHook('onSend', async (_request, reply, payload) => {
+    reply
+      .header('x-content-type-options', 'nosniff')
+      .header('x-frame-options', 'DENY')
+      .header('referrer-policy', 'strict-origin-when-cross-origin')
+      .header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+    return payload;
+  });
 
   const remoteAccessOptions: RemoteAccessOptions = {
     tailscaleHost: remoteAccess?.tailscaleHost ?? 'ledgerworks-ts.localhost',

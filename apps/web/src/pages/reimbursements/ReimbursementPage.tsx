@@ -16,8 +16,16 @@ import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
+import Alert from '@mui/material/Alert';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Dialog from '@mui/material/Dialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
+  can,
   formatIsoDate,
   formatPaise,
   paymentModeLabel,
@@ -28,6 +36,7 @@ import {
   type EmployeeReimbursement,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
+import { ApiError, deleteReimbursement } from '../../api';
 import {
   DocumentFlowStepper,
   type LinkedDocLink,
@@ -70,6 +79,22 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
 export function ReimbursementPage() {
   const { company, reimbursement, history } = useLoaderData() as ReimbursementData;
   const navigate = useNavigate();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleConfirmDelete() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteReimbursement(company.id, reimbursement.id);
+      navigate(`/c/${company.id}/reimbursements`, { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete this entry.');
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const location = useLocation();
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
@@ -113,6 +138,18 @@ export function ReimbursementPage() {
               Reimbursement {reimbursement.reimbursementNumber}
             </Typography>
             <Chip aria-label="Reimbursement status" color="success" label="Paid" />
+            {can(company.role, 'accounting', 'edit') && (
+              <Button
+                variant="outlined"
+                color="error"
+                size="small"
+                startIcon={<DeleteOutlineIcon />}
+                disabled={deleting}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                Delete
+              </Button>
+            )}
           </Stack>
           <PageHelpLine />
         </Box>
@@ -127,6 +164,7 @@ export function ReimbursementPage() {
           linkedDocs={reimbursementLinkedDocs}
         />
 
+        {deleteError && <Alert severity="error">{deleteError}</Alert>}
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3}>
             <SummaryCard label="Amount paid" value={formatPaise(reimbursement.amountPaise)} />
@@ -228,6 +266,28 @@ export function ReimbursementPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+      >
+        <DialogTitle>Delete employee reimbursement?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>This permanently removes this reimbursement, re-opens any settled claims back to posted status, and deletes its linked accounting voucher.</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleConfirmDelete()}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 }

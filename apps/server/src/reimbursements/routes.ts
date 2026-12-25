@@ -54,6 +54,7 @@ import { listAudit, recordAudit } from '../audit/audit';
 import { assignedProjectSet } from '../projects/routes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
 export interface ReimbursementRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -984,4 +985,59 @@ export function registerReimbursementRoutes(
       return fail(reply, error);
     }
   });
+
+  app.delete(
+    '/c/:companyId/reimbursements/:reimbursementId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = reimbursementParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const deleted = await withCompany(db, companyId, async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(reimbursementPayments)
+            .where(eq(reimbursementPayments.id, params.data.reimbursementId))
+            .for('update');
+          if (!current) return null;
+          await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+          // Re-open linked claims back to posted status before removing reimbursement
+          const allocs = await tx
+            .select({ claimId: reimbursementPaymentClaims.claimId })
+            .from(reimbursementPaymentClaims)
+            .where(eq(reimbursementPaymentClaims.reimbursementId, current.id));
+          if (allocs.length > 0) {
+            await tx
+              .update(expenseClaims)
+              .set({ status: 'posted', settlementVoucherId: null, updatedAt: new Date() })
+              .where(inArray(expenseClaims.id, allocs.map((a) => a.claimId)));
+          }
+          await tx
+            .delete(reimbursementPayments)
+            .where(eq(reimbursementPayments.id, current.id));
+          await deleteLinkedVoucherInTx(tx, current.voucherId);
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'reimbursement_payment',
+            entityId: current.id,
+            action: 'delete',
+            actor,
+            summary: `Deleted reimbursement ${current.reimbursementNumber} (${formatPaise(current.amountPaise)})`,
+          });
+          return { deleted: true as const, id: current.id };
+        });
+        return deleted ?? reply.code(404).send(NOT_FOUND);
+      } catch (error) {
+        if (error instanceof LinkedVoucherDeleteError) {
+          return reply.code(error.status).send({
+            code: error.code,
+            message: error.message,
+          } satisfies ApiErrorBody);
+        }
+        return fail(reply, error);
+      }
+    },
+  );
 }

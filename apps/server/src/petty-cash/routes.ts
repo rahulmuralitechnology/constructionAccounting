@@ -89,6 +89,7 @@ import { ensureDefaultExpenseCategories } from '../expenses/routes';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
 export interface PettyCashRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -2053,6 +2054,60 @@ export function registerPettyCashRoutes(
           .send({ code: 'NOT_FOUND', message: 'Attachment not found.' } satisfies ApiErrorBody);
       }
       return reply.header('cache-control', 'no-store').send(content);
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/petty-cash/:fundId/vouchers/:entryId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = entryParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(ENTRY_NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const deleted = await withCompany(db, companyId, async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(pettyCashEntries)
+            .where(
+              and(
+                eq(pettyCashEntries.id, params.data.entryId),
+                eq(pettyCashEntries.fundId, params.data.fundId),
+              ),
+            )
+            .for('update');
+          if (!current) return null;
+          if (current.billedInvoiceId) {
+            throw new LinkedVoucherDeleteError(
+              409,
+              'CONFLICT',
+              'This petty cash voucher has been billed to a client invoice and cannot be deleted.',
+            );
+          }
+          await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+          await tx.delete(pettyCashEntries).where(eq(pettyCashEntries.id, current.id));
+          await deleteLinkedVoucherInTx(tx, current.voucherId);
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'petty_cash',
+            entityId: current.fundId,
+            action: 'delete',
+            actor,
+            summary: `Deleted petty cash voucher dated ${current.entryDate} (${formatPaise(current.amountPaise)})`,
+          });
+          return { deleted: true as const, id: current.id };
+        });
+        return deleted ?? reply.code(404).send(ENTRY_NOT_FOUND);
+      } catch (error) {
+        if (error instanceof LinkedVoucherDeleteError) {
+          return reply.code(error.status).send({
+            code: error.code,
+            message: error.message,
+          } satisfies ApiErrorBody);
+        }
+        return fail(reply, error);
+      }
     },
   );
 }

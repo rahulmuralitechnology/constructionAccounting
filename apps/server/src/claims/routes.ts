@@ -1524,6 +1524,49 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
     );
   });
 
+  app.delete('/c/:companyId/tada-grades/:gradeId', allowed('edit'), async (request, reply) => {
+    const params = gradeParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(GRADE_NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(employeeGrades)
+          .where(eq(employeeGrades.id, params.data.gradeId))
+          .for('update');
+        if (!current) return null;
+        try {
+          await tx.delete(employeeGrades).where(eq(employeeGrades.id, current.id));
+        } catch (err) {
+          const pgCode =
+            (err as { code?: string; cause?: { code?: string } })?.code ??
+            (err as { cause?: { code?: string } })?.cause?.code;
+          if (pgCode === '23503') {
+            throw new ClaimError(409, {
+              code: 'CONFLICT',
+              message: 'This TA/DA grade is assigned to employees or claims and cannot be deleted.',
+            });
+          }
+          throw err;
+        }
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'employee_grade',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted TA/DA grade ${current.name}`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send(GRADE_NOT_FOUND);
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
   app.get('/c/:companyId/claims', allowed('view'), async (request, reply) => {
     const parsedQuery = listQuery.safeParse(request.query);
     if (!parsedQuery.success) {

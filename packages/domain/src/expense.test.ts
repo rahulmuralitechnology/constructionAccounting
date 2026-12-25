@@ -159,6 +159,7 @@ describe('office expense domain rules (F4.01)', () => {
         debitPaise: 850_000,
         creditPaise: 0,
         dimensions: { department: 'dept-1', project: 'proj-1' },
+        partyId: 'pty-vendor',
       },
       {
         ledgerId: 'led-gst',

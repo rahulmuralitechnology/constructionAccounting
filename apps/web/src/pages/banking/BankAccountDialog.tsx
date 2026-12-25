@@ -229,7 +229,7 @@ export function BankAccountDialog({
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
-                label="Opening balance (INR)"
+                label="Opening balance (₹)"
                 value={openingRupees}
                 onChange={(event) => setOpeningRupees(event.target.value)}
                 fullWidth

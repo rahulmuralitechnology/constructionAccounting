@@ -801,4 +801,48 @@ describe('opening balances in receivable-payable summary', () => {
     expect(summary3.payables.parties[0]!.openingBalancePaise).toBe(50_000_000);
     expect(summary3.payables.parties[0]!.payablePaise).toBe(40_000_000);
   });
+
+  it('excludes reversed invoices and reversed receipts from receivables summary', () => {
+    const cli = makeParty({
+      id: 'cli-rev',
+      code: 'CLI-REV',
+      name: 'Reversed Client',
+      type: 'customer',
+      openingBalancePaise: 500_000,
+    });
+    const summary = buildReceivablePayableSummary({
+      parties: [cli],
+      invoices: [
+        makeInvoice({
+          id: 'inv-rev',
+          invoiceNumber: 'INV-REV-1',
+          partyId: cli.id,
+          totalPaise: 1_000_000,
+          reversed: true,
+        }),
+        makeInvoice({
+          id: 'inv-ok',
+          invoiceNumber: 'INV-OK-1',
+          partyId: cli.id,
+          totalPaise: 1_000_000,
+        }),
+      ],
+      payables: [],
+      payableClaims: [],
+      receipts: [
+        makeReceipt({
+          id: 'rcp-rev',
+          partyId: cli.id,
+          amountPaise: 300_000,
+          allocatedPaise: 0,
+          unallocatedPaise: 300_000,
+          reversed: true,
+        }),
+      ],
+      asOf: '2026-12-25',
+    });
+    expect(summary.receivables.totalPaise).toBe(1_500_000);
+    expect(summary.receivables.openInvoiceCount).toBe(1);
+    expect(summary.receivables.clients[0]!.receivedPaise).toBe(0);
+  });
 });

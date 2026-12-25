@@ -818,6 +818,34 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
         });
         const [reversal] = await tx.select().from(vouchers).where(eq(vouchers.id, id));
         const number = await postDraft(tx, reversal!, actor, attempt);
+        // Release allocations / unbilled links if the reversed voucher belonged to a receipt, payment, or bill
+        await tx.execute(sql`
+          delete from receipt_allocations
+          where receipt_id in (select id from customer_receipts where voucher_id = ${original.id}::uuid)
+        `);
+        await tx.execute(sql`
+          delete from payment_allocations
+          where payment_id in (select id from supplier_payments where voucher_id = ${original.id}::uuid)
+        `);
+        await tx.execute(sql`
+          update labour_attendance
+          set billed_bill_id = null, billed_bill_line_id = null, billed_ot_bill_line_id = null
+          where billed_bill_id in (select id from bills where voucher_id = ${original.id}::uuid)
+        `);
+        // Release allocations / unbilled links if the reversed voucher belonged to a receipt, payment, or bill
+        await tx.execute(sql`
+          delete from receipt_allocations
+          where receipt_id in (select id from customer_receipts where voucher_id = ${original.id}::uuid)
+        `);
+        await tx.execute(sql`
+          delete from payment_allocations
+          where payment_id in (select id from supplier_payments where voucher_id = ${original.id}::uuid)
+        `);
+        await tx.execute(sql`
+          update labour_attendance
+          set billed_bill_id = null, billed_bill_line_id = null, billed_ot_bill_line_id = null
+          where billed_bill_id in (select id from bills where voucher_id = ${original.id}::uuid)
+        `);
         await recordAudit(tx, {
           companyId,
           entityType: 'voucher',
@@ -1064,7 +1092,7 @@ async function validateLinesAndDimensionsForPosting(
   return { lines: orderedLines, debitTotalPaise: debit, ledgerById };
 }
 
-async function validatePeriodAndYearForPosting(
+export async function validatePeriodAndYearForPosting(
   tx: Transaction,
   voucher: VoucherRow,
   options: { system?: boolean } = {},

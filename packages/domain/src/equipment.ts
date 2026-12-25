@@ -10,9 +10,11 @@ import type { ProjectSite } from './project';
  *   Amount = duration × rate (duration in milli-units: 10 days = 10_000).
  * - The hire amount is posted to the project as `equipment` cost (source `equipment_hire`)
  *   against the hire's site. No journal voucher is created by the hire itself.
- * - A supplier bill linked to a hire is the payable for that same hire, so the linked bill is
- *   excluded from project cost tracking to avoid counting the hire twice. Unlinked bills keep
- *   their normal cost treatment.
+ * - When an equipment hire has an eligible supplier selected, saving it automatically creates
+ *   and posts a linked supplier bill (`billId`) with `billableStatus: 'non_billable'` on its bill
+ *   line so the supplier payable posts to the Party Ledger / Payables without double-counting
+ *   project costs (excluded via `equipmentHireBillIds`) or client billable costs (tracked on the
+ *   equipment hire itself).
  */
 
 export type EquipmentRateBasis = 'day' | 'hour';
@@ -37,6 +39,7 @@ export interface EquipmentHire {
   supplierId: string | null;
   supplierName: string | null;
   billId: string | null;
+  billNumber?: string | null;
   startDate: IsoDate;
   endDate: IsoDate | null;
   rateBasis: EquipmentRateBasis;

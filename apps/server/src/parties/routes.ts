@@ -8,9 +8,12 @@ import {
   customerReceipts,
   debitNotes,
   employeeGrades,
+  equipmentHires,
   invoices,
   labourAttendance,
   ledgers,
+  materialMovements,
+  materials,
   parties,
   partyCompanySettings,
   partyNettings,
@@ -152,7 +155,10 @@ export const toParty = (
   };
 };
 
-async function loadPartyOpeningBalancesMapInTx(tx: Transaction): Promise<Map<string, number>> {
+async function loadPartyOpeningBalancesMapInTx(
+  tx: Transaction,
+  asAt?: string,
+): Promise<Map<string, number>> {
   const rows = await tx
     .select({
       partyId: voucherLines.partyId,
@@ -165,6 +171,7 @@ async function loadPartyOpeningBalancesMapInTx(tx: Transaction): Promise<Map<str
         sql`${voucherLines.partyId} is not null`,
         eq(vouchers.type, 'journal'),
         eq(vouchers.status, 'posted'),
+        asAt ? sql`${vouchers.voucherDate} <= ${asAt}` : undefined,
         sql`(${vouchers.narration} like 'Opening balance%' or exists (select 1 from vouchers orig where orig.id = ${vouchers.reversalOfId} and orig.narration like 'Opening balance%'))`,
       ),
     )
@@ -176,7 +183,10 @@ async function loadPartyOpeningBalancesMapInTx(tx: Transaction): Promise<Map<str
   return map;
 }
 
-async function loadPartySettlementMapsInTx(tx: Transaction): Promise<{
+async function loadPartySettlementMapsInTx(
+  tx: Transaction,
+  asAt?: string,
+): Promise<{
   standaloneReceivableCredit: Map<string, number>;
   unallocatedPayment: Map<string, number>;
 }> {
@@ -209,6 +219,7 @@ async function loadPartySettlementMapsInTx(tx: Transaction): Promise<{
       inner join ledgers l on l.id = vl.ledger_id
       where vl.party_id is not null
         and v.status = 'posted'
+        ${asAt ? sql`and v.voucher_date <= ${asAt}` : sql``}
         and not (
           v.type = 'journal'
           and (
@@ -234,6 +245,12 @@ async function loadPartySettlementMapsInTx(tx: Transaction): Promise<{
         coalesce(sum(greatest(0, sp.amount_paise - coalesce(a.allocated, 0))), 0)::bigint as unallocated_paise
       from supplier_payments sp
       left join alloc a on a.payment_id = sp.id
+      where not exists (
+        select 1 from vouchers rev
+        where rev.reversal_of_id = sp.voucher_id
+          and rev.status = 'posted'
+      )
+      ${asAt ? sql`and sp.payment_date <= ${asAt}` : sql``}
       group by sp.party_id
     `),
   ]);
@@ -272,6 +289,7 @@ export async function listPartiesInTx(
   tx: Transaction,
   companyId: string,
   orderBy: 'code' | 'name' = 'code',
+  asAt?: string,
 ): Promise<Party[]> {
   const rows = await tx
     .select({
@@ -287,8 +305,8 @@ export async function listPartiesInTx(
     .orderBy(asc(orderBy === 'name' ? parties.name : parties.code));
   if (rows.length === 0) return [];
   const [openingMap, settlements] = await Promise.all([
-    loadPartyOpeningBalancesMapInTx(tx),
-    loadPartySettlementMapsInTx(tx),
+    loadPartyOpeningBalancesMapInTx(tx, asAt),
+    loadPartySettlementMapsInTx(tx, asAt),
   ]);
   return rows.map((row) => ({
     ...toParty(row.party, companyId, row.settings),
@@ -510,12 +528,24 @@ async function recordPartyOpeningBalanceInTx(
     openingBalanceType: OpeningBalanceType;
     actor: AuthUser;
     narrationPrefix?: string;
+    openingBalanceDate?: string;
   },
 ): Promise<string> {
-  const { companyId, party, openingBalancePaise, openingBalanceType, actor, narrationPrefix } =
-    params;
+  const {
+    companyId,
+    party,
+    openingBalancePaise,
+    openingBalanceType,
+    actor,
+    narrationPrefix,
+    openingBalanceDate,
+  } = params;
+  const explicitDate =
+    typeof openingBalanceDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(openingBalanceDate)
+      ? openingBalanceDate
+      : null;
   const [voucherDate, controlLedger, equityLedger] = await Promise.all([
-    resolveOpeningBalanceDateInTx(tx),
+    explicitDate ? Promise.resolve(explicitDate) : resolveOpeningBalanceDateInTx(tx),
     ensureStarterLedgerInTx(
       tx,
       companyId,
@@ -726,6 +756,10 @@ export async function createPartyInTx(
       party: { id: row!.id, name: row!.name, type: row!.type },
       openingBalancePaise,
       openingBalanceType,
+      openingBalanceDate:
+        typeof (body as { openingBalanceDate?: unknown } | null)?.openingBalanceDate === 'string'
+          ? ((body as { openingBalanceDate?: string }).openingBalanceDate || undefined)
+          : undefined,
       actor,
     });
     changes.push({
@@ -889,6 +923,10 @@ export async function updatePartyInTx(
       party: { id: current.id, name: updated!.name, type: updated!.type },
       openingBalancePaise: Math.abs(openingDelta),
       openingBalanceType: openingDelta > 0 ? 'debit' : 'credit',
+      openingBalanceDate:
+        typeof rawBodyObj.openingBalanceDate === 'string'
+          ? rawBodyObj.openingBalanceDate || undefined
+          : undefined,
       actor,
       narrationPrefix:
         currentOpeningSigned === 0 ? 'Opening balance' : 'Opening balance adjustment',
@@ -1041,28 +1079,63 @@ export async function loadPartyLedgerInTx(
   };
 
   if (allBillIds.length > 0) {
-    const [billLineProjects, attendanceRows] = await Promise.all([
-      tx
-        .select({ billId: billLines.billId, projectName: projects.name })
-        .from(billLines)
-        .innerJoin(projects, eq(projects.id, billLines.projectId))
-        .where(inArray(billLines.billId, allBillIds)),
-      tx
-        .select({
-          billId: labourAttendance.billedBillId,
-          projectName: projects.name,
-          activity: labourAttendance.activity,
-          workers: labourAttendance.workers,
-        })
-        .from(labourAttendance)
-        .leftJoin(projects, eq(projects.id, labourAttendance.projectId))
-        .where(inArray(labourAttendance.billedBillId, allBillIds))
-        .orderBy(
-          asc(labourAttendance.workDate),
-          asc(labourAttendance.createdAt),
-          asc(labourAttendance.id),
-        ),
-    ]);
+    const [billLineProjects, attendanceRows, equipmentHireRows, materialReceiptRows] =
+      await Promise.all([
+        tx
+          .select({ billId: billLines.billId, projectName: projects.name })
+          .from(billLines)
+          .innerJoin(projects, eq(projects.id, billLines.projectId))
+          .where(inArray(billLines.billId, allBillIds)),
+        tx
+          .select({
+            billId: labourAttendance.billedBillId,
+            projectName: projects.name,
+            activity: labourAttendance.activity,
+            workers: labourAttendance.workers,
+          })
+          .from(labourAttendance)
+          .leftJoin(projects, eq(projects.id, labourAttendance.projectId))
+          .where(inArray(labourAttendance.billedBillId, allBillIds))
+          .orderBy(
+            asc(labourAttendance.workDate),
+            asc(labourAttendance.createdAt),
+            asc(labourAttendance.id),
+          ),
+        tx
+          .select({
+            billId: equipmentHires.billId,
+            projectName: projects.name,
+            equipment: equipmentHires.equipment,
+          })
+          .from(equipmentHires)
+          .leftJoin(projects, eq(projects.id, equipmentHires.projectId))
+          .where(inArray(equipmentHires.billId, allBillIds))
+          .orderBy(
+            asc(equipmentHires.startDate),
+            asc(equipmentHires.createdAt),
+            asc(equipmentHires.id),
+          ),
+        tx
+          .select({
+            billId: materialMovements.billId,
+            projectName: projects.name,
+            materialName: materials.name,
+          })
+          .from(materialMovements)
+          .leftJoin(projects, eq(projects.id, materialMovements.projectId))
+          .leftJoin(materials, eq(materials.id, materialMovements.materialId))
+          .where(
+            and(
+              eq(materialMovements.kind, 'receipt'),
+              inArray(materialMovements.billId, allBillIds),
+            ),
+          )
+          .orderBy(
+            asc(materialMovements.movementDate),
+            asc(materialMovements.createdAt),
+            asc(materialMovements.id),
+          ),
+      ]);
 
     for (const row of billLineProjects) {
       if (!row.projectName) continue;
@@ -1079,6 +1152,24 @@ export async function loadPartyLedgerInTx(
       }
       addUniqueText(activitiesByBill, row.billId, row.activity);
       workersByBill.set(row.billId, (workersByBill.get(row.billId) ?? 0) + row.workers);
+    }
+    for (const row of equipmentHireRows) {
+      if (!row.billId) continue;
+      if (row.projectName) {
+        const set = projectNamesByBill.get(row.billId) ?? new Set<string>();
+        set.add(row.projectName);
+        projectNamesByBill.set(row.billId, set);
+      }
+      addUniqueText(activitiesByBill, row.billId, row.equipment);
+    }
+    for (const row of materialReceiptRows) {
+      if (!row.billId) continue;
+      if (row.projectName) {
+        const set = projectNamesByBill.get(row.billId) ?? new Set<string>();
+        set.add(row.projectName);
+        projectNamesByBill.set(row.billId, set);
+      }
+      addUniqueText(activitiesByBill, row.billId, row.materialName);
     }
   }
 
@@ -1145,9 +1236,14 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
     preHandler: [...companyAccess, requirePermission('accounting', action)],
   });
 
-  app.get('/c/:companyId/parties', allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, (tx) => listPartiesInTx(tx, request.company!.id, 'name')),
-  );
+  app.get('/c/:companyId/parties', allowed('view'), async (request) => {
+    const q = request.query as { asAt?: string } | undefined;
+    const asAt =
+      typeof q?.asAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(q.asAt) ? q.asAt : undefined;
+    return withCompany(db, request.company!.id, (tx) =>
+      listPartiesInTx(tx, request.company!.id, 'name', asAt),
+    );
+  });
 
   app.post('/c/:companyId/parties/duplicates', allowed('view'), async (request) => {
     const parsed = duplicateBody.safeParse(request.body);

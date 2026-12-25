@@ -8,6 +8,8 @@ import { disableMfa } from './auth/mfa';
 import { issueResetToken, resetEmail, resetLink } from './auth/password-reset';
 import { createMailer } from './mailer';
 import { recordBackupRunInDb } from './operations/backups';
+import { backfillEquipmentHireBills } from './projects/equipment-hires';
+import { backfillMaterialReceiptBills } from './projects/materials';
 import { createServices } from './services';
 
 const USAGE = `Usage:
@@ -17,6 +19,8 @@ const USAGE = `Usage:
   node dist/cli.js reset-mfa --email <email>
   node dist/cli.js grant-company --email <email> --company <company code> [--role <role>]
   node dist/cli.js record-backup --json-stdin
+  node dist/cli.js backfill-equipment-hire-bills
+  node dist/cli.js backfill-material-receipt-bills
 
 create-user reads the password from standard input so it never appears in shell history;
 --owner makes the user the group owner, who manages companies.
@@ -35,6 +39,8 @@ const COMMANDS = [
   'reset-mfa',
   'grant-company',
   'record-backup',
+  'backfill-equipment-hire-bills',
+  'backfill-material-receipt-bills',
 ] as const;
 type Command = (typeof COMMANDS)[number];
 
@@ -67,7 +73,14 @@ const { positionals, values } = parseArgs({
 const command = positionals[0] as Command | undefined;
 const email = values.email?.trim().toLowerCase();
 if (!command || !COMMANDS.includes(command)) fail(USAGE);
-if (command !== 'record-backup' && !email) fail(USAGE);
+if (
+  command !== 'record-backup' &&
+  command !== 'backfill-equipment-hire-bills' &&
+  command !== 'backfill-material-receipt-bills' &&
+  !email
+) {
+  fail(USAGE);
+}
 
 const config = loadConfig();
 const services = createServices(config);
@@ -198,7 +211,23 @@ async function recordBackupFromStdin() {
 
 try {
   if (command === 'record-backup') await recordBackupFromStdin();
-  else if (command === 'create-user') await createUser(email!);
+  else if (command === 'backfill-equipment-hire-bills') {
+    const result = await backfillEquipmentHireBills(services.db, {
+      info: (obj, msg) => console.log(msg, obj),
+      warn: (obj, msg) => console.warn(msg, obj),
+    });
+    console.log(
+      `Backfill complete: checked=${result.checked}, created=${result.created}, skipped=${result.skipped}, failed=${result.failed}.`,
+    );
+  } else if (command === 'backfill-material-receipt-bills') {
+    const result = await backfillMaterialReceiptBills(services.db, {
+      info: (obj, msg) => console.log(msg, obj),
+      warn: (obj, msg) => console.warn(msg, obj),
+    });
+    console.log(
+      `Backfill complete: checked=${result.checked}, created=${result.created}, skipped=${result.skipped}, failed=${result.failed}.`,
+    );
+  } else if (command === 'create-user') await createUser(email!);
   else if (command === 'force-password-reset') await forcePasswordReset(email!);
   else if (command === 'require-mfa') await requireMfa(email!);
   else if (command === 'reset-mfa') await resetMfa(email!);

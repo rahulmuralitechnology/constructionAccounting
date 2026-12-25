@@ -266,6 +266,7 @@ function ReceivableReportBody({
   clients: readonly ClientReceivableRow[];
 }) {
   const totalOpenInvoices = clients.reduce((sum, row) => sum + row.openInvoiceCount, 0);
+  const totalOpening = clients.reduce((sum, row) => sum + row.openingBalancePaise, 0);
   const totalBilled = clients.reduce((sum, row) => sum + row.totalBilledPaise, 0);
   const totalReceived = clients.reduce((sum, row) => sum + row.receivedPaise, 0);
   const totalOverdue = clients.reduce((sum, row) => sum + row.overduePaise, 0);
@@ -304,6 +305,7 @@ function ReceivableReportBody({
               <TableCell>Client</TableCell>
               <TableCell>Phone</TableCell>
               <TableCell align="right">Open invoices</TableCell>
+              <TableCell align="right">Opening balance</TableCell>
               <TableCell align="right">Total billed</TableCell>
               <TableCell align="right">Received</TableCell>
               <TableCell align="right">Overdue</TableCell>
@@ -313,7 +315,7 @@ function ReceivableReportBody({
           <TableBody>
             {clients.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                <TableCell colSpan={8} align="center" sx={{ py: 3, color: 'text.secondary' }}>
                   No client receivables match these filters.
                 </TableCell>
               </TableRow>
@@ -324,6 +326,9 @@ function ReceivableReportBody({
                   <TableCell>{row.phone || '—'}</TableCell>
                   <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                     {row.openInvoiceCount}
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {formatPaise(row.openingBalancePaise)}
                   </TableCell>
                   <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                     {formatPaise(row.totalBilledPaise)}
@@ -370,6 +375,12 @@ function ReceivableReportBody({
                 align="right"
                 sx={{ fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}
               >
+                {formatPaise(totalOpening)}
+              </TableCell>
+              <TableCell
+                align="right"
+                sx={{ fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}
+              >
                 {formatPaise(totalBilled)}
               </TableCell>
               <TableCell
@@ -404,6 +415,7 @@ function PayableReportBody({
   parties: readonly PartyPayableRow[];
 }) {
   const totalOpenItems = parties.reduce((sum, row) => sum + row.openItemCount, 0);
+  const totalPayableOpening = parties.reduce((sum, row) => sum + row.openingBalancePaise, 0);
   const totalOverdue = parties.reduce((sum, row) => sum + row.overduePaise, 0);
   const totalPayable = parties.reduce((sum, row) => sum + row.payablePaise, 0);
 
@@ -433,6 +445,7 @@ function PayableReportBody({
               <TableCell>Category</TableCell>
               <TableCell>Phone</TableCell>
               <TableCell align="right">Open items</TableCell>
+              <TableCell align="right">Opening balance</TableCell>
               <TableCell>Oldest due</TableCell>
               <TableCell align="right">Overdue</TableCell>
               <TableCell align="right">Amount to pay</TableCell>
@@ -441,7 +454,7 @@ function PayableReportBody({
           <TableBody>
             {parties.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                <TableCell colSpan={8} align="center" sx={{ py: 3, color: 'text.secondary' }}>
                   No payables match these filters.
                 </TableCell>
               </TableRow>
@@ -491,6 +504,12 @@ function PayableReportBody({
                 sx={{ fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}
               >
                 {totalOpenItems}
+              </TableCell>
+              <TableCell
+                align="right"
+                sx={{ fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}
+              >
+                {formatPaise(totalPayableOpening)}
               </TableCell>
               <TableCell />
               <TableCell

@@ -24,6 +24,12 @@ import TableFooter from '@mui/material/TableFooter';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DialogTitle from '@mui/material/DialogTitle';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogContent from '@mui/material/DialogContent';
+import DialogActions from '@mui/material/DialogActions';
+import Dialog from '@mui/material/Dialog';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AssignmentTurnedInIcon from '@mui/icons-material/AssignmentTurnedIn';
 import {
@@ -42,6 +48,8 @@ import {
   deletePaymentAttachment,
   getPaymentAttachmentContent,
   uploadPaymentAttachment,
+  deletePayment,
+  ApiError,
 } from '../../api';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AdjustPaymentAdvanceDialog } from './AdjustPaymentAdvanceDialog';
@@ -70,6 +78,22 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
 export function PaymentPage() {
   const { company, payment, history, attachments } = useLoaderData() as PaymentData;
   const navigate = useNavigate();
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  async function handleConfirmDelete() {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deletePayment(company.id, payment.id);
+      navigate(`/c/${company.id}/payments`, { replace: true });
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete this entry.');
+      setDeleting(false);
+      setConfirmDeleteOpen(false);
+    }
+  }
   const revalidator = useRevalidator();
   const location = useLocation();
   const locationState = location.state as { notice?: string; warnings?: string[] } | null;
@@ -118,6 +142,7 @@ export function PaymentPage() {
               </Stack>
               <PageHelpLine />
             </Box>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             {hasAdvance &&
               advanceRemainingPaise > 0 &&
               can(company.role, 'accounting', 'post') && (
@@ -129,6 +154,18 @@ export function PaymentPage() {
                   Adjust advance
                 </Button>
               )}
+            {can(company.role, 'accounting', 'edit') && (
+              <Button
+                variant="outlined"
+                color="error"
+                startIcon={<DeleteOutlineIcon />}
+                disabled={deleting}
+                onClick={() => setConfirmDeleteOpen(true)}
+              >
+                Delete
+              </Button>
+            )}
+          </Stack>
           </Stack>
         </Box>
         {warnings.length > 0 && (
@@ -136,6 +173,7 @@ export function PaymentPage() {
             {warnings.join(' ')}
           </Alert>
         )}
+        {deleteError && <Alert severity="error">{deleteError}</Alert>}
         <Paper variant="outlined" sx={{ p: 3 }}>
           <Grid container spacing={2}>
             <Detail label="Supplier">{payment.partyName}</Detail>
@@ -339,6 +377,28 @@ export function PaymentPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
+      <Dialog
+        open={confirmDeleteOpen}
+        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+      >
+        <DialogTitle>Delete supplier payment?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>This permanently removes this payment, releases any bill allocations, and deletes its linked accounting voucher (if the period is open and not bank-reconciled).</DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deleting}
+            onClick={() => void handleConfirmDelete()}
+          >
+            {deleting ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 }

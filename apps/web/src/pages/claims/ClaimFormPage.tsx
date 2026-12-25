@@ -31,6 +31,7 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   ACTUAL_EXPENSE_LINE_TYPES,
   BILLABLE_STATUS_OPTIONS,
+  can,
   CLAIM_STATUS_LABELS,
   claimTotals,
   DOCUMENT_EXTENSIONS,
@@ -75,6 +76,7 @@ import {
   ApiError,
   createExpenseClaim,
   getExpenseClaimAttachmentContent,
+  postExpenseClaim,
   updateExpenseClaim,
   uploadClaimLineReceipt,
 } from '../../api';
@@ -100,6 +102,7 @@ export interface ClaimFormData {
   grades: EmployeeGrade[];
   policies: ExpensePolicyRule[];
   expenseLedgers: Ledger[];
+  settlementLedgers?: Ledger[];
   departments: DimensionValue[];
   projects: Project[];
   sites: DimensionValue[];
@@ -133,6 +136,7 @@ export function ClaimFormPage() {
     grades,
     policies,
     expenseLedgers,
+    settlementLedgers = [],
     departments,
     projects,
     sites,
@@ -143,6 +147,15 @@ export function ClaimFormPage() {
   const navigate = useNavigate();
 
   const defaultToday = todayInIndia();
+  const canPost = can(company.role, 'accounting', 'post') && settlementLedgers.length > 0;
+  const [settlementLedger, setSettlementLedger] = useState<Ledger | null>(
+    () =>
+      settlementLedgers.find((l) => /claim|payable/i.test(l.name) && l.nature === 'liability') ??
+      settlementLedgers.find((l) => l.nature === 'liability') ??
+      settlementLedgers.find((l) => /cash|bank/i.test(l.name) && l.nature === 'asset') ??
+      settlementLedgers[0] ??
+      null,
+  );
 
   const [employee, setEmployee] = useState<Party | null>(
     () => employees.find((candidate) => candidate.id === draft?.employeeId) ?? null,
@@ -477,7 +490,7 @@ export function ClaimFormPage() {
     };
   }
 
-  async function save() {
+  async function save(andPost = false) {
     const input = toInput();
     const fieldErrors = validateExpenseClaim(input, {
       grade: selectedGrade,
@@ -497,6 +510,9 @@ export function ClaimFormPage() {
           fieldErrors[`lines.${i}.receipt`] = fileProblems.file;
         }
       }
+    }
+    if (andPost && !settlementLedger) {
+      fieldErrors.settlementLedger = 'Choose the payable, cash, or bank account to post via.';
     }
 
     if (Object.keys(fieldErrors).length > 0) {
@@ -521,6 +537,30 @@ export function ClaimFormPage() {
             contentType: pending.type,
             dataBase64: await readBase64(pending),
           });
+        }
+      }
+      if (andPost && settlementLedger) {
+        try {
+          await postExpenseClaim(company.id, saved.id, {
+            paidFromLedgerId: settlementLedger.id,
+            defaultExpenseLedgerId: expenseLedgers[0]?.id ?? null,
+          });
+          navigate(`/c/${company.id}/claims/${saved.id}`, {
+            replace: true,
+            state: { notice: 'Travel & Site Claim saved and posted.' },
+          });
+          return;
+        } catch (postError) {
+          navigate(`/c/${company.id}/claims/${saved.id}`, {
+            replace: true,
+            state: {
+              notice:
+                postError instanceof ApiError
+                  ? `Saved as draft (could not post: ${postError.message})`
+                  : 'Saved as draft (could not post right now).',
+            },
+          });
+          return;
         }
       }
       navigate(`/c/${company.id}/claims/${saved.id}`, {
@@ -1440,6 +1480,43 @@ export function ClaimFormPage() {
             </PlainMoneySummary>
           )}
 
+          {canPost && (
+            <Paper variant="outlined" sx={{ p: 2.5 }}>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+              >
+                <Box>
+                  <Typography variant="subtitle2">Post immediately (optional)</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Choose the payable, cash, or bank account for &ldquo;Save &amp; post&rdquo;.
+                  </Typography>
+                </Box>
+                <Autocomplete
+                  options={settlementLedgers}
+                  value={settlementLedger}
+                  onChange={(_e, next) => {
+                    setSettlementLedger(next);
+                    setErrors((current) => ({ ...current, settlementLedger: '' }));
+                  }}
+                  getOptionLabel={(opt) => opt.name}
+                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                  sx={{ minWidth: { sm: 280 } }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      size="small"
+                      label="Book / pay via account"
+                      error={Boolean(errors.settlementLedger)}
+                      helperText={errors.settlementLedger}
+                    />
+                  )}
+                />
+              </Stack>
+            </Paper>
+          )}
+
           <StickyActionBar
             summary={
               <Typography variant="subtitle2" color="text.secondary">
@@ -1457,9 +1534,23 @@ export function ClaimFormPage() {
                 >
                   Cancel
                 </Button>
-                <Button type="submit" variant="contained" disabled={saving || isOfflineReadOnly}>
+                <Button
+                  type="submit"
+                  variant={canPost ? 'outlined' : 'contained'}
+                  disabled={saving || isOfflineReadOnly}
+                >
                   {draft ? 'Save changes' : 'Save claim'}
                 </Button>
+                {canPost && (
+                  <Button
+                    type="button"
+                    variant="contained"
+                    disabled={saving || isOfflineReadOnly || !settlementLedger}
+                    onClick={() => void save(true)}
+                  >
+                    Save &amp; post
+                  </Button>
+                )}
               </>
             }
           />

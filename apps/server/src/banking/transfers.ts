@@ -23,6 +23,7 @@ import { recordAudit } from '../audit/audit';
 import { duplicateChequeWarningsInTx } from './cheques';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
 
+import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
 export interface AccountTransferRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -357,6 +358,46 @@ export function registerAccountTransferRoutes(
       return reply.code(201).send(created);
     } catch (error) {
       return fail(reply, error, attempt.number);
+    }
+  });
+
+  app.delete(`${base}/:transferId`, allowed('edit'), async (request, reply) => {
+    const { transferId } = request.params as { transferId: string };
+    if (!z.uuid().safeParse(transferId).success) {
+      return reply.code(404).send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
+    }
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(accountTransfers)
+          .where(eq(accountTransfers.id, transferId))
+          .for('update');
+        if (!current) return null;
+        await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+        await tx.delete(accountTransfers).where(eq(accountTransfers.id, current.id));
+        await deleteLinkedVoucherInTx(tx, current.voucherId);
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'bank_account',
+          entityId: current.fromAccountId,
+          action: 'delete',
+          actor,
+          summary: `Deleted account transfer ${current.transferNumber} (${formatPaise(current.amountPaise)})`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply.code(error.status).send({
+          code: error.code,
+          message: error.message,
+        } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
     }
   });
 }
