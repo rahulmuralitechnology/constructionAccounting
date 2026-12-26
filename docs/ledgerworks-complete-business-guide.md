@@ -164,8 +164,8 @@ LedgerWorks lets you connect AI assistants (such as **ChatGPT**, **Claude**, or 
 Your financial data and codebase are protected automatically **every single day**—both on the server PC and safely **off-machine** on your private GitHub backup storage:
 
 ### What Happens Automatically
-- **Daily Local Backup:** Every day, an encrypted copy of your database, uploaded receipts/contracts, settings, and code is saved to `D:\LedgerWorks-Backups` on the server PC (keeping 30 daily, 12 weekly, and 12 monthly snapshots).
-- **Daily Online Backup (7-Day History):** Every day, an encrypted copy of your **entire database AND complete codebase** is automatically pushed online to a dated branch (`backup/YYYY-MM-DD_HH-MM-SS`) in your private GitHub repository. The newest **7 backup days** are kept automatically, and older days are cleaned up for you.
+- **Daily Local Backup:** Every day, an encrypted copy of your database, server settings (`.env` & 2FA key), all uploaded receipts/contracts/attachments, and full codebase is saved to `D:\LedgerWorks-Backups` on the server PC (keeping 30 daily, 12 weekly, and 12 monthly snapshots, plus an automatic integrity check every run).
+- **Daily Online Backup (7-Day History):** Every day, a **complete encrypted backup**—your **database**, **user roles**, **server settings & 2FA key**, **all uploaded receipts & contracts**, and **entire codebase**—is automatically pushed online to a dated branch (`backup/YYYY-MM-DD_HH-MM-SS`) in your private GitHub repository. Everything is locked with your single **Backup Encryption Key** (`ledgerworks.bkp`), so no passwords or private files are ever readable on GitHub. The newest **7 backup days** are kept automatically, and older days are cleaned up for you.
 - **Automatic Internet Catch-Up:** If the server PC has no internet in the morning, it simply waits and checks quietly every **15 minutes**. The moment internet comes back that day, the online backup runs automatically—no manual work needed.
 
 ### How to Restore in One Click

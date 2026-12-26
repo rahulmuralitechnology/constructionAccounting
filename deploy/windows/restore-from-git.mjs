@@ -18,10 +18,13 @@ import { stdin as input, stdout as output } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import {
   checkoutRestoredCodeBranch,
+  createS3Client,
   decryptAes256Gcm,
   fetchAndExtractGitBackupFiles,
   listRemoteGitBackupBranches,
   parseBackupBranch,
+  readChunkedEncryptedFiles,
+  unpackEncryptedBufferToEntries,
   writeGitBackupState,
 } from './git-backup-lib.mjs';
 
@@ -45,6 +48,7 @@ function parseArgs(argv) {
   let mode = 'db';
   let yes = false;
   let testOnly = false;
+  let restoreConfig = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -64,13 +68,15 @@ function parseArgs(argv) {
       yes = true;
     } else if (arg === '--test-only') {
       testOnly = true;
+    } else if (arg === '--restore-config') {
+      restoreConfig = true;
     }
   }
 
   if (mode !== 'db' && mode !== 'full') {
     throw new Error(`Invalid --mode="${mode}". Use "db" or "full".`);
   }
-  return { branch, latest, mode, yes, testOnly };
+  return { branch, latest, mode, yes, testOnly, restoreConfig };
 }
 
 function loadEnvMap(envPath) {
@@ -373,7 +379,7 @@ try {
   });
 
   updateState({ stage: 'decrypting' });
-  console.log('[2/6] Decrypting database dump and roles...');
+  console.log('[2/6] Decrypting database dump, roles, server config & attachments...');
   const dumpPath = path.join(tempDir, 'ledgerworks.dump');
   const rolesPath = path.join(tempDir, 'roles.sql');
   const dumpPlain = decryptAes256Gcm(readFileSync(extracted.dumpEncPath), cfg.BACKUP_ENCRYPTION_KEY);
@@ -390,6 +396,20 @@ try {
 
   writeFileSync(dumpPath, dumpPlain);
   writeFileSync(rolesPath, rolesPlain);
+
+  let serverConfigEntries = null;
+  if (extracted.serverConfigPaths?.length > 0) {
+    const cfgBuf = readChunkedEncryptedFiles(extracted.serverConfigPaths);
+    serverConfigEntries = unpackEncryptedBufferToEntries(cfgBuf, cfg.BACKUP_ENCRYPTION_KEY).entries;
+    console.log(`      Decrypted server config bundle (${serverConfigEntries.length} files).`);
+  }
+
+  let attachmentEntries = null;
+  if (extracted.attachmentPaths?.length > 0) {
+    const attBuf = readChunkedEncryptedFiles(extracted.attachmentPaths);
+    attachmentEntries = unpackEncryptedBufferToEntries(attBuf, cfg.BACKUP_ENCRYPTION_KEY).entries;
+    console.log(`      Decrypted S3 attachments bundle (${attachmentEntries.length} objects).`);
+  }
 
   updateState({ stage: 'verifying_dump' });
   console.log('[3/6] Validating PostgreSQL dump archive before touching any database...');
@@ -411,7 +431,29 @@ try {
         { env: pgEnv, stdio: 'inherit', windowsHide: true },
       );
       const summary = verifyDatabaseCounts(TEST_DB_NAME);
-      console.log(`TEST RESTORE PASSED! Branch=${selectedBranch} Summary=${summary}`);
+      let configCheck = 'not-in-snapshot';
+      if (serverConfigEntries) {
+        const envEntry = serverConfigEntries.find((e) => e.key === 'server/.env');
+        if (!envEntry) {
+          throw new Error('server-config.lwpack.enc is missing server/.env entry.');
+        }
+        const envText = envEntry.data.toString('utf8');
+        const hasDb = /^\s*POSTGRES_DB=/m.test(envText);
+        const hasMfa = /^\s*MFA_ENCRYPTION_KEY=/m.test(envText);
+        if (!hasDb || !hasMfa) {
+          throw new Error('Restored server/.env is missing required POSTGRES_DB or MFA_ENCRYPTION_KEY entries.');
+        }
+        configCheck = `ok(${serverConfigEntries.length} files, server/.env verified)`;
+      }
+      let attCheck = 'not-in-snapshot';
+      if (attachmentEntries) {
+        const expectedCount = extracted.manifest?.files?.attachments?.objectCount;
+        if (typeof expectedCount === 'number' && attachmentEntries.length !== expectedCount) {
+          throw new Error(`Attachment count mismatch (expected ${expectedCount}, got ${attachmentEntries.length}).`);
+        }
+        attCheck = `ok(${attachmentEntries.length} objects verified)`;
+      }
+      console.log(`TEST RESTORE PASSED! Branch=${selectedBranch} DB=[${summary}] Config=${configCheck} Attachments=${attCheck}`);
     } finally {
       try {
         terminateConnections(TEST_DB_NAME);
@@ -488,6 +530,44 @@ try {
   const verifiedSummary = verifyDatabaseCounts(pgDb);
   console.log(`      Restored database verified: ${verifiedSummary}`);
   updateState({ verifiedSummary });
+
+  if (attachmentEntries && attachmentEntries.length > 0) {
+    updateState({ stage: 'restoring_attachments' });
+    const s3 = createS3Client({
+      endpoint: 'http://127.0.0.1:8333',
+      accessKey: cfg.S3_ACCESS_KEY,
+      secretKey: cfg.S3_SECRET_KEY,
+      region: cfg.S3_REGION || 'us-east-1',
+    });
+    const targetBucket = cfg.S3_BUCKET || 'ledgerworks-attachments';
+    console.log(`      Restoring ${attachmentEntries.length} S3 attachment(s) into "${targetBucket}"...`);
+    for (const item of attachmentEntries) {
+      await s3.putObject(targetBucket, item.key, item.data, item.contentType);
+    }
+  }
+
+  if (args.restoreConfig && serverConfigEntries && serverConfigEntries.length > 0) {
+    updateState({ stage: 'restoring_config' });
+    console.log(`      Restoring server config files (saving safety copies first)...`);
+    const cfgSafetyDir = path.join(safetyDir, `config-before-restore-${stamp}`);
+    mkdirSync(cfgSafetyDir, { recursive: true });
+    for (const existing of ['.env', 's3.json', 'Caddyfile']) {
+      const p = path.join(root, existing);
+      if (existsSync(p)) writeFileSync(path.join(cfgSafetyDir, existing), readFileSync(p));
+    }
+    for (const entry of serverConfigEntries) {
+      if (entry.key.startsWith('server/')) {
+        const rel = entry.key.slice('server/'.length);
+        const dest = path.resolve(root, rel);
+        if (!dest.startsWith(path.resolve(root) + path.sep)) continue;
+        mkdirSync(path.dirname(dest), { recursive: true });
+        writeFileSync(dest, entry.data);
+      } else if (entry.key === 'deploy/.env' && existsSync(path.join(codeRepoDir, 'deploy'))) {
+        writeFileSync(path.join(codeRepoDir, 'deploy', '.env'), entry.data);
+      }
+    }
+    console.log(`      Config safety backup kept at: ${cfgSafetyDir}`);
+  }
 
   if (stoppedSlot) {
     updateState({ stage: 'starting_api' });

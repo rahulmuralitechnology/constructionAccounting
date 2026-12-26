@@ -144,6 +144,8 @@ winps -Command "node --test deploy\windows\git-backup-lib.test.mjs deploy\window
 winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\backup-run.mjs' < /dev/null
 winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes' < /dev/null
 winps -Command 'node deploy\windows\decrypt-backup.mjs backups\db\ledgerworks.dump.enc ledgerworks.dump' < /dev/null
+winps -Command 'node deploy\windows\decrypt-backup.mjs --unpack backups\db\server-config.lwpack.enc .\restored-config' < /dev/null
+winps -Command 'node deploy\windows\decrypt-backup.mjs --unpack backups\db\attachments.lwpack.enc .\restored-attachments' < /dev/null
 ```
 
 Full guides: [Live Windows Deployment](../windows-live-deployment.md) · [Backup & Recovery](../backup-and-recovery.md)

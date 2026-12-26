@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
   decryptAes256Gcm,
@@ -6,11 +9,15 @@ import {
   formatBackupBranchName,
   formatLocalDateKey,
   isGitBackupDueToday,
+  packEntriesToEncryptedBuffer,
   parseBackupBranch,
   parseGitRemoteHostPort,
   parseRemoteBackupBranchesWithCommits,
+  readChunkedEncryptedFiles,
   selectBranchesToPrune,
   toWslPath,
+  unpackEncryptedBufferToEntries,
+  writeChunkedEncryptedFile,
 } from './git-backup-lib.mjs';
 
 describe('git-backup-lib', () => {
@@ -172,5 +179,50 @@ describe('git-backup-lib', () => {
         timeKey: '08-00-00',
       },
     ]);
+  });
+
+  it('packs and unpacks LWPACK1 encrypted bundles and rejects wrong key or tampering', () => {
+    const key = 'bundle-secret-key';
+    const packed = packEntriesToEncryptedBuffer(
+      [
+        { key: 'server/.env', contentType: 'text/plain', data: Buffer.from('FOO=bar\n') },
+        { key: 'receipts/a.bin', contentType: 'application/octet-stream', data: Buffer.from([1, 2, 3, 4, 255]) },
+      ],
+      key,
+    );
+    assert.equal(packed.entryCount, 2);
+    assert.equal(packed.plaintextBytes, 13);
+
+    const unpacked = unpackEncryptedBufferToEntries(packed.encryptedBuf, key);
+    assert.equal(unpacked.entries.length, 2);
+    assert.equal(unpacked.entries[0].key, 'server/.env');
+    assert.equal(unpacked.entries[0].data.toString('utf8'), 'FOO=bar\n');
+    assert.deepEqual(unpacked.entries[1].data, Buffer.from([1, 2, 3, 4, 255]));
+
+    assert.throws(() => unpackEncryptedBufferToEntries(packed.encryptedBuf, 'wrong-key'));
+    const tampered = Buffer.from(packed.encryptedBuf);
+    tampered[tampered.length - 1] ^= 0xff;
+    assert.throws(() => unpackEncryptedBufferToEntries(tampered, key));
+  });
+
+  it('writes and reads single and multi-part chunked encrypted files', () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'lw-chunk-test-'));
+    try {
+      const smallBuf = Buffer.from('small-payload');
+      const smallPaths = writeChunkedEncryptedFile(path.join(tmpDir, 'small.enc'), smallBuf, 100);
+      assert.equal(smallPaths.length, 1);
+      assert.ok(smallPaths[0].endsWith('small.enc'));
+      assert.deepEqual(readChunkedEncryptedFiles(smallPaths), smallBuf);
+
+      const largeBuf = Buffer.alloc(25, 0x42);
+      const chunkPaths = writeChunkedEncryptedFile(path.join(tmpDir, 'large.enc'), largeBuf, 10);
+      assert.equal(chunkPaths.length, 3);
+      assert.ok(chunkPaths[0].endsWith('large.enc.part001'));
+      assert.ok(chunkPaths[1].endsWith('large.enc.part002'));
+      assert.ok(chunkPaths[2].endsWith('large.enc.part003'));
+      assert.deepEqual(readChunkedEncryptedFiles(chunkPaths), largeBuf);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

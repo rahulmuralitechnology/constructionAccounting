@@ -7,6 +7,9 @@ Summary of production releases shipped on the `production` branch (derived from 
 ## v1.0.26 (`e7449fb`) — 2026-12-26
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.26`).
 - Published and silently upgraded local `LedgerWorks.exe` to `v1.0.26.0`.
+- **Complete Encrypted Backup v2 (`ledgerworks-git-backup-v2`):**
+  - Added encrypted `server-config.lwpack.enc` (`server/.env`, `deploy/.env`, `s3.json`, `Caddyfile`, `active-slot.json`, bridge/helper scripts) and crash-consistent `attachments.lwpack.enc` (full S3 API export of `ledgerworks-attachments`, auto-chunked at 45 MiB) to daily Git branch backups and local `restic`.
+  - Added `decrypt-backup.mjs --unpack`, `--restore-config` support in `restore-from-git.mjs`, automatic S3 30-dump pruning, and `restic check --read-data-subset=5%`.
 
 ## v1.0.25 (`c30f766`) — 2026-12-26
 - **One-Click Git Backup Restore (UI + Windows Launcher):**

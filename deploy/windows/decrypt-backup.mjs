@@ -1,11 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decryptAes256Gcm } from './git-backup-lib.mjs';
+import {
+  decryptAes256Gcm,
+  readChunkedEncryptedFiles,
+  unpackEncryptedBufferToEntries,
+} from './git-backup-lib.mjs';
 
 function parseCliArgs(argv) {
   const positionals = [];
   let key = null;
+  let unpack = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--key') {
@@ -13,11 +18,13 @@ function parseCliArgs(argv) {
       i += 1;
     } else if (arg.startsWith('--key=')) {
       key = arg.slice('--key='.length);
+    } else if (arg === '--unpack') {
+      unpack = true;
     } else {
       positionals.push(arg);
     }
   }
-  return { inputPath: positionals[0], outputPath: positionals[1], key };
+  return { inputPath: positionals[0], outputPath: positionals[1], key, unpack };
 }
 
 function loadKeyFromEnvFile(envPath) {
@@ -29,9 +36,26 @@ function loadKeyFromEnvFile(envPath) {
   return null;
 }
 
-const { inputPath, outputPath, key: keyArg } = parseCliArgs(process.argv.slice(2));
+function resolveChunkPaths(inputPath) {
+  if (existsSync(inputPath) && !/\.part\d{3}$/.test(inputPath)) {
+    return [inputPath];
+  }
+  const basePath = inputPath.replace(/\.part\d{3}$/, '');
+  const dir = path.dirname(path.resolve(basePath));
+  const baseName = path.basename(basePath);
+  const parts = readdirSync(dir)
+    .filter((f) => f.startsWith(`${baseName}.part`) && /\.part\d{3}$/.test(f))
+    .sort()
+    .map((f) => path.join(dir, f));
+  if (parts.length > 0) return parts;
+  return [inputPath];
+}
+
+const { inputPath, outputPath, key: keyArg, unpack } = parseCliArgs(process.argv.slice(2));
 if (!inputPath || !outputPath) {
-  console.error('Usage: node deploy/windows/decrypt-backup.mjs <input.enc> <output> [--key <key>]');
+  console.error(
+    'Usage:\n  node deploy/windows/decrypt-backup.mjs <input.enc> <output> [--key <key>]\n  node deploy/windows/decrypt-backup.mjs --unpack <input.lwpack.enc> <outputDir> [--key <key>]',
+  );
   process.exit(1);
 }
 
@@ -53,8 +77,27 @@ if (!key) {
   process.exit(1);
 }
 
-const encrypted = readFileSync(inputPath);
-const decrypted = decryptAes256Gcm(encrypted, key);
-mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
-writeFileSync(outputPath, decrypted);
-console.log(`Decrypted ${encrypted.length} bytes -> ${outputPath} (${decrypted.length} bytes)`);
+if (unpack) {
+  const chunkPaths = resolveChunkPaths(inputPath);
+  const encrypted = readChunkedEncryptedFiles(chunkPaths);
+  const { entries } = unpackEncryptedBufferToEntries(encrypted, key);
+  const resolvedOut = path.resolve(outputPath);
+  mkdirSync(resolvedOut, { recursive: true });
+  for (const entry of entries) {
+    const dest = path.resolve(resolvedOut, entry.key.replace(/^[/\\]+/, ''));
+    if (!dest.startsWith(resolvedOut + path.sep) && dest !== resolvedOut) {
+      throw new Error(`Unsafe entry path rejected during unpack: ${entry.key}`);
+    }
+    mkdirSync(path.dirname(dest), { recursive: true });
+    writeFileSync(dest, entry.data);
+  }
+  console.log(
+    `Unpacked ${entries.length} entries from ${chunkPaths.length} file(s) (${encrypted.length} bytes) -> ${resolvedOut}`,
+  );
+} else {
+  const encrypted = readFileSync(inputPath);
+  const decrypted = decryptAes256Gcm(encrypted, key);
+  mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
+  writeFileSync(outputPath, decrypted);
+  console.log(`Decrypted ${encrypted.length} bytes -> ${outputPath} (${decrypted.length} bytes)`);
+}
