@@ -50,6 +50,16 @@ Whenever a change affects application behavior, UI workflows, roles/permissions,
 | Any production release or version bump (`deploy-live`) | `docs/release-notes-and-changelog.md` |
 | New or renamed documentation files | `docs/README.md`, `README.md` |
 
+### Immediate documentation of newly found features, flows, and scenarios
+
+Whenever a **new or previously undocumented feature, user flow, or business/operational scenario** is implemented **or discovered** (during code inspection, debugging, testing, support, or review), **document it immediately in the same task** — never defer it to a later session or cleanup pass:
+
+- **Non-technical business overview:** `docs/ledgerworks-complete-business-guide.md`.
+- **User manual & companion guides:** relevant `docs/user-manual/chapters/*.md` (plus `19-customer-workflows.md` for end-to-end flows, `20-frequently-asked-questions.md` for common questions/edge cases, and `21-troubleshooting-support.md` for failure/recovery scenarios), affected companion guides (e.g., `docs/role-training-guide.md`, `docs/admin-handover.md`), and the recompiled `docs/user-manual/customer-user-manual.md`. *(Note: `docs/user-manual/` is gitignored, so keep it updated on disk.)*
+- **Deployment & operations guide** (for infrastructure, CLI, backup/restore, security, auth/MFA, or desktop changes): relevant `docs/deployment-guide/chapters/*.md` and the recompiled `docs/deployment-guide/installation-and-deployment-guide.md`.
+- **Technical reference & changelog:** `docs/developer-architecture-and-api.md` (architecture, API, schema, or internal behavior) and `docs/release-notes-and-changelog.md` (notable additions or fixes).
+- If a gap is spotted while working on an unrelated task and documentation cannot be completed inline without blocking a critical fix, pause after the fix or add the doc update in the same turn before finishing the task and report exactly which docs were updated.
+
 - **Never put real secrets in documentation:** Never write actual passwords, API tokens, or `BACKUP_ENCRYPTION_KEY` values into `README.md`, `docs/`, or any tracked file — record only the **location pointer** (for example, Google Password Manager entry `ledgerworks.bkp`).
-- **Exception:** Pure internal refactors, formatting-only edits, or test-only changes that do not alter behavior, UI, API, CLI, schema, or config do not require doc edits.
+- **Exception:** Pure internal refactors, formatting-only edits, or test-only changes that do not alter behavior, UI, API, CLI, schema, or config (and do not uncover an undocumented feature, flow, or scenario) do not require doc edits.
 - Keep this rule mirrored with `.cursor/rules/documentation-sync.mdc`.
