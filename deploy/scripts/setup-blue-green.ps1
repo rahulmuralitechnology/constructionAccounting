@@ -112,14 +112,18 @@ if (-not (Test-Path $blueEntry)) {
   }
 }
 
-# Sync blue-green supervisor and backup scripts (never touching pgdata, storage, .env, s3.json, pgsql, bin, updates)
+# Sync blue-green supervisor and backup/restore scripts (never touching pgdata, storage, .env, s3.json, pgsql, bin, updates)
 Copy-Item -Force $srcLib $dstLib
 Copy-Item -Force $srcSup $dstSup
-foreach ($extraScript in @('backup-run.mjs', 'git-backup-lib.mjs', 'decrypt-backup.mjs')) {
+foreach ($extraScript in @('backup-run.mjs', 'git-backup-lib.mjs', 'decrypt-backup.mjs', 'restore-from-git.mjs', 'Restore-From-Git.cmd')) {
   $srcExtra = Join-Path $RepoRoot "deploy\windows\$extraScript"
   if (Test-Path $srcExtra) {
     Copy-Item -Force $srcExtra (Join-Path $LiveRoot $extraScript)
   }
+}
+$launcherSrc = Join-Path $RepoRoot 'deploy\windows\Restore-From-Git.cmd'
+if ((Test-Path $launcherSrc) -and (Test-Path 'D:\LedgerWorks-Backups')) {
+  Copy-Item -Force $launcherSrc 'D:\LedgerWorks-Backups\Restore-From-Git.cmd'
 }
 
 # Stop ONLY old supervisor, old Caddy, and API node.exe processes (keep PostgreSQL, SeaweedFS, ngrok, mcp-bridge alive)

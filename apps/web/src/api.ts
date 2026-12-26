@@ -49,6 +49,9 @@ import type {
   PayableRetentionReleaseInput,
   PayableRetentionRow,
   BackupStatusResponse,
+  GitBackupBranchesResponse,
+  GitRestoreMode,
+  GitRestoreTriggerResponse,
   DebitNoteInput,
   EmailDigestResult,
   EmployeeAdvance,
@@ -3466,6 +3469,16 @@ export const getBackupStatus = () =>
 
 export const verifyBackupStatus = () =>
   call<BackupStatusResponse>({ method: 'POST', path: '/admin/backups/verify' });
+
+export const getGitBackupBranches = () =>
+  call<GitBackupBranchesResponse>({ method: 'GET', path: '/admin/backups/git-branches' });
+
+export const restoreFromGitBackup = (input: { branch: string; mode: GitRestoreMode }) =>
+  call<GitRestoreTriggerResponse>({
+    method: 'POST',
+    path: '/admin/backups/restore-git',
+    body: input,
+  });
 
 export const getMcpCatalog = () =>
   call<McpCatalogResponse>({ method: 'GET', path: '/mcp/catalog' });

@@ -6,12 +6,24 @@ import type { ApiErrorBody } from '@ledgerworks/core';
 import {
   BACKUP_RUN_KINDS,
   BACKUP_RUN_STATUSES,
+  GIT_BACKUP_BRANCH_REGEX,
   evaluateBackupHealth,
   type BackupRunRecord,
   type BackupS3BucketLive,
   type BackupStatusResponse,
+  type GitBackupBranchesResponse,
+  type GitRestoreMode,
+  type GitRestoreTriggerResponse,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
+
+export interface GitBackupControlAdapter {
+  listBranches: () => Promise<GitBackupBranchesResponse>;
+  triggerRestore: (input: { branch: string; mode: GitRestoreMode }) => Promise<{
+    statusCode: number;
+    body: GitRestoreTriggerResponse | ApiErrorBody;
+  }>;
+}
 
 export interface BackupRouteOptions {
   db: Database;
@@ -19,6 +31,7 @@ export interface BackupRouteOptions {
   s3Bucket: string;
   s3Endpoint: string;
   inspectS3Bucket?: () => Promise<BackupS3BucketLive>;
+  gitBackupControl?: GitBackupControlAdapter;
 }
 
 const OWNER_ONLY: ApiErrorBody = {
@@ -216,8 +229,112 @@ async function readPostgresArchiverState(db: Database): Promise<{
   }
 }
 
+const SUPERVISOR_CONTROL_URL = 'http://127.0.0.1:48081';
+
+const gitRestoreBodySchema = z.object({
+  branch: z.string().trim().regex(GIT_BACKUP_BRANCH_REGEX, 'Invalid backup branch name.'),
+  mode: z.enum(['db', 'full']).default('db'),
+});
+
+function createDefaultGitBackupControl(): GitBackupControlAdapter {
+  return {
+    async listBranches(): Promise<GitBackupBranchesResponse> {
+      try {
+        const res = await fetch(`${SUPERVISOR_CONTROL_URL}/backups/git-branches`, {
+          signal: AbortSignal.timeout(35_000),
+        });
+        if (!res.ok) {
+          return {
+            available: false,
+            remote: null,
+            branches: [],
+            lastGitBackup: null,
+            restoreState: null,
+            restoreInFlight: false,
+            error: `Supervisor returned HTTP ${res.status}`,
+          };
+        }
+        const data = (await res.json()) as Partial<GitBackupBranchesResponse>;
+        return {
+          available: Boolean(data.available ?? true),
+          remote: data.remote ?? 'origin',
+          branches: Array.isArray(data.branches) ? data.branches : [],
+          lastGitBackup: data.lastGitBackup ?? null,
+          restoreState: data.restoreState ?? null,
+          restoreInFlight: Boolean(data.restoreInFlight),
+          ...(data.error ? { error: data.error } : {}),
+        };
+      } catch {
+        return {
+          available: false,
+          remote: null,
+          branches: [],
+          lastGitBackup: null,
+          restoreState: null,
+          restoreInFlight: false,
+          error: 'Windows supervisor control plane is not reachable on this deployment.',
+        };
+      }
+    },
+    async triggerRestore(input) {
+      try {
+        const res = await fetch(`${SUPERVISOR_CONTROL_URL}/backups/restore-git`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const json = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          status?: string;
+          branch?: string;
+          mode?: GitRestoreMode;
+          error?: string;
+        };
+        if (res.status === 202 || res.ok) {
+          return {
+            statusCode: 202,
+            body: {
+              ok: true,
+              status: 'started',
+              branch: json.branch ?? input.branch,
+              mode: json.mode ?? input.mode,
+            },
+          };
+        }
+        if (res.status === 409) {
+          return {
+            statusCode: 409,
+            body: {
+              code: 'CONFLICT',
+              message: json.error || 'Another backup or restore operation is already running.',
+            },
+          };
+        }
+        return {
+          statusCode: res.status === 400 ? 400 : 503,
+          body: {
+            code: res.status === 400 ? 'VALIDATION_FAILED' : 'OFFLINE_UNAVAILABLE',
+            message: json.error || `Supervisor rejected restore request (HTTP ${res.status}).`,
+          },
+        };
+      } catch {
+        return {
+          statusCode: 503,
+          body: {
+            code: 'OFFLINE_UNAVAILABLE',
+            message:
+              'Windows supervisor control plane is unreachable. Use D:\\LedgerWorks-Backups\\Restore-From-Git.cmd on the server.',
+          },
+        };
+      }
+    },
+  };
+}
+
 export function registerBackupRoutes(app: FastifyInstance, options: BackupRouteOptions) {
   const { db, requireSession, s3Bucket, s3Endpoint } = options;
+  const gitBackupControl = options.gitBackupControl ?? createDefaultGitBackupControl();
   const inspectS3Live =
     options.inspectS3Bucket ??
     (async (): Promise<BackupS3BucketLive> => ({
@@ -267,5 +384,28 @@ export function registerBackupRoutes(app: FastifyInstance, options: BackupRouteO
       triggeredBy: request.auth!.user.id,
     });
     return loadBackupStatus(db, inspectS3Live);
+  });
+
+  app.get('/admin/backups/git-branches', { preHandler: requireSession }, async (request, reply) => {
+    if (!request.auth!.user.isOwner) {
+      return reply.code(403).send(OWNER_ONLY);
+    }
+    return gitBackupControl.listBranches();
+  });
+
+  app.post('/admin/backups/restore-git', { preHandler: requireSession }, async (request, reply) => {
+    if (!request.auth!.user.isOwner) {
+      return reply.code(403).send(OWNER_ONLY);
+    }
+    const parsed = gitRestoreBodySchema.safeParse(request.body ?? {});
+    if (!parsed.success) {
+      const errorBody: ApiErrorBody = {
+        code: 'VALIDATION_FAILED',
+        message: parsed.error.issues[0]?.message || 'Invalid backup restore request.',
+      };
+      return reply.code(400).send(errorBody);
+    }
+    const result = await gitBackupControl.triggerRestore(parsed.data);
+    return reply.code(result.statusCode).send(result.body);
   });
 }

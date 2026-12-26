@@ -288,3 +288,53 @@ export function evaluateBackupHealth(input: {
     maxRpoHours,
   };
 }
+
+export const GIT_BACKUP_BRANCH_REGEX = /^backup\/(\d{4}-\d{2}-\d{2})_(\d{2}-\d{2}-\d{2})$/;
+
+export type GitRestoreMode = 'db' | 'full';
+
+export interface GitBackupBranchInfo {
+  branch: string;
+  commit: string;
+  dateKey: string;
+  timeKey: string;
+}
+
+export interface GitRestoreState {
+  status: 'running' | 'succeeded' | 'failed';
+  stage: string;
+  branch: string | null;
+  mode: GitRestoreMode;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  safetyDumpPath: string | null;
+  verifiedSummary: string | null;
+  preRestoreBranch: string | null;
+  restoredBranch: string | null;
+  errorMessage: string | null;
+}
+
+export interface GitBackupBranchesResponse {
+  available: boolean;
+  remote: string | null;
+  branches: GitBackupBranchInfo[];
+  lastGitBackup: {
+    date?: string;
+    pushedAt?: string;
+    branch?: string;
+    commit?: string;
+    remote?: string;
+    prunedBranches?: string[];
+  } | null;
+  restoreState: GitRestoreState | null;
+  restoreInFlight: boolean;
+  error?: string;
+}
+
+export interface GitRestoreTriggerResponse {
+  ok: boolean;
+  status: 'started';
+  branch: string;
+  mode: GitRestoreMode;
+}

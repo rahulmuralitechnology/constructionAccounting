@@ -8,6 +8,7 @@ import {
   isGitBackupDueToday,
   parseBackupBranch,
   parseGitRemoteHostPort,
+  parseRemoteBackupBranchesWithCommits,
   selectBranchesToPrune,
   toWslPath,
 } from './git-backup-lib.mjs';
@@ -133,5 +134,43 @@ describe('git-backup-lib', () => {
       port: 80,
     });
     assert.deepEqual(parseGitRemoteHostPort(''), { host: 'github.com', port: 22 });
+  });
+
+  it('parses and sorts remote backup branches with commits newest-first', () => {
+    const lsRemoteOut = [
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/production',
+      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/heads/backup/invalid-name',
+      '1111111111111111111111111111111111111111\trefs/heads/backup/2026-12-24_08-00-00',
+      '2222222222222222222222222222222222222222\trefs/heads/backup/2026-12-26_09-15-00',
+      '3333333333333333333333333333333333333333\trefs/heads/backup/2026-12-26_18-30-45',
+      '4444444444444444444444444444444444444444\trefs/heads/backup/2026-12-25_12-00-00',
+    ].join('\n');
+
+    assert.deepEqual(parseRemoteBackupBranchesWithCommits(lsRemoteOut), [
+      {
+        branch: 'backup/2026-12-26_18-30-45',
+        commit: '3333333333333333333333333333333333333333',
+        dateKey: '2026-12-26',
+        timeKey: '18-30-45',
+      },
+      {
+        branch: 'backup/2026-12-26_09-15-00',
+        commit: '2222222222222222222222222222222222222222',
+        dateKey: '2026-12-26',
+        timeKey: '09-15-00',
+      },
+      {
+        branch: 'backup/2026-12-25_12-00-00',
+        commit: '4444444444444444444444444444444444444444',
+        dateKey: '2026-12-25',
+        timeKey: '12-00-00',
+      },
+      {
+        branch: 'backup/2026-12-24_08-00-00',
+        commit: '1111111111111111111111111111111111111111',
+        dateKey: '2026-12-24',
+        timeKey: '08-00-00',
+      },
+    ]);
   });
 });

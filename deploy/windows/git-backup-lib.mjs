@@ -521,3 +521,328 @@ export function pushDbAndCodeBackupToGit({
     prunedBranches,
   };
 }
+
+/**
+ * Parses `git ls-remote --heads <remote> refs/heads/backup/*` output into
+ * `{ branch, commit, dateKey, timeKey }[]`, keeping only valid backup/* branches
+ * and sorting newest-first.
+ */
+export function parseRemoteBackupBranchesWithCommits(lsRemoteOutput) {
+  const entries = [];
+  for (const line of String(lsRemoteOutput || '').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const parts = trimmed.split(/\s+/);
+    const commit = parts[0] || '';
+    const ref = parts[1] || '';
+    if (!ref.startsWith('refs/heads/')) continue;
+    const parsed = parseBackupBranch(ref.slice('refs/heads/'.length));
+    if (!parsed) continue;
+    entries.push({
+      branch: parsed.branch,
+      commit,
+      dateKey: parsed.dateKey,
+      timeKey: parsed.timeKey,
+    });
+  }
+  entries.sort((a, b) => {
+    if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
+    if (a.timeKey !== b.timeKey) return a.timeKey < b.timeKey ? 1 : -1;
+    return a.branch < b.branch ? 1 : a.branch > b.branch ? -1 : 0;
+  });
+  return entries;
+}
+
+/** Lists valid remote backup/* branches newest-first with commit SHAs. */
+export function listRemoteGitBackupBranches({
+  repoDir,
+  remote = 'origin',
+  wslDistro = 'Ubuntu',
+  gitExe,
+}) {
+  const runner = detectGitRunner({ wslDistro, gitExe });
+  const lsRemoteOut = runGitCommand(
+    runner,
+    repoDir,
+    ['ls-remote', '--heads', remote, 'refs/heads/backup/*'],
+    { timeout: 30_000 },
+  );
+  return parseRemoteBackupBranchesWithCommits(lsRemoteOut);
+}
+
+const WSL_FETCH_AND_EXTRACT_SCRIPT = `
+set -eu
+REPO="$1"
+REMOTE="$2"
+BRANCH="$3"
+OUT="$4"
+
+mkdir -p "$OUT"
+git -c safe.directory=* -C "$REPO" fetch "$REMOTE" "refs/heads/$BRANCH"
+FETCH_SHA=$(git -c safe.directory=* -C "$REPO" rev-parse FETCH_HEAD)
+git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/ledgerworks.dump.enc" > "$OUT/ledgerworks.dump.enc"
+git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/roles.sql.enc" > "$OUT/roles.sql.enc"
+git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/manifest.json" > "$OUT/manifest.json"
+printf '%s\n' "$FETCH_SHA"
+`;
+
+/**
+ * Fetches `refs/heads/<branchName>` into FETCH_HEAD (without touching HEAD,
+ * production, or the working tree), extracts raw encrypted DB artifacts +
+ * manifest into `outputDir`, and verifies encrypted SHA-256 hashes if present.
+ */
+export function fetchAndExtractGitBackupFiles({
+  repoDir,
+  branchName,
+  remote = 'origin',
+  outputDir,
+  wslDistro = 'Ubuntu',
+  gitExe,
+}) {
+  if (!parseBackupBranch(branchName)) {
+    throw new Error(`Invalid backup branch name: ${branchName}`);
+  }
+  mkdirSync(outputDir, { recursive: true });
+  const dumpEncPath = path.join(outputDir, 'ledgerworks.dump.enc');
+  const rolesEncPath = path.join(outputDir, 'roles.sql.enc');
+  const manifestPath = path.join(outputDir, 'manifest.json');
+
+  const runner = detectGitRunner({ wslDistro, gitExe });
+  let fetchHeadSha = '';
+
+  if (runner.mode === 'wsl') {
+    const tmpScript = path.join(os.tmpdir(), `lw-git-extract-${process.pid}-${Date.now()}.sh`);
+    writeFileSync(tmpScript, WSL_FETCH_AND_EXTRACT_SCRIPT.replace(/\r\n/g, '\n'), 'utf8');
+    try {
+      const stdout = execFileSync(
+        runner.exe,
+        [
+          '-d',
+          runner.distro || 'Ubuntu',
+          '--',
+          'sh',
+          '-eu',
+          toWslPath(tmpScript),
+          toWslPath(repoDir),
+          remote,
+          branchName,
+          toWslPath(outputDir),
+        ],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          timeout: 300_000,
+          maxBuffer: 16 * 1024 * 1024,
+        },
+      );
+      const lines = stdout
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      fetchHeadSha = lines.at(-1) || '';
+    } catch (err) {
+      const stderr = String(err?.stderr || '').trim();
+      const out = String(err?.stdout || '').trim();
+      const detail = [stderr, out].filter(Boolean).join('\n') || err?.message || String(err);
+      throw new Error(`WSL git backup fetch failed: ${detail}`, { cause: err });
+    } finally {
+      rmSync(tmpScript, { force: true });
+    }
+  } else {
+    runGitCommand(runner, repoDir, ['fetch', remote, `refs/heads/${branchName}`], {
+      timeout: 300_000,
+    });
+    fetchHeadSha = runGitCommand(runner, repoDir, ['rev-parse', 'FETCH_HEAD']).trim();
+    const showBinary = (relPath) =>
+      execFileSync(
+        runner.exe || 'git',
+        ['-c', 'safe.directory=*', '-C', repoDir, 'show', `FETCH_HEAD:${relPath}`],
+        {
+          encoding: undefined,
+          maxBuffer: 120 * 1024 * 1024,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          timeout: 180_000,
+        },
+      );
+    writeFileSync(dumpEncPath, showBinary('backups/db/ledgerworks.dump.enc'));
+    writeFileSync(rolesEncPath, showBinary('backups/db/roles.sql.enc'));
+    writeFileSync(manifestPath, showBinary('backups/db/manifest.json'));
+  }
+
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  const expectedDumpSha = manifest?.files?.dump?.encryptedSha256;
+  if (expectedDumpSha) {
+    const actualDumpSha = crypto.createHash('sha256').update(readFileSync(dumpEncPath)).digest('hex');
+    if (actualDumpSha !== expectedDumpSha) {
+      throw new Error(
+        `Encrypted dump SHA-256 mismatch (expected ${expectedDumpSha}, got ${actualDumpSha}).`,
+      );
+    }
+  }
+  const expectedRolesSha = manifest?.files?.roles?.encryptedSha256;
+  if (expectedRolesSha) {
+    const actualRolesSha = crypto.createHash('sha256').update(readFileSync(rolesEncPath)).digest('hex');
+    if (actualRolesSha !== expectedRolesSha) {
+      throw new Error(
+        `Encrypted roles SHA-256 mismatch (expected ${expectedRolesSha}, got ${actualRolesSha}).`,
+      );
+    }
+  }
+
+  return {
+    dumpEncPath,
+    rolesEncPath,
+    manifestPath,
+    manifest,
+    fetchHeadSha,
+  };
+}
+
+const WSL_CHECKOUT_RESTORED_SCRIPT = `
+set -eu
+REPO="$1"
+REMOTE="$2"
+BRANCH="$3"
+STAMP="$4"
+TMP_INDEX="$5"
+
+cleanup() {
+  rm -f "$TMP_INDEX"
+}
+trap cleanup EXIT
+
+PRE_BRANCH="pre-restore/$STAMP"
+RESTORED_BRANCH="restored/$STAMP"
+
+# Save current HEAD (plus any uncommitted tracked/untracked changes via temp index) so nothing is lost.
+HEAD_SHA=$(git -c safe.directory=* -C "$REPO" rev-parse HEAD)
+DIRTY=$(git -c safe.directory=* -C "$REPO" status --porcelain)
+if [ -n "$DIRTY" ]; then
+  GIT_INDEX_FILE="$TMP_INDEX" git -c safe.directory=* -C "$REPO" read-tree HEAD
+  GIT_INDEX_FILE="$TMP_INDEX" git -c safe.directory=* -C "$REPO" add -A
+  GIT_INDEX_FILE="$TMP_INDEX" git -c safe.directory=* -C "$REPO" rm --cached --ignore-unmatch -q -- .env deploy/.env || true
+  PRE_TREE=$(GIT_INDEX_FILE="$TMP_INDEX" git -c safe.directory=* -C "$REPO" write-tree)
+  PRE_COMMIT=$(GIT_AUTHOR_NAME="${GIT_BACKUP_AUTHOR_NAME}" GIT_AUTHOR_EMAIL="${GIT_BACKUP_AUTHOR_EMAIL}" GIT_COMMITTER_NAME="${GIT_BACKUP_AUTHOR_NAME}" GIT_COMMITTER_EMAIL="${GIT_BACKUP_AUTHOR_EMAIL}" git -c safe.directory=* -C "$REPO" commit-tree "$PRE_TREE" -p "$HEAD_SHA" -m "chore(restore): snapshot uncommitted state before restoring $BRANCH")
+  git -c safe.directory=* -C "$REPO" branch "$PRE_BRANCH" "$PRE_COMMIT"
+else
+  git -c safe.directory=* -C "$REPO" branch "$PRE_BRANCH" "$HEAD_SHA"
+fi
+
+git -c safe.directory=* -C "$REPO" fetch "$REMOTE" "refs/heads/$BRANCH"
+git -c safe.directory=* -C "$REPO" checkout -f -B "$RESTORED_BRANCH" FETCH_HEAD
+git -c safe.directory=* -C "$REPO" rm -rf --ignore-unmatch -- backups/db || true
+rm -rf "$REPO/backups/db" || true
+printf '%s|%s\n' "$PRE_BRANCH" "$RESTORED_BRANCH"
+`;
+
+/**
+ * Checks out a fetched backup branch onto `restored/<stamp>` after preserving
+ * the prior state on `pre-restore/<stamp>`, and removes `backups/db` from the
+ * working tree without touching `.env` or `node_modules`.
+ */
+export function checkoutRestoredCodeBranch({
+  repoDir,
+  branchName,
+  remote = 'origin',
+  wslDistro = 'Ubuntu',
+  gitExe,
+}) {
+  if (!parseBackupBranch(branchName)) {
+    throw new Error(`Invalid backup branch name: ${branchName}`);
+  }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const runner = detectGitRunner({ wslDistro, gitExe });
+
+  if (runner.mode === 'wsl') {
+    const tmpIndex = `/tmp/lw-pre-restore-index-${process.pid}-${Date.now()}`;
+    const tmpScript = path.join(os.tmpdir(), `lw-git-checkout-${process.pid}-${Date.now()}.sh`);
+    writeFileSync(tmpScript, WSL_CHECKOUT_RESTORED_SCRIPT.replace(/\r\n/g, '\n'), 'utf8');
+    try {
+      const stdout = execFileSync(
+        runner.exe,
+        [
+          '-d',
+          runner.distro || 'Ubuntu',
+          '--',
+          'sh',
+          '-eu',
+          toWslPath(tmpScript),
+          toWslPath(repoDir),
+          remote,
+          branchName,
+          stamp,
+          tmpIndex,
+        ],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+          timeout: 300_000,
+          maxBuffer: 16 * 1024 * 1024,
+        },
+      );
+      const last = stdout
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .at(-1) || '';
+      const [preRestoreBranch, restoredBranch] = last.split('|');
+      return { preRestoreBranch, restoredBranch };
+    } catch (err) {
+      const stderr = String(err?.stderr || '').trim();
+      const out = String(err?.stdout || '').trim();
+      const detail = [stderr, out].filter(Boolean).join('\n') || err?.message || String(err);
+      throw new Error(`WSL git code checkout failed: ${detail}`, { cause: err });
+    } finally {
+      rmSync(tmpScript, { force: true });
+    }
+  }
+
+  const preRestoreBranch = `pre-restore/${stamp}`;
+  const restoredBranch = `restored/${stamp}`;
+  const headSha = runGitCommand(runner, repoDir, ['rev-parse', 'HEAD']).trim();
+  const dirty = runGitCommand(runner, repoDir, ['status', '--porcelain']).trim();
+  if (dirty) {
+    const tmpIndex = path.join(os.tmpdir(), `lw-pre-restore-index-${process.pid}-${Date.now()}`);
+    const gitEnv = { ...process.env, GIT_INDEX_FILE: tmpIndex };
+    const commitEnv = {
+      ...gitEnv,
+      GIT_AUTHOR_NAME: GIT_BACKUP_AUTHOR_NAME,
+      GIT_AUTHOR_EMAIL: GIT_BACKUP_AUTHOR_EMAIL,
+      GIT_COMMITTER_NAME: GIT_BACKUP_AUTHOR_NAME,
+      GIT_COMMITTER_EMAIL: GIT_BACKUP_AUTHOR_EMAIL,
+    };
+    try {
+      runGitCommand(runner, repoDir, ['read-tree', 'HEAD'], { env: gitEnv });
+      runGitCommand(runner, repoDir, ['add', '-A'], { env: gitEnv });
+      runGitCommand(
+        runner,
+        repoDir,
+        ['rm', '--cached', '--ignore-unmatch', '-q', '--', '.env', 'deploy/.env'],
+        { env: gitEnv },
+      );
+      const tree = runGitCommand(runner, repoDir, ['write-tree'], { env: gitEnv }).trim();
+      const preCommit = runGitCommand(
+        runner,
+        repoDir,
+        ['commit-tree', tree, '-p', headSha, '-m', `chore(restore): snapshot uncommitted state before restoring ${branchName}`],
+        { env: commitEnv },
+      ).trim();
+      runGitCommand(runner, repoDir, ['branch', preRestoreBranch, preCommit]);
+    } finally {
+      rmSync(tmpIndex, { force: true });
+    }
+  } else {
+    runGitCommand(runner, repoDir, ['branch', preRestoreBranch, headSha]);
+  }
+
+  runGitCommand(runner, repoDir, ['fetch', remote, `refs/heads/${branchName}`], {
+    timeout: 300_000,
+  });
+  runGitCommand(runner, repoDir, ['checkout', '-f', '-B', restoredBranch, 'FETCH_HEAD']);
+  runGitCommand(runner, repoDir, ['rm', '-rf', '--ignore-unmatch', '--', 'backups/db']);
+  rmSync(path.join(repoDir, 'backups', 'db'), { recursive: true, force: true });
+  return { preRestoreBranch, restoredBranch };
+}

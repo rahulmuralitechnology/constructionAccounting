@@ -26,7 +26,10 @@ import {
 import {
   formatLocalDateKey,
   isGitBackupDueToday,
+  listRemoteGitBackupBranches,
+  parseBackupBranch,
   readGitBackupState,
+  writeGitBackupState,
 } from './git-backup-lib.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -712,6 +715,109 @@ const controlServer = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && url.pathname === '/backups/git-branches') {
+      const remote = cfg.GIT_BACKUP_REMOTE || 'origin';
+      const wslDistro = cfg.GIT_BACKUP_WSL_DISTRO || 'Ubuntu';
+      const codeRepoDir =
+        cfg.CODE_REPO_DIR ||
+        'C:\\Users\\User\\Downloads\\constructionAccounting-production\\constructionAccounting-production';
+      const lastGitBackup = readGitBackupState(path.join(root, 'last-git-backup.json'));
+      const restoreState = readGitBackupState(path.join(root, 'last-git-restore.json'));
+      try {
+        const branches = listRemoteGitBackupBranches({
+          repoDir: codeRepoDir,
+          remote,
+          wslDistro,
+        });
+        writeJson(res, 200, {
+          ok: true,
+          available: true,
+          remote,
+          branches,
+          lastGitBackup,
+          restoreState,
+          restoreInFlight,
+        });
+      } catch (err) {
+        writeJson(res, 200, {
+          ok: true,
+          available: true,
+          remote,
+          branches: [],
+          lastGitBackup,
+          restoreState,
+          restoreInFlight,
+          error: String(err?.message || err).slice(0, 500),
+        });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/backups/restore-status') {
+      const restoreState = readGitBackupState(path.join(root, 'last-git-restore.json'));
+      writeJson(res, 200, {
+        ok: true,
+        inFlight: restoreInFlight,
+        restoreState,
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/backups/restore-git') {
+      const body = await readJsonBody(req);
+      const branch = typeof body?.branch === 'string' ? body.branch.trim() : '';
+      const mode = body?.mode === 'full' ? 'full' : 'db';
+      if (!parseBackupBranch(branch)) {
+        writeJson(res, 400, { ok: false, error: `Invalid backup branch name: ${branch}` });
+        return;
+      }
+      if (restoreInFlight || backupInFlight) {
+        writeJson(res, 409, {
+          ok: false,
+          error: 'Another backup or restore operation is already running.',
+        });
+        return;
+      }
+      restoreInFlight = true;
+      const startedAt = new Date().toISOString();
+      const restoreStatePath = path.join(root, 'last-git-restore.json');
+      writeGitBackupState(restoreStatePath, {
+        status: 'running',
+        stage: 'starting',
+        branch,
+        mode,
+        startedAt,
+        finishedAt: null,
+        durationMs: null,
+        safetyDumpPath: null,
+        verifiedSummary: null,
+        preRestoreBranch: null,
+        restoredBranch: null,
+        errorMessage: null,
+      });
+      const logStream = createWriteStream(path.join(logsDir, 'restore.log'), { flags: 'a' });
+      logStream.write(`\n[${startedAt}] Starting Git restore (branch=${branch}, mode=${mode})...\n`);
+      const job = spawn(
+        nodeExe,
+        [path.join(root, 'restore-from-git.mjs'), '--branch', branch, '--mode', mode, '--yes'],
+        {
+          cwd: root,
+          env: baseEnv,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      );
+      job.stdout.pipe(logStream);
+      job.stderr.pipe(logStream);
+      job.on('exit', (code) => {
+        logStream.write(`[${new Date().toISOString()}] Git restore exited with code ${code}\n`);
+        logStream.end();
+        restoreInFlight = false;
+      });
+      writeJson(res, 202, { ok: true, status: 'started', branch, mode });
+      return;
+    }
+
     writeJson(res, 404, { ok: false, error: 'Not found' });
   } catch (err) {
     const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;
@@ -741,6 +847,7 @@ setInterval(() => {
 // 7. Automatic daily encrypted backup scheduler (DB + storage + Git branch + complete repo; every 24h, login & internet catch-up)
 const DAILY_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let backupInFlight = false;
+let restoreInFlight = false;
 function readLastBackupMs() {
   const marker = path.join(root, 'last-backup.txt');
   if (!existsSync(marker)) return 0;
