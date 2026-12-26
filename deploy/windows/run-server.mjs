@@ -23,6 +23,11 @@ import {
   renderCaddyfile,
   writeSlotStateAtomic,
 } from './blue-green-lib.mjs';
+import {
+  formatLocalDateKey,
+  isGitBackupDueToday,
+  readGitBackupState,
+} from './git-backup-lib.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const pgBin = path.join(root, 'pgsql', 'bin');
@@ -733,7 +738,7 @@ setInterval(() => {
   }
 }, 30_000);
 
-// 7. Automatic daily encrypted backup scheduler (DB + storage + complete git repo & code; every 24h & on login)
+// 7. Automatic daily encrypted backup scheduler (DB + storage + Git branch + complete repo; every 24h, login & internet catch-up)
 const DAILY_BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let backupInFlight = false;
 function readLastBackupMs() {
@@ -747,25 +752,41 @@ function triggerBackupIfDue({ reason = '24h-timer', force = false } = {}) {
   if (shuttingDown) {
     return { ok: false, status: 'shutting_down' };
   }
+  const now = new Date();
+  const todayKey = formatLocalDateKey(now);
   const lastMs = readLastBackupMs();
   const lastBackupAt = lastMs > 0 ? new Date(lastMs).toISOString() : null;
+  const gitState = readGitBackupState(path.join(root, 'last-git-backup.json'));
+  const lastGitBackupDate = typeof gitState?.date === 'string' ? gitState.date : null;
+  const gitBackupEnabled = !['false', '0', 'no'].includes(
+    String(cfg.GIT_BACKUP_ENABLED ?? 'true').toLowerCase(),
+  );
+
   if (backupInFlight) {
-    return { ok: true, status: 'already_running', lastBackupAt };
+    return { ok: true, status: 'already_running', lastBackupAt, lastGitBackupDate };
   }
   const ageMs = Date.now() - lastMs;
-  if (!force && ageMs < DAILY_BACKUP_INTERVAL_MS) {
+  const localDue =
+    lastMs <= 0 || ageMs >= DAILY_BACKUP_INTERVAL_MS || formatLocalDateKey(new Date(lastMs)) !== todayKey;
+  const gitDue = gitBackupEnabled && isGitBackupDueToday(gitState, now);
+
+  if (!force && !localDue && !gitDue) {
     return {
       ok: true,
       status: 'not_due',
       lastBackupAt,
+      lastGitBackupDate,
       nextDueAt: new Date(lastMs + DAILY_BACKUP_INTERVAL_MS).toISOString(),
     };
   }
 
   backupInFlight = true;
   const logStream = createWriteStream(path.join(logsDir, 'backup.log'), { flags: 'a' });
-  logStream.write(`\n[${new Date().toISOString()}] Starting daily DB+code backup (reason=${reason})...\n`);
-  const job = spawn(nodeExe, [path.join(root, 'backup-run.mjs')], {
+  const scriptArgs = [path.join(root, 'backup-run.mjs'), ...(force ? [] : ['--if-due'])];
+  logStream.write(
+    `\n[${new Date().toISOString()}] Starting daily DB+code backup (reason=${reason}, localDue=${localDue}, gitDue=${gitDue}, force=${force})...\n`,
+  );
+  const job = spawn(nodeExe, scriptArgs, {
     cwd: root,
     env: baseEnv,
     windowsHide: true,
@@ -778,7 +799,7 @@ function triggerBackupIfDue({ reason = '24h-timer', force = false } = {}) {
     logStream.end();
     backupInFlight = false;
   });
-  return { ok: true, status: 'started', reason, lastBackupAt };
+  return { ok: true, status: 'started', reason, lastBackupAt, lastGitBackupDate, localDue, gitDue };
 }
 
 function scheduleDailyBackup() {
