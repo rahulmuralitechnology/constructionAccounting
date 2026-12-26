@@ -78,3 +78,33 @@ Use this diagnostic runbook to resolve build, startup, TLS, email, backup, remot
   docker system df -v
   ```
 - **Fix:** Run a scheduled full backup (`pnpm backup:run -- --type full --mode prod`) so expired `pgbackrest` diffs/WAL beyond `repo1-retention-full=7` prune cleanly. Never manually delete files inside `postgres-data` or `pgbackrest-data`.
+
+---
+
+## 12.5 Live Windows Blue-Green, Git Backup/Restore & AI/MCP Issues
+
+### Checking Live Slots or Rolling Back (`deploy-live`)
+```bash
+deploy-live -Status < /dev/null
+deploy-live -Rollback < /dev/null   # Zero-downtime cutover back to previous slot
+```
+If the supervisor control plane (`127.0.0.1:48081`) is unresponsive, inspect `C:\Users\User\AppData\Local\LedgerWorks\server\logs\supervisor.log` and restart via `winps -File 'deploy\scripts\setup-blue-green.ps1' -Force < /dev/null`.
+
+### Daily Git Backup Deferred or Failed
+- **Check logs:** `C:\Users\User\AppData\Local\LedgerWorks\server\logs\backup.log` and `last-git-backup.json`.
+- **Offline catch-up:** If the server had no internet earlier, `LedgerWorks-DailyBackup` retries automatically every **15 minutes** and pushes once online.
+- **SSH / WSL Git auth check:**
+  ```bash
+  winps -Command "wsl.exe -d Ubuntu -- git -C /mnt/c/Users/User/Downloads/constructionAccounting-production/constructionAccounting-production ls-remote --heads origin" < /dev/null
+  ```
+
+### `Restore-From-Git.cmd` Reports `backup.lock held` or Needs Dry-Run Testing
+- Wait for any active backup/restore to finish (locks older than 2 hours or belonging to a dead PID clear automatically).
+- Dry-run the latest v2 GitHub backup safely against a temporary DB without touching live data:
+  ```bash
+  winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes' < /dev/null
+  ```
+- If the Web UI is down, double-click **`D:\LedgerWorks-Backups\Restore-From-Git.cmd`** directly on the server PC.
+
+### AI Assistant Receives `401` from `/api/mcp`
+- Tokens are revoked or expired, or the `Authorization: Bearer <token>` header is missing. Open **AI & MCP** (`/mcp`) in LedgerWorks, create a fresh token, and update the AI client configuration. (Remember `GET /api/mcp` returns `405` by design — use `POST /api/mcp`.)

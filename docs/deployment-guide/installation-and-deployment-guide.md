@@ -1,8 +1,8 @@
 # LedgerWorks — Installation & Client-Side Deployment Guide
 
 **Audience:** Developers, DevOps & Client IT Systems Engineers  
-**Target Environment:** On-Premise Linux Server (Docker Compose) + Windows Desktop Workstations  
-**Edition:** 12 Deployment Chapters · 3 Engineering Appendices · 8 Annotated Screenshots
+**Target Environments:** Live Native Windows Production (Blue-Green, see `docs/windows-live-deployment.md`) & On-Premise Linux Server (Docker Compose) + Windows Desktop Workstations  
+**Edition:** v1.0.26 · 12 Deployment Chapters · 3 Engineering Appendices · 8 Annotated Screenshots
 
 ---
 
@@ -13,13 +13,17 @@
 - Chapter 3: Building, Starting & Verifying the Server Stack
 - Chapter 4: HTTPS, Caddy Reverse Proxy & Client CA Trust
 - Chapter 5: Bootstrapping Users, Company Access & MFA
-- Chapter 6: Remote Access (Tailscale / Headscale & External Auditor Tunnel)
+- Chapter 6: Remote Access (Tailscale / Headscale, Cloudflare Tunnel & ngrok)
 - Chapter 7: Building & Deploying the Windows Desktop Client
 - Chapter 8: Publishing Windows Desktop Auto-Updates
 - Chapter 9: Backups, Automated Cron & Disaster Recovery
 - Chapter 10: Safe Upgrades & Ongoing Maintenance
 - Chapter 11: Security Hardening & Compliance Controls
 - Chapter 12: Deployment Troubleshooting Runbook
+- Appendix A: Environment Variable Reference
+- Appendix B: CLI, Docker, Windows Live & Backup Scripts Reference
+- Appendix C: Client-Site Go-Live & Deployment Sign-Off Checklist
+
 
 ---
 
@@ -31,9 +35,11 @@ This guide covers everything a developer or systems engineer needs to install, c
 
 ## 1.1 Deployment Topology Overview
 
-LedgerWorks ships as a self-contained **Docker Compose** stack on an on-premise Linux server (recommended) paired with **Web browsers** and an optional **Windows Desktop Electron Application** (`LedgerWorks-Setup-<version>.exe`) for offline-capable construction sites.
+LedgerWorks ships as either:
+1. A **Native Windows Blue-Green Production Host** *(active production deployment)* — see [Live Windows Production & Blue-Green Deployment](../windows-live-deployment.md) and [Complete Encrypted Backup v2](../backup-and-recovery.md) — with zero-downtime `blue`/`green` slots, Caddy `:8080`, supervisor `:48081`, and the optional **ChatGPT OAuth 2.1 + MCP Bridge** (`:8090`).
+2. A self-contained **Docker Compose** stack on an on-premise Linux server (documented throughout this guide) paired with **Web browsers**, an optional **Windows Desktop Electron Application** (`LedgerWorks-Setup-<version>.exe`) for offline-capable construction sites, and the built-in read-only **AI & MCP server** (`POST /api/mcp`, see [docs/ai-mcp-integration.md](../ai-mcp-integration.md)).
 
-
+{{SVG:architecture}}
 
 ### Core Services (`deploy/docker-compose.yml`)
 
@@ -164,7 +170,8 @@ LOGIN_LOCKOUT_MINUTES=15
 Immediately back up `deploy/.env` (or specifically store `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `MFA_ENCRYPTION_KEY`, and `BACKUP_ENCRYPTION_KEY`) in the client's offline password vault / sealed IT safe:
 
 - **`MFA_ENCRYPTION_KEY`** *(minimum 32 chars)*: Encrypts all user TOTP authenticator secrets in PostgreSQL. Rotating or losing this key invalidates every user's enrolled authenticator app until reset.
-- **`BACKUP_ENCRYPTION_KEY`**: Encrypts both AES-256-CBC `pgbackrest` database archives and offsite `restic` snapshots. **Without this key, encrypted backups cannot be restored on a new server.**
+- **`BACKUP_ENCRYPTION_KEY`**: Encrypts `pgbackrest`, `restic`, and `LWENC1` / `LWPACK1` offsite Git backups. **Without this key, encrypted backups cannot be restored on a new server.** On the active Windows production host, this key is stored off-server in **Google Password Manager** (`chrome://password-manager/passwords/ledgerworks.bkp`, site `ledgerworks.bkp`, username `BACKUP_ENCRYPTION_KEY`, profile `rahulmuralitechnology@gmail.com`). Never paste the actual key value into any Git-tracked file.
+- For Windows native blue-green and automated Git backup variables, see [Appendix A.5](env-reference.md#a5-live-windows-production--automated-git-backup-variables-serverenv).
 
 ---
 
@@ -243,7 +250,7 @@ Open `https://<LEDGERWORKS_HOST>/status` in a browser to visually confirm both *
 ![System Status and Health page at /status](screenshots/01-system-status-health.png)
 *Figure 1: Live LedgerWorks `/status` system health diagnostic screen verifying PostgreSQL and SeaweedFS S3 connectivity.*
 
-> **Important:** After confirming health on the server, run an initial full backup right away (or after bootstrapping the Owner user and companies) as covered in [Chapter 9](chapters/09-backups-cron-disaster-recovery.md) so the `pgbackrest` stanza (`ledgerworks`) is initialized and WAL archiving stays green.
+> **Important:** After confirming health on the server, run an initial full backup right away (or after bootstrapping the Owner user and companies) as covered in [Chapter 9](09-backups-cron-disaster-recovery.md) so the `pgbackrest` stanza (`ledgerworks`) is initialized and WAL archiving stays green.
 
 ---
 
@@ -263,7 +270,7 @@ LedgerWorks forces HTTPS everywhere via **Caddy 2** (`deploy/Caddyfile`). By def
    - Proxies `/updates/*` directly to `api:3000` for Windows Desktop auto-updates.
    - Serves the compiled React SPA (`/srv`) with SPA fallback (`/index.html`).
 2. **External Auditor Block (`{$CLOUDFLARE_AUDITOR_HOST}`):**
-   - Injects `X-LedgerWorks-Tunnel: cloudflare-auditor` and `X-LedgerWorks-Auditor-Host` toward `api:3000`, forcing Fastify into strict read-only auditor mode (detailed in [Chapter 6](chapters/06-remote-access-tailscale-cloudflare.md)).
+   - Injects `X-LedgerWorks-Tunnel: cloudflare-auditor` and `X-LedgerWorks-Auditor-Host` toward `api:3000`, forcing Fastify into strict read-only auditor mode (detailed in [Chapter 6](06-remote-access-tailscale-cloudflare.md)).
 
 ---
 
@@ -376,14 +383,10 @@ Temporary-Initial-Password-2026!
 EOF
 ```
 
-### Grant Company Access & Built-In Role
-Available role keys (`packages/domain/src/users.ts`):
-- `company_admin` (Company Administrator)
-- `accountant` (Accountant)
-- `project_manager` (Project Manager — project-scoped)
-- `approver` (Approver — supports optional rupee approval ceiling)
-- `cashier` (Cashier)
-- `auditor` (Read-only Auditor — default if `--role` omitted)
+### Grant Company Access & Role
+LedgerWorks currently uses a streamlined **two-role model** (`0084_two_roles_and_edit_requests.sql`):
+- **Owner** (`--owner` on `create-user`): automatically accesses every company and group administration screen.
+- **Accountant** (`--role accountant` — default): full day-to-day accounting access within granted companies.
 
 ```sh
 docker compose -f deploy/docker-compose.yml exec -T api \
@@ -393,18 +396,13 @@ docker compose -f deploy/docker-compose.yml exec -T api \
   --role accountant
 ```
 
-For an **Approver** with a `₹5,00,000` (`50,000,000` paise) approval ceiling:
-
+### Maintenance & Backfill Commands
 ```sh
-docker compose -f deploy/docker-compose.yml exec -T api \
-  node dist/cli.js grant-company \
-  --email approver@clientcompany.in \
-  --company APEXB \
-  --role approver \
-  --approval-limit-paise 50000000
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js record-backup --json-stdin
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-equipment-hire-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-material-receipt-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-cash-party-lines
 ```
-
-*(Pass `--approval-limit-paise null` or `""` to remove an approval cap later.)*
 
 ---
 
@@ -443,7 +441,7 @@ LedgerWorks supports three optional zero-inbound-firewall remote access profiles
 2. **External Auditor Read-Only Portal (`cloudflare-tunnel` profile):** Dedicated Cloudflare Tunnel + Cloudflare Zero Trust Access portal for external Chartered Accountants and statutory auditors, strictly locked to read-only auditor sessions.
 3. **Permanent Random URL for Staff (`ngrok` profile):** Full read/write access on a permanent ngrok free static domain that survives ISP IP changes without buying a custom domain.
 
-
+{{SVG:remote-access}}
 
 ---
 
@@ -607,7 +605,7 @@ Desktop resolves server URLs in priority order (`apps/desktop/src/server-connect
 ## 7.3 Installing & Registering a Client Workstation
 
 ### Step 1: Install Root CA & Run Setup
-1. Install `ledgerworks-ca.crt` into Windows `Cert:\LocalMachine\Root` ([Chapter 4](chapters/04-https-caddy-ca-trust.md)).
+1. Install `ledgerworks-ca.crt` into Windows `Cert:\LocalMachine\Root` ([Chapter 4](04-https-caddy-ca-trust.md)).
 2. Run `LedgerWorks-Setup-<version>.exe` on the workstation.
 
 ### Step 2: Configure Server Connection (`/server`)
@@ -616,27 +614,27 @@ On first launch, enter the **Office network (LAN) address** and optional **Tails
 ![Windows Desktop server connection screen](screenshots/03-desktop-server-connection.png)
 *Figure 4: Desktop first-run `/server` screen configuring Office LAN and Tailscale endpoints.*
 
-### Step 3: Sign In & Capture Device Registration ID
-Have the staff member sign in. On `/home`, the **This device** card displays a unique cryptographic **Device ID** and **`Pending approval`** status:
+### Step 3: Sign In & Automatic Device Registration
+Have the staff member sign in. New desktop installations are **auto-approved** (`0092_remove_device_approvals.sql`) and automatically assigned a unique two-character voucher **Number prefix** (e.g., `D01`, `D02`) so offline postings never collide across workstations:
 
 ![Desktop This device registration status card](screenshots/04-desktop-device-registration.png)
-*Figure 5: Desktop `/home` This device card showing Device ID awaiting admin approval.*
+*Figure 5: Desktop `/home` This device card showing the unique Device ID and connection status.*
 
-### Step 4: Admin Approves Device & Assigns Voucher Prefix (`/devices`)
-An **Owner** or **Company Administrator** opens **Devices** (`/devices`) on the web app, assigns a unique short **Number prefix** (e.g., `PC1`, `SITEA`), verifies offline time-limit policy (reminder **Day 3**, posting block **Day 7**, read-only **Day 14**), and clicks **Approve**:
+### Step 4: Owner Device Governance & Offline Limits (`/devices`)
+The **Owner** opens **Devices** (`/devices`) on the web app anytime to review registered workstations, verify their assigned voucher prefixes, adjust offline time-limit policy (reminder **Day 3**, posting block **Day 7**, read-only **Day 14**), or remotely revoke/wipe a lost laptop:
 
 ![Admin Devices management and approval screen](screenshots/05-devices-admin-approval.png)
-*Figure 6: Admin `/devices` console to approve workstations, assign unique voucher prefixes, configure offline time limits, or wipe lost laptops.*
+*Figure 6: Owner `/devices` console to inspect auto-approved workstations, configure offline time limits, or wipe lost laptops.*
 
 ### Step 5: Initialize Encrypted Local Sync
-Back on the Windows PC, the user clicks **Check again**. Once the device status switches to **`Offline ready`**, their permitted companies and attachments are synced cleanly to `offline.db`.
+Back on the Windows PC, once the device status reads **`Offline ready`**, permitted companies and attachments sync cleanly to `offline.db`.
 
 ---
 
 ## 7.4 Lost / Stolen Laptop Response (Remote Wipe)
 
 If a registered field laptop is lost or stolen:
-1. Immediately open `/devices` as **Owner** or **Company Administrator** and **Revoke / De-register** that device.
+1. Immediately open `/devices` as **Owner** and **Revoke / De-register** that device.
 2. The API immediately rejects that device's sessions (`403 DEVICE_DEREGISTERED`), revokes sync tokens, and instructs the Desktop main process (`bridge.checkStartupWipe()` + mid-session wipe handler) to physically wipe `offline.db` and rotate its local keys the next time the laptop reaches any network.
 
 ---
@@ -718,11 +716,27 @@ rm -f owner-cookies.txt /tmp/release-payload.json
 
 ---
 
+## 8.4 Automated Build, Publish & Local Upgrade (Live Windows Host)
+
+On the native Windows production host (`C:\Users\User\AppData\Local\LedgerWorks\server\`), `deploy-live` automates the entire Desktop release flow in one command:
+
+```bash
+deploy-live -Targets desktop < /dev/null
+# or alongside Web and API:
+deploy-live -Targets all < /dev/null
+```
+
+This automatically bumps the patch version in `apps/desktop/package.json`, runs `package:win` (setting `LEDGERWORKS_ALLOW_UNSIGNED=1` if no signing cert is configured), copies `latest.yml`, `LedgerWorks-Setup-*.exe`, and `.blockmap` into `server\updates\`, silently upgrades the locally installed `LedgerWorks.exe` (`--updated /S`), and verifies its `ProductVersion` and live `/updates/latest.yml` feed. See [docs/windows-live-deployment.md](../windows-live-deployment.md).
+
+---
+
 # Chapter 9: Backups, Automated Cron & Disaster Recovery
+
+> **Live Windows Production Host:** For the native Windows server (`C:\Users\User\AppData\Local\LedgerWorks\server\`), including **complete daily encrypted Git branch backups (`v2`: DB + roles + encrypted `.env`/server config + crash-consistent S3 attachments + codebase, 7-day rolling retention, 15-min internet catch-up)**, `restic check`, S3 30-dump pruning, and **one-click restore** via `/backups` or `Restore-From-Git.cmd`, see [docs/backup-and-recovery.md](../backup-and-recovery.md).
 
 LedgerWorks implements an automated **three-tier backup architecture** inside `deploy/postgres.Dockerfile` and `deploy/scripts/` so financial data and uploaded contracts/receipts are encrypted, point-in-time recoverable, and continuously verified.
 
-
+{{SVG:backups}}
 
 ---
 
@@ -858,7 +872,7 @@ Follow this zero-surprise checklist whenever deploying a newer LedgerWorks versi
    docker compose -f deploy/docker-compose.yml logs setup
    curl -sk https://localhost:${HTTPS_PORT:-443}/api/health
    ```
-3. If the release includes a newer Windows Desktop client, package and publish it via `POST /api/admin/desktop-updates` ([Chapter 8](chapters/08-desktop-auto-updates.md)).
+3. If the release includes a newer Windows Desktop client, package and publish it via `POST /api/admin/desktop-updates` ([Chapter 8](08-desktop-auto-updates.md)).
 
 ---
 
@@ -867,6 +881,21 @@ Follow this zero-surprise checklist whenever deploying a newer LedgerWorks versi
 - **Monthly Log & Docker Prune:** Clean dangling unused build cache (`docker image prune -f`) while keeping active volumes untouched. **Never run `docker volume prune` or `docker compose down -v`.**
 - **Monthly Disaster Recovery Drill Check:** Inspect `/backups` or `/var/log/ledgerworks/restore-verify.log` to confirm Sunday staging restore checks succeed continuously.
 - **Quarterly Offsite Volume Verification:** Copy an encrypted `restic` snapshot directory off-server to cold/NAS storage and test decryption using `BACKUP_ENCRYPTION_KEY`.
+
+---
+
+## 10.5 Zero-Downtime Blue-Green Upgrades on Live Windows Host
+
+For the native Windows production host (`C:\Users\User\AppData\Local\LedgerWorks\server\`), use **`deploy-live`** instead of Docker Compose:
+
+```bash
+deploy-live -Targets all < /dev/null      # Web + API + Desktop NSIS upgrade
+deploy-live -Targets web,api < /dev/null  # Web + API only (fastest)
+deploy-live -Status < /dev/null           # Inspect active/previous slots
+deploy-live -Rollback < /dev/null         # Instant zero-downtime rollback
+```
+
+The script tests/builds natively on Windows, auto-backs up before DB migrations, stages and smoke-checks the inactive slot (`blue` `:3001` or `green` `:3002`), atomically reloads Caddy (`:8080`), and drains the old slot. Full details: [docs/windows-live-deployment.md](../windows-live-deployment.md).
 
 ---
 
@@ -904,13 +933,17 @@ LedgerWorks applies defense-in-depth across network proxies, PostgreSQL Row-Leve
 | `SESSION_ABSOLUTE_TIMEOUT_HOURS` | `12` | Forces re-authentication after a full workday shift. |
 | `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` | `5` / `15` | Locks out brute-force password guessing per account (+ IP cap `50`). |
 | `MFA_ENCRYPTION_KEY` | Auto 48-hex | Encrypts TOTP secrets at rest; back up offline alongside `deploy/.env`. |
-| Mandatory MFA Rollout | CLI `require-mfa` | Enforce Two-Step Verification for `owner`, `company_admin`, and `accountant` accounts before go-live. |
+| Mandatory MFA Rollout | CLI `require-mfa` | Enforce Two-Step Verification for **Owner** and **Accountant** accounts before go-live. |
+| AI & MCP Access (`/mcp`) | Hashed Bearer Token | Strictly **read-only** `POST /api/mcp` queries scoped by user RBAC and PostgreSQL RLS (`ledgerworks_app`); revocable instantly on `/mcp`. |
+| Offsite Git Backups (`v2`) | `LWENC1` AES-256-GCM + `LWPACK1` | DB dump, roles, `server/.env`, `deploy/.env`, configs, and S3 attachments are encrypted before push — zero plaintext secrets ever reach GitHub. |
 
 ---
 
 ## 11.4 File Permissions & Financial Governance
 
 - Keep `deploy/.env` permissions at `0600` (`chmod 600 deploy/.env`), owned by the deployment service user only—never commit `deploy/.env` or `ledgerworks-ca.crt` private keys to Git.
+- Store `BACKUP_ENCRYPTION_KEY` off-server (on the active production deployment: **Google Password Manager** → `chrome://password-manager/passwords/ledgerworks.bkp`, site `ledgerworks.bkp`, username `BACKUP_ENCRYPTION_KEY`, profile `rahulmuralitechnology@gmail.com`).
+- **Posted Entry & Period Controls:** Posted **Project Period Bills** remain locked against direct edits until explicitly unlocked by the **Owner** (`0095_period_bill_edit_lock.sql`). Audited edits/deletions of standalone posted vouchers (`0096_allow_audited_posted_voucher_mutation.sql`) preserve full audit history.
 - Coordinate with the client's **Chartered Accountant** before go-live to inspect GST codes and TDS sections and record **CA tax sign-off** inside `/c/:id/tax-codes`.
 
 ---
@@ -950,7 +983,7 @@ Use this diagnostic runbook to resolve build, startup, TLS, email, backup, remot
 
 ### Browser Shows Certificate Warning (`ERR_CERT_AUTHORITY_INVALID`)
 - **Cause:** Client workstation does not trust Caddy's internal root CA, or `LEDGERWORKS_HOST` does not match the hostname typed in the browser.
-- **Fix:** Export `./ledgerworks-ca.crt` (`docker compose -f deploy/docker-compose.yml cp web:/data/caddy/pki/authorities/local/root.crt ./ledgerworks-ca.crt`), install into Windows `Cert:\LocalMachine\Root` ([Chapter 4](chapters/04-https-caddy-ca-trust.md)), and access using the exact `LEDGERWORKS_HOST` hostname.
+- **Fix:** Export `./ledgerworks-ca.crt` (`docker compose -f deploy/docker-compose.yml cp web:/data/caddy/pki/authorities/local/root.crt ./ledgerworks-ca.crt`), install into Windows `Cert:\LocalMachine\Root` ([Chapter 4](04-https-caddy-ca-trust.md)), and access using the exact `LEDGERWORKS_HOST` hostname.
 
 ### Password Reset / Invite Emails Not Arriving
 - **Diagnostic:** Inspect `docker compose -f deploy/docker-compose.yml logs api | grep -i -E 'mail|smtp|error'`
@@ -995,3 +1028,334 @@ Use this diagnostic runbook to resolve build, startup, TLS, email, backup, remot
   docker system df -v
   ```
 - **Fix:** Run a scheduled full backup (`pnpm backup:run -- --type full --mode prod`) so expired `pgbackrest` diffs/WAL beyond `repo1-retention-full=7` prune cleanly. Never manually delete files inside `postgres-data` or `pgbackrest-data`.
+
+---
+
+## 12.5 Live Windows Blue-Green, Git Backup/Restore & AI/MCP Issues
+
+### Checking Live Slots or Rolling Back (`deploy-live`)
+```bash
+deploy-live -Status < /dev/null
+deploy-live -Rollback < /dev/null   # Zero-downtime cutover back to previous slot
+```
+If the supervisor control plane (`127.0.0.1:48081`) is unresponsive, inspect `C:\Users\User\AppData\Local\LedgerWorks\server\logs\supervisor.log` and restart via `winps -File 'deploy\scripts\setup-blue-green.ps1' -Force < /dev/null`.
+
+### Daily Git Backup Deferred or Failed
+- **Check logs:** `C:\Users\User\AppData\Local\LedgerWorks\server\logs\backup.log` and `last-git-backup.json`.
+- **Offline catch-up:** If the server had no internet earlier, `LedgerWorks-DailyBackup` retries automatically every **15 minutes** and pushes once online.
+- **SSH / WSL Git auth check:**
+  ```bash
+  winps -Command "wsl.exe -d Ubuntu -- git -C /mnt/c/Users/User/Downloads/constructionAccounting-production/constructionAccounting-production ls-remote --heads origin" < /dev/null
+  ```
+
+### `Restore-From-Git.cmd` Reports `backup.lock held` or Needs Dry-Run Testing
+- Wait for any active backup/restore to finish (locks older than 2 hours or belonging to a dead PID clear automatically).
+- Dry-run the latest v2 GitHub backup safely against a temporary DB without touching live data:
+  ```bash
+  winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes' < /dev/null
+  ```
+- If the Web UI is down, double-click **`D:\LedgerWorks-Backups\Restore-From-Git.cmd`** directly on the server PC.
+
+### AI Assistant Receives `401` from `/api/mcp`
+- Tokens are revoked or expired, or the `Authorization: Bearer <token>` header is missing. Open **AI & MCP** (`/mcp`) in LedgerWorks, create a fresh token, and update the AI client configuration. (Remember `GET /api/mcp` returns `405` by design — use `POST /api/mcp`.)
+
+---
+
+# Appendix A: Environment Variable Reference
+
+Complete reference of all server and desktop environment variables verified from `deploy/.env.example`, `deploy/docker-compose.yml`, `apps/server/src/config.ts`, and `apps/desktop/src/`.
+
+---
+
+## A.1 Server Host, Ports & URLs (`deploy/.env`)
+
+| Variable | Default (`deploy/.env.example` / Schema) | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `LEDGERWORKS_HOST` | `localhost` | Yes | Primary office LAN DNS hostname (e.g., `ledgerworks.office.local`). Caddy generates an internal TLS certificate for it. |
+| `LEDGERWORKS_TAILSCALE_HOST` | `ledgerworks-ts.localhost` | No | Tailscale MagicDNS / Headscale HTTPS hostname for remote staff access. |
+| `CLOUDFLARE_AUDITOR_HOST` | `audit.localhost` | No | Hostname exposed via Cloudflare Tunnel for strictly read-only external auditor login. |
+| `HTTP_PORT` | `8080` *(set `80` in prod)* | Yes | Host TCP port mapped to Caddy `:80` (redirects HTTP → HTTPS). |
+| `HTTPS_PORT` | `8443` *(set `443` in prod)* | Yes | Host TCP port mapped to Caddy `:443`. |
+| `PUBLIC_URL` | `https://${LEDGERWORKS_HOST}:${HTTPS_PORT}` | Recommended | Base URL embedded in invite, password-reset, and digest email links. |
+| `APP_VERSION` | `0.0.0` | Recommended | Tagged release version recorded in `system_info` and Docker image tags. |
+
+---
+
+## A.2 Database, Storage & Cryptography (`deploy/.env`)
+
+| Variable | Default / Generation | Required | Description |
+| :--- | :--- | :--- | :--- |
+| `POSTGRES_DB` | `ledgerworks` | Yes | PostgreSQL database name. |
+| `POSTGRES_USER` | `ledgerworks` | Yes | PostgreSQL superuser used by `setup` migrations and `pgbackrest`. |
+| `POSTGRES_PASSWORD` | Generated by `init-env.mjs` | Yes | Superuser password (48-hex). |
+| `APP_DB_PASSWORD` | Generated by `init-env.mjs` (`min 16`) | Yes | Password for restricted RLS role `ledgerworks_app` used by `api`. |
+| `S3_ACCESS_KEY` | Generated by `init-env.mjs` | Yes | SeaweedFS S3 access key for `api` and `rclone`. |
+| `S3_SECRET_KEY` | Generated by `init-env.mjs` | Yes | SeaweedFS S3 secret key for `api` and `rclone`. |
+| `S3_BUCKET` | `ledgerworks-attachments` | Yes | S3 bucket storing party contracts, receipts, and logos. |
+| `MFA_ENCRYPTION_KEY` | Generated by `init-env.mjs` (`min 32`) | Yes | Encrypts TOTP secrets at rest. **Do not rotate casually; back up securely.** |
+| `BACKUP_ENCRYPTION_KEY` | Generated by `init-env.mjs` | Yes | AES-256 cipher passphrase for `pgbackrest` and `restic` repository encryption. **Must be backed up off-server.** |
+| `BACKUP_S3_BUCKET` | `ledgerworks-backups` | Yes | SeaweedFS S3 mirror bucket synced by `backup-run.mjs`. |
+| `RESTIC_REPOSITORY` | `/var/lib/restic-offsite` | Yes | Path inside `postgres` container (`restic-data` volume) for encrypted offsite snapshots. |
+
+---
+
+## A.3 Email (`SMTP`), Security & Remote Access (`deploy/.env`)
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `SMTP_HOST` / `SMTP_PORT` | *(blank)* / `587` | Production SMTP server host & port (leave blank in dev when layering `docker-compose.dev.yml` Mailpit). |
+| `SMTP_SECURE` | `false` | Set `true` for implicit TLS (`465`), `false` for `STARTTLS` (`587`). |
+| `SMTP_USER` / `SMTP_PASSWORD` | *(blank)* | SMTP authentication credentials. |
+| `MAIL_FROM` | `LedgerWorks <no-reply@ledgerworks.local>` | Sender header on system emails. |
+| `SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Idle session expiry timeout. |
+| `SESSION_ABSOLUTE_TIMEOUT_HOURS` | `12` | Maximum session lifetime before re-login required. |
+| `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` | `5` / `15` | Failed login account lockout threshold and duration (IP cap: `LOGIN_MAX_FAILURES_PER_IP=50`). |
+| `TAILSCALE_HOSTNAME` / `TAILSCALE_AUTHKEY` / `TAILSCALE_CONTROL_URL` | `ledgerworks` / *(blank)* / *(SaaS)* | Settings for the optional `--profile tailscale` sidecar or Headscale server. |
+| `CLOUDFLARED_TUNNEL_TOKEN` | *(blank)* | Cloudflare Tunnel token for `--profile cloudflare-tunnel`. |
+| `CLOUDFLARE_ACCESS_REQUIRED` | `false` | Set `true` in production to enforce Cloudflare Zero Trust email/JWT validation on `CLOUDFLARE_AUDITOR_HOST`. |
+| `CLOUDFLARE_ACCESS_TEAM_DOMAIN` / `CLOUDFLARE_ACCESS_AUD` | *(blank)* | Cloudflare Access Zero Trust team domain & application AUD tag. |
+| `NGROK_AUTHTOKEN` | *(blank)* | ngrok authentication token used by the `--profile ngrok` sidecar or `setup-ngrok.sh`. |
+| `NGROK_DOMAIN` | *(blank)* | Bare hostname of your permanent ngrok static domain (e.g., `happy-turtle-1234.ngrok-free.app`). |
+| `NGROK_UPSTREAM_PORT` | `8081` | Loopback host port (`127.0.0.1`) mapped to Caddy's internal `:8081` listener for host `ngrok` CLI usage. |
+
+---
+
+## A.4 Windows Desktop Client Variables (`apps/desktop`)
+
+| Variable | Scope | Purpose |
+| :--- | :--- | :--- |
+| `LEDGERWORKS_SERVER_LAN` *(or `LEDGERWORKS_SERVER_URL`)* | Client PC | Default Office LAN server URL (`server.json` edits override after first save). |
+| `LEDGERWORKS_SERVER_TAILSCALE` | Client PC | Fallback Tailscale/Headscale server URL. |
+| `LEDGERWORKS_CA_CERT` | Client PC | Filesystem path to exported Caddy root CA `.crt` when not installed in Windows `Cert:\LocalMachine\Root`. |
+| `LEDGERWORKS_USER_DATA` | Client PC | Custom Electron `userData` directory for isolated profile / multi-instance runs. |
+| `CSC_LINK` / `CSC_KEY_PASSWORD` | Build Host | Windows Authenticode `.pfx` certificate path and passphrase for `package:win`. |
+| `LEDGERWORKS_ALLOW_UNSIGNED` | Build Host | Set `1` only for non-production unsigned local NSIS build testing. |
+
+---
+
+## A.5 Live Windows Production & Automated Git Backup Variables (`server\.env`)
+
+Used by `deploy/windows/run-server.mjs`, `backup-run.mjs`, and `restore-from-git.mjs` on the native Windows host (`C:\Users\User\AppData\Local\LedgerWorks\server\.env`). See [docs/backup-and-recovery.md](../backup-and-recovery.md) and [docs/windows-live-deployment.md](../windows-live-deployment.md).
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `DEPLOY_SLOT` | *(set by supervisor)* | Runtime slot tag (`blue` or `green`) echoed in `X-LedgerWorks-Slot`. |
+| `BACKUP_INTERVAL_HOURS` | `24` | Minimum interval between local `restic` + S3 backups. |
+| `CODE_REPO_DIR` | `C:\Users\User\Downloads\constructionAccounting-production\constructionAccounting-production` | Source Git repo backed up into daily `backup/*` branches and `repo.bundle`. |
+| `GIT_BACKUP_ENABLED` | `true` | Enables/disables daily encrypted DB + codebase Git branch pushes. |
+| `GIT_BACKUP_REMOTE` | `origin` | Git remote name for backup pushes, branch listing, 7-day pruning, and restores. |
+| `GIT_BACKUP_RETENTION_DAYS` | `7` | Distinct calendar backup days retained on the Git remote. |
+| `GIT_BACKUP_WSL_DISTRO` | `Ubuntu` | WSL distribution used when native `git.exe` is not installed on Windows. |
+
+---
+
+# Appendix B: CLI, Docker & Scripts Reference
+
+Quick-reference command sheet for deploying, administering, backing up, and packaging LedgerWorks.
+
+---
+
+## B.1 Server Lifecycle (Docker Compose)
+
+```sh
+# Generate deploy/.env with secure 48-hex secrets (safe on re-run)
+node deploy/scripts/init-env.mjs
+
+# Build & start production stack cleanly (postgres, storage, setup, api, web)
+docker compose -f deploy/docker-compose.yml build
+docker compose -f deploy/docker-compose.yml up -d --wait
+
+# Include optional remote access profiles
+docker compose -f deploy/docker-compose.yml --profile tailscale --profile cloudflare-tunnel up -d
+docker compose -f deploy/docker-compose.yml --profile ngrok up -d
+
+# Developer / single-machine ngrok stack helpers
+pnpm deploy:ngrok:up
+pnpm deploy:ngrok:down
+pnpm deploy:ngrok:host
+
+# Inspect service health & logs
+docker compose -f deploy/docker-compose.yml ps -a
+docker compose -f deploy/docker-compose.yml logs -f api web
+
+# Stop stack cleanly (NEVER pass -v in production, which deletes data volumes)
+docker compose -f deploy/docker-compose.yml down
+```
+
+---
+
+## B.2 TLS Certificate & Health Verification
+
+```sh
+# Export Caddy internal root CA for workstation trust
+docker compose -f deploy/docker-compose.yml cp \
+  web:/data/caddy/pki/authorities/local/root.crt ./ledgerworks-ca.crt
+
+# Check API health over HTTPS
+curl -sk https://localhost:443/api/health
+```
+
+```powershell
+# Trust CA certificate on Windows workstation (Run as Administrator)
+Import-Certificate -FilePath "C:\Temp\ledgerworks-ca.crt" -CertStoreLocation "Cert:\LocalMachine\Root"
+```
+
+---
+
+## B.3 User, Role & MFA CLI (`apps/server/dist/cli.js`)
+
+```sh
+# Create initial Group Owner
+docker compose -f deploy/docker-compose.yml exec -i api \
+  node dist/cli.js create-user \
+  --email owner@company.in --name "Director Name" --password-stdin --owner
+
+# Create standard user
+docker compose -f deploy/docker-compose.yml exec -i api \
+  node dist/cli.js create-user \
+  --email user@company.in --name "Full Name" --password-stdin
+
+# Grant company access (`accountant` is the company role; Owners automatically access every company)
+docker compose -f deploy/docker-compose.yml exec -T api \
+  node dist/cli.js grant-company \
+  --email user@company.in --company COMP01 --role accountant
+
+# Enforce or reset MFA, or force password reset
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js require-mfa --email user@company.in
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js reset-mfa --email user@company.in
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js force-password-reset --email user@company.in
+
+# Record backup telemetry from JSON stdin or run data-integrity backfills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js record-backup --json-stdin
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-equipment-hire-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-material-receipt-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-cash-party-lines
+```
+
+---
+
+## B.4 Backup, Restore Drill & Cron Scripts
+
+```sh
+# Run backup (full | diff | incr) against production compose
+pnpm backup:run -- --type full --mode prod
+
+# Run isolated staging PITR verification drill
+pnpm backup:restore-staging -- --mode prod
+pnpm backup:restore-staging -- --mode prod \
+  --target-time "2026-11-24 14:30:00+05:30" \
+  --verify-sql "SELECT count(*) FROM companies;"
+
+# Preview and install nightly cron jobs (02:00 full backup, Sun 03:00 staging restore)
+./deploy/scripts/install-backup-cron.sh --print
+./deploy/scripts/install-backup-cron.sh
+```
+
+---
+
+## B.5 Windows Desktop Packaging & Update Publishing
+
+```powershell
+# Package signed NSIS installer (requires Authenticode .pfx)
+$env:CSC_LINK = "C:\Certs\ledgerworks-codesign.pfx"
+$env:CSC_KEY_PASSWORD = "<cert-password>"
+pnpm --filter @ledgerworks/desktop run package:win
+
+# Dry-run unsigned build (non-production verification only)
+$env:LEDGERWORKS_ALLOW_UNSIGNED = "1"
+pnpm --filter @ledgerworks/desktop run package:win
+```
+
+*(Publish built `.exe` to `/updates` via Owner session `POST /api/admin/desktop-updates` as detailed in [Chapter 8](#08-desktop-auto-updates.md).)*
+
+---
+
+## B.6 Live Windows Native Blue-Green Deploy, Rollback & Git Backup/Restore CLI
+
+Run via **Windows PowerShell (`winps` / `deploy-live`)** — append `< /dev/null` from WSL bash:
+
+```bash
+# Deploy Web + API + Desktop (tests, stages inactive slot, reloads Caddy, upgrades local Desktop)
+deploy-live -Targets all < /dev/null
+deploy-live -Targets web,api < /dev/null
+deploy-live -Targets desktop < /dev/null
+
+# Status and zero-downtime instant rollback
+deploy-live -Status < /dev/null
+deploy-live -Rollback < /dev/null
+
+# Bootstrap/upgrade supervisor or register 15-min daily backup task
+winps -File 'deploy\scripts\setup-blue-green.ps1' -Force < /dev/null
+winps -File 'deploy\windows\install-daily-backup-task.ps1' < /dev/null
+
+# Run Windows helper unit tests
+winps -Command "node --test deploy\windows\git-backup-lib.test.mjs deploy\windows\blue-green-lib.test.mjs" < /dev/null
+
+# Manual backup, non-destructive Git restore test, and standalone decryptor
+winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\backup-run.mjs' < /dev/null
+winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes' < /dev/null
+winps -Command 'node deploy\windows\decrypt-backup.mjs backups\db\ledgerworks.dump.enc ledgerworks.dump' < /dev/null
+winps -Command 'node deploy\windows\decrypt-backup.mjs --unpack backups\db\server-config.lwpack.enc .\restored-config' < /dev/null
+winps -Command 'node deploy\windows\decrypt-backup.mjs --unpack backups\db\attachments.lwpack.enc .\restored-attachments' < /dev/null
+```
+
+Full guides: [Live Windows Deployment](../windows-live-deployment.md) · [Backup & Recovery](../backup-and-recovery.md)
+
+---
+
+# Appendix C: Client-Site Go-Live & Deployment Sign-Off Checklist
+
+Use this checklist before handing over a client installation to the organization's Owner and accounting team.
+
+---
+
+## C.1 Server & Container Readiness
+
+- [ ] Host OS updated, Docker Engine + Compose v2 installed, and static LAN IP / internal DNS (`LEDGERWORKS_HOST`) configured.
+- [ ] Firewall restricts inbound LAN ports strictly to `80` and `443` (ports `5432`, `8333`, and `3000` remain internal to Docker).
+- [ ] `deploy/.env` created via `node deploy/scripts/init-env.mjs` with `0600` permissions, `HTTP_PORT=80`, `HTTPS_PORT=443`, and accurate `PUBLIC_URL`.
+- [ ] Production SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`) configured and test reset email verified.
+- [ ] **`MFA_ENCRYPTION_KEY`** and **`BACKUP_ENCRYPTION_KEY`** backed up securely off-server in the client's password vault / IT safe.
+- [ ] Production containers built and running (`docker compose -f deploy/docker-compose.yml ps -a`), `setup` exited `0`, and `https://<HOST>/status` reports both Database and Storage healthy.
+
+---
+
+## C.2 HTTPS Trust & Identity Bootstrap
+
+- [ ] Caddy root CA certificate (`ledgerworks-ca.crt`) exported from `web:/data/caddy/pki/authorities/local/root.crt` (or enterprise/public TLS configured).
+- [ ] Root CA installed in **Trusted Root Certification Authorities** across all office and site Windows/macOS/Linux workstations.
+- [ ] Initial **Owner** account created via `dist/cli.js create-user --owner` and MFA enabled/enforced (`require-mfa`).
+- [ ] Legal companies created via `/companies`, initial staff invited via `/users`, and project access / approval limits configured.
+
+---
+
+## C.3 Remote Access *(If Enabled)*
+
+- [ ] **Tailscale / Headscale:** `LEDGERWORKS_TAILSCALE_HOST` configured, `--profile tailscale` (or host `setup-tailscale.sh`) connected, and LAN → Tailscale failover tested off-LAN.
+- [ ] **External Auditor Portal:** `CLOUDFLARE_AUDITOR_HOST`, `CLOUDFLARE_ACCESS_REQUIRED=true`, `CLOUDFLARE_ACCESS_TEAM_DOMAIN`, `CLOUDFLARE_ACCESS_AUD`, and `CLOUDFLARED_TUNNEL_TOKEN` configured; confirmed external auditor signs in read-only and staff accounts receive `403 TUNNEL_ACCESS_DENIED`.
+
+---
+
+## C.4 Windows Desktop Rollout *(If Used)*
+
+- [ ] Windows NSIS installer packaged & signed (`LedgerWorks-Setup-<ver>.exe`), and optionally uploaded to `/updates` via `POST /api/admin/desktop-updates`.
+- [ ] Workstation installs connected over Office LAN / Tailscale, registered under `/devices` with unique voucher prefixes, and confirmed `Offline ready`.
+- [ ] Offline time-limit policy configured on `/devices` and test `/about` update check passed.
+
+---
+
+## C.5 Backups, Disaster Recovery & Documentation Sign-Off
+
+- [ ] Initial full backup executed cleanly (`pnpm backup:run -- --type full --mode prod`).
+- [ ] Isolated staging restore drill executed and verified (`pnpm backup:restore-staging -- --mode prod`).
+- [ ] Nightly `02:00` full backup and weekly Sunday `03:00` restore verification cron jobs installed (`install-backup-cron.sh`).
+- [ ] Owner verified green backup telemetry on `/backups` (`Verify storage & archiver`).
+- [ ] **Windows Native Production:** Blue-green supervisor healthy (`deploy-live -Status`), `LedgerWorks-DailyBackup` task registered (`Ready`, 15-min interval), latest `backup/YYYY-MM-DD_HH-MM-SS` pushed to GitHub, `D:\LedgerWorks-Backups\Restore-From-Git.cmd` present, and `restore-from-git.mjs --latest --test-only --yes` passed.
+- [ ] **AI & MCP (if enabled):** Verified `/mcp` token creation and read-only query response against `/api/mcp`.
+- [ ] Client IT Administrator received copies of `deploy/.env` keys (stored **outside** Git), `ledgerworks-ca.crt`, [Backup & Recovery Guide](../backup-and-recovery.md), and the [Customer User Manual](../user-manual/README.md).
+
+| Sign-Off Role | Name | Signature | Date |
+| :--- | :--- | :--- | :--- |
+| **Deployment Engineer** | | | |
+| **Client IT Administrator** | | | |
+| **Business Owner** | | | |

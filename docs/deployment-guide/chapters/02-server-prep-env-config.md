@@ -89,4 +89,5 @@ LOGIN_LOCKOUT_MINUTES=15
 Immediately back up `deploy/.env` (or specifically store `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `MFA_ENCRYPTION_KEY`, and `BACKUP_ENCRYPTION_KEY`) in the client's offline password vault / sealed IT safe:
 
 - **`MFA_ENCRYPTION_KEY`** *(minimum 32 chars)*: Encrypts all user TOTP authenticator secrets in PostgreSQL. Rotating or losing this key invalidates every user's enrolled authenticator app until reset.
-- **`BACKUP_ENCRYPTION_KEY`**: Encrypts both AES-256-CBC `pgbackrest` database archives and offsite `restic` snapshots. **Without this key, encrypted backups cannot be restored on a new server.**
+- **`BACKUP_ENCRYPTION_KEY`**: Encrypts `pgbackrest`, `restic`, and `LWENC1` / `LWPACK1` offsite Git backups. **Without this key, encrypted backups cannot be restored on a new server.** On the active Windows production host, this key is stored off-server in **Google Password Manager** (`chrome://password-manager/passwords/ledgerworks.bkp`, site `ledgerworks.bkp`, username `BACKUP_ENCRYPTION_KEY`, profile `rahulmuralitechnology@gmail.com`). Never paste the actual key value into any Git-tracked file.
+- For Windows native blue-green and automated Git backup variables, see [Appendix A.5](../env-reference.md#a5-live-windows-production--automated-git-backup-variables-serverenv).

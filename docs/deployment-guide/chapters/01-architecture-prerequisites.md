@@ -6,7 +6,9 @@ This guide covers everything a developer or systems engineer needs to install, c
 
 ## 1.1 Deployment Topology Overview
 
-LedgerWorks ships as a self-contained **Docker Compose** stack on an on-premise Linux server (recommended) paired with **Web browsers** and an optional **Windows Desktop Electron Application** (`LedgerWorks-Setup-<version>.exe`) for offline-capable construction sites.
+LedgerWorks ships as either:
+1. A **Native Windows Blue-Green Production Host** *(active production deployment)* — see [Live Windows Production & Blue-Green Deployment](../../windows-live-deployment.md) and [Complete Encrypted Backup v2](../../backup-and-recovery.md) — with zero-downtime `blue`/`green` slots, Caddy `:8080`, supervisor `:48081`, and the optional **ChatGPT OAuth 2.1 + MCP Bridge** (`:8090`).
+2. A self-contained **Docker Compose** stack on an on-premise Linux server (documented throughout this guide) paired with **Web browsers**, an optional **Windows Desktop Electron Application** (`LedgerWorks-Setup-<version>.exe`) for offline-capable construction sites, and the built-in read-only **AI & MCP server** (`POST /api/mcp`, see [docs/ai-mcp-integration.md](../../ai-mcp-integration.md)).
 
 {{SVG:architecture}}
 

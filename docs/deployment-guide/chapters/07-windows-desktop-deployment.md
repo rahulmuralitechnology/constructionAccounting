@@ -57,25 +57,25 @@ On first launch, enter the **Office network (LAN) address** and optional **Tails
 ![Windows Desktop server connection screen](../screenshots/03-desktop-server-connection.png)
 *Figure 4: Desktop first-run `/server` screen configuring Office LAN and Tailscale endpoints.*
 
-### Step 3: Sign In & Capture Device Registration ID
-Have the staff member sign in. On `/home`, the **This device** card displays a unique cryptographic **Device ID** and **`Pending approval`** status:
+### Step 3: Sign In & Automatic Device Registration
+Have the staff member sign in. New desktop installations are **auto-approved** (`0092_remove_device_approvals.sql`) and automatically assigned a unique two-character voucher **Number prefix** (e.g., `D01`, `D02`) so offline postings never collide across workstations:
 
 ![Desktop This device registration status card](../screenshots/04-desktop-device-registration.png)
-*Figure 5: Desktop `/home` This device card showing Device ID awaiting admin approval.*
+*Figure 5: Desktop `/home` This device card showing the unique Device ID and connection status.*
 
-### Step 4: Admin Approves Device & Assigns Voucher Prefix (`/devices`)
-An **Owner** or **Company Administrator** opens **Devices** (`/devices`) on the web app, assigns a unique short **Number prefix** (e.g., `PC1`, `SITEA`), verifies offline time-limit policy (reminder **Day 3**, posting block **Day 7**, read-only **Day 14**), and clicks **Approve**:
+### Step 4: Owner Device Governance & Offline Limits (`/devices`)
+The **Owner** opens **Devices** (`/devices`) on the web app anytime to review registered workstations, verify their assigned voucher prefixes, adjust offline time-limit policy (reminder **Day 3**, posting block **Day 7**, read-only **Day 14**), or remotely revoke/wipe a lost laptop:
 
 ![Admin Devices management and approval screen](../screenshots/05-devices-admin-approval.png)
-*Figure 6: Admin `/devices` console to approve workstations, assign unique voucher prefixes, configure offline time limits, or wipe lost laptops.*
+*Figure 6: Owner `/devices` console to inspect auto-approved workstations, configure offline time limits, or wipe lost laptops.*
 
 ### Step 5: Initialize Encrypted Local Sync
-Back on the Windows PC, the user clicks **Check again**. Once the device status switches to **`Offline ready`**, their permitted companies and attachments are synced cleanly to `offline.db`.
+Back on the Windows PC, once the device status reads **`Offline ready`**, permitted companies and attachments sync cleanly to `offline.db`.
 
 ---
 
 ## 7.4 Lost / Stolen Laptop Response (Remote Wipe)
 
 If a registered field laptop is lost or stolen:
-1. Immediately open `/devices` as **Owner** or **Company Administrator** and **Revoke / De-register** that device.
+1. Immediately open `/devices` as **Owner** and **Revoke / De-register** that device.
 2. The API immediately rejects that device's sessions (`403 DEVICE_DEREGISTERED`), revokes sync tokens, and instructs the Desktop main process (`bridge.checkStartupWipe()` + mid-session wipe handler) to physically wipe `offline.db` and rotate its local keys the next time the laptop reaches any network.

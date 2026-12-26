@@ -32,11 +32,15 @@ LedgerWorks applies defense-in-depth across network proxies, PostgreSQL Row-Leve
 | `SESSION_ABSOLUTE_TIMEOUT_HOURS` | `12` | Forces re-authentication after a full workday shift. |
 | `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` | `5` / `15` | Locks out brute-force password guessing per account (+ IP cap `50`). |
 | `MFA_ENCRYPTION_KEY` | Auto 48-hex | Encrypts TOTP secrets at rest; back up offline alongside `deploy/.env`. |
-| Mandatory MFA Rollout | CLI `require-mfa` | Enforce Two-Step Verification for `owner`, `company_admin`, and `accountant` accounts before go-live. |
+| Mandatory MFA Rollout | CLI `require-mfa` | Enforce Two-Step Verification for **Owner** and **Accountant** accounts before go-live. |
+| AI & MCP Access (`/mcp`) | Hashed Bearer Token | Strictly **read-only** `POST /api/mcp` queries scoped by user RBAC and PostgreSQL RLS (`ledgerworks_app`); revocable instantly on `/mcp`. |
+| Offsite Git Backups (`v2`) | `LWENC1` AES-256-GCM + `LWPACK1` | DB dump, roles, `server/.env`, `deploy/.env`, configs, and S3 attachments are encrypted before push — zero plaintext secrets ever reach GitHub. |
 
 ---
 
 ## 11.4 File Permissions & Financial Governance
 
 - Keep `deploy/.env` permissions at `0600` (`chmod 600 deploy/.env`), owned by the deployment service user only—never commit `deploy/.env` or `ledgerworks-ca.crt` private keys to Git.
+- Store `BACKUP_ENCRYPTION_KEY` off-server (on the active production deployment: **Google Password Manager** → `chrome://password-manager/passwords/ledgerworks.bkp`, site `ledgerworks.bkp`, username `BACKUP_ENCRYPTION_KEY`, profile `rahulmuralitechnology@gmail.com`).
+- **Posted Entry & Period Controls:** Posted **Project Period Bills** remain locked against direct edits until explicitly unlocked by the **Owner** (`0095_period_bill_edit_lock.sql`). Audited edits/deletions of standalone posted vouchers (`0096_allow_audited_posted_voucher_mutation.sql`) preserve full audit history.
 - Coordinate with the client's **Chartered Accountant** before go-live to inspect GST codes and TDS sections and record **CA tax sign-off** inside `/c/:id/tax-codes`.
