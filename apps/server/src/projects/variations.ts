@@ -198,6 +198,49 @@ export async function createVariationInTx(
   return detail!;
 }
 
+export async function deleteVariationInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  variationId: string,
+): Promise<ProjectDetail> {
+  if (!UUID_RE.test(variationId)) {
+    throw new VariationError(404, { code: 'NOT_FOUND', message: 'Variation not found.' });
+  }
+  if (project.status === 'closed') {
+    throw new VariationError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and variations cannot be deleted.`,
+    });
+  }
+  const [existing] = await tx
+    .select()
+    .from(projectVariations)
+    .where(and(eq(projectVariations.id, variationId), eq(projectVariations.projectId, project.id)))
+    .for('update');
+  if (!existing) {
+    throw new VariationError(404, { code: 'NOT_FOUND', message: 'Variation not found.' });
+  }
+  if (existing.billedInvoiceId) {
+    throw new VariationError(409, {
+      code: 'CONFLICT',
+      message: 'This variation is already billed to an invoice and cannot be deleted.',
+    });
+  }
+  await tx.delete(projectVariations).where(eq(projectVariations.id, existing.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted variation ${existing.variationNumber} "${existing.title}".`,
+  });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
 export async function createVariationInvoiceInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,

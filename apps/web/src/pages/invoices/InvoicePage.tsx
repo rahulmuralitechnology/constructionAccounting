@@ -684,7 +684,13 @@ export function InvoicePage() {
                   Cancel &amp; Fix Entry
                 </Button>
               )}
-              {invoice.status === 'draft' && can(company.role, 'accounting', 'edit') && (
+              {(invoice.status === 'draft' ||
+                (invoice.status === 'posted' &&
+                  !reversedBy &&
+                  invoice.receivedPaise + invoice.nettedPaise === 0 &&
+                  invoice.creditNotes.length === 0 &&
+                  invoice.retentionReleases.length === 0)) &&
+                can(company.role, 'accounting', 'edit') && (
                 <>
                   <Button
                     variant="outlined"
@@ -701,7 +707,7 @@ export function InvoicePage() {
                     disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
                     onClick={() => setConfirmDeleteOpen(true)}
                   >
-                    Delete draft
+                    {invoice.status === 'draft' ? 'Delete draft' : 'Delete invoice'}
                   </Button>
                 </>
               )}
@@ -1388,11 +1394,14 @@ export function InvoicePage() {
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         aria-labelledby="delete-draft-invoice-title"
       >
-        <DialogTitle id="delete-draft-invoice-title">Delete draft invoice?</DialogTitle>
+        <DialogTitle id="delete-draft-invoice-title">
+          {invoice.status === 'posted' ? 'Permanently delete invoice?' : 'Delete draft invoice?'}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Deleting {invoice.invoiceNumber} removes this draft and releases any linked billable
-            costs, milestones, variations, or work entries back to unbilled.
+            {invoice.status === 'posted'
+              ? `Permanently deleting ${invoice.invoiceNumber} removes this invoice and its posted accounting voucher, and releases any linked billable costs, milestones, variations, or work entries back to unbilled.`
+              : `Deleting ${invoice.invoiceNumber} removes this draft and releases any linked billable costs, milestones, variations, or work entries back to unbilled.`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -1405,7 +1414,7 @@ export function InvoicePage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : 'Delete draft'}
+            {deleting ? 'Deleting…' : invoice.status === 'posted' ? 'Delete invoice' : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

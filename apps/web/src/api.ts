@@ -461,8 +461,15 @@ const voucherPath = (companyId: string, voucherId: string) =>
 export const updateVoucher = (companyId: string, voucherId: string, input: VoucherInput) =>
   call<Voucher>({ method: 'PUT', path: voucherPath(companyId, voucherId), body: input });
 
-export const deleteVoucher = (companyId: string, voucherId: string) =>
-  call<null>({ method: 'DELETE', path: voucherPath(companyId, voucherId) });
+export const deleteVoucher = (
+  companyId: string,
+  voucherId: string,
+  options?: { cascade?: boolean },
+) =>
+  call<null>({
+    method: 'DELETE',
+    path: `${voucherPath(companyId, voucherId)}${options?.cascade ? '?cascade=true' : ''}`,
+  });
 
 export const reverseVoucher = (companyId: string, voucherId: string, input: ReversalInput) =>
   call<Voucher>({
@@ -800,6 +807,88 @@ export const deleteProjectEquipmentHire = (
   call<ProjectDetail>({
     method: 'DELETE',
     path: `${projectPath(companyId, projectId)}/equipment-hires/${encodeURIComponent(hireId)}`,
+  });
+
+export const updateProjectMaterialMovement = (
+  companyId: string,
+  projectId: string,
+  movementId: string,
+  input: {
+    movementDate?: string;
+    quantityMilli?: number;
+    ratePaise?: number;
+    supplierId?: string | null;
+    reference?: string;
+    activity?: string;
+    notes?: string;
+  },
+) =>
+  call<ProjectDetail>({
+    method: 'PUT',
+    path: `${projectPath(companyId, projectId)}/materials/movements/${encodeURIComponent(movementId)}`,
+    body: input,
+  });
+
+export const deleteProjectMaterialMovement = (
+  companyId: string,
+  projectId: string,
+  movementId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/materials/movements/${encodeURIComponent(movementId)}`,
+  });
+
+export const deleteProjectWorkEntry = (
+  companyId: string,
+  projectId: string,
+  entryId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/work-entries/${encodeURIComponent(entryId)}`,
+  });
+
+export const deleteProjectMilestone = (
+  companyId: string,
+  projectId: string,
+  milestoneId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/milestones/${encodeURIComponent(milestoneId)}`,
+  });
+
+export const deleteProjectVariation = (
+  companyId: string,
+  projectId: string,
+  variationId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/variations/${encodeURIComponent(variationId)}`,
+  });
+
+export const updateProjectOverhead = (
+  companyId: string,
+  projectId: string,
+  overheadId: string,
+  input: { allocationDate?: string; description?: string; amountPaise?: number; notes?: string },
+) =>
+  call<ProjectDetail>({
+    method: 'PUT',
+    path: `${projectPath(companyId, projectId)}/overheads/${encodeURIComponent(overheadId)}`,
+    body: input,
+  });
+
+export const deleteProjectOverhead = (
+  companyId: string,
+  projectId: string,
+  overheadId: string,
+) =>
+  call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/overheads/${encodeURIComponent(overheadId)}`,
   });
 
 export const toggleEquipmentHireBillable = (
@@ -1253,6 +1342,163 @@ export const deletePayment = (companyId: string, paymentId: string) =>
   call<{ deleted: true; id: string }>({
     method: 'DELETE',
     path: `${companyPath(companyId)}/payments/${encodeURIComponent(paymentId)}`,
+  });
+
+export const updatePayment = (
+  companyId: string,
+  paymentId: string,
+  input: {
+    paymentDate?: string;
+    mode?: string;
+    reference?: string;
+    bankReference?: string;
+    chequeDate?: string | null;
+    paidFromLedgerId?: string;
+    narration?: string;
+    amountPaise?: number;
+  },
+) =>
+  call<Payment>({
+    method: 'PUT',
+    path: `${companyPath(companyId)}/payments/${encodeURIComponent(paymentId)}`,
+    body: input,
+  });
+
+export const updateReceipt = (
+  companyId: string,
+  receiptId: string,
+  input: {
+    receiptDate?: string;
+    mode?: string;
+    reference?: string;
+    bankReference?: string;
+    chequeDate?: string | null;
+    receivedIntoLedgerId?: string;
+    projectId?: string | null;
+    narration?: string;
+    amountPaise?: number;
+  },
+) =>
+  call<Receipt>({
+    method: 'PUT',
+    path: `${companyPath(companyId)}/receipts/${encodeURIComponent(receiptId)}`,
+    body: input,
+  });
+
+export const deleteDebitNote = (companyId: string, billId: string, debitNoteId: string) =>
+  call<{ deleted: true; id: string; billId: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/bills/${encodeURIComponent(billId)}/debit-notes/${encodeURIComponent(debitNoteId)}`,
+  });
+
+export const deletePayableRetentionRelease = (
+  companyId: string,
+  billId: string,
+  releaseId: string,
+) =>
+  call<{ deleted: true; id: string; billId: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/bills/${encodeURIComponent(billId)}/retention-releases/${encodeURIComponent(releaseId)}`,
+  });
+
+export const deleteCreditNote = (companyId: string, invoiceId: string, creditNoteId: string) =>
+  call<{ deleted: true; id: string; invoiceId: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/invoices/${encodeURIComponent(invoiceId)}/credit-notes/${encodeURIComponent(creditNoteId)}`,
+  });
+
+export const deleteRetentionRelease = (
+  companyId: string,
+  invoiceId: string,
+  releaseId: string,
+) =>
+  call<{ deleted: true; id: string; invoiceId: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/invoices/${encodeURIComponent(invoiceId)}/retention-releases/${encodeURIComponent(releaseId)}`,
+  });
+
+export const updateEmployeeAdvance = (
+  companyId: string,
+  advanceId: string,
+  input: {
+    advanceDate?: string;
+    purpose?: string;
+    amountPaise?: number;
+    mode?: string;
+    reference?: string;
+    paidFromLedgerId?: string;
+    narration?: string;
+  },
+) =>
+  call<EmployeeAdvance>({
+    method: 'PUT',
+    path: `${companyPath(companyId)}/employee-advances/${encodeURIComponent(advanceId)}`,
+    body: input,
+  });
+
+export const deleteAdvanceSettlement = (
+  companyId: string,
+  advanceId: string,
+  settlementId: string,
+) =>
+  call<{ deleted: true; id: string; advanceId: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/employee-advances/${encodeURIComponent(advanceId)}/settlements/${encodeURIComponent(settlementId)}`,
+  });
+
+export const deleteAdvanceReturn = (companyId: string, advanceId: string, returnId: string) =>
+  call<{ deleted: true; id: string; advanceId: string }>({
+    method: 'DELETE',
+    path: `${companyPath(companyId)}/employee-advances/${encodeURIComponent(advanceId)}/returns/${encodeURIComponent(returnId)}`,
+  });
+
+export const updateReimbursement = (
+  companyId: string,
+  reimbursementId: string,
+  input: {
+    paymentDate?: string;
+    mode?: string;
+    reference?: string;
+    paidFromLedgerId?: string;
+    narration?: string;
+  },
+) =>
+  call<EmployeeReimbursement>({
+    method: 'PUT',
+    path: `${companyPath(companyId)}/reimbursements/${encodeURIComponent(reimbursementId)}`,
+    body: input,
+  });
+
+export const updatePettyCashVoucher = (
+  companyId: string,
+  fundId: string,
+  entryId: string,
+  input: {
+    entryDate?: string;
+    amountPaise?: number;
+    description?: string;
+    reference?: string;
+    narration?: string;
+    counterpartyLedgerId?: string;
+    projectId?: string | null;
+    siteId?: string | null;
+  },
+) =>
+  call<{ updated: true; id: string }>({
+    method: 'PUT',
+    path: `${companyPath(companyId)}/petty-cash/${encodeURIComponent(fundId)}/vouchers/${encodeURIComponent(entryId)}`,
+    body: input,
+  });
+
+export const updateAccountTransfer = (
+  companyId: string,
+  transferId: string,
+  input: AccountTransferInput,
+) =>
+  call<AccountTransfer>({
+    method: 'PUT',
+    path: `${companyPath(companyId)}/bank-transfers/${encodeURIComponent(transferId)}`,
+    body: input,
   });
 
 export const deleteEmployeeAdvance = (companyId: string, advanceId: string) =>

@@ -1,6 +1,6 @@
 import type { LedgerNature } from './ledger';
 import type { IsoDate } from './financial-year';
-import type { VoucherType } from './voucher';
+import type { VoucherSourceDocument, VoucherType } from './voucher';
 
 /** Which balance a party line affects; payables and receivables are never offset. */
 export type PartyAccountSide = 'payable' | 'receivable' | 'other';
@@ -28,6 +28,9 @@ export interface PartyLedgerLine {
   projectName?: string | null;
   workType?: string | null;
   workers?: number | null;
+  isReversed?: boolean;
+  isReversal?: boolean;
+  sourceDocument?: VoucherSourceDocument | null;
 }
 
 export interface PartyLedgerEntry extends Omit<PartyLedgerLine, 'ledgerNature'> {
@@ -35,6 +38,9 @@ export interface PartyLedgerEntry extends Omit<PartyLedgerLine, 'ledgerNature'> 
   projectName: string | null;
   workType: string | null;
   workers: number | null;
+  isReversed?: boolean;
+  isReversal?: boolean;
+  sourceDocument?: VoucherSourceDocument | null;
 }
 
 export interface PartyLedger {
@@ -53,20 +59,23 @@ export interface PartyLedgerTotals {
   entryCount: number;
 }
 
-/** Sums debit and credit columns across all party ledger entries while preserving separate payable/receivable balances. */
+/** Sums debit and credit columns across active (non-reversed, non-reversal) party ledger entries while preserving separate payable/receivable balances. */
 export function partyLedgerTotals(ledger: PartyLedger): PartyLedgerTotals {
   let totalDebitPaise = 0;
   let totalCreditPaise = 0;
+  let entryCount = 0;
   for (const entry of ledger.entries) {
+    if (entry.isReversed || entry.isReversal) continue;
     totalDebitPaise += entry.debitPaise;
     totalCreditPaise += entry.creditPaise;
+    entryCount += 1;
   }
   return {
     totalDebitPaise,
     totalCreditPaise,
     payablePaise: ledger.payablePaise,
     receivablePaise: ledger.receivablePaise,
-    entryCount: ledger.entries.length,
+    entryCount,
   };
 }
 

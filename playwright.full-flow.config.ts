@@ -29,17 +29,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { browserName: 'chromium' },
+      use: { browserName: 'chromium' as const },
     },
     ...(crossBrowser
       ? [
           {
             name: 'firefox',
-            use: { browserName: 'firefox' },
+            use: { browserName: 'firefox' as const },
           },
           {
             name: 'webkit',
-            use: { browserName: 'webkit' },
+            use: { browserName: 'webkit' as const },
           },
         ]
       : []),

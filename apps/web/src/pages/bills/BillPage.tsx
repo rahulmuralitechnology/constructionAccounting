@@ -436,7 +436,11 @@ export function BillPage() {
                   Cancel &amp; Fix Entry
                 </Button>
               )}
-              {bill.status === 'draft' &&
+              {(bill.status === 'draft' ||
+                (bill.status === 'posted' &&
+                  !reversedBy &&
+                  bill.paidPaise + bill.nettedPaise === 0 &&
+                  bill.debitNotes.length === 0)) &&
                 can(company.role, 'accounting', 'edit') && (
                   <>
                     <Button
@@ -454,7 +458,7 @@ export function BillPage() {
                       disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
                       onClick={() => setConfirmDeleteOpen(true)}
                     >
-                      Delete draft
+                      {bill.status === 'draft' ? 'Delete draft' : 'Delete bill'}
                     </Button>
                   </>
                 )}
@@ -766,11 +770,14 @@ export function BillPage() {
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         aria-labelledby="delete-draft-bill-title"
       >
-        <DialogTitle id="delete-draft-bill-title">Delete draft bill?</DialogTitle>
+        <DialogTitle id="delete-draft-bill-title">
+          {bill.status === 'posted' ? 'Permanently delete bill?' : 'Delete draft bill?'}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Deleting {bill.supplierInvoiceNumber} permanently removes this draft bill and releases
-            any linked labour attendance back to unbilled.
+            {bill.status === 'posted'
+              ? `Permanently deleting ${bill.supplierInvoiceNumber} removes this bill and its posted accounting voucher from ledgers and reports, and releases any linked labour attendance, material receipt, or equipment hire.`
+              : `Deleting ${bill.supplierInvoiceNumber} permanently removes this draft bill and releases any linked labour attendance back to unbilled.`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -783,7 +790,7 @@ export function BillPage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : 'Delete draft'}
+            {deleting ? 'Deleting…' : bill.status === 'posted' ? 'Delete bill' : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

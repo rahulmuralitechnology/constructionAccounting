@@ -1338,6 +1338,41 @@ export function AttendanceSection({
                 } satisfies QuickEntryColumn<AttendanceEntryRow>,
               ]
             : []),
+          {
+            key: 'rowAmount',
+            label: 'Amount',
+            width: 120,
+            align: 'right',
+            renderCell: (row) => {
+              const ratePaise = rupeesToPaise(row.rate);
+              const workers = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : 0;
+              const baseTotal =
+                Number.isFinite(ratePaise) && ratePaise > 0
+                  ? row.pricingMode === 'fixed'
+                    ? ratePaise
+                    : workers * ratePaise
+                  : 0;
+              const otRatePaise = row.otRate.trim() === '' ? 0 : rupeesToPaise(row.otRate);
+              const rawHours = row.hours.trim() === '' ? 0 : parseHoursCenti(row.hours);
+              const otTotal =
+                Number.isFinite(otRatePaise) &&
+                otRatePaise > 0 &&
+                Number.isFinite(rawHours) &&
+                rawHours > 0
+                  ? attendanceOtAmountPaise(rawHours, otRatePaise)
+                  : 0;
+              const combined = baseTotal + otTotal;
+              return (
+                <Typography
+                  variant="body2"
+                  sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', pr: 1 }}
+                  color={combined > 0 ? 'text.primary' : 'text.secondary'}
+                >
+                  {combined > 0 ? formatPaise(combined) : '—'}
+                </Typography>
+              );
+            },
+          } satisfies QuickEntryColumn<AttendanceEntryRow>,
         ]
       : []),
   ];
@@ -1721,29 +1756,31 @@ export function AttendanceSection({
                             >
                               {record.isBillable ? 'Mark non-billable' : 'Mark billable'}
                             </Button>
-                            {!record.billedBillId && (
-                              <>
-                                <Tooltip title="Edit attendance">
-                                  <IconButton
-                                    size="small"
-                                    aria-label={`Edit attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
-                                    onClick={() => openEditDialog(record)}
-                                  >
-                                    <EditIcon fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                                <Tooltip title="Delete attendance">
-                                  <IconButton
-                                    size="small"
-                                    color="error"
-                                    aria-label={`Delete attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
-                                    onClick={() => setDeletingRecord(record)}
-                                  >
-                                    <DeleteOutlineIcon fontSize="small" />
-                                  </IconButton>
-                                </Tooltip>
-                              </>
-                            )}
+                            <Tooltip title="Edit attendance">
+                              <IconButton
+                                size="small"
+                                aria-label={`Edit attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                                onClick={() => openEditDialog(record)}
+                              >
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                            <Tooltip
+                              title={
+                                record.billedBillId
+                                  ? 'Delete attendance & linked bill'
+                                  : 'Delete attendance'
+                              }
+                            >
+                              <IconButton
+                                size="small"
+                                color="error"
+                                aria-label={`Delete attendance ${formatIsoDate(record.workDate)} ${record.activity}`}
+                                onClick={() => setDeletingRecord(record)}
+                              >
+                                <DeleteOutlineIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
                           </>
                         )}
                         {record.billedBillId && (

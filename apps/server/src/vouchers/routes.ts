@@ -60,6 +60,10 @@ import {
   findVoucherPeriodLockInTx,
   PeriodBillLockError,
 } from '../projects/period-lock';
+import {
+  deleteSourceDocumentForVoucherInTx,
+  resolveVoucherSourceInTx,
+} from './linked-documents';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
 import { advanceSeries, findYear, findYearForDate, listRules, lockSeries } from './numbering';
 
@@ -259,7 +263,7 @@ export async function loadVoucher(
   }
 
   const link = { id: vouchers.id, number: vouchers.number };
-  const [[reversalOf, reversedBy], periodBillLock] = await Promise.all([
+  const [[reversalOf, reversedBy], periodBillLock, sourceDocument] = await Promise.all([
     options?.newlyCreatedDraft
       ? Promise.resolve([null, null] as const)
       : Promise.all([
@@ -279,6 +283,9 @@ export async function loadVoucher(
     options?.newlyCreatedDraft
       ? Promise.resolve(null)
       : findVoucherPeriodLockInTx(tx, row.id),
+    options?.newlyCreatedDraft
+      ? Promise.resolve(null)
+      : resolveVoucherSourceInTx(tx, row.companyId, row.id),
   ]);
   return {
     ...toSummary(row, voucherTotals(lines).debit),
@@ -289,6 +296,7 @@ export async function loadVoucher(
     reversedBy,
     ...(partyBalances ? { partyBalances } : {}),
     periodBillLock,
+    sourceDocument,
   };
 }
 
@@ -348,16 +356,19 @@ const LINKED_TABLE_LABELS: Record<string, string> = {
   invoices: 'a sales invoice',
   credit_notes: 'a credit note',
   supplier_payments: 'a supplier payment',
+  payment_allocations: 'a payment allocation',
   customer_receipts: 'a customer receipt',
   office_expenses: 'an office expense',
   expense_claims: 'a TA/DA claim',
   employee_advances: 'an employee advance',
-  employee_reimbursements: 'an employee reimbursement',
-  petty_cash_vouchers: 'a petty cash voucher',
+  advance_settlements: 'an advance settlement',
+  advance_returns: 'an advance return',
+  reimbursement_payments: 'an employee reimbursement',
+  petty_cash_entries: 'a petty cash entry',
   petty_cash_reconciliations: 'a petty cash reconciliation',
   party_nettings: 'a party netting',
   account_transfers: 'an account transfer',
-  intercompany_entries: 'an inter-company entry',
+  intercompany_transactions: 'an inter-company entry',
   bank_statement_lines: 'a reconciled bank statement line',
   financial_years: 'a year-end closing entry',
   retention_releases: 'a retention release',
@@ -479,12 +490,28 @@ export async function deleteDraftVoucherInTx(
         `This voucher belongs to ${linkedVoucherLabel(linked)} and cannot be deleted directly. Reverse or cancel it from that document instead.`,
       );
     }
+    if (target.reversalOfId) {
+      const origLinked = await findSubledgerLinkForVoucherInTx(tx, target.reversalOfId);
+      if (origLinked) {
+        throw new PostingError(
+          409,
+          'VOUCHER_POSTED',
+          `This is a reversal of ${linkedVoucherLabel(origLinked)}. Deleting only the reversal would reactivate the cancelled document; delete the document permanently instead.`,
+        );
+      }
+    }
     await validatePeriodAndYearForPosting(tx, target);
-    await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
-    await tx
-      .update(vouchers)
-      .set({ reversalOfId: null })
+    const reversals = await tx
+      .select()
+      .from(vouchers)
       .where(eq(vouchers.reversalOfId, target.id));
+    for (const rev of reversals) {
+      await validatePeriodAndYearForPosting(tx, rev);
+    }
+    await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+    if (reversals.length > 0) {
+      await tx.delete(vouchers).where(eq(vouchers.reversalOfId, target.id));
+    }
     await tx.delete(vouchers).where(eq(vouchers.id, target.id));
     await recordAudit(tx, {
       companyId,
@@ -678,11 +705,21 @@ export function registerVoucherRoutes(app: FastifyInstance, options: VoucherRout
   app.delete('/c/:companyId/vouchers/:voucherId', allowed('edit'), async (request, reply) => {
     const params = voucherParams.safeParse(request.params);
     if (!params.success) return send(reply, 404, 'NOT_FOUND', 'Voucher not found.');
+    const cascade = (request.query as { cascade?: string } | undefined)?.cascade === 'true';
     const companyId = request.company!.id;
     try {
-      await withCompany(db, companyId, (tx) =>
-        deleteDraftVoucherInTx(tx, companyId, params.data.voucherId, request.auth!.user),
-      );
+      await withCompany(db, companyId, async (tx) => {
+        if (cascade) {
+          await deleteSourceDocumentForVoucherInTx(
+            tx,
+            companyId,
+            params.data.voucherId,
+            request.auth!.user,
+          );
+          return;
+        }
+        await deleteDraftVoucherInTx(tx, companyId, params.data.voucherId, request.auth!.user);
+      });
       return reply.code(204).send();
     } catch (error) {
       if (error instanceof PostingError) {
@@ -1037,7 +1074,7 @@ export async function insertLines(
   );
 }
 
-async function validateLinesAndDimensionsForPosting(
+export async function validateLinesAndDimensionsForPosting(
   tx: Transaction,
   voucher: VoucherRow,
   options: { system?: boolean } = {},

@@ -46,6 +46,10 @@ export interface EquipmentHire {
   ratePaise: number;
   /** Thousandths of a day/hour. */
   durationMilli: number;
+  /** Optional opening meter reading in thousandths (e.g. 100.0 hrs = 100_000). */
+  startReadingMilli?: number | null;
+  /** Optional closing meter reading in thousandths (e.g. 101.6 hrs = 101_600). */
+  endReadingMilli?: number | null;
   amountPaise: number;
   reference: string;
   notes: string;
@@ -66,6 +70,8 @@ export interface EquipmentHireInput {
   rateBasis: string;
   ratePaise: number;
   durationMilli: number;
+  startReadingMilli?: number | null;
+  endReadingMilli?: number | null;
   reference?: string;
   notes?: string;
   isBillable?: boolean;
@@ -80,6 +86,31 @@ export const isEquipmentRateBasis = (value: unknown): value is EquipmentRateBasi
 
 export function equipmentHireAmountPaise(durationMilli: number, ratePaise: number): number {
   return Math.round((durationMilli * ratePaise) / QUANTITY_SCALE);
+}
+
+/**
+ * Returns duration in milli-units from valid start/end meter readings (`end - start`),
+ * or null when readings are omitted or invalid.
+ */
+export function equipmentReadingDurationMilli(
+  startReadingMilli: number | null | undefined,
+  endReadingMilli: number | null | undefined,
+): number | null {
+  if (
+    startReadingMilli === null ||
+    startReadingMilli === undefined ||
+    endReadingMilli === null ||
+    endReadingMilli === undefined
+  ) {
+    return null;
+  }
+  if (!Number.isInteger(startReadingMilli) || !Number.isInteger(endReadingMilli)) {
+    return null;
+  }
+  if (startReadingMilli < 0 || endReadingMilli <= startReadingMilli) {
+    return null;
+  }
+  return endReadingMilli - startReadingMilli;
 }
 
 /** Inclusive day count between two ISO dates (1 Jan → 10 Jan = 10 days), or null if invalid. */
@@ -109,6 +140,28 @@ export function validateEquipmentHire(
   if (!isEquipmentRateBasis(input.rateBasis)) errors.rateBasis = 'Choose per day or per hour.';
   if (!Number.isInteger(input.ratePaise) || input.ratePaise <= 0 || input.ratePaise > MAX_PAISE) {
     errors.ratePaise = 'Enter a rate greater than zero.';
+  }
+  const hasStartReading =
+    input.startReadingMilli !== null && input.startReadingMilli !== undefined;
+  const hasEndReading = input.endReadingMilli !== null && input.endReadingMilli !== undefined;
+  if (hasStartReading || hasEndReading) {
+    if (!hasStartReading) {
+      errors.startReadingMilli = 'Enter the start reading.';
+    } else if (!Number.isInteger(input.startReadingMilli) || input.startReadingMilli! < 0) {
+      errors.startReadingMilli = 'Start reading must be zero or greater.';
+    }
+    if (!hasEndReading) {
+      errors.endReadingMilli = 'Enter the end reading.';
+    } else if (!Number.isInteger(input.endReadingMilli) || input.endReadingMilli! < 0) {
+      errors.endReadingMilli = 'End reading must be zero or greater.';
+    }
+    if (
+      !errors.startReadingMilli &&
+      !errors.endReadingMilli &&
+      input.endReadingMilli! <= input.startReadingMilli!
+    ) {
+      errors.endReadingMilli = 'End reading must be greater than start reading.';
+    }
   }
   if (
     !Number.isInteger(input.durationMilli) ||

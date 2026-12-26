@@ -122,6 +122,99 @@ export async function allocateProjectOverheadInTx(
   return detail!;
 }
 
+export async function updateProjectOverheadInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  overheadId: string,
+  rawBody: unknown,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new OverheadError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and overheads cannot be edited.`,
+    });
+  }
+  const [existing] = await tx
+    .select()
+    .from(projectOverheads)
+    .where(and(eq(projectOverheads.id, overheadId), eq(projectOverheads.projectId, project.id)))
+    .for('update');
+  if (!existing) {
+    throw new OverheadError(404, { code: 'NOT_FOUND', message: 'Overhead allocation not found.' });
+  }
+  const body = (rawBody ?? {}) as Partial<ProjectOverheadInput>;
+  const rawInput: ProjectOverheadInput = {
+    allocationDate: typeof body.allocationDate === 'string' ? body.allocationDate : existing.allocationDate,
+    description: typeof body.description === 'string' ? body.description : existing.description,
+    amountPaise: typeof body.amountPaise === 'number' ? body.amountPaise : existing.amountPaise,
+    notes: typeof body.notes === 'string' ? body.notes : existing.notes,
+  };
+  const fieldErrors = validateProjectOverhead(rawInput);
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new OverheadError(400, {
+      code: 'VALIDATION_FAILED',
+      message: 'Check the highlighted fields.',
+      fieldErrors,
+    });
+  }
+  const input = normalizeProjectOverheadInput(rawInput);
+  await tx
+    .update(projectOverheads)
+    .set({
+      allocationDate: input.allocationDate,
+      description: input.description,
+      amountPaise: input.amountPaise,
+      notes: input.notes,
+    })
+    .where(eq(projectOverheads.id, existing.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'edit',
+    actor,
+    summary: `Updated overhead on ${input.allocationDate}: ${input.description} — ${formatPaise(input.amountPaise)}.`,
+  });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
+export async function deleteProjectOverheadInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  overheadId: string,
+): Promise<ProjectDetail> {
+  if (project.status === 'closed') {
+    throw new OverheadError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and overheads cannot be deleted.`,
+    });
+  }
+  const [existing] = await tx
+    .select()
+    .from(projectOverheads)
+    .where(and(eq(projectOverheads.id, overheadId), eq(projectOverheads.projectId, project.id)))
+    .for('update');
+  if (!existing) {
+    throw new OverheadError(404, { code: 'NOT_FOUND', message: 'Overhead allocation not found.' });
+  }
+  await tx.delete(projectOverheads).where(eq(projectOverheads.id, existing.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted overhead on ${existing.allocationDate}: ${existing.description} — ${formatPaise(existing.amountPaise)}.`,
+  });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
 /**
  * Computes full project profitability inside a company RLS transaction:
  * - Contract value (+ active/billed variations hook),

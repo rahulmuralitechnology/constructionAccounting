@@ -9,7 +9,9 @@ import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
@@ -17,8 +19,11 @@ import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import EditIcon from '@mui/icons-material/Edit';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
@@ -45,9 +50,11 @@ import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
 import {
   ApiError,
   createMaterial,
+  deleteProjectMaterialMovement,
   recordMaterialIssue,
   recordMaterialReceipt,
   toggleMaterialIssueBillable,
+  updateProjectMaterialMovement,
 } from '../../api';
 
 const UNREACHABLE_MESSAGE =
@@ -263,6 +270,81 @@ export function MaterialsSection({
   const [issueErrors, setIssueErrors] = useState<Record<number, Errors>>({});
   const [issueBatchError, setIssueBatchError] = useState<string | null>(null);
   const [savingIssues, setSavingIssues] = useState(false);
+
+  const [editingMovement, setEditingMovement] = useState<MaterialMovement | null>(null);
+  const [editMovDate, setEditMovDate] = useState<Dayjs | null>(null);
+  const [editMovQty, setEditMovQty] = useState('');
+  const [editMovRate, setEditMovRate] = useState('');
+  const [editMovSupplierId, setEditMovSupplierId] = useState('');
+  const [editMovRef, setEditMovRef] = useState('');
+  const [editMovActivity, setEditMovActivity] = useState('');
+  const [editMovNotes, setEditMovNotes] = useState('');
+  const [editMovError, setEditMovError] = useState<string | null>(null);
+  const [savingEditMov, setSavingEditMov] = useState(false);
+  const [deletingMovement, setDeletingMovement] = useState<MaterialMovement | null>(null);
+  const [deletingMovBusy, setDeletingMovBusy] = useState(false);
+
+  function openEditMovement(row: MaterialMovement) {
+    setEditingMovement(row);
+    setEditMovDate(dayjs(row.movementDate));
+    setEditMovQty(formatQuantity(row.quantityMilli));
+    setEditMovRate((row.ratePaise / 100).toFixed(2));
+    setEditMovSupplierId(row.supplierId ?? '');
+    setEditMovRef(row.reference);
+    setEditMovActivity(row.activity);
+    setEditMovNotes(row.notes);
+    setEditMovError(null);
+  }
+
+  async function handleSaveEditMovement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingMovement) return;
+    const dateIso = editMovDate && editMovDate.isValid() ? editMovDate.format('YYYY-MM-DD') : '';
+    const quantityMilli = parseQuantity(editMovQty);
+    const ratePaise = editingMovement.kind === 'receipt' ? rupeesToPaise(editMovRate) : undefined;
+    if (
+      !dateIso ||
+      !Number.isSafeInteger(quantityMilli) ||
+      quantityMilli <= 0 ||
+      (editingMovement.kind === 'receipt' && (!Number.isSafeInteger(ratePaise) || (ratePaise ?? 0) <= 0))
+    ) {
+      setEditMovError('Enter a valid date, positive quantity, and positive rate.');
+      return;
+    }
+    setSavingEditMov(true);
+    setEditMovError(null);
+    try {
+      await updateProjectMaterialMovement(companyId, project.id, editingMovement.id, {
+        movementDate: dateIso,
+        quantityMilli,
+        ...(editingMovement.kind === 'receipt' ? { ratePaise, supplierId: editMovSupplierId || null, reference: editMovRef.trim() } : { activity: editMovActivity.trim() }),
+        notes: editMovNotes.trim(),
+      });
+      setEditingMovement(null);
+      setToast('Material movement updated.');
+      onRecorded();
+    } catch (caught) {
+      setEditMovError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+    } finally {
+      setSavingEditMov(false);
+    }
+  }
+
+  async function handleConfirmDeleteMovement() {
+    if (!deletingMovement) return;
+    setDeletingMovBusy(true);
+    try {
+      await deleteProjectMaterialMovement(companyId, project.id, deletingMovement.id);
+      setDeletingMovement(null);
+      setToast('Material movement deleted.');
+      onRecorded();
+    } catch (caught) {
+      setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+      setDeletingMovement(null);
+    } finally {
+      setDeletingMovBusy(false);
+    }
+  }
 
   function updateReceiptRow(index: number, patch: Partial<ReceiptGridRow>) {
     setReceiptRows((curr) => curr.map((r, i) => (i === index ? { ...r, ...patch } : r)));
@@ -540,6 +622,29 @@ export function MaterialsSection({
           }}
         />
       ),
+    },
+    {
+      key: 'amount',
+      label: 'Amount',
+      width: 120,
+      align: 'right',
+      renderCell: (row) => {
+        const qty = parseQuantity(row.quantity);
+        const rate = rupeesToPaise(row.rate);
+        const amt =
+          Number.isFinite(qty) && qty > 0 && Number.isFinite(rate) && rate > 0
+            ? Math.round((qty * rate) / 1000)
+            : 0;
+        return (
+          <Typography
+            variant="body2"
+            sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', pr: 1 }}
+            color={amt > 0 ? 'text.primary' : 'text.secondary'}
+          >
+            {amt > 0 ? formatPaise(amt) : '—'}
+          </Typography>
+        );
+      },
     },
     {
       key: 'reference',
@@ -867,23 +972,52 @@ export function MaterialsSection({
           {
             field: 'actions',
             headerName: 'Actions',
-            width: 155,
+            width: 235,
             sortable: false,
             renderCell: ({ row }: { row: MaterialMovement }) => {
-              if (row.kind !== 'issue' || row.billedInvoiceId) return null;
+              if (row.billedInvoiceId) return null;
               const next = !row.isBillable;
               return (
-                <Button
-                  size="small"
-                  disabled={togglingId !== null || (next && !project.clientId)}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleToggleBillable(row);
-                  }}
-                  aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} material issue ${row.materialCode} ${row.activity}`}
-                >
-                  {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                </Button>
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', height: '100%' }}>
+                  {row.kind === 'issue' && (
+                    <Button
+                      size="small"
+                      disabled={togglingId !== null || (next && !project.clientId)}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handleToggleBillable(row);
+                      }}
+                      aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} material issue ${row.materialCode} ${row.activity}`}
+                    >
+                      {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                    </Button>
+                  )}
+                  <Tooltip title={`Edit material ${row.kind}`}>
+                    <IconButton
+                      size="small"
+                      aria-label={`Edit material ${row.kind} ${row.materialCode}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openEditMovement(row);
+                      }}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={`Delete material ${row.kind}`}>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={`Delete material ${row.kind} ${row.materialCode}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDeletingMovement(row);
+                      }}
+                    >
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
               );
             },
           } satisfies GridColDef<MaterialMovement>,
@@ -1114,6 +1248,125 @@ export function MaterialsSection({
             }}
           />
         )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(editingMovement)}
+        onClose={() => !savingEditMov && setEditingMovement(null)}
+        fullWidth
+        maxWidth="sm"
+        aria-labelledby="edit-movement-title"
+      >
+        <Box component="form" onSubmit={handleSaveEditMovement} noValidate>
+          <DialogTitle id="edit-movement-title">
+            {editingMovement?.kind === 'receipt' ? 'Edit material receipt' : 'Edit material issue'}
+          </DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {editMovError && <Alert severity="error">{editMovError}</Alert>}
+              <DatePicker
+                label="Date"
+                value={editMovDate}
+                onChange={setEditMovDate}
+                format="DD/MM/YYYY"
+                slotProps={{ textField: { fullWidth: true, required: true } }}
+              />
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
+                  label="Quantity"
+                  value={editMovQty}
+                  onChange={(e) => setEditMovQty(e.target.value)}
+                  required
+                  fullWidth
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+                {editingMovement?.kind === 'receipt' && (
+                  <TextField
+                    label="Rate (₹)"
+                    value={editMovRate}
+                    onChange={(e) => setEditMovRate(e.target.value)}
+                    required
+                    fullWidth
+                    slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                  />
+                )}
+              </Stack>
+              {editingMovement?.kind === 'receipt' ? (
+                <>
+                  <TextField
+                    label="GRN / Challan #"
+                    value={editMovRef}
+                    onChange={(e) => setEditMovRef(e.target.value)}
+                    fullWidth
+                  />
+                  <TextField
+                    select
+                    label="Supplier"
+                    value={editMovSupplierId}
+                    onChange={(e) => setEditMovSupplierId(e.target.value)}
+                    fullWidth
+                  >
+                    <MenuItem value="">None</MenuItem>
+                    {suppliers.map((sup) => (
+                      <MenuItem key={sup.id} value={sup.id}>
+                        {sup.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </>
+              ) : (
+                <TextField
+                  label="Activity"
+                  value={editMovActivity}
+                  onChange={(e) => setEditMovActivity(e.target.value)}
+                  fullWidth
+                />
+              )}
+              <TextField
+                label="Notes"
+                value={editMovNotes}
+                onChange={(e) => setEditMovNotes(e.target.value)}
+                fullWidth
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setEditingMovement(null)} disabled={savingEditMov}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={savingEditMov}>
+              {savingEditMov ? 'Saving…' : 'Save changes'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingMovement)}
+        onClose={() => !deletingMovBusy && setDeletingMovement(null)}
+        aria-labelledby="delete-movement-title"
+      >
+        <DialogTitle id="delete-movement-title">Delete material movement?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete this material {deletingMovement?.kind} for {deletingMovement?.materialName} (
+            {deletingMovement ? formatPaise(deletingMovement.valuePaise) : ''})
+            {deletingMovement?.billId ? ' and its linked GRN supplier bill' : ''}?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingMovement(null)} disabled={deletingMovBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingMovBusy}
+            onClick={() => void handleConfirmDeleteMovement()}
+          >
+            {deletingMovBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
       </Dialog>
 
       <Snackbar

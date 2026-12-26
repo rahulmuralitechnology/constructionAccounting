@@ -279,13 +279,17 @@ function makeFakeTx(state: FakeState): Transaction {
     }),
     delete: (table: unknown) => ({
       where: async (expr: unknown) => {
-        const { params } = queryOf(expr);
+        const { sql: sqlText, params } = queryOf(expr);
         const paramSet = new Set(params.map(String));
         const list = rowsForTable(table);
         for (let i = list.length - 1; i >= 0; i -= 1) {
           const row = list[i]!;
           if (table === billLines && paramSet.has(String(row.billId))) {
             list.splice(i, 1);
+          } else if (table === vouchers && sqlText.includes('reversal_of_id')) {
+            if (row.reversalOfId && paramSet.has(String(row.reversalOfId))) {
+              list.splice(i, 1);
+            }
           } else if (table === bills || table === equipmentHires || table === vouchers) {
             if (paramSet.has(String(row.id))) {
               list.splice(i, 1);
@@ -628,5 +632,87 @@ describe('equipment-hires auto supplier bill sync', () => {
       tx,
       expect.objectContaining({ entityType: 'bill', entityId: BILL_ID, action: 'delete' }),
     );
+  });
+
+  it('derives duration from start and end meter readings and includes reading text in bill', async () => {
+    const state = baseState();
+    const tx = makeFakeTx(state);
+
+    await recordEquipmentHireInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, {
+      siteId: SITE_ID,
+      equipment: 'JCB 3DX',
+      supplierId: SUPPLIER_ID,
+      startDate: '2026-12-01',
+      rateBasis: 'hour',
+      ratePaise: 130_000,
+      durationMilli: 0,
+      startReadingMilli: 100_000,
+      endReadingMilli: 101_600,
+    });
+
+    expect(state.hires).toHaveLength(1);
+    expect(state.hires[0]).toMatchObject({
+      startReadingMilli: 100_000,
+      endReadingMilli: 101_600,
+      durationMilli: 1_600,
+      amountPaise: 208_000,
+    });
+    const billBody = createDraftBillMock.mock.calls[0]?.[3] as {
+      narration: string;
+      lines: Array<{ description: string }>;
+    };
+    expect(billBody.narration).toContain('reading 100 → 101.6');
+    expect(billBody.lines[0]?.description).toContain('reading 100 → 101.6');
+  });
+
+  it('deletes paired reversal voucher when deleting an equipment hire whose bill was reversed', async () => {
+    const state = baseState();
+    state.hires.push({
+      id: HIRE_ID,
+      projectId: PROJECT_ID,
+      siteId: SITE_ID,
+      equipment: 'JCB',
+      supplierId: SUPPLIER_ID,
+      billId: BILL_ID,
+      startDate: '2026-12-01',
+      endDate: null,
+      rateBasis: 'hour',
+      ratePaise: 130_000,
+      durationMilli: 1_600,
+      amountPaise: 208_000,
+      reference: '',
+      notes: '',
+      isBillable: false,
+      billedInvoiceId: null,
+    });
+    state.bills.push({
+      id: BILL_ID,
+      partyId: SUPPLIER_ID,
+      supplierInvoiceNumber: 'EQH-20261201-000040',
+      invoiceDate: '2026-12-01',
+      status: 'posted',
+      voucherId: VOUCHER_ID,
+    });
+    state.vouchers.push(
+      {
+        id: VOUCHER_ID,
+        voucherDate: '2026-12-01',
+        status: 'posted',
+        reversalOfId: null,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000099',
+        voucherDate: '2026-12-02',
+        status: 'posted',
+        reversalOfId: VOUCHER_ID,
+      },
+    );
+    const tx = makeFakeTx(state);
+
+    await deleteEquipmentHireInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, HIRE_ID);
+
+    expect(state.hires).toHaveLength(0);
+    expect(state.bills).toHaveLength(0);
+    expect(state.vouchers).toHaveLength(0);
   });
 });

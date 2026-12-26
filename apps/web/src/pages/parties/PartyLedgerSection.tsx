@@ -3,6 +3,7 @@ import { useNavigate, useRevalidator } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -85,7 +86,25 @@ const columns: GridColDef<Row>[] = [
     width: 110,
     valueFormatter: (value: PartyAccountSide) => PARTY_SIDE_LABELS[value],
   },
-  { field: 'narration', headerName: 'Narration', flex: 1, minWidth: 200 },
+  {
+    field: 'narration',
+    headerName: 'Narration',
+    flex: 1,
+    minWidth: 220,
+    renderCell: ({ row }: { row: Row }) => (
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', width: '100%', minWidth: 0 }}>
+        <Typography variant="body2" noWrap sx={{ flex: 1 }}>
+          {row.narration}
+        </Typography>
+        {row.isReversed && (
+          <Chip size="small" color="warning" variant="outlined" label="Reversed" />
+        )}
+        {row.isReversal && (
+          <Chip size="small" color="default" variant="outlined" label="Reversal" />
+        )}
+      </Stack>
+    ),
+  },
   {
     field: 'debitPaise',
     headerName: 'Debit',
@@ -142,7 +161,7 @@ export function PartyLedgerSection({
     setDeletingBusy(true);
     setDeleteError(null);
     try {
-      await deleteVoucher(company.id, deletingEntry.voucherId);
+      await deleteVoucher(company.id, deletingEntry.voucherId, { cascade: true });
       setDeletingEntry(null);
       await revalidator.revalidate();
     } catch (err) {
@@ -291,41 +310,64 @@ export function PartyLedgerSection({
                   width: 96,
                   sortable: false,
                   filterable: false,
-                  renderCell: ({ row }: { row: Row }) =>
-                    row.voucherType === 'journal' || row.voucherType === 'adjustment' ? (
+                  renderCell: ({ row }: { row: Row }) => {
+                    const source = row.sourceDocument ?? null;
+                    const canDeleteRow = source ? source.deletable : true;
+                    const editTarget = source
+                      ? source.editPath
+                      : !row.isReversed && !row.isReversal
+                        ? `/c/${company.id}/vouchers/${row.voucherId}/edit`
+                        : null;
+                    const showEdit = Boolean(editTarget) && !row.isReversed && !row.isReversal;
+                    return (
                       <Stack
                         direction="row"
                         spacing={0.5}
                         sx={{ alignItems: 'center', height: '100%' }}
                       >
-                        <Tooltip title="Edit journal entry">
-                          <IconButton
-                            size="small"
-                            aria-label={`Edit entry ${row.narration}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              navigate(`/c/${company.id}/vouchers/${row.voucherId}/edit`);
-                            }}
+                        {showEdit && editTarget && (
+                          <Tooltip
+                            title={source ? `Edit ${source.label}` : 'Edit journal entry'}
                           >
-                            <EditIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Delete journal entry">
-                          <IconButton
-                            size="small"
-                            color="error"
-                            aria-label={`Delete entry ${row.narration}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setDeleteError(null);
-                              setDeletingEntry(row);
-                            }}
+                            <IconButton
+                              size="small"
+                              aria-label={`Edit entry ${row.narration}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                navigate(editTarget);
+                              }}
+                            >
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
+                        {canDeleteRow && (
+                          <Tooltip
+                            title={
+                              source
+                                ? `Permanently delete ${source.label}`
+                                : row.isReversal
+                                  ? 'Permanently delete entry and its reversal'
+                                  : 'Delete journal entry'
+                            }
                           >
-                            <DeleteOutlineIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              aria-label={`Delete entry ${row.narration}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setDeleteError(null);
+                                setDeletingEntry(row);
+                              }}
+                            >
+                              <DeleteOutlineIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
                       </Stack>
-                    ) : null,
+                    );
+                  },
                 } satisfies GridColDef<Row>,
               ]
             : []),
@@ -346,16 +388,38 @@ export function PartyLedgerSection({
         onClose={() => !deletingBusy && setDeletingEntry(null)}
         aria-labelledby="delete-party-ledger-entry-title"
       >
-        <DialogTitle id="delete-party-ledger-entry-title">Delete journal entry?</DialogTitle>
+        <DialogTitle id="delete-party-ledger-entry-title">
+          {deletingEntry?.sourceDocument
+            ? `Permanently delete ${deletingEntry.sourceDocument.label}?`
+            : 'Delete journal entry?'}
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2}>
             {deleteError && <Alert severity="error">{deleteError}</Alert>}
             <DialogContentText>
-              Delete the posted journal entry dated{' '}
-              {deletingEntry ? formatIsoDate(deletingEntry.voucherDate) : ''} (
-              {deletingEntry?.narration})? This removes it completely from the party ledger and
-              reports. Entries created by bills, invoices, receipts, or payments must be cancelled
-              from those documents.
+              {deletingEntry?.sourceDocument ? (
+                <>
+                  This will permanently remove{' '}
+                  <strong>{deletingEntry.sourceDocument.label}</strong> dated{' '}
+                  {deletingEntry ? formatIsoDate(deletingEntry.voucherDate) : ''} and its posted
+                  accounting entry
+                  {deletingEntry.isReversed || deletingEntry.isReversal
+                    ? ' (along with its reversal entry)'
+                    : ''}{' '}
+                  from ledgers and reports. Entries with payments/settlements, in closed periods,
+                  or matched in bank reconciliation are protected and cannot be deleted.
+                </>
+              ) : (
+                <>
+                  Delete the posted entry dated{' '}
+                  {deletingEntry ? formatIsoDate(deletingEntry.voucherDate) : ''} (
+                  {deletingEntry?.narration})
+                  {deletingEntry?.isReversed || deletingEntry?.isReversal
+                    ? ' and its paired reversal entry'
+                    : ''}
+                  ? This removes it completely from the party ledger and reports.
+                </>
+              )}
             </DialogContentText>
           </Stack>
         </DialogContent>

@@ -2800,6 +2800,8 @@ export const equipmentHires = pgTable(
     rateBasis: text('rate_basis').notNull(),
     ratePaise: bigint('rate_paise', { mode: 'number' }).notNull(),
     durationMilli: bigint('duration_milli', { mode: 'number' }).notNull(),
+    startReadingMilli: bigint('start_reading_milli', { mode: 'number' }),
+    endReadingMilli: bigint('end_reading_milli', { mode: 'number' }),
     amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
     reference: text('reference').notNull().default(''),
     notes: text('notes').notNull().default(''),
@@ -2816,6 +2818,10 @@ export const equipmentHires = pgTable(
     index('equipment_hires_billed_invoice_idx').on(table.billedInvoiceId),
     check('equipment_hires_rate_basis_valid', sql`${table.rateBasis} in ('day', 'hour')`),
     check('equipment_hires_duration_positive', sql`${table.durationMilli} > 0`),
+    check(
+      'equipment_hires_readings_valid',
+      sql`(${table.startReadingMilli} is null and ${table.endReadingMilli} is null) or (${table.startReadingMilli} is not null and ${table.endReadingMilli} is not null and ${table.startReadingMilli} >= 0 and ${table.endReadingMilli} > ${table.startReadingMilli})`,
+    ),
     check('equipment_hires_amount_non_negative', sql`${table.amountPaise} >= 0`),
     check(
       'equipment_hires_billed_requires_billable',

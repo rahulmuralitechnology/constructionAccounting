@@ -5,14 +5,22 @@ import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import FactCheckIcon from '@mui/icons-material/FactCheck';
 import ListAltIcon from '@mui/icons-material/ListAlt';
@@ -34,6 +42,7 @@ import {
   type Ledger,
   type PaymentMode,
 } from '@ledgerworks/domain';
+import { ApiError, deleteAccountTransfer } from '../../api';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { BankAccountDialog } from './BankAccountDialog';
@@ -87,6 +96,8 @@ export function BankAccountsPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [creating, setCreating] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [deletingTransfer, setDeletingTransfer] = useState<AccountTransfer | null>(null);
+  const [deletingTransferBusy, setDeletingTransferBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const canCreate = can(company.role, 'accounting', 'create');
@@ -222,6 +233,31 @@ export function BankAccountsPage() {
         </Link>
       ),
     },
+    ...(can(company.role, 'accounting', 'edit')
+      ? [
+          {
+            field: 'actions',
+            headerName: 'Actions',
+            width: 80,
+            sortable: false,
+            renderCell: ({ row }: { row: AccountTransfer }) => (
+              <Tooltip title="Delete transfer">
+                <IconButton
+                  size="small"
+                  color="error"
+                  aria-label={`Delete transfer ${row.transferNumber}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setDeletingTransfer(row);
+                  }}
+                >
+                  <DeleteOutlineIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            ),
+          } satisfies GridColDef<AccountTransfer>,
+        ]
+      : []),
   ];
 
   return (
@@ -423,6 +459,47 @@ export function BankAccountsPage() {
           }}
         />
       )}
+
+      <Dialog
+        open={Boolean(deletingTransfer)}
+        onClose={() => !deletingTransferBusy && setDeletingTransfer(null)}
+      >
+        <DialogTitle>Delete account transfer?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Permanently delete transfer {deletingTransfer?.transferNumber} (
+            {deletingTransfer ? formatPaise(deletingTransfer.amountPaise) : ''}) and its posted
+            voucher?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingTransfer(null)} disabled={deletingTransferBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingTransferBusy}
+            onClick={async () => {
+              if (!deletingTransfer) return;
+              setDeletingTransferBusy(true);
+              try {
+                await deleteAccountTransfer(company.id, deletingTransfer.id);
+                setDeletingTransfer(null);
+                setNotice('Account transfer deleted.');
+                void revalidator.revalidate();
+              } catch (err) {
+                setNotice(err instanceof ApiError ? err.message : 'Could not delete transfer.');
+                setDeletingTransfer(null);
+              } finally {
+                setDeletingTransferBusy(false);
+              }
+            }}
+          >
+            {deletingTransferBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={notice !== null}

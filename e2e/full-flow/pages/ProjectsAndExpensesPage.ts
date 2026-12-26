@@ -113,4 +113,36 @@ export class ProjectsAndExpensesPage {
     await vDlg.getByRole('button', { name: 'Add variation' }).click();
     await expect(vDlg).toBeHidden();
   }
+
+  async deleteCurrentDraftExpense(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete draft' }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete draft expense\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/expenses$`));
+  }
+
+  async deleteCurrentDraftClaim(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete draft' }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete draft claim\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/claims$`));
+  }
+
+  async deleteCurrentAdvance(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete employee advance/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/employee-advances$`));
+  }
+
+  async deleteCurrentReimbursement(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete employee reimbursement\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/reimbursements$`));
+  }
 }

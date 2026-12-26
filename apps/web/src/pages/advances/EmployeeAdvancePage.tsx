@@ -18,6 +18,7 @@ import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Grid from '@mui/material/Grid';
+import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -30,8 +31,10 @@ import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import EditIcon from '@mui/icons-material/Edit';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import KeyboardReturnIcon from '@mui/icons-material/KeyboardReturn';
@@ -55,7 +58,14 @@ import {
   type PaymentMode,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import { ApiError, recordEmployeeAdvanceReturn, deleteEmployeeAdvance } from '../../api';
+import {
+  ApiError,
+  deleteAdvanceReturn,
+  deleteAdvanceSettlement,
+  deleteEmployeeAdvance,
+  recordEmployeeAdvanceReturn,
+  updateEmployeeAdvance,
+} from '../../api';
 import { ensureDefaultLedgers } from '../../api';
 import {
   isCashOrBankLedger,
@@ -118,6 +128,79 @@ export function EmployeeAdvancePage() {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editDate, setEditDate] = useState<Dayjs | null>(null);
+  const [editPurpose, setEditPurpose] = useState(advance.purpose);
+  const [editAmount, setEditAmount] = useState((advance.amountPaise / 100).toFixed(2));
+  const [editMode, setEditMode] = useState<PaymentMode>(advance.mode);
+  const [editRef, setEditRef] = useState(advance.reference);
+  const [editPaidFrom, setEditPaidFrom] = useState(advance.paidFromLedgerId);
+  const [editNarration, setEditNarration] = useState(advance.narration);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  function openEditDialog() {
+    setEditDate(dayjs(advance.advanceDate));
+    setEditPurpose(advance.purpose);
+    setEditAmount((advance.amountPaise / 100).toFixed(2));
+    setEditMode(advance.mode);
+    setEditRef(advance.reference);
+    setEditPaidFrom(advance.paidFromLedgerId);
+    setEditNarration(advance.narration);
+    setEditError(null);
+    setEditing(true);
+  }
+
+  async function handleSaveEdit() {
+    const nextDate = editDate?.isValid() ? editDate.format('YYYY-MM-DD') : '';
+    const nextAmount = rupeesToPaise(editAmount);
+    if (!nextDate || !Number.isSafeInteger(nextAmount) || nextAmount <= 0) {
+      setEditError('Enter a valid date and positive amount.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateEmployeeAdvance(company.id, advance.id, {
+        advanceDate: nextDate,
+        purpose: editPurpose.trim(),
+        amountPaise: nextAmount,
+        mode: editMode,
+        reference: editRef.trim(),
+        paidFromLedgerId: editPaidFrom,
+        narration: editNarration.trim(),
+      });
+      setEditing(false);
+      await revalidator.revalidate();
+      setNotice('Employee advance updated.');
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'Could not update advance.');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteSettlement(settlementId: string) {
+    setDeleteError(null);
+    try {
+      await deleteAdvanceSettlement(company.id, advance.id, settlementId);
+      await revalidator.revalidate();
+      setNotice('Advance settlement deleted.');
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete settlement.');
+    }
+  }
+
+  async function handleDeleteReturn(returnId: string) {
+    setDeleteError(null);
+    try {
+      await deleteAdvanceReturn(company.id, advance.id, returnId);
+      await revalidator.revalidate();
+      setNotice('Advance return deleted.');
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete return.');
+    }
+  }
 
   async function handleConfirmDelete() {
     setDeleting(true);
@@ -205,6 +288,16 @@ export function EmployeeAdvancePage() {
                   onClick={() => setRecordingReturn(true)}
                 >
                   Record return
+                </Button>
+              )}
+              {can(company.role, 'accounting', 'edit') && (
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={deleting || Boolean(syncStatus?.offline) || isOfflinePostingBlocked}
+                  onClick={openEditDialog}
+                >
+                  Edit
                 </Button>
               )}
               {advance.settledPaise === 0 &&
@@ -300,6 +393,7 @@ export function EmployeeAdvancePage() {
                     <TableCell align="right">Amount to return</TableCell>
                     <TableCell align="right">Reimbursement payable</TableCell>
                     <TableCell>Voucher</TableCell>
+                    {can(company.role, 'accounting', 'edit') && <TableCell align="right">Actions</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -325,6 +419,20 @@ export function EmployeeAdvancePage() {
                           {item.voucher.number}
                         </Link>
                       </TableCell>
+                      {can(company.role, 'accounting', 'edit') && (
+                        <TableCell align="right">
+                          <Tooltip title="Delete settlement">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              aria-label={`Delete settlement ${item.voucher.number}`}
+                              onClick={() => void handleDeleteSettlement(item.id)}
+                            >
+                              <DeleteOutlineIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -349,6 +457,7 @@ export function EmployeeAdvancePage() {
                     <TableCell>Deposited to</TableCell>
                     <TableCell>Voucher</TableCell>
                     <TableCell align="right">Amount returned</TableCell>
+                    {can(company.role, 'accounting', 'edit') && <TableCell align="right">Actions</TableCell>}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -369,6 +478,20 @@ export function EmployeeAdvancePage() {
                         </Link>
                       </TableCell>
                       <TableCell align="right">{formatPaise(ret.amountPaise)}</TableCell>
+                      {can(company.role, 'accounting', 'edit') && (
+                        <TableCell align="right">
+                          <Tooltip title="Delete advance return">
+                            <IconButton
+                              size="small"
+                              color="error"
+                              aria-label={`Delete advance return ${ret.voucher.number}`}
+                              onClick={() => void handleDeleteReturn(ret.id)}
+                            >
+                              <DeleteOutlineIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>
@@ -398,6 +521,82 @@ export function EmployeeAdvancePage() {
           }}
         />
       )}
+
+      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit employee advance</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {editError && <Alert severity="error">{editError}</Alert>}
+            <DatePicker
+              label="Advance date"
+              value={editDate}
+              onChange={setEditDate}
+              format="DD/MM/YYYY"
+              slotProps={{ textField: { fullWidth: true, required: true } }}
+            />
+            <TextField
+              label="Purpose"
+              value={editPurpose}
+              onChange={(e) => setEditPurpose(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="Amount (₹)"
+              value={editAmount}
+              onChange={(e) => setEditAmount(e.target.value)}
+              disabled={advance.settledPaise > 0 || advance.returns.length > 0}
+              fullWidth
+              slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+            />
+            <TextField
+              select
+              label="Payment mode"
+              value={editMode}
+              onChange={(e) => setEditMode(e.target.value as PaymentMode)}
+              fullWidth
+            >
+              {PAYMENT_MODES.map((m) => (
+                <MenuItem key={m.value} value={m.value}>
+                  {m.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Paid from"
+              value={editPaidFrom}
+              onChange={(e) => setEditPaidFrom(e.target.value)}
+              fullWidth
+            >
+              {assetLedgers.map((l) => (
+                <MenuItem key={l.id} value={l.id}>
+                  {l.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="Reference"
+              value={editRef}
+              onChange={(e) => setEditRef(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="Narration"
+              value={editNarration}
+              onChange={(e) => setEditNarration(e.target.value)}
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditing(false)} disabled={savingEdit}>
+            Cancel
+          </Button>
+          <Button variant="contained" disabled={savingEdit} onClick={() => void handleSaveEdit()}>
+            {savingEdit ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={confirmDeleteOpen}

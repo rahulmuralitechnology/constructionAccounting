@@ -17,6 +17,7 @@ import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
@@ -33,6 +34,9 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AddIcon from '@mui/icons-material/Add';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import {
@@ -76,6 +80,7 @@ import {
   ApiError,
   createProjectVariation,
   createVariationInvoice,
+  deleteProjectVariation,
 } from '../../api';
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
 
@@ -683,6 +688,8 @@ export function VariationsSection({
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [billingDialogOpen, setBillingDialogOpen] = useState(false);
+  const [deletingVariation, setDeletingVariation] = useState<ProjectVariation | null>(null);
+  const [deletingVariationBusy, setDeletingVariationBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [toast, setToast] = useState('');
   const apiRef = useGridApiRef();
@@ -774,6 +781,32 @@ export function VariationsSection({
           />
         ),
     },
+    ...(canEdit && isOpen
+      ? [
+          {
+            field: 'actions',
+            headerName: 'Actions',
+            width: 80,
+            sortable: false,
+            renderCell: ({ row }: { row: ProjectVariation }) =>
+              !row.billedInvoiceId ? (
+                <Tooltip title="Delete variation">
+                  <IconButton
+                    size="small"
+                    color="error"
+                    aria-label={`Delete variation ${row.title}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDeletingVariation(row);
+                    }}
+                  >
+                    <DeleteOutlineIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              ) : null,
+          } satisfies GridColDef<ProjectVariation>,
+        ]
+      : []),
   ];
 
   return (
@@ -968,6 +1001,45 @@ export function VariationsSection({
           navigate(`/c/${companyId}/invoices/${invoice.id}`);
         }}
       />
+
+      <Dialog
+        open={Boolean(deletingVariation)}
+        onClose={() => !deletingVariationBusy && setDeletingVariation(null)}
+      >
+        <DialogTitle>Delete variation?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete variation &quot;{deletingVariation?.title}&quot;?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingVariation(null)} disabled={deletingVariationBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingVariationBusy}
+            onClick={async () => {
+              if (!deletingVariation) return;
+              setDeletingVariationBusy(true);
+              try {
+                await deleteProjectVariation(companyId, project.id, deletingVariation.id);
+                setDeletingVariation(null);
+                setToast('Variation deleted.');
+                onUpdated();
+              } catch (caught) {
+                setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+                setDeletingVariation(null);
+              } finally {
+                setDeletingVariationBusy(false);
+              }
+            }}
+          >
+            {deletingVariationBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(toast)}

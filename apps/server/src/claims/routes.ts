@@ -18,6 +18,7 @@ import {
   reimbursementPaymentClaims,
   reimbursementPayments,
   uuidv7,
+  voucherLines,
   vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
@@ -110,7 +111,19 @@ import {
   PeriodBillLockError,
 } from '../projects/period-lock';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 
 export interface ClaimRouteOptions {
   db: Database;
@@ -1354,7 +1367,31 @@ export async function createDraftClaimInTx(
   return created;
 }
 
-export async function deleteDraftClaimInTx(
+async function assertClaimNotSettledInTx(
+  tx: Transaction,
+  current: typeof expenseClaims.$inferSelect,
+  action: 'edit' | 'delete',
+): Promise<void> {
+  if (current.settlementVoucherId) {
+    throw new ClaimError(409, {
+      code: 'CONFLICT',
+      message: `This TA/DA claim is already settled. Remove the settlement before trying to ${action} it.`,
+    });
+  }
+  const [reimb] = await tx
+    .select({ id: reimbursementPaymentClaims.reimbursementId })
+    .from(reimbursementPaymentClaims)
+    .where(eq(reimbursementPaymentClaims.claimId, current.id))
+    .limit(1);
+  if (reimb) {
+    throw new ClaimError(409, {
+      code: 'CONFLICT',
+      message: `This TA/DA claim is linked to a reimbursement payment. Delete the reimbursement before trying to ${action} it.`,
+    });
+  }
+}
+
+export async function deleteClaimInTx(
   tx: Transaction,
   companyId: string,
   claimId: string,
@@ -1366,17 +1403,29 @@ export async function deleteDraftClaimInTx(
     .where(eq(expenseClaims.id, claimId))
     .for('update');
   if (!current) throw new ClaimError(404, NOT_FOUND);
-  if (!isClaimEditable(current.status)) {
+  if (!isClaimEditable(current.status) && current.status !== 'posted') {
     throw new ClaimError(409, {
       code: 'CONFLICT',
-      message: 'Only draft TA/DA claims can be deleted.',
+      message: 'This TA/DA claim cannot be deleted.',
     });
   }
   if (current.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [current.billedInvoiceId],
+      'delete this TA/DA claim',
+    );
     throw new ClaimError(409, {
       code: 'CONFLICT',
       message: 'This claim is linked to a client invoice and cannot be deleted.',
     });
+  }
+  if (current.status === 'posted') {
+    await assertClaimNotSettledInTx(tx, current, 'delete');
+    if (current.voucherId) {
+      await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+    }
   }
   await recordAudit(tx, {
     companyId,
@@ -1384,13 +1433,18 @@ export async function deleteDraftClaimInTx(
     entityId: current.id,
     action: 'delete',
     actor,
-    summary: `Deleted draft TA/DA claim ${current.claimNumber}`,
+    summary: `Deleted ${current.status} TA/DA claim ${current.claimNumber} (${formatPaise(current.totalPaise)})`,
   });
   await tx.delete(expenseClaims).where(eq(expenseClaims.id, current.id));
+  if (current.voucherId) {
+    await deleteLinkedVoucherInTx(tx, current.voucherId);
+  }
   return { deleted: true, id: current.id };
 }
 
-export async function updateDraftClaimInTx(
+export const deleteDraftClaimInTx = deleteClaimInTx;
+
+export async function updateClaimInTx(
   tx: Transaction,
   companyId: string,
   claimId: string,
@@ -1404,10 +1458,10 @@ export async function updateDraftClaimInTx(
     .where(eq(expenseClaims.id, claimId))
     .for('update');
   if (!current) throw new ClaimError(404, NOT_FOUND);
-  if (!isClaimEditable(current.status)) {
+  if (!isClaimEditable(current.status) && current.status !== 'posted') {
     throw new ClaimError(409, {
       code: 'CONFLICT',
-      message: 'Only draft TA/DA claims can be edited.',
+      message: 'This TA/DA claim cannot be edited.',
     });
   }
   if (current.billedInvoiceId) {
@@ -1421,6 +1475,12 @@ export async function updateDraftClaimInTx(
       code: 'CONFLICT',
       message: 'This TA/DA claim has already been billed on a client invoice and cannot be edited.',
     });
+  }
+  if (current.status === 'posted') {
+    await assertClaimNotSettledInTx(tx, current, 'edit');
+    if (current.voucherId) {
+      await assertLinkedVoucherEditableInTx(tx, current.voucherId, input.toDate);
+    }
   }
 
   const resolved = await resolveAndValidateClaim(tx, companyId, input, current.id, {
@@ -1457,7 +1517,57 @@ export async function updateDraftClaimInTx(
     .where(eq(expenseClaims.id, current.id));
   await replaceClaimLines(tx, companyId, current.id, resolved.linesToStore);
 
-  const updated = (await loadExpenseClaim(tx, current.id))!;
+  let updated = (await loadExpenseClaim(tx, current.id))!;
+
+  if (current.status === 'posted' && current.voucherId && current.paidFromLedgerId) {
+    const [voucher] = await tx
+      .select()
+      .from(vouchers)
+      .where(eq(vouchers.id, current.voucherId));
+    const [settlement] = await tx
+      .select({ id: ledgers.id, nature: ledgers.nature })
+      .from(ledgers)
+      .where(eq(ledgers.id, current.paidFromLedgerId));
+    const existingDebit = await tx
+      .select({ ledgerId: voucherLines.ledgerId })
+      .from(voucherLines)
+      .where(and(eq(voucherLines.voucherId, current.voucherId), sql`${voucherLines.debitPaise} > 0`))
+      .limit(1);
+    const defaultExpenseLedgerId =
+      existingDebit[0]?.ledgerId ??
+      updated.lines.find((l) => Boolean(l.ledgerId))?.ledgerId ??
+      null;
+    if (voucher && settlement && defaultExpenseLedgerId) {
+      await validatePeriodAndYearForPosting(
+        tx,
+        { ...voucher, voucherDate: updated.toDate },
+        { system: true },
+      );
+      const lines = expenseClaimPostingLines(updated, {
+        paidFromLedgerId: current.paidFromLedgerId,
+        paidFromNature: settlement.nature,
+        defaultExpenseLedgerId,
+      });
+      await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+      await tx
+        .update(vouchers)
+        .set({
+          type: expenseClaimVoucherType(settlement.nature),
+          voucherDate: updated.toDate,
+          narration: expenseClaimVoucherNarration(updated),
+          updatedAt: new Date(),
+        })
+        .where(eq(vouchers.id, voucher.id));
+      await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+      await insertLines(tx, companyId, voucher.id, lines);
+      await validateLinesAndDimensionsForPosting(tx, {
+        ...voucher,
+        voucherDate: updated.toDate,
+      });
+      updated = (await loadExpenseClaim(tx, current.id))!;
+    }
+  }
+
   await recordAudit(tx, {
     companyId,
     entityType: 'claim',
@@ -1465,9 +1575,13 @@ export async function updateDraftClaimInTx(
     action: 'edit',
     actor,
     changes: diffRecords(before, auditView(updated), CLAIM_AUDIT_FIELDS),
+    summary:
+      current.status === 'posted' ? `Edited posted TA/DA claim ${updated.claimNumber}` : undefined,
   });
   return updated;
 }
+
+export const updateDraftClaimInTx = updateClaimInTx;
 
 export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOptions) {
   const { db, companyAccess, files } = options;
@@ -1478,6 +1592,16 @@ export function registerClaimRoutes(app: FastifyInstance, options: ClaimRouteOpt
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof ClaimError) return reply.code(error.status).send(error.body);
     if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+    if (error instanceof LinkedVoucherDeleteError) {
+      return reply
+        .code(error.status)
+        .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    }
+    if (error instanceof PostingError) {
+      return reply
+        .code(error.status)
+        .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    }
     throw error;
   };
 

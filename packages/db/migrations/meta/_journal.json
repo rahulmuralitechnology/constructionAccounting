@@ -680,6 +680,13 @@
       "when": 1798500000000,
       "tag": "0096_allow_audited_posted_voucher_mutation",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798600000000,
+      "tag": "0097_equipment_hire_readings",
+      "breakpoints": true
     }
   ]
 }

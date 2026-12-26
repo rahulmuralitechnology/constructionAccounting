@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   equipmentHireAmountPaise,
   equipmentHireBillIds,
+  equipmentReadingDurationMilli,
   hireDaysBetween,
   validateEquipmentHire,
   type EquipmentHire,
@@ -47,6 +48,47 @@ describe('equipment hire', () => {
     expect(Object.keys(errors).sort()).toEqual(
       ['durationMilli', 'endDate', 'equipment', 'rateBasis', 'ratePaise', 'siteId'].sort(),
     );
+  });
+
+  it('computes duration from valid meter readings and rejects invalid ranges', () => {
+    expect(equipmentReadingDurationMilli(100_000, 101_600)).toBe(1_600);
+    expect(equipmentReadingDurationMilli(0, 5_000)).toBe(5_000);
+    expect(equipmentReadingDurationMilli(null, 5_000)).toBeNull();
+    expect(equipmentReadingDurationMilli(5_000, null)).toBeNull();
+    expect(equipmentReadingDurationMilli(5_000, 5_000)).toBeNull();
+    expect(equipmentReadingDurationMilli(6_000, 5_000)).toBeNull();
+    expect(equipmentReadingDurationMilli(-100, 5_000)).toBeNull();
+
+    expect(
+      validateEquipmentHire(
+        { ...valid, rateBasis: 'hour', durationMilli: 1_600, startReadingMilli: 100_000, endReadingMilli: 101_600 },
+        sites,
+      ),
+    ).toEqual({});
+    expect(
+      validateEquipmentHire(
+        { ...valid, startReadingMilli: 100_000, endReadingMilli: null },
+        sites,
+      ),
+    ).toHaveProperty('endReadingMilli');
+    expect(
+      validateEquipmentHire(
+        { ...valid, startReadingMilli: null, endReadingMilli: 101_600 },
+        sites,
+      ),
+    ).toHaveProperty('startReadingMilli');
+    expect(
+      validateEquipmentHire(
+        { ...valid, startReadingMilli: 101_600, endReadingMilli: 100_000 },
+        sites,
+      ),
+    ).toHaveProperty('endReadingMilli');
+    expect(
+      validateEquipmentHire(
+        { ...valid, startReadingMilli: -1, endReadingMilli: 100_000 },
+        sites,
+      ),
+    ).toHaveProperty('startReadingMilli');
   });
 
   it('posts hire as equipment cost and collects linked bill ids', () => {

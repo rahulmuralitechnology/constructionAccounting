@@ -30,6 +30,8 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   EQUIPMENT_DURATION_UNITS,
   EQUIPMENT_RATE_BASIS_LABELS,
+  equipmentHireAmountPaise,
+  equipmentReadingDurationMilli,
   formatIsoDate,
   formatPaise,
   formatQuantity,
@@ -63,6 +65,8 @@ interface EquipmentGridRow {
   equipment: string;
   supplierId: string;
   rateBasis: EquipmentRateBasis;
+  startReading: string;
+  endReading: string;
   rate: string;
   duration: string;
   isBillable: boolean;
@@ -75,6 +79,8 @@ const makeEquipmentRow = (defaultSiteId = ''): EquipmentGridRow => ({
   equipment: '',
   supplierId: '',
   rateBasis: 'hour',
+  startReading: '',
+  endReading: '',
   rate: '',
   duration: '',
   isBillable: false,
@@ -129,6 +135,8 @@ export function EquipmentHireSection({
   const [editEquipment, setEditEquipment] = useState('');
   const [editSupplierId, setEditSupplierId] = useState('');
   const [editRateBasis, setEditRateBasis] = useState('day');
+  const [editStartReading, setEditStartReading] = useState('');
+  const [editEndReading, setEditEndReading] = useState('');
   const [editRate, setEditRate] = useState('');
   const [editDuration, setEditDuration] = useState('');
   const [editReference, setEditReference] = useState('');
@@ -147,6 +155,10 @@ export function EquipmentHireSection({
     setEditEquipment(row.equipment);
     setEditSupplierId(row.supplierId ?? '');
     setEditRateBasis(row.rateBasis);
+    setEditStartReading(
+      row.startReadingMilli != null ? formatQuantity(row.startReadingMilli) : '',
+    );
+    setEditEndReading(row.endReadingMilli != null ? formatQuantity(row.endReadingMilli) : '');
     setEditRate(String(row.ratePaise / 100));
     setEditDuration(String(row.durationMilli / 1000));
     setEditReference(row.reference);
@@ -160,8 +172,28 @@ export function EquipmentHireSection({
     if (!editingHire) return;
     const startIso = editStartDate && editStartDate.isValid() ? editStartDate.format('YYYY-MM-DD') : '';
     const endIso = editEndDate && editEndDate.isValid() ? editEndDate.format('YYYY-MM-DD') : null;
+    const hasStart = editStartReading.trim() !== '';
+    const hasEnd = editEndReading.trim() !== '';
+    const startReadingMilli = hasStart ? parseQuantity(editStartReading) : null;
+    const endReadingMilli = hasEnd ? parseQuantity(editEndReading) : null;
+    if (hasStart || hasEnd) {
+      if (
+        !hasStart ||
+        !hasEnd ||
+        startReadingMilli === null ||
+        endReadingMilli === null ||
+        !Number.isSafeInteger(startReadingMilli) ||
+        !Number.isSafeInteger(endReadingMilli) ||
+        startReadingMilli < 0 ||
+        endReadingMilli <= startReadingMilli
+      ) {
+        setEditError('Enter valid start and end readings (end reading must be greater than start reading).');
+        return;
+      }
+    }
+    const derivedDuration = equipmentReadingDurationMilli(startReadingMilli, endReadingMilli);
     const ratePaise = rupeesToPaise(editRate);
-    const durationMilli = parseQuantity(editDuration);
+    const durationMilli = derivedDuration !== null ? derivedDuration : parseQuantity(editDuration);
     if (!startIso || !editEquipment.trim() || !Number.isSafeInteger(ratePaise) || ratePaise <= 0 || !Number.isSafeInteger(durationMilli) || durationMilli <= 0) {
       setEditError('Enter a valid start date, equipment name, positive rate, and positive duration.');
       return;
@@ -179,6 +211,8 @@ export function EquipmentHireSection({
         rateBasis: editRateBasis,
         ratePaise,
         durationMilli,
+        startReadingMilli,
+        endReadingMilli,
         reference: editReference.trim(),
         notes: editNotes.trim(),
         isBillable: editBillable,
@@ -258,15 +292,20 @@ export function EquipmentHireSection({
     const sourceHires = hires.filter((h) => h.startDate === sourceDate);
     if (sourceHires.length === 0) return;
 
-    const copied = sourceHires.map((h) => ({
-      ...makeEquipmentRow(h.siteId || defaultSiteId),
-      equipment: h.equipment,
-      supplierId: h.supplierId ?? '',
-      rateBasis: h.rateBasis,
-      rate: (h.ratePaise / 100).toFixed(2),
-      duration: formatQuantity(h.durationMilli),
-      isBillable: Boolean(h.isBillable),
-    }));
+    const copied = sourceHires.map((h) => {
+      const carryStart = h.endReadingMilli != null ? formatQuantity(h.endReadingMilli) : '';
+      return {
+        ...makeEquipmentRow(h.siteId || defaultSiteId),
+        equipment: h.equipment,
+        supplierId: h.supplierId ?? '',
+        rateBasis: h.rateBasis,
+        startReading: carryStart,
+        endReading: '',
+        rate: (h.ratePaise / 100).toFixed(2),
+        duration: carryStart ? '' : formatQuantity(h.durationMilli),
+        isBillable: Boolean(h.isBillable),
+      };
+    });
     const nextReview: Record<string, boolean> = {};
     for (const row of copied) nextReview[row.id] = true;
     setRows(copied);
@@ -300,6 +339,8 @@ export function EquipmentHireSection({
       rateBasis: EquipmentRateBasis;
       ratePaise: number;
       durationMilli: number;
+      startReadingMilli: number | null;
+      endReadingMilli: number | null;
       startDate: string;
       endDate: string | null;
       reference: string;
@@ -311,9 +352,24 @@ export function EquipmentHireSection({
       const resolvedSiteId = row.siteId || defaultSiteId;
       if (showSite && !resolvedSiteId) errs.siteId = 'Choose site';
       if (!row.equipment.trim()) errs.equipment = 'Enter equipment';
+      const hasStart = row.startReading.trim() !== '';
+      const hasEnd = row.endReading.trim() !== '';
+      const startReadingMilli = hasStart ? parseQuantity(row.startReading) : null;
+      const endReadingMilli = hasEnd ? parseQuantity(row.endReading) : null;
+      if (hasStart || hasEnd) {
+        if (!hasStart || startReadingMilli === null || !Number.isFinite(startReadingMilli) || startReadingMilli < 0) {
+          errs.startReading = 'Valid start';
+        }
+        if (!hasEnd || endReadingMilli === null || !Number.isFinite(endReadingMilli) || endReadingMilli < 0) {
+          errs.endReading = 'Valid end';
+        } else if (startReadingMilli !== null && endReadingMilli <= startReadingMilli) {
+          errs.endReading = 'End > Start';
+        }
+      }
       const ratePaise = rupeesToPaise(row.rate);
       if (!Number.isFinite(ratePaise) || ratePaise <= 0) errs.rate = 'Rate > 0';
-      const durationMilli = parseQuantity(row.duration);
+      const derivedDuration = equipmentReadingDurationMilli(startReadingMilli, endReadingMilli);
+      const durationMilli = derivedDuration !== null ? derivedDuration : parseQuantity(row.duration);
       if (!Number.isFinite(durationMilli) || durationMilli <= 0) errs.duration = 'Duration > 0';
       if (Object.keys(errs).length > 0) nextErrs[index] = errs;
       else {
@@ -325,6 +381,8 @@ export function EquipmentHireSection({
           rateBasis: row.rateBasis,
           ratePaise,
           durationMilli,
+          startReadingMilli,
+          endReadingMilli,
           startDate: start,
           endDate: null,
           reference: '',
@@ -473,6 +531,115 @@ export function EquipmentHireSection({
       ),
     },
     {
+      key: 'startReading',
+      label: 'Start reading',
+      width: 115,
+      align: 'right',
+      renderCell: (row, rowIndex, ctx) => (
+        <TextField
+          size="small"
+          fullWidth
+          placeholder="0"
+          value={row.startReading}
+          disabled={savingBatch}
+          onChange={(e) => {
+            const nextStart = e.target.value;
+            const sVal = nextStart.trim() ? parseQuantity(nextStart) : null;
+            const eVal = row.endReading.trim() ? parseQuantity(row.endReading) : null;
+            const derived = equipmentReadingDurationMilli(sVal, eVal);
+            updateRow(
+              rowIndex,
+              {
+                startReading: nextStart,
+                ...(derived !== null ? { duration: formatQuantity(derived) } : {}),
+              },
+              { clearReview: true },
+            );
+          }}
+          onKeyDown={ctx.onKeyDown}
+          error={Boolean(ctx.fieldErrors.startReading)}
+          helperText={ctx.fieldErrors.startReading}
+          slotProps={{
+            htmlInput: {
+              inputMode: 'decimal',
+              'aria-label': `Start reading row ${rowIndex + 1}`,
+            },
+          }}
+        />
+      ),
+    },
+    {
+      key: 'endReading',
+      label: 'End reading',
+      width: 115,
+      align: 'right',
+      renderCell: (row, rowIndex, ctx) => (
+        <TextField
+          size="small"
+          fullWidth
+          placeholder="0"
+          value={row.endReading}
+          disabled={savingBatch}
+          onChange={(e) => {
+            const nextEnd = e.target.value;
+            const sVal = row.startReading.trim() ? parseQuantity(row.startReading) : null;
+            const eVal = nextEnd.trim() ? parseQuantity(nextEnd) : null;
+            const derived = equipmentReadingDurationMilli(sVal, eVal);
+            updateRow(
+              rowIndex,
+              {
+                endReading: nextEnd,
+                ...(derived !== null ? { duration: formatQuantity(derived) } : {}),
+              },
+              { clearReview: true },
+            );
+          }}
+          onKeyDown={ctx.onKeyDown}
+          error={Boolean(ctx.fieldErrors.endReading)}
+          helperText={ctx.fieldErrors.endReading}
+          slotProps={{
+            htmlInput: {
+              inputMode: 'decimal',
+              'aria-label': `End reading row ${rowIndex + 1}`,
+            },
+          }}
+        />
+      ),
+    },
+    {
+      key: 'duration',
+      label: 'Hrs / Days',
+      width: 105,
+      align: 'right',
+      required: true,
+      renderCell: (row, rowIndex, ctx) => {
+        const sVal = row.startReading.trim() ? parseQuantity(row.startReading) : null;
+        const eVal = row.endReading.trim() ? parseQuantity(row.endReading) : null;
+        const autoCalc = equipmentReadingDurationMilli(sVal, eVal) !== null;
+        return (
+          <TextField
+            size="small"
+            fullWidth
+            value={row.duration}
+            disabled={savingBatch}
+            onChange={(e) =>
+              updateRow(rowIndex, { duration: e.target.value }, { clearReview: true })
+            }
+            onKeyDown={ctx.onKeyDown}
+            error={Boolean(ctx.fieldErrors.duration)}
+            helperText={ctx.fieldErrors.duration ?? (autoCalc ? 'Auto' : undefined)}
+            slotProps={{
+              htmlInput: {
+                inputMode: 'decimal',
+                readOnly: autoCalc,
+                'aria-label': `Hire duration row ${rowIndex + 1}`,
+              },
+            }}
+          />
+        );
+      },
+    },
+    {
       key: 'rate',
       label: 'Rate (₹)',
       width: 110,
@@ -495,31 +662,30 @@ export function EquipmentHireSection({
       ),
     },
     {
-      key: 'duration',
-      label: 'Hrs / Days',
-      width: 110,
+      key: 'amount',
+      label: 'Amount',
+      width: 120,
       align: 'right',
-      required: true,
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.duration}
-          disabled={savingBatch}
-          onChange={(e) =>
-            updateRow(rowIndex, { duration: e.target.value }, { clearReview: true })
-          }
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.duration)}
-          helperText={ctx.fieldErrors.duration}
-          slotProps={{
-            htmlInput: {
-              inputMode: 'decimal',
-              'aria-label': `Hire duration row ${rowIndex + 1}`,
-            },
-          }}
-        />
-      ),
+      renderCell: (row) => {
+        const ratePaise = rupeesToPaise(row.rate);
+        const sVal = row.startReading.trim() ? parseQuantity(row.startReading) : null;
+        const eVal = row.endReading.trim() ? parseQuantity(row.endReading) : null;
+        const derived = equipmentReadingDurationMilli(sVal, eVal);
+        const durationMilli = derived !== null ? derived : parseQuantity(row.duration);
+        const amt =
+          Number.isFinite(ratePaise) && ratePaise > 0 && Number.isFinite(durationMilli) && durationMilli > 0
+            ? equipmentHireAmountPaise(durationMilli, ratePaise)
+            : 0;
+        return (
+          <Typography
+            variant="body2"
+            sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', pr: 1 }}
+            color={amt > 0 ? 'text.primary' : 'text.secondary'}
+          >
+            {amt > 0 ? formatPaise(amt) : '—'}
+          </Typography>
+        );
+      },
     },
     {
       key: 'isBillable',
@@ -584,6 +750,16 @@ export function EquipmentHireSection({
         ) : (
           '—'
         ),
+    },
+    {
+      field: 'reading',
+      headerName: 'Reading',
+      width: 140,
+      sortable: false,
+      valueGetter: (_v, r) =>
+        r.startReadingMilli != null && r.endReadingMilli != null
+          ? `${formatQuantity(r.startReadingMilli)} → ${formatQuantity(r.endReadingMilli)}`
+          : '—',
     },
     {
       field: 'durationMilli',
@@ -908,6 +1084,36 @@ export function EquipmentHireSection({
               </TextField>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
+                  label="Start reading"
+                  value={editStartReading}
+                  onChange={(event) => {
+                    const nextStart = event.target.value;
+                    setEditStartReading(nextStart);
+                    const sVal = nextStart.trim() ? parseQuantity(nextStart) : null;
+                    const eVal = editEndReading.trim() ? parseQuantity(editEndReading) : null;
+                    const derived = equipmentReadingDurationMilli(sVal, eVal);
+                    if (derived !== null) setEditDuration(formatQuantity(derived));
+                  }}
+                  fullWidth
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+                <TextField
+                  label="End reading"
+                  value={editEndReading}
+                  onChange={(event) => {
+                    const nextEnd = event.target.value;
+                    setEditEndReading(nextEnd);
+                    const sVal = editStartReading.trim() ? parseQuantity(editStartReading) : null;
+                    const eVal = nextEnd.trim() ? parseQuantity(nextEnd) : null;
+                    const derived = equipmentReadingDurationMilli(sVal, eVal);
+                    if (derived !== null) setEditDuration(formatQuantity(derived));
+                  }}
+                  fullWidth
+                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                />
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                <TextField
                   select
                   label="Rate basis"
                   value={editRateBasis}
@@ -934,9 +1140,31 @@ export function EquipmentHireSection({
                   onChange={(event) => setEditDuration(event.target.value)}
                   required
                   fullWidth
-                  slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                  slotProps={{
+                    htmlInput: {
+                      inputMode: 'decimal',
+                      readOnly:
+                        equipmentReadingDurationMilli(
+                          editStartReading.trim() ? parseQuantity(editStartReading) : null,
+                          editEndReading.trim() ? parseQuantity(editEndReading) : null,
+                        ) !== null,
+                      style: { textAlign: 'right' },
+                    },
+                  }}
                 />
               </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'right' }}>
+                Calculated amount:{' '}
+                <Typography component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                  {(() => {
+                    const rPaise = rupeesToPaise(editRate);
+                    const dMilli = parseQuantity(editDuration);
+                    return Number.isFinite(rPaise) && rPaise > 0 && Number.isFinite(dMilli) && dMilli > 0
+                      ? formatPaise(equipmentHireAmountPaise(dMilli, rPaise))
+                      : '—';
+                  })()}
+                </Typography>
+              </Typography>
               <TextField
                 label="Reference"
                 value={editReference}

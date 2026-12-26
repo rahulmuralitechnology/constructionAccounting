@@ -12,6 +12,7 @@ import {
   reimbursementPaymentClaims,
   reimbursementPayments,
   uuidv7,
+  voucherLines,
   vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
@@ -52,9 +53,20 @@ import { listExpensePoliciesInTx } from '../expenses/policy-routes';
 import { loadExpenseClaim } from '../claims/routes';
 import { listAudit, recordAudit } from '../audit/audit';
 import { assignedProjectSet } from '../projects/routes';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
 
-import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 export interface ReimbursementRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -527,6 +539,55 @@ export async function insertReimbursementPaymentRecordInTx(
   return loaded;
 }
 
+export async function deleteReimbursementInTx(
+  tx: Transaction,
+  companyId: string,
+  reimbursementId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string } | null> {
+  const [current] = await tx
+    .select()
+    .from(reimbursementPayments)
+    .where(eq(reimbursementPayments.id, reimbursementId))
+    .for('update');
+  if (!current) return null;
+  await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+  const allocs = await tx
+    .select({ claimId: reimbursementPaymentClaims.claimId })
+    .from(reimbursementPaymentClaims)
+    .where(eq(reimbursementPaymentClaims.reimbursementId, current.id));
+  if (allocs.length > 0) {
+    await tx
+      .update(expenseClaims)
+      .set({ status: 'posted', settlementVoucherId: null, updatedAt: new Date() })
+      .where(
+        inArray(
+          expenseClaims.id,
+          allocs.map((a) => a.claimId),
+        ),
+      );
+  }
+  await tx.delete(reimbursementPayments).where(eq(reimbursementPayments.id, current.id));
+  await deleteLinkedVoucherInTx(tx, current.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'reimbursement_payment',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted reimbursement ${current.reimbursementNumber} (${formatPaise(current.amountPaise)})`,
+  });
+  return { deleted: true as const, id: current.id };
+}
+
+const editReimbursementBody = z.object({
+  paymentDate: z.string().max(30).optional(),
+  mode: z.string().max(30).optional(),
+  reference: z.string().max(200).optional(),
+  paidFromLedgerId: z.string().max(100).optional(),
+  narration: z.string().max(1000).optional(),
+});
+
 export function registerReimbursementRoutes(
   app: FastifyInstance,
   options: ReimbursementRouteOptions,
@@ -986,6 +1047,134 @@ export function registerReimbursementRoutes(
     }
   });
 
+  app.put(
+    '/c/:companyId/reimbursements/:reimbursementId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = reimbursementParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(NOT_FOUND);
+      const parsed = editReimbursementBody.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          code: 'VALIDATION_FAILED',
+          message: 'Check the reimbursement fields.',
+        } satisfies ApiErrorBody);
+      }
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const updated = await withCompany(db, companyId, async (tx) => {
+          const [current] = await tx
+            .select()
+            .from(reimbursementPayments)
+            .where(eq(reimbursementPayments.id, params.data.reimbursementId))
+            .for('update');
+          if (!current) return null;
+          const nextDate = parsed.data.paymentDate?.trim() || current.paymentDate;
+          const nextMode = parsed.data.mode?.trim() || current.mode;
+          const nextRef =
+            parsed.data.reference !== undefined ? parsed.data.reference.trim() : current.reference;
+          const nextPaidFrom = parsed.data.paidFromLedgerId?.trim() || current.paidFromLedgerId;
+          const nextNarration =
+            parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+            throw new ReimbursementError(400, {
+              code: 'VALIDATION_FAILED',
+              message: 'Enter a valid payment date.',
+              fieldErrors: { paymentDate: 'Enter a valid payment date.' },
+            });
+          }
+          await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
+          const [paidFromLedger] = await tx
+            .select({ id: ledgers.id, nature: ledgers.nature })
+            .from(ledgers)
+            .where(eq(ledgers.id, nextPaidFrom));
+          if (!paidFromLedger || paidFromLedger.nature !== 'asset') {
+            throw new ReimbursementError(400, {
+              code: 'VALIDATION_FAILED',
+              message: 'Choose an asset (cash/bank) ledger for Paid from.',
+              fieldErrors: { paidFromLedgerId: 'Choose an asset ledger.' },
+            });
+          }
+          await tx
+            .update(reimbursementPayments)
+            .set({
+              paymentDate: nextDate,
+              mode: nextMode as typeof current.mode,
+              reference: nextRef,
+              paidFromLedgerId: nextPaidFrom,
+              narration: nextNarration,
+            })
+            .where(eq(reimbursementPayments.id, current.id));
+          const refreshed = (await loadEmployeeReimbursement(tx, current.id))!;
+          const [voucher] = await tx
+            .select()
+            .from(vouchers)
+            .where(eq(vouchers.id, current.voucherId));
+          if (voucher) {
+            await validatePeriodAndYearForPosting(
+              tx,
+              { ...voucher, voucherDate: nextDate },
+              { system: true },
+            );
+            const existingLines = await tx
+              .select()
+              .from(voucherLines)
+              .where(eq(voucherLines.voucherId, voucher.id))
+              .orderBy(asc(voucherLines.lineNo));
+            const newLines = existingLines.map((l) =>
+              l.creditPaise > 0 && l.ledgerId === current.paidFromLedgerId
+                ? { ledgerId: nextPaidFrom, debitPaise: 0, creditPaise: l.creditPaise, partyId: l.partyId }
+                : { ledgerId: l.ledgerId, debitPaise: l.debitPaise, creditPaise: l.creditPaise, partyId: l.partyId },
+            );
+            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx
+              .update(vouchers)
+              .set({
+                voucherDate: nextDate,
+                narration: reimbursementVoucherNarration({
+                  employeeCode: refreshed.employeeCode,
+                  employeeName: refreshed.employeeName,
+                  reimbursementNumber: refreshed.reimbursementNumber,
+                  mode: nextMode as PaymentMode,
+                  reference: nextRef,
+                  narration: nextNarration,
+                  claimNumbers: refreshed.claims.map((c) => c.claimNumber),
+                }),
+                updatedAt: new Date(),
+              })
+              .where(eq(vouchers.id, voucher.id));
+            await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+            await insertLines(tx, companyId, voucher.id, newLines);
+            await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: nextDate });
+          }
+          await recordAudit(tx, {
+            companyId,
+            entityType: 'reimbursement_payment',
+            entityId: current.id,
+            action: 'edit',
+            actor,
+            summary: `Edited reimbursement ${current.reimbursementNumber} dated ${nextDate}`,
+          });
+          return refreshed;
+        });
+        return updated ?? reply.code(404).send(NOT_FOUND);
+      } catch (error) {
+        if (error instanceof LinkedVoucherDeleteError) {
+          return reply
+            .code(error.status)
+            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+        }
+        if (error instanceof PostingError) {
+          return reply
+            .code(error.status)
+            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+        }
+        return fail(reply, error);
+      }
+    },
+  );
+
   app.delete(
     '/c/:companyId/reimbursements/:reimbursementId',
     allowed('edit'),
@@ -995,39 +1184,9 @@ export function registerReimbursementRoutes(
       const companyId = request.company!.id;
       const actor = request.auth!.user;
       try {
-        const deleted = await withCompany(db, companyId, async (tx) => {
-          const [current] = await tx
-            .select()
-            .from(reimbursementPayments)
-            .where(eq(reimbursementPayments.id, params.data.reimbursementId))
-            .for('update');
-          if (!current) return null;
-          await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
-          // Re-open linked claims back to posted status before removing reimbursement
-          const allocs = await tx
-            .select({ claimId: reimbursementPaymentClaims.claimId })
-            .from(reimbursementPaymentClaims)
-            .where(eq(reimbursementPaymentClaims.reimbursementId, current.id));
-          if (allocs.length > 0) {
-            await tx
-              .update(expenseClaims)
-              .set({ status: 'posted', settlementVoucherId: null, updatedAt: new Date() })
-              .where(inArray(expenseClaims.id, allocs.map((a) => a.claimId)));
-          }
-          await tx
-            .delete(reimbursementPayments)
-            .where(eq(reimbursementPayments.id, current.id));
-          await deleteLinkedVoucherInTx(tx, current.voucherId);
-          await recordAudit(tx, {
-            companyId,
-            entityType: 'reimbursement_payment',
-            entityId: current.id,
-            action: 'delete',
-            actor,
-            summary: `Deleted reimbursement ${current.reimbursementNumber} (${formatPaise(current.amountPaise)})`,
-          });
-          return { deleted: true as const, id: current.id };
-        });
+        const deleted = await withCompany(db, companyId, (tx) =>
+          deleteReimbursementInTx(tx, companyId, params.data.reimbursementId, actor),
+        );
         return deleted ?? reply.code(404).send(NOT_FOUND);
       } catch (error) {
         if (error instanceof LinkedVoucherDeleteError) {

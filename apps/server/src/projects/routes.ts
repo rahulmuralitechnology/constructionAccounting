@@ -93,6 +93,7 @@ import {
 } from './attendance';
 import {
   createMaterialInTx,
+  deleteMaterialMovementInTx,
   listMaterialsInTx,
   loadMaterialMovementsByProjectInTx,
   MaterialError,
@@ -100,6 +101,7 @@ import {
   recordMaterialReceiptInTx,
   toggleMaterialIssueBillableInTx,
   updateMaterialInTx,
+  updateMaterialMovementInTx,
 } from './materials';
 import {
   EquipmentHireError,
@@ -111,15 +113,18 @@ import {
 } from './equipment-hires';
 import {
   allocateProjectOverheadInTx,
+  deleteProjectOverheadInTx,
   loadOverheadsByProjectInTx,
   loadProjectProfitabilityInTx,
   OverheadError,
+  updateProjectOverheadInTx,
 } from './overheads';
 import {
   AgreedRateError,
   createAgreedRateInvoiceInTx,
   createRateScheduleInTx,
   createWorkEntryInTx,
+  deleteWorkEntryInTx,
   loadRateSchedulesByProjectInTx,
   loadWorkEntriesByProjectInTx,
   toggleWorkEntryBillableInTx,
@@ -129,6 +134,7 @@ import {
 import {
   createMilestoneInTx,
   createMilestoneInvoiceInTx,
+  deleteMilestoneInTx,
   loadMilestonesByProjectInTx,
   MilestoneError,
   updateMilestoneInTx,
@@ -136,6 +142,7 @@ import {
 import {
   createVariationInTx,
   createVariationInvoiceInTx,
+  deleteVariationInTx,
   loadVariationsByProjectInTx,
   VariationError,
 } from './variations';
@@ -2035,6 +2042,170 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
         return reply.code(201).send(detail);
       } catch (error) {
         if (error instanceof OverheadError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.put(
+    '/c/:companyId/projects/:projectId/overheads/:overheadId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { overheadId } = request.params as { overheadId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return updateProjectOverheadInTx(
+            tx,
+            company,
+            request.auth!.user,
+            fresh!,
+            overheadId,
+            request.body,
+          );
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof OverheadError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/overheads/:overheadId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { overheadId } = request.params as { overheadId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteProjectOverheadInTx(tx, company, request.auth!.user, fresh!, overheadId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof OverheadError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.put(
+    '/c/:companyId/projects/:projectId/materials/movements/:movementId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { movementId } = request.params as { movementId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return updateMaterialMovementInTx(
+            tx,
+            company,
+            request.auth!.user,
+            fresh!,
+            movementId,
+            request.body,
+          );
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/materials/movements/:movementId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { movementId } = request.params as { movementId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteMaterialMovementInTx(tx, company, request.auth!.user, fresh!, movementId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/work-entries/:entryId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { entryId } = request.params as { entryId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteWorkEntryInTx(tx, company, request.auth!.user, fresh!, entryId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof AgreedRateError) return reply.code(error.status).send(error.body);
+        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/milestones/:milestoneId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { milestoneId } = request.params as { milestoneId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteMilestoneInTx(tx, company, request.auth!.user, fresh!, milestoneId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof MilestoneError) return reply.code(error.status).send(error.body);
+        throw error;
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/variations/:variationId',
+    allowed('edit'),
+    async (request, reply) => {
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+      const company = request.company!;
+      const { variationId } = request.params as { variationId: string };
+      try {
+        const detail = await withCompany(db, company.id, async (tx) => {
+          const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+          return deleteVariationInTx(tx, company, request.auth!.user, fresh!, variationId);
+        });
+        return reply.send(detail);
+      } catch (error) {
+        if (error instanceof VariationError) return reply.code(error.status).send(error.body);
         throw error;
       }
     },

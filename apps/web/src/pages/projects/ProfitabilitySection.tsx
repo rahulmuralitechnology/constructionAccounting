@@ -6,8 +6,10 @@ import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
+import IconButton from '@mui/material/IconButton';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
@@ -18,8 +20,11 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import EditIcon from '@mui/icons-material/Edit';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
@@ -33,7 +38,12 @@ import {
   type ProjectOverheadInput,
   type ProjectProfitabilityReport,
 } from '@ledgerworks/domain';
-import { allocateProjectOverhead, ApiError } from '../../api';
+import {
+  allocateProjectOverhead,
+  ApiError,
+  deleteProjectOverhead,
+  updateProjectOverhead,
+} from '../../api';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -176,8 +186,70 @@ export function ProfitabilitySection({
   onAllocated: () => void;
 }) {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingOverhead, setEditingOverhead] = useState<ProjectOverheadAllocation | null>(null);
+  const [editDate, setEditDate] = useState<Dayjs | null>(null);
+  const [editDesc, setEditDesc] = useState('');
+  const [editAmount, setEditAmount] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingOverhead, setDeletingOverhead] = useState<ProjectOverheadAllocation | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [toast, setToast] = useState('');
   const allowAllocate = canAllocate && project.status !== 'closed';
+
+  function openEditOverhead(row: ProjectOverheadAllocation) {
+    setEditingOverhead(row);
+    setEditDate(dayjs(row.allocationDate));
+    setEditDesc(row.description);
+    setEditAmount((row.amountPaise / 100).toFixed(2));
+    setEditNotes(row.notes);
+    setEditError(null);
+  }
+
+  async function handleSaveEditOverhead(e: FormEvent) {
+    e.preventDefault();
+    if (!editingOverhead) return;
+    const allocationDate = isoOf(editDate);
+    const amountPaise = rupeesToPaise(editAmount);
+    if (!allocationDate || !editDesc.trim() || !Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+      setEditError('Enter a valid date, description, and positive amount.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateProjectOverhead(companyId, project.id, editingOverhead.id, {
+        allocationDate,
+        description: editDesc.trim(),
+        amountPaise,
+        notes: editNotes.trim(),
+      });
+      setEditingOverhead(null);
+      setToast('Overhead updated.');
+      onAllocated();
+    } catch (caught) {
+      setEditError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteOverhead() {
+    if (!deletingOverhead) return;
+    setDeletingBusy(true);
+    try {
+      await deleteProjectOverhead(companyId, project.id, deletingOverhead.id);
+      setDeletingOverhead(null);
+      setToast('Overhead deleted.');
+      onAllocated();
+    } catch (caught) {
+      setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+      setDeletingOverhead(null);
+    } finally {
+      setDeletingBusy(false);
+    }
+  }
 
   const overheadColumns: GridColDef<ProjectOverheadAllocation>[] = [
     {
@@ -203,6 +275,39 @@ export function ProfitabilitySection({
       headerAlign: 'right',
       valueFormatter: (value: number) => formatPaise(value ?? 0),
     },
+    ...(allowAllocate
+      ? [
+          {
+            field: 'actions',
+            headerName: 'Actions',
+            width: 96,
+            sortable: false,
+            renderCell: ({ row }: { row: ProjectOverheadAllocation }) => (
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', height: '100%' }}>
+                <Tooltip title="Edit overhead">
+                  <IconButton
+                    size="small"
+                    aria-label={`Edit overhead ${row.description}`}
+                    onClick={() => openEditOverhead(row)}
+                  >
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Delete overhead">
+                  <IconButton
+                    size="small"
+                    color="error"
+                    aria-label={`Delete overhead ${row.description}`}
+                    onClick={() => setDeletingOverhead(row)}
+                  >
+                    <DeleteOutlineIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            ),
+          } satisfies GridColDef<ProjectOverheadAllocation>,
+        ]
+      : []),
   ];
 
   const billedBasis = `${profitability.invoiceCount} posted ${
@@ -397,6 +502,84 @@ export function ProfitabilitySection({
           />
         )}
       </Dialog>
+      <Dialog
+        open={Boolean(editingOverhead)}
+        onClose={() => !savingEdit && setEditingOverhead(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <Box component="form" onSubmit={(e) => void handleSaveEditOverhead(e)} noValidate>
+          <DialogTitle>Edit allocated overhead</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2} sx={{ pt: 1 }}>
+              {editError && <Alert severity="error">{editError}</Alert>}
+              <DatePicker
+                label="Allocation date"
+                value={editDate}
+                onChange={setEditDate}
+                format="DD/MM/YYYY"
+                slotProps={{ textField: { fullWidth: true, required: true } }}
+              />
+              <TextField
+                label="Description"
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                required
+                fullWidth
+              />
+              <TextField
+                label="Amount (₹)"
+                value={editAmount}
+                onChange={(e) => setEditAmount(e.target.value)}
+                required
+                fullWidth
+                slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+              />
+              <TextField
+                label="Notes"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                fullWidth
+              />
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setEditingOverhead(null)} disabled={savingEdit}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="contained" disabled={savingEdit}>
+              {savingEdit ? 'Saving…' : 'Save changes'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingOverhead)}
+        onClose={() => !deletingBusy && setDeletingOverhead(null)}
+      >
+        <DialogTitle>Delete allocated overhead?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete overhead &quot;{deletingOverhead?.description}&quot; (
+            {deletingOverhead ? formatPaise(deletingOverhead.amountPaise) : ''})?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingOverhead(null)} disabled={deletingBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingBusy}
+            onClick={() => void handleDeleteOverhead()}
+          >
+            {deletingBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Snackbar
         open={Boolean(toast)}
         autoHideDuration={4000}

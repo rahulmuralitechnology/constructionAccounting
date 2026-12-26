@@ -90,4 +90,86 @@ export class BankingReportsAdminPage {
     );
     expect(hasOverflow).toBe(false);
   }
+
+  async createBankAccount(opts: {
+    companyId: string;
+    accountTypeLabel?: string;
+    name: string;
+    openingBalanceRupees?: string;
+    openingBalanceTypeLabel?: string;
+    bankName?: string;
+    accountNumber?: string;
+    ifsc?: string;
+  }): Promise<void> {
+    await this.page.goto(`/c/${opts.companyId}/banking`);
+    await this.page.getByRole('button', { name: /New account|Add account/i }).first().click();
+    const dlg = this.page.getByRole('dialog', { name: 'New cash or bank account' });
+    await expect(dlg).toBeVisible();
+    if (opts.accountTypeLabel) {
+      await selectMuiOption(
+        this.page,
+        dlg.getByRole('combobox', { name: /^Account type/i }),
+        opts.accountTypeLabel,
+      );
+    }
+    await dlg.getByLabel(/^Account name/i).fill(opts.name);
+    if (opts.openingBalanceRupees) {
+      await dlg.getByLabel(/^Opening balance \(₹\)/i).fill(opts.openingBalanceRupees);
+    }
+    if (opts.openingBalanceTypeLabel) {
+      await selectMuiOption(
+        this.page,
+        dlg.getByRole('combobox', { name: /^Balance type/i }),
+        opts.openingBalanceTypeLabel,
+      );
+    }
+    if (opts.bankName) {
+      await dlg.getByLabel(/^Bank name/i).fill(opts.bankName);
+    }
+    if (opts.accountNumber) {
+      await dlg.getByLabel(/^Account number/i).fill(opts.accountNumber);
+    }
+    if (opts.ifsc) {
+      await dlg.getByLabel(/^IFSC/i).fill(opts.ifsc);
+    }
+    await dlg.getByRole('button', { name: /Create account|Save account/i }).click();
+    await expect(dlg).toBeHidden();
+  }
+
+  async editCurrentBankAccount(opts: {
+    name?: string;
+    openingBalanceRupees?: string;
+    openingBalanceTypeLabel?: string;
+    ifsc?: string;
+  }): Promise<void> {
+    await this.page.getByRole('button', { name: 'Edit account' }).click();
+    const dlg = this.page.getByRole('dialog', { name: 'Edit cash or bank account' });
+    await expect(dlg).toBeVisible();
+    if (opts.name !== undefined) {
+      await dlg.getByLabel(/^Account name/i).fill(opts.name);
+    }
+    if (opts.openingBalanceRupees !== undefined) {
+      await dlg.getByLabel(/^Opening balance \(₹\)/i).fill(opts.openingBalanceRupees);
+    }
+    if (opts.openingBalanceTypeLabel) {
+      await selectMuiOption(
+        this.page,
+        dlg.getByRole('combobox', { name: /^Balance type/i }),
+        opts.openingBalanceTypeLabel,
+      );
+    }
+    if (opts.ifsc !== undefined) {
+      await dlg.getByLabel(/^IFSC/i).fill(opts.ifsc);
+    }
+    await dlg.getByRole('button', { name: /Save changes|Save account/i }).click();
+    await expect(dlg).toBeHidden();
+  }
+
+  async deleteCurrentBankAccount(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete account' }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete .+\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete account' }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/banking$`));
+  }
 }

@@ -25,7 +25,7 @@ import {
   voucherLines,
   vouchers,
 } from '@ledgerworks/db';
-import type { ApiErrorBody } from '@ledgerworks/core';
+import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   billOutstanding,
   diffRecords,
@@ -60,7 +60,19 @@ import {
   assertInvoiceNotPeriodLockedInTx,
   PeriodBillLockError,
 } from '../projects/period-lock';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 
 export interface NettingRouteOptions {
   db: Database;
@@ -1086,6 +1098,55 @@ const auditView = (netting: Netting) => ({
   narration: netting.narration || null,
 });
 
+export async function deleteNettingInTx(
+  tx: Transaction,
+  companyId: string,
+  nettingId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string }> {
+  const [current] = await tx
+    .select()
+    .from(partyNettings)
+    .where(eq(partyNettings.id, nettingId))
+    .for('update');
+  if (!current) throw new NettingError(404, NOT_FOUND);
+  if (current.status !== 'draft' && current.status !== 'posted') {
+    throw conflict('This netting document cannot be deleted.');
+  }
+  if (current.billId) {
+    await assertBillNotPeriodLockedInTx(
+      tx,
+      actor,
+      current.billId,
+      'delete a netting against this bill',
+    );
+  }
+  if (current.invoiceId) {
+    await assertInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      current.invoiceId,
+      'delete a netting against this period bill',
+    );
+  }
+  if (current.status === 'posted' && current.voucherId) {
+    await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+  }
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'netting',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted ${current.status} netting ${current.nettingNumber} (${formatPaise(current.amountPaise)})`,
+  });
+  await tx.delete(partyNettings).where(eq(partyNettings.id, current.id));
+  if (current.voucherId) {
+    await deleteLinkedVoucherInTx(tx, current.voucherId);
+  }
+  return { deleted: true as const, id: current.id };
+}
+
 export function registerNettingRoutes(app: FastifyInstance, options: NettingRouteOptions) {
   const { db, companyAccess } = options;
   const allowed = (action: PermissionAction) => ({
@@ -1218,8 +1279,8 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
       const input = parseNetting(request.body);
       return await withCompany(db, companyId, async (tx) => {
         const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'draft') {
-          throw conflict('Only draft netting documents can be edited.');
+        if (current.status !== 'draft' && current.status !== 'posted') {
+          throw conflict('This netting document cannot be edited.');
         }
         if (current.billId) {
           await assertBillNotPeriodLockedInTx(
@@ -1237,7 +1298,28 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
             'edit a netting against this period bill',
           );
         }
-        const { payable, receivable } = await validateAndResolve(tx, input);
+        if (current.status === 'posted' && current.voucherId) {
+          await assertLinkedVoucherEditableInTx(tx, current.voucherId, input.nettingDate);
+        }
+        const before = auditView((await loadNetting(tx, current.id))!);
+
+        // For posted edits, temporarily ignore this netting's own amount when checking open balances
+        // by deleting it after locking or adjusting? Simpler: check inside savepoint if posted.
+        const wasPosted = current.status === 'posted';
+        let savedVoucherId = current.voucherId;
+        if (wasPosted && savedVoucherId) {
+          await tx.update(partyNettings).set({ amountPaise: 0 }).where(eq(partyNettings.id, current.id));
+        }
+        let validated: Awaited<ReturnType<typeof validateAndResolve>>;
+        try {
+          validated = await validateAndResolve(tx, input);
+        } catch (err) {
+          if (wasPosted && savedVoucherId) {
+            await tx.update(partyNettings).set({ amountPaise: current.amountPaise }).where(eq(partyNettings.id, current.id));
+          }
+          throw err;
+        }
+        const { party, payable, receivable } = validated;
         if (payable.source === 'bill' && payable.billId) {
           await assertBillNotPeriodLockedInTx(
             tx,
@@ -1254,7 +1336,6 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
             'edit a netting against this period bill',
           );
         }
-        const before = auditView((await loadNetting(tx, current.id))!);
         await tx
           .update(partyNettings)
           .set({
@@ -1268,10 +1349,65 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
             invoiceId: receivable.source === 'invoice' ? receivable.invoiceId : null,
             receivableVoucherId: receivable.source === 'voucher' ? receivable.voucherId : null,
             receivableLedgerId: receivable.ledgerId,
-            status: 'draft',
+            status: current.status,
             updatedAt: new Date(),
           })
           .where(eq(partyNettings.id, current.id));
+
+        if (wasPosted && savedVoucherId) {
+          const [voucher] = await tx
+            .select()
+            .from(vouchers)
+            .where(eq(vouchers.id, savedVoucherId));
+          if (voucher) {
+            await validatePeriodAndYearForPosting(
+              tx,
+              { ...voucher, voucherDate: input.nettingDate },
+              { system: true },
+            );
+            const [payableDimensions, receivableDimensions] = await Promise.all([
+              sourceLineDimensions(tx, payable.voucherId, payable.ledgerId, party.id, 'payable'),
+              sourceLineDimensions(
+                tx,
+                receivable.voucherId,
+                receivable.ledgerId,
+                party.id,
+                'receivable',
+              ),
+            ]);
+            const voucherNarration = input.narration
+              ? `Netting ${current.nettingNumber} (${payable.label} against ${receivable.label}): ${input.narration}`
+              : `Netting ${current.nettingNumber}: ${payable.label} settled against ${receivable.label}`;
+            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx
+              .update(vouchers)
+              .set({
+                voucherDate: input.nettingDate,
+                narration: voucherNarration,
+                updatedAt: new Date(),
+              })
+              .where(eq(vouchers.id, voucher.id));
+            await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+            await insertLines(
+              tx,
+              companyId,
+              voucher.id,
+              nettingPostingLines({
+                partyId: party.id,
+                payableLedgerId: payable.ledgerId,
+                receivableLedgerId: receivable.ledgerId,
+                amountPaise: input.amountPaise,
+                payableDimensions,
+                receivableDimensions,
+              }),
+            );
+            await validateLinesAndDimensionsForPosting(tx, {
+              ...voucher,
+              voucherDate: input.nettingDate,
+            });
+          }
+        }
+
         const updated = (await loadNetting(tx, current.id))!;
         await recordAudit(tx, {
           companyId,
@@ -1280,6 +1416,7 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
           action: 'edit',
           actor: request.auth!.user,
           changes: diffRecords(before, auditView(updated), NETTING_FIELDS),
+          summary: wasPosted ? `Edited posted netting ${current.nettingNumber}` : undefined,
         });
         return updated;
       });
@@ -1303,39 +1440,15 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
-      return await withCompany(db, companyId, async (tx) => {
-        const current = await lockNetting(tx, params.data.nettingId);
-        if (current.status !== 'draft') {
-          throw conflict('Only draft netting documents can be deleted.');
-        }
-        if (current.billId) {
-          await assertBillNotPeriodLockedInTx(
-            tx,
-            actor,
-            current.billId,
-            'delete a netting against this bill',
-          );
-        }
-        if (current.invoiceId) {
-          await assertInvoiceNotPeriodLockedInTx(
-            tx,
-            actor,
-            current.invoiceId,
-            'delete a netting against this period bill',
-          );
-        }
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'netting',
-          entityId: current.id,
-          action: 'delete',
-          actor,
-          summary: `Deleted draft netting ${current.nettingNumber}`,
-        });
-        await tx.delete(partyNettings).where(eq(partyNettings.id, current.id));
-        return { deleted: true as const, id: current.id };
-      });
+      return await withCompany(db, companyId, (tx) =>
+        deleteNettingInTx(tx, companyId, params.data.nettingId, actor),
+      );
     } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
       return fail(reply, error);
     }
   });

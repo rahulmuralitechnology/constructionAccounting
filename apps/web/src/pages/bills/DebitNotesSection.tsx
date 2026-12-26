@@ -8,7 +8,11 @@ import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 // import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -35,7 +39,7 @@ import {
   type DebitNoteInput,
   type Ledger,
 } from '@ledgerworks/domain';
-import { ApiError, raiseDebitNote } from '../../api';
+import { ApiError, deleteDebitNote, raiseDebitNote } from '../../api';
 // import { NO_INPUT_GST_LEDGER_TEXT, filterInputGstLedgers } from '../../components/defaultLedgers';
 
 const UNREACHABLE =
@@ -57,7 +61,24 @@ export function DebitNotesSection({
 }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const outstanding = billOutstanding(bill);
+
+  async function handleConfirmDelete() {
+    if (!deletingId) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteDebitNote(companyId, bill.id, deletingId);
+      setDeletingId(null);
+      await onRaised(bill);
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleteBusy(false);
+    }
+  }
 
   return (
     <Paper variant="outlined" component="section" aria-labelledby="debit-notes-title">
@@ -97,6 +118,7 @@ export function DebitNotesSection({
                 <TableCell align="right">Amount</TableCell>
                 {/* GST column hidden — tax features disabled */}
                 <TableCell align="right">Total</TableCell>
+                {canRaise && <TableCell align="right">Actions</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -114,11 +136,55 @@ export function DebitNotesSection({
                   <TableCell align="right">{formatPaise(note.amountPaise)}</TableCell>
                   {/* GST cell hidden — tax features disabled */}
                   <TableCell align="right">{formatPaise(note.totalPaise)}</TableCell>
+                  {canRaise && (
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                      <Tooltip title="Delete debit note">
+                        <IconButton
+                          size="small"
+                          color="error"
+                          aria-label={`Delete debit note ${note.voucher.number}`}
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeletingId(note.id);
+                          }}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {deletingId && (
+        <Dialog open onClose={() => !deleteBusy && setDeletingId(null)}>
+          <DialogTitle>Delete debit note?</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2}>
+              {deleteError && <Alert severity="error">{deleteError}</Alert>}
+              <DialogContentText>
+                Permanently delete this debit note and its posted voucher? The bill balance will
+                be restored.
+              </DialogContentText>
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setDeletingId(null)} disabled={deleteBusy}>
+              Cancel
+            </Button>
+            <Button
+              color="error"
+              variant="contained"
+              disabled={deleteBusy}
+              onClick={() => void handleConfirmDelete()}
+            >
+              {deleteBusy ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
       {open && (
         <RaiseDebitNoteDialog

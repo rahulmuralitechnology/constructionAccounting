@@ -145,6 +145,39 @@ export interface VoucherLink {
   number: string | null;
 }
 
+export type VoucherSourceKind =
+  | 'bill'
+  | 'invoice'
+  | 'expense'
+  | 'claim'
+  | 'netting'
+  | 'payment'
+  | 'receipt'
+  | 'advance'
+  | 'advance_settlement'
+  | 'advance_return'
+  | 'reimbursement'
+  | 'petty_cash_entry'
+  | 'petty_cash_reconciliation'
+  | 'account_transfer'
+  | 'debit_note'
+  | 'credit_note'
+  | 'retention_release'
+  | 'payable_retention_release'
+  | 'intercompany'
+  | 'year_close'
+  | 'bank_reconciliation';
+
+export interface VoucherSourceDocument {
+  kind: VoucherSourceKind;
+  id: string;
+  parentId?: string | null;
+  label: string;
+  viewPath: string;
+  editPath: string | null;
+  deletable: boolean;
+}
+
 /** Running balance snapshot for a party affected by a receipt or payment voucher. */
 export interface VoucherPartyBalance {
   partyId: string;
@@ -170,6 +203,8 @@ export interface Voucher extends VoucherSummary {
   /** Party old/movement/new balance summary for receipt and payment vouchers. */
   partyBalances?: VoucherPartyBalance[];
   periodBillLock?: LinkedPeriodBillLock | null;
+  /** Resolved originating sub-ledger document, if any. */
+  sourceDocument?: VoucherSourceDocument | null;
 }
 
 export interface VoucherBalanceSummaryLine {

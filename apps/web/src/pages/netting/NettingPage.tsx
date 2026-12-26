@@ -146,7 +146,7 @@ export function NettingPage() {
               </Stack>
               <PageHelpLine />
             </Box>
-            {netting.status === 'draft' && (
+            {(netting.status === 'draft' || netting.status === 'posted') && (
               <Stack direction="row" spacing={1.5}>
                 {can(company.role, 'accounting', 'edit') && (
                   <>
@@ -164,11 +164,11 @@ export function NettingPage() {
                       disabled={deleting}
                       onClick={() => setConfirmDeleteOpen(true)}
                     >
-                      Delete draft
+                      {netting.status === 'draft' ? 'Delete draft' : 'Delete netting'}
                     </Button>
                   </>
                 )}
-                {can(company.role, 'accounting', 'post') && (
+                {netting.status === 'draft' && can(company.role, 'accounting', 'post') && (
                   <Button
                     variant="contained"
                     startIcon={<PostAddIcon />}
@@ -316,10 +316,14 @@ export function NettingPage() {
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         aria-labelledby="delete-draft-netting-title"
       >
-        <DialogTitle id="delete-draft-netting-title">Delete draft netting?</DialogTitle>
+        <DialogTitle id="delete-draft-netting-title">
+          {netting.status === 'posted' ? 'Permanently delete netting?' : 'Delete draft netting?'}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Deleting {netting.nettingNumber} permanently removes this draft netting document.
+            {netting.status === 'posted'
+              ? `Deleting ${netting.nettingNumber} permanently removes this netting document and its posted adjustment voucher.`
+              : `Deleting ${netting.nettingNumber} permanently removes this draft netting document.`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -332,7 +336,7 @@ export function NettingPage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : 'Delete draft'}
+            {deleting ? 'Deleting…' : netting.status === 'posted' ? 'Delete netting' : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

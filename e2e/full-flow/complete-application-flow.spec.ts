@@ -43,7 +43,9 @@ import { countEmails, extractInviteLink, extractResetLink, waitForEmail } from '
 import { ensureLedgerViaApi, openHome, signInUi, signOutUi } from '../support/ui';
 import {
   MINIMAL_PDF_BUFFER,
+  TINY_PNG_BUFFER,
   caseStep,
+  expectDeleteBlocked,
   fillDate,
   loginApi,
   seedFullWorkspace,
@@ -187,6 +189,32 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
 
       // Admin CLI forced password reset issues a valid reset link too
       expect(forcePasswordReset(authUser.email)).toBeTruthy();
+
+      // Sign in with new password, verify MFA disable + logout-all session revocation
+      const loginRes = await appPage.request.post(`${DEPLOY_URL}/api/auth/login`, {
+        data: { email: authUser.email, password: nextPwd },
+      });
+      expect(loginRes.ok()).toBe(true);
+      const loginJson = (await loginRes.json()) as { mfaRequired?: boolean };
+      if (loginJson.mfaRequired) {
+        const mfaRes = await appPage.request.post(`${DEPLOY_URL}/api/auth/mfa/verify`, {
+          data: { code: totpCode(totpSecret, 2) },
+        });
+        expect(mfaRes.ok()).toBe(true);
+      }
+      const disableWrong = await appPage.request.post(`${DEPLOY_URL}/api/auth/mfa/disable`, {
+        data: { password: 'wrong-password' },
+      });
+      expect(disableWrong.status()).toBe(401);
+      const disableOk = await appPage.request.post(`${DEPLOY_URL}/api/auth/mfa/disable`, {
+        data: { password: nextPwd },
+      });
+      expect(disableOk.status()).toBe(204);
+
+      const logoutAll = await appPage.request.post(`${DEPLOY_URL}/api/auth/logout-all`);
+      expect([200, 204]).toContain(logoutAll.status());
+      const afterLogout = await appPage.request.get(`${DEPLOY_URL}/api/auth/session`);
+      expect(afterLogout.status()).toBe(401);
     });
   });
 
@@ -282,6 +310,54 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await auth.signOut();
       await auth.submitCredentials(invitedEmail, invitePwd);
       await expect(appPage.getByRole('alert')).toBeVisible();
+
+      // Full CRUD: Membership grant/revoke, Reactivate user, Resend invitation, Device settings update
+      const usersRes = await ownerApi.get('/api/users');
+      expect(usersRes.ok()).toBe(true);
+      const allUsers = (await usersRes.json()) as Array<{ id: string; email: string }>;
+      const meera = allUsers.find((u) => u.email.toLowerCase() === invitedEmail.toLowerCase());
+      expect(meera).toBeTruthy();
+
+      const addMember = await ownerApi.put(`/api/users/${meera!.id}/memberships`, {
+        data: { companyId: wsB.company.id, role: 'accountant' },
+      });
+      expect(addMember.ok(), await addMember.text()).toBe(true);
+      const rmMember = await ownerApi.delete(
+        `/api/users/${meera!.id}/memberships/${wsB.company.id}`,
+      );
+      expect(rmMember.ok(), await rmMember.text()).toBe(true);
+      const reactivateRes = await ownerApi.post(`/api/users/${meera!.id}/reactivate`);
+      expect(reactivateRes.ok(), await reactivateRes.text()).toBe(true);
+
+      // Resend invitation on a pending invited user
+      const pendingEmail = `e2e-ff-pend-${randomDigits(6)}@saams.test`;
+      const pendingRes = await ownerApi.post('/api/users/invitations', {
+        data: {
+          email: pendingEmail,
+          displayName: 'Pending User',
+          companyId: wsA.company.id,
+          role: 'accountant',
+        },
+      });
+      expect(pendingRes.status()).toBe(201);
+      const pendingUser = (await pendingRes.json()) as { id: string };
+      const resendRes = await ownerApi.post(`/api/users/${pendingUser.id}/resend-invitation`);
+      expect(resendRes.ok(), await resendRes.text()).toBe(true);
+
+      // Device offline settings read + update + restore
+      const origSettingsRes = await ownerApi.get('/api/devices/settings');
+      expect(origSettingsRes.ok()).toBe(true);
+      const origSettings = (await origSettingsRes.json()) as {
+        reminderDays: number;
+        postingBlockedDays: number;
+        readOnlyDays: number;
+      };
+      const updSettings = await ownerApi.put('/api/devices/settings', {
+        data: { reminderDays: 4, postingBlockedDays: 8, readOnlyDays: 16 },
+      });
+      expect(updSettings.ok(), await updSettings.text()).toBe(true);
+      const restoreSettings = await ownerApi.put('/api/devices/settings', { data: origSettings });
+      expect(restoreSettings.ok()).toBe(true);
     });
   });
 
@@ -361,6 +437,21 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(dailyGuide).toBeVisible();
 
       await coPage.verifySimpleSidebarDiscovery();
+
+      // Company deactivate & reactivate lifecycle CRUD
+      const deactCoRes = await ownerApi.post(`/api/companies/${createdCoId}/deactivate`);
+      expect(deactCoRes.ok(), await deactCoRes.text()).toBe(true);
+      const deactCoJson = (await deactCoRes.json()) as { status: string };
+      expect(deactCoJson.status).toBe('inactive');
+
+      const reactCoRes = await ownerApi.post(`/api/companies/${createdCoId}/reactivate`);
+      expect(reactCoRes.ok(), await reactCoRes.text()).toBe(true);
+      const reactCoJson = (await reactCoRes.json()) as { status: string };
+      expect(reactCoJson.status).toBe('active');
+
+      const coHistRes = await ownerApi.get(`/api/companies/${createdCoId}/history`);
+      expect(coHistRes.ok()).toBe(true);
+      expect(await coHistRes.text()).toMatch(/deactivate|reactivate/i);
     });
   });
 
@@ -388,7 +479,6 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         data: {
           ...EMPTY_PARTY,
           type: 'customer',
-          code: `ISOCLI-${suffix}`,
           name: `Alpha Only Client ${suffix}`,
           stateCode: '27',
         },
@@ -399,10 +489,21 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       expect(crossCli.status()).toBe(404);
     });
 
-    await caseStep('POSITIVE', 'Create contact via UI, inspect Contacts tabs, upload document & verify shared non-client visibility in Company B', async () => {
-      await coPage.createContactViaForm(wsA.company.id, { name: sharedSupplierName });
+    await caseStep('POSITIVE', 'Create contact via UI, inspect Contacts tabs, upload/download/delete document & verify shared non-client visibility in Company B', async () => {
+      await coPage.createContactViaForm(wsA.company.id, {
+        name: sharedSupplierName,
+        openingBalanceRupees: '15000',
+        openingBalanceType: 'Credit (Cr)',
+      });
       await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/parties/[0-9a-f-]+$`));
       sharedSupplierId = appPage.url().split('/').at(-1)!;
+
+      // Verify editing contact + opening balance (Dr/Cr) via UI
+      await coPage.editCurrentContact({
+        phone: '9820011223',
+        openingBalanceRupees: '12500',
+        openingBalanceType: 'Credit (Cr)',
+      });
 
       // Verify Contacts tabs (Clients, Suppliers & Contractors, Employees)
       await openRoute(`/c/${wsA.company.id}/parties`);
@@ -424,13 +525,38 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         },
       );
       expect(upRes.status(), await upRes.text()).toBe(201);
+      const uploadedDoc = (await upRes.json()) as { id: string };
+
+      const dlDoc = await ownerApi.get(
+        `/api/c/${wsA.company.id}/parties/${sharedSupplierId}/documents/${uploadedDoc.id}/content`,
+      );
+      expect(dlDoc.ok()).toBe(true);
 
       await openRoute(`/c/${wsB.company.id}/parties/${sharedSupplierId}`);
       await expect(appPage.getByRole('heading', { level: 1, name: sharedSupplierName })).toBeVisible();
       await expect(appPage.getByText('supplier-agreement.pdf')).toBeVisible();
+
+      // Upload and delete a throwaway document to verify document delete CRUD
+      const tempDocRes = await ownerApi.post(
+        `/api/c/${wsA.company.id}/parties/${sharedSupplierId}/documents`,
+        {
+          data: {
+            category: 'other',
+            fileName: 'temp-doc.pdf',
+            contentType: 'application/pdf',
+            dataBase64: MINIMAL_PDF_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(tempDocRes.status()).toBe(201);
+      const tempDoc = (await tempDocRes.json()) as { id: string };
+      const delDocRes = await ownerApi.delete(
+        `/api/c/${wsA.company.id}/parties/${sharedSupplierId}/documents/${tempDoc.id}`,
+      );
+      expect(delDocRes.ok(), await delDocRes.text()).toBe(true);
     });
 
-    await caseStep('EDGE', 'Near-duplicate contact triggers warning in UI; deactivate blocks vouchers and reactivate restores Active status', async () => {
+    await caseStep('EDGE', 'Near-duplicate warning, deactivate/reactivate, and Smart Party Delete (unused + standalone opening balance)', async () => {
       await coPage.createContactViaForm(wsA.company.id, { name: sharedSupplierName });
       await expect(appPage.getByText(/Possible duplicate|already exists|similar/i).first()).toBeVisible();
 
@@ -463,6 +589,28 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         typeLabel: 'Supplier',
       });
       await expect(appPage.getByRole('heading', { level: 1, name: specialName })).toBeVisible();
+      const unusedPartyId = appPage.url().split('/').at(-1)!;
+      // Delete unused contact via UI
+      await coPage.deleteCurrentContact(wsA.company.id);
+      expect((await ownerApi.get(`/api/c/${wsA.company.id}/parties/${unusedPartyId}`)).status()).toBe(404);
+
+      // Smart Party Delete: contact with ONLY a standalone opening balance voucher can be deleted
+      const obPartyRes = await ownerApi.post(`/api/c/${wsA.company.id}/parties`, {
+        data: {
+          ...EMPTY_PARTY,
+          type: 'supplier',
+          name: `SmartDeleteOB ${randomDigits(4)}`,
+          stateCode: '27',
+          openingBalancePaise: 500_000,
+          openingBalanceType: 'credit',
+          allowDuplicate: true,
+        },
+      });
+      expect(obPartyRes.status(), await obPartyRes.text()).toBe(201);
+      const obParty = (await obPartyRes.json()) as Party;
+      await openRoute(`/c/${wsA.company.id}/parties/${obParty.id}`);
+      await coPage.deleteCurrentContact(wsA.company.id);
+      expect((await ownerApi.get(`/api/c/${wsA.company.id}/parties/${obParty.id}`)).status()).toBe(404);
     });
   });
 
@@ -485,11 +633,22 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       expect([400, 409]).toContain(dupLedger.status());
     });
 
-    await caseStep('POSITIVE', 'Create custom Ledger, enable Department tracking tag, and configure Voucher Numbering', async () => {
+    await caseStep('POSITIVE', 'Create Ledger Group, Ledger with Opening Balance (Dr/Cr), edit & delete unused Ledger, toggle Tracking Tag & Voucher Numbering', async () => {
       await signInUi(appPage, owner);
       await openRoute(`/c/${wsA.company.id}/chart`);
       await expect(appPage.getByRole('list', { name: 'Chart of accounts' })).toBeVisible();
 
+      // Create custom sub-group under Indirect Expenses via API
+      const groupsRes = await ownerApi.get(`/api/c/${wsA.company.id}/ledger-groups`);
+      expect(groupsRes.ok()).toBe(true);
+      const groups = (await groupsRes.json()) as Array<{ id: string; name: string }>;
+      const indirectExp = groups.find((g) => /indirect expenses/i.test(g.name)) ?? groups[0]!;
+      const subGroupRes = await ownerApi.post(`/api/c/${wsA.company.id}/ledger-groups`, {
+        data: { name: `Site Overheads ${randomDigits(3)}`, parentId: indirectExp.id },
+      });
+      expect(subGroupRes.status(), await subGroupRes.text()).toBe(201);
+
+      // Create ledger with opening balance (Dr/Cr) via UI
       await appPage.getByRole('button', { name: 'New ledger' }).click();
       const lDlg = appPage.getByRole('dialog', { name: 'New ledger' });
       await lDlg.getByLabel(/^Ledger name/).fill(customLedgerName);
@@ -498,8 +657,31 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         lDlg.getByRole('combobox', { name: /^Group/ }),
         /Indirect Expenses/i,
       );
+      await lDlg.getByLabel('Opening balance (₹)').fill('2500');
       await lDlg.getByRole('button', { name: 'Create ledger' }).click();
       await expect(lDlg).toBeHidden();
+
+      // Find created ledger, edit it via UI (rename + update opening balance), then delete it via UI
+      const allLedgersRes = await ownerApi.get(`/api/c/${wsA.company.id}/ledgers?balances=false`);
+      const allLedgers = (await allLedgersRes.json()) as Array<{ id: string; name: string }>;
+      const customLedger = allLedgers.find((l) => l.name === customLedgerName)!;
+      expect(customLedger).toBeTruthy();
+
+      await openRoute(`/c/${wsA.company.id}/ledgers/${customLedger.id}`);
+      await expect(appPage.getByRole('heading', { level: 1, name: customLedgerName })).toBeVisible();
+      await appPage.getByRole('button', { name: 'Edit ledger' }).click();
+      const editDlg = appPage.getByRole('dialog', { name: 'Edit ledger' });
+      const renamedLedger = `${customLedgerName} Revised`;
+      await editDlg.getByLabel(/^Ledger name/).fill(renamedLedger);
+      await editDlg.getByLabel('Opening balance (₹)').fill('0');
+      await editDlg.getByRole('button', { name: 'Save changes' }).click();
+      await expect(editDlg).toBeHidden();
+      await expect(appPage.getByRole('heading', { level: 1, name: renamedLedger })).toBeVisible();
+
+      await appPage.getByRole('button', { name: 'Delete ledger' }).click();
+      const delDlg = appPage.getByRole('dialog', { name: new RegExp(`Delete ${renamedLedger}\\?`) });
+      await delDlg.getByRole('button', { name: 'Delete ledger' }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/chart$`));
 
       await openRoute(`/c/${wsA.company.id}/dimensions`);
       await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
@@ -508,6 +690,11 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         await deptSwitch.check();
         await expect(appPage.getByText('Department enabled on transaction forms.')).toBeVisible();
       }
+      // Create a tracking tag (dimension value) via API
+      const dimRes = await ownerApi.post(`/api/c/${wsA.company.id}/dimensions`, {
+        data: { kind: 'department', code: `CIVIL-${randomDigits(3)}`, name: 'Civil Works Dept' },
+      });
+      expect([201, 409]).toContain(dimRes.status());
       await deptSwitch.uncheck();
 
       await openRoute(`/c/${wsA.company.id}/voucher-numbering`);
@@ -713,17 +900,70 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByRole('table', { name: 'Voucher lines' })).toContainText('Trade Payables');
     });
 
-    await caseStep('EDGE', 'Posted voucher is read-only and Cancel & Fix Entry creates audited reversal + draft copy', async () => {
-      await expect(appPage.getByRole('button', { name: 'Edit draft' })).toHaveCount(0);
-      await expect(appPage.getByRole('button', { name: 'Delete draft' })).toHaveCount(0);
+    await caseStep('EDGE', 'Draft CRUD, standalone Posted Voucher audited Edit/Delete (v1.0.19) & Cancel & Fix Entry reversal', async () => {
       const postedId = appPage.url().split('/').at(-1)!;
 
+      // Cancel & Fix Entry creates audited reversal + draft copy
       await appPage.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
       const fixDlg = appPage.getByRole('dialog', { name: /Cancel & Fix/i });
       await expect(fixDlg).toBeVisible();
       await fixDlg.getByLabel(/^Reason/).fill('Correction of labour payment date');
       await fixDlg.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
       await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/vouchers/new\\?copyOf=${postedId}`));
+
+      // Draft voucher Create -> Edit -> Delete CRUD
+      const draftRes = await accountantApi.post(`/api/c/${wsA.company.id}/vouchers`, {
+        data: {
+          type: 'journal',
+          voucherDate: todayInIndia(),
+          narration: 'Draft journal before edit',
+          lines: [
+            { ledgerId: wsA.officeExpense.id, debitPaise: 50_000, creditPaise: 0 },
+            { ledgerId: wsA.cashLedger.id, debitPaise: 0, creditPaise: 50_000 },
+          ],
+        },
+      });
+      expect(draftRes.status()).toBe(201);
+      const draftV = (await draftRes.json()) as Voucher;
+      await openRoute(`/c/${wsA.company.id}/vouchers/${draftV.id}`);
+      await appPage.getByRole('button', { name: 'Edit draft' }).click();
+      await appPage.getByLabel('Narration').fill('Draft journal after edit');
+      await appPage.getByRole('button', { name: 'Save draft' }).click();
+      await expect(appPage.locator('main')).toContainText('Draft journal after edit');
+      await appPage.getByRole('button', { name: 'Delete draft' }).click();
+      await appPage.getByRole('dialog').getByRole('button', { name: 'Delete draft' }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/vouchers$`));
+
+      // Standalone posted voucher audited Edit & Delete CRUD (v1.0.19)
+      const soloRes = await accountantApi.post(`/api/c/${wsA.company.id}/vouchers`, {
+        data: {
+          type: 'journal',
+          voucherDate: todayInIndia(),
+          narration: 'Standalone posted journal',
+          lines: [
+            { ledgerId: wsA.officeExpense.id, debitPaise: 20_000, creditPaise: 0 },
+            { ledgerId: wsA.cashLedger.id, debitPaise: 0, creditPaise: 20_000 },
+          ],
+        },
+      });
+      expect(soloRes.status()).toBe(201);
+      const soloV = (await soloRes.json()) as Voucher;
+      expect(
+        (await accountantApi.post(`/api/c/${wsA.company.id}/vouchers/${soloV.id}/post`)).status(),
+      ).toBe(200);
+
+      await openRoute(`/c/${wsA.company.id}/vouchers/${soloV.id}`);
+      await expect(appPage.getByRole('button', { name: 'Edit voucher' })).toBeVisible();
+      await expect(appPage.getByRole('button', { name: 'Delete voucher' })).toBeVisible();
+      await appPage.getByRole('button', { name: 'Edit voucher' }).click();
+      await appPage.getByLabel('Narration').fill('Standalone posted journal EDITED');
+      await appPage.getByRole('button', { name: 'Save changes' }).click();
+      await expect(appPage.locator('main')).toContainText('Standalone posted journal EDITED');
+
+      await appPage.getByRole('button', { name: 'Delete voucher' }).click();
+      await appPage.getByRole('dialog').getByRole('button', { name: 'Delete voucher' }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/vouchers$`));
+      expect((await accountantApi.get(`/api/c/${wsA.company.id}/vouchers/${soloV.id}`)).status()).toBe(404);
 
       await openRoute(`/c/${wsA.company.id}/ledgers/${wsA.cashLedger.id}`);
       await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
@@ -779,6 +1019,103 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await openRoute(`/c/${wsA.company.id}/retention-payable`);
       await expect(appPage.getByRole('heading', { level: 1, name: 'Held-back (Retention)' })).toBeVisible();
       await expect(appPage.locator('main')).toContainText(firstBillNo);
+
+      // Verify release of payable retention (Create + Delete CRUD lifecycle)
+      const relRetRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/bills/${firstBillId}/retention-releases`,
+        {
+          data: {
+            releaseDate: todayInIndia(),
+            amountPaise: 200_000,
+            notes: 'Partial retention release after DLP milestone',
+          },
+        },
+      );
+      expect(relRetRes.status(), await relRetRes.text()).toBe(201);
+      const billAfterRel = (await relRetRes.json()) as Bill & {
+        retentionReleases?: Array<{ id: string; notes?: string }>;
+      };
+      const createdPayRel =
+        billAfterRel.retentionReleases?.find((r) =>
+          (r.notes ?? '').includes('Partial retention release'),
+        ) ?? billAfterRel.retentionReleases?.[0];
+      expect(createdPayRel, 'Expected created payable retention release').toBeTruthy();
+      const delPayRel = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/bills/${firstBillId}/retention-releases/${createdPayRel!.id}`,
+      );
+      expect(delPayRel.ok(), await delPayRel.text()).toBe(true);
+
+      // Throwaway Debit Note Create + Delete CRUD lifecycle
+      const dnCreateRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/bills/${firstBillId}/debit-notes`,
+        {
+          data: {
+            noteDate: todayInIndia(),
+            reason: 'Throwaway debit note for delete CRUD',
+            returnLedgerId: wsA.materialPurchases.id,
+            amountPaise: 100_000,
+            taxRate: 0,
+            taxLedgerId: null,
+          },
+        },
+      );
+      expect(dnCreateRes.status(), await dnCreateRes.text()).toBe(201);
+      const billAfterDn = (await dnCreateRes.json()) as Bill & {
+        debitNotes?: Array<{ id: string; reason?: string }>;
+      };
+      const createdDn = billAfterDn.debitNotes?.find((d) =>
+        (d.reason ?? '').includes('Throwaway debit note'),
+      );
+      expect(createdDn, 'Expected created debit note').toBeTruthy();
+      const delDnRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/bills/${firstBillId}/debit-notes/${createdDn!.id}`,
+      );
+      expect(delDnRes.ok(), await delDnRes.text()).toBe(true);
+
+      // Posted bill delete blocked & linked subledger voucher direct mutation blocked
+      await expectDeleteBlocked(accountantApi, `/api/c/${wsA.company.id}/bills/${firstBillId}`);
+      const postedBillJson = (await (
+        await accountantApi.get(`/api/c/${wsA.company.id}/bills/${firstBillId}`)
+      ).json()) as Bill & { voucherId?: string | null };
+      if (postedBillJson.voucherId) {
+        await expectDeleteBlocked(
+          accountantApi,
+          `/api/c/${wsA.company.id}/vouchers/${postedBillJson.voucherId}`,
+        );
+      }
+
+      // Draft bill CRUD: Create -> Upload/Download Attachment -> Edit -> Delete
+      const draftBillId = await trade.createPurchaseBill({
+        companyId: wsA.company.id,
+        supplierName: wsA.supplier.name,
+        invoiceNumber: `PB-DRF-${randomDigits(5)}`,
+        description: 'Temp draft aggregate',
+        quantity: '5',
+        rate: '1000',
+      });
+      const bAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/bills/${draftBillId}/attachments`,
+        {
+          data: {
+            fileName: 'bill-scan.pdf',
+            contentType: 'application/pdf',
+            dataBase64: MINIMAL_PDF_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(bAttRes.status()).toBe(201);
+      const bAtt = (await bAttRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.get(
+            `/api/c/${wsA.company.id}/bills/${draftBillId}/attachments/${bAtt.id}/content`,
+          )
+        ).ok(),
+      ).toBe(true);
+      await trade.editDraftBill({ description: 'Temp draft aggregate EDITED', rate: '1200' });
+      await expect(appPage.locator('main')).toContainText('Temp draft aggregate EDITED');
+      await trade.deleteCurrentDraftBill(wsA.company.id);
+      expect((await accountantApi.get(`/api/c/${wsA.company.id}/bills/${draftBillId}`)).status()).toBe(404);
     });
 
     await caseStep('EDGE', 'Duplicate supplier bill warning & 1-step Already paid today', async () => {
@@ -906,7 +1243,59 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByLabel('Advance status')).toHaveText('Advance adjusted');
     });
 
-    await caseStep('EDGE', 'Create Recurring Bill template and inspect Unpaid Bills (Payables)', async () => {
+    await caseStep('EDGE', 'Payment attachments, Delete Supplier Payment (v1.0.21) & Recurring Bills full CRUD', async () => {
+      // Upload, download, and delete payment attachment
+      const pAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/payments/${advancePaymentId}/attachments`,
+        {
+          data: {
+            fileName: 'payment-slip.pdf',
+            contentType: 'application/pdf',
+            dataBase64: MINIMAL_PDF_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(pAttRes.status()).toBe(201);
+      const pAtt = (await pAttRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.get(
+            `/api/c/${wsA.company.id}/payments/${advancePaymentId}/attachments/${pAtt.id}/content`,
+          )
+        ).ok(),
+      ).toBe(true);
+      expect(
+        (
+          await accountantApi.delete(
+            `/api/c/${wsA.company.id}/payments/${advancePaymentId}/attachments/${pAtt.id}`,
+          )
+        ).ok(),
+      ).toBe(true);
+
+      // Delete Supplier Payment via UI (v1.0.21) restores bill outstanding
+      const tempPayRes = await accountantApi.post(`/api/c/${wsA.company.id}/payments`, {
+        data: {
+          partyId: wsA.supplier.id,
+          paymentDate: todayInIndia(),
+          mode: 'bank_transfer',
+          reference: `UTR-DEL-${randomDigits(4)}`,
+          bankReference: '',
+          chequeDate: null,
+          paidFromLedgerId: wsA.bank.ledgerId,
+          narration: 'Throwaway payment for delete CRUD',
+          allocations: [{ billId: bill90.id, amountPaise: 500_000 }],
+        },
+      });
+      expect(tempPayRes.status(), await tempPayRes.text()).toBe(201);
+      const tempPay = (await tempPayRes.json()) as { id: string };
+      const trade = new TradeTransactionsPage(appPage);
+      await openRoute(`/c/${wsA.company.id}/payments/${tempPay.id}`);
+      await trade.deleteCurrentPayment(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/payments/${tempPay.id}`)).status(),
+      ).toBe(404);
+
+      // Recurring Bills full CRUD: Create (UI) -> Edit (API) -> Generate -> Skip -> Delete
       await openRoute(`/c/${wsA.company.id}/recurring-bills`);
       await appPage.getByRole('button', { name: 'New recurring bill' }).click();
       const rDlg = appPage.getByRole('dialog', { name: 'New recurring bill' });
@@ -918,6 +1307,45 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await rDlg.getByRole('button', { name: 'Create recurring bill' }).click();
       await expect(rDlg).toHaveCount(0);
       await expect(appPage.locator('main')).toContainText('Site Generator Lease');
+
+      const recList = (await (
+        await accountantApi.get(`/api/c/${wsA.company.id}/recurring-bills`)
+      ).json()) as Array<{ id: string; name: string }>;
+      const recTpl = recList.find((r) => r.name === 'Site Generator Lease')!;
+      expect(recTpl).toBeTruthy();
+      const updRec = await accountantApi.put(`/api/c/${wsA.company.id}/recurring-bills/${recTpl.id}`, {
+        data: {
+          name: 'Site Generator Lease Revised',
+          category: 'rent',
+          partyId: wsA.supplier.id,
+          ledgerId: wsA.officeExpense.id,
+          projectId: wsA.project.id,
+          description: 'Monthly DG lease updated',
+          amountPaise: 1_800_000,
+          taxRate: 0,
+          frequency: 'monthly',
+          startDate: todayInIndia(),
+          endDate: null,
+          action: 'draft',
+          reminderDays: 3,
+          active: true,
+        },
+      });
+      expect(updRec.ok(), await updRec.text()).toBe(true);
+      const genRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/recurring-bills/${recTpl.id}/bills`,
+        { data: {} },
+      );
+      expect([200, 201]).toContain(genRes.status());
+      const skipRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/recurring-bills/${recTpl.id}/skip`,
+        { data: {} },
+      );
+      expect([200, 201]).toContain(skipRes.status());
+      const delRec = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/recurring-bills/${recTpl.id}`,
+      );
+      expect(delRec.ok(), await delRec.text()).toBe(true);
 
       await openRoute(`/c/${wsA.company.id}/payables`);
       await expect(appPage.getByRole('heading', { level: 1, name: 'Unpaid Bills' })).toBeVisible();
@@ -997,7 +1425,46 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await shareDlg.getByRole('button', { name: 'Close' }).click();
     });
 
-    await caseStep('EDGE', '1-step Client already paid invoice & Retention release creates release record', async () => {
+    await caseStep('EDGE', 'Draft Invoice CRUD, 1-step Client paid, Retention release & Period Bill Edit Lock lifecycle (v1.0.15)', async () => {
+      // Posted invoice delete must be blocked
+      await expectDeleteBlocked(accountantApi, `/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}`);
+
+      // Draft invoice Create -> Attachment -> Edit -> Delete CRUD
+      const draftInvId = await trade.createClientInvoice({
+        companyId: wsA.company.id,
+        projectName: wsA.project.name,
+        expectedClientName: wsA.client.name,
+        description: 'Temp draft invoice line',
+        incomeLedgerName: wsA.contractBilling.name,
+        quantity: '1',
+        rate: '5000',
+      });
+      const iAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/invoices/${draftInvId}/attachments`,
+        {
+          data: {
+            fileName: 'inv-backup.pdf',
+            contentType: 'application/pdf',
+            dataBase64: MINIMAL_PDF_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(iAttRes.status()).toBe(201);
+      const iAtt = (await iAttRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.get(
+            `/api/c/${wsA.company.id}/invoices/${draftInvId}/attachments/${iAtt.id}/content`,
+          )
+        ).ok(),
+      ).toBe(true);
+      await trade.editDraftInvoice({ description: 'Temp draft invoice line EDITED', rate: '6000' });
+      await expect(appPage.locator('main')).toContainText('Temp draft invoice line EDITED');
+      await trade.deleteCurrentDraftInvoice(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/invoices/${draftInvId}`)).status(),
+      ).toBe(404);
+
       await openRoute(`/c/${wsA.company.id}/invoices/${retentionInvoiceId}`);
       const retRegion = appPage.getByRole('region', { name: 'Retention' });
       await expect(retRegion).toBeVisible();
@@ -1008,6 +1475,167 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         await relDlg.getByRole('button', { name: /Release/i }).last().click();
         await expect(relDlg).toHaveCount(0);
       }
+
+      // Throwaway Credit Note Create + Delete CRUD lifecycle
+      const cnCreateRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}/credit-notes`,
+        {
+          data: {
+            noteDate: todayInIndia(),
+            reason: 'Throwaway credit note for delete CRUD',
+            returnLedgerId: wsA.contractBilling.id,
+            amountPaise: 50_000,
+            taxRate: 0,
+            taxLedgerId: null,
+          },
+        },
+      );
+      expect(cnCreateRes.status(), await cnCreateRes.text()).toBe(201);
+      const invAfterCn = (await cnCreateRes.json()) as Invoice & {
+        creditNotes?: Array<{ id: string; reason?: string }>;
+      };
+      const createdCn = invAfterCn.creditNotes?.find((c) =>
+        (c.reason ?? '').includes('Throwaway credit note'),
+      );
+      expect(createdCn, 'Expected created credit note').toBeTruthy();
+      const delCnRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}/credit-notes/${createdCn!.id}`,
+      );
+      expect(delCnRes.ok(), await delCnRes.text()).toBe(true);
+
+      // Invoice Retention Release Delete CRUD (delete if present, else create then delete)
+      const invCheckJson = (await (
+        await accountantApi.get(`/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}`)
+      ).json()) as Invoice & { retentionReleases?: Array<{ id: string }> };
+      let relIdToDelete = invCheckJson.retentionReleases?.[0]?.id;
+      if (!relIdToDelete) {
+        const invRelRes = await accountantApi.post(
+          `/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}/retention-releases`,
+          {
+            data: {
+              releaseDate: todayInIndia(),
+              amountPaise: 100_000,
+              notes: 'Temp receivable retention release',
+            },
+          },
+        );
+        expect(invRelRes.status(), await invRelRes.text()).toBe(201);
+        const invAfterRel = (await invRelRes.json()) as Invoice & {
+          retentionReleases?: Array<{ id: string }>;
+        };
+        relIdToDelete = invAfterRel.retentionReleases?.[0]?.id;
+      }
+      expect(relIdToDelete, 'Expected receivable retention release to delete').toBeTruthy();
+      const delInvRel = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}/retention-releases/${relIdToDelete}`,
+      );
+      expect(delInvRel.ok(), await delInvRel.text()).toBe(true);
+
+      // Period Bill Edit Lock lifecycle (v1.0.15): seed billable cost -> preview -> generate -> lock/unlock round-trip (strict)
+      const pbSeedBillRes = await accountantApi.post(`/api/c/${wsA.company.id}/bills`, {
+        data: {
+          partyId: wsA.supplier.id,
+          supplierInvoiceNumber: `PB-PBL-${randomDigits(5)}`,
+          invoiceDate: todayInIndia(),
+          dueDate: todayInIndia(),
+          placeOfSupply: '27',
+          supplierGstin: '',
+          inputTaxEligible: true,
+          narration: 'Billable seed cost for period bill edit lock',
+          lines: [
+            {
+              description: 'Period bill lock test sand',
+              ledgerId: wsA.materialPurchases.id,
+              quantityMilli: 1000,
+              ratePaise: 500_000,
+              taxRate: 0,
+              projectId: wsA.project.id,
+              billableStatus: 'billable',
+              clientId: wsA.client.id,
+            },
+          ],
+        },
+      });
+      expect(pbSeedBillRes.status(), await pbSeedBillRes.text()).toBe(201);
+      const pbSeedBill = (await pbSeedBillRes.json()) as Bill;
+      const pbSeedPost = await accountantApi.post(
+        `/api/c/${wsA.company.id}/bills/${pbSeedBill.id}/post`,
+        { data: { payableLedgerId: wsA.tradePayables.id, taxLedgerId: null, tdsLedgerId: null } },
+      );
+      expect(pbSeedPost.ok(), await pbSeedPost.text()).toBe(true);
+
+      const previewRes = await accountantApi.get(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/period-billing/preview?periodFrom=${todayInIndia()}&periodTo=${todayInIndia()}`,
+      );
+      expect(previewRes.ok(), await previewRes.text()).toBe(true);
+      const preview = (await previewRes.json()) as {
+        items: Array<{ sourceType: string; sourceId: string }>;
+      };
+      expect(preview.items.length, 'Expected billable period items').toBeGreaterThan(0);
+
+      const pbInvRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/period-billing/invoices`,
+        {
+          data: {
+            periodFrom: todayInIndia(),
+            periodTo: todayInIndia(),
+            profitMode: 'total',
+            totalProfitType: 'percent',
+            totalProfitRateBp: 0,
+            items: [
+              {
+                sourceType: preview.items[0]!.sourceType,
+                sourceId: preview.items[0]!.sourceId,
+                action: 'bill',
+              },
+            ],
+            payments: [],
+            incomeLedgerId: wsA.contractBilling.id,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            placeOfSupply: '27',
+            taxRate: 0,
+            narration: 'Period bill lock test',
+            retentionRateBp: 0,
+          },
+        },
+      );
+      expect(pbInvRes.status(), await pbInvRes.text()).toBe(201);
+      const pbInv = (await pbInvRes.json()) as Invoice;
+      await expectDeleteBlocked(accountantApi, `/api/c/${wsA.company.id}/invoices/${pbInv.id}`, [
+        409,
+        423,
+      ]);
+      const shortReq = await accountantApi.post(
+        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/request-unlock`,
+        { data: { reason: 'no' } },
+      );
+      expect(shortReq.status()).toBe(400);
+      const reqUnlock1 = await accountantApi.post(
+        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/request-unlock`,
+        { data: { reason: 'Need to revise period billing line items' } },
+      );
+      expect(reqUnlock1.ok(), await reqUnlock1.text()).toBe(true);
+      const rejectRes = await ownerApi.post(
+        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/reject-unlock`,
+        { data: { note: 'Missing signed measurement sheet' } },
+      );
+      expect(rejectRes.ok(), await rejectRes.text()).toBe(true);
+      const reqUnlock2 = await accountantApi.post(
+        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/request-unlock`,
+        { data: { reason: 'Attached signed measurement sheet now' } },
+      );
+      expect(reqUnlock2.ok(), await reqUnlock2.text()).toBe(true);
+      const approveRes = await ownerApi.post(
+        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/approve-unlock`,
+        { data: { note: 'Approved for correction' } },
+      );
+      expect(approveRes.ok(), await approveRes.text()).toBe(true);
+      const relockRes = await ownerApi.post(
+        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/lock`,
+        { data: { note: 'Re-locked after review' } },
+      );
+      expect(relockRes.ok(), await relockRes.text()).toBe(true);
 
       await signOutUi(appPage);
       await signInUi(appPage, owner);
@@ -1045,7 +1673,6 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       data: {
         ...EMPTY_PARTY,
         type: 'other',
-        code: `DUAL-${randomDigits(4)}`,
         name: `Dual Partner Infra ${randomDigits(3)}`,
         stateCode: '27',
         allowDuplicate: true,
@@ -1187,8 +1814,133 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await appPage.getByLabel(/^Amount \(₹\)/).fill('25000');
       await appPage.getByRole('button', { name: 'Save draft' }).click();
       await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/netting/[0-9a-f-]+$`));
+      const postedNettingId = appPage.url().split('/').at(-1)!;
       await appPage.getByRole('button', { name: 'Post netting' }).click();
       await expect(appPage.locator('main')).toContainText(/Posted/i);
+      await expectDeleteBlocked(accountantApi, `/api/c/${wsA.company.id}/netting/${postedNettingId}`);
+
+      // Draft Netting Edit & Delete CRUD (strict)
+      const draftNetRes = await accountantApi.post(`/api/c/${wsA.company.id}/netting`, {
+        data: {
+          partyId: dualParty.id,
+          nettingDate: todayInIndia(),
+          amountPaise: 100_000,
+          narration: 'Draft netting before edit',
+          billId: dualBill.id,
+          payableVoucherId: null,
+          payableLedgerId: null,
+          invoiceId: dualInv.id,
+        },
+      });
+      expect(draftNetRes.status(), await draftNetRes.text()).toBe(201);
+      const dn = (await draftNetRes.json()) as { id: string };
+      const updNet = await accountantApi.put(`/api/c/${wsA.company.id}/netting/${dn.id}`, {
+        data: {
+          partyId: dualParty.id,
+          nettingDate: todayInIndia(),
+          amountPaise: 150_000,
+          narration: 'Draft netting after edit',
+          billId: dualBill.id,
+          payableVoucherId: null,
+          payableLedgerId: null,
+          invoiceId: dualInv.id,
+        },
+      });
+      expect(updNet.ok(), await updNet.text()).toBe(true);
+      const delNet = await accountantApi.delete(`/api/c/${wsA.company.id}/netting/${dn.id}`);
+      expect(delNet.ok(), await delNet.text()).toBe(true);
+
+      // Receipt Attachment Upload/Download/Delete & Delete Customer Receipt (v1.0.21, strict)
+      const tempRcptRes = await accountantApi.post(`/api/c/${wsA.company.id}/receipts`, {
+        data: {
+          partyId: wsA.client.id,
+          receiptDate: todayInIndia(),
+          mode: 'bank_transfer',
+          reference: `UTR-RCPT-${randomDigits(4)}`,
+          amountPaise: 500_000,
+          receivedIntoLedgerId: wsA.bank.ledgerId,
+          narration: 'Throwaway receipt for CRUD',
+          allocations: [],
+        },
+      });
+      expect(tempRcptRes.status(), await tempRcptRes.text()).toBe(201);
+      const tempRcpt = (await tempRcptRes.json()) as { id: string };
+      const rAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/receipts/${tempRcpt.id}/attachments`,
+        {
+          data: {
+            fileName: 'receipt-advice.pdf',
+            contentType: 'application/pdf',
+            dataBase64: MINIMAL_PDF_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(rAttRes.status(), await rAttRes.text()).toBe(201);
+      const rAtt = (await rAttRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.get(
+            `/api/c/${wsA.company.id}/receipts/${tempRcpt.id}/attachments/${rAtt.id}/content`,
+          )
+        ).ok(),
+      ).toBe(true);
+      expect(
+        (
+          await accountantApi.delete(
+            `/api/c/${wsA.company.id}/receipts/${tempRcpt.id}/attachments/${rAtt.id}`,
+          )
+        ).ok(),
+      ).toBe(true);
+
+      const trade = new TradeTransactionsPage(appPage);
+      await openRoute(`/c/${wsA.company.id}/receipts/${tempRcpt.id}`);
+      await trade.deleteCurrentReceipt(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/receipts/${tempRcpt.id}`)).status(),
+      ).toBe(404);
+
+      // Dynamic Contact Opening Balance Settlement (v1.0.20, strict): verify receipt lowers ageing balance
+      const obCliRes = await ownerApi.post(`/api/c/${wsA.company.id}/parties`, {
+        data: {
+          ...EMPTY_PARTY,
+          type: 'customer',
+          name: `OB Settle Client ${randomDigits(4)}`,
+          stateCode: '27',
+          openingBalancePaise: 3_000_000,
+          openingBalanceType: 'debit',
+          allowDuplicate: true,
+        },
+      });
+      expect(obCliRes.status(), await obCliRes.text()).toBe(201);
+      const obCli = (await obCliRes.json()) as Party;
+      const ageingBeforeRes = await ownerApi.get(`/api/c/${wsA.company.id}/ageing?kind=receivables`);
+      expect(ageingBeforeRes.ok(), await ageingBeforeRes.text()).toBe(true);
+      const ageingBeforeJson = (await ageingBeforeRes.json()) as {
+        rows: Array<{ partyId: string; totalPaise: number }>;
+      };
+      const beforeRow = ageingBeforeJson.rows.find((r) => r.partyId === obCli.id);
+      expect(beforeRow?.totalPaise).toBe(3_000_000);
+
+      const obRcpt = await accountantApi.post(`/api/c/${wsA.company.id}/receipts`, {
+        data: {
+          partyId: obCli.id,
+          receiptDate: todayInIndia(),
+          mode: 'cash',
+          reference: '',
+          amountPaise: 1_000_000,
+          receivedIntoLedgerId: wsA.cashLedger.id,
+          narration: 'Partial settlement against opening balance',
+          allocations: [],
+        },
+      });
+      expect(obRcpt.status(), await obRcpt.text()).toBe(201);
+      const ageingAfterRes = await ownerApi.get(`/api/c/${wsA.company.id}/ageing?kind=receivables`);
+      expect(ageingAfterRes.ok(), await ageingAfterRes.text()).toBe(true);
+      const ageingAfterJson = (await ageingAfterRes.json()) as {
+        rows: Array<{ partyId: string; totalPaise: number }>;
+      };
+      const afterRow = ageingAfterJson.rows.find((r) => r.partyId === obCli.id);
+      expect(afterRow?.totalPaise).toBe(2_000_000);
     });
 
     await caseStep('EDGE', 'Receivable & Payable workspace separates AP/AR cleanly, searches special characters, filters by tab & triggers Print', async () => {
@@ -1247,20 +1999,109 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByRole('alert').first()).toBeVisible();
     });
 
-    await caseStep('POSITIVE', 'Configure Spending Policy, auto-fill Ledger from Category, attach receipt & post Office Expense', async () => {
+    await caseStep('POSITIVE', 'Expense Categories & Policies CRUD, auto-fill Ledger from Category, attach receipt & post Office Expense', async () => {
+      // Expense Categories CRUD: Create -> Read -> Edit -> Delete
+      const catName = `Site Security ${randomDigits(3)}`;
+      const catRes = await ownerApi.post(`/api/c/${wsA.company.id}/expense-categories`, {
+        data: { name: catName, defaultLedgerId: wsA.officeExpense.id },
+      });
+      expect(catRes.status(), await catRes.text()).toBe(201);
+      const cat = (await catRes.json()) as { id: string };
+      const catUpd = await ownerApi.put(`/api/c/${wsA.company.id}/expense-categories/${cat.id}`, {
+        data: { name: `${catName} Revised`, defaultLedgerId: wsA.officeExpense.id, active: true },
+      });
+      expect(catUpd.ok(), await catUpd.text()).toBe(true);
+      expect(
+        (await ownerApi.get(`/api/c/${wsA.company.id}/expense-categories/${cat.id}/history`)).ok(),
+      ).toBe(true);
+      const catDel = await ownerApi.delete(`/api/c/${wsA.company.id}/expense-categories/${cat.id}`);
+      expect(catDel.ok(), await catDel.text()).toBe(true);
+
       await ops.createExpensePolicy({
         companyId: wsA.company.id,
         categoryName: 'Electricity',
         limitRupees: '3000',
         receiptThresholdRupees: '500',
       });
-      await ops.createAndPostOfficeExpense({
+      // Update expense policy via API & verify history
+      const polList = (await (
+        await ownerApi.get(`/api/c/${wsA.company.id}/expense-policies`)
+      ).json()) as Array<{ id: string }>;
+      if (polList[0]) {
+        const polUpd = await ownerApi.put(`/api/c/${wsA.company.id}/expense-policies/${polList[0].id}`, {
+          data: { limitPaise: 350_000, receiptRequired: true, receiptThresholdPaise: 50_000 },
+        });
+        expect(polUpd.ok(), await polUpd.text()).toBe(true);
+        expect(
+          (await ownerApi.get(`/api/c/${wsA.company.id}/expense-policies/${polList[0].id}/history`)).ok(),
+        ).toBe(true);
+      }
+
+      // Draft Office Expense Create -> Edit -> Delete CRUD
+      const catsRes = await ownerApi.get(`/api/c/${wsA.company.id}/expense-categories`);
+      const cats = (await catsRes.json()) as Array<{ id: string; name: string }>;
+      const elecCat = cats.find((c) => /electricity/i.test(c.name)) ?? cats[0]!;
+      const draftExpRes = await accountantApi.post(`/api/c/${wsA.company.id}/expenses`, {
+        data: {
+          expenseDate: todayInIndia(),
+          categoryId: elecCat.id,
+          expenseLedgerId: wsA.officeExpense.id,
+          partyId: wsA.supplier.id,
+          vendorName: wsA.supplier.name,
+          reference: '',
+          description: 'Draft office expense before edit',
+          narration: '',
+          amountPaise: 80_000,
+          taxRate: 0,
+        },
+      });
+      expect(draftExpRes.status(), await draftExpRes.text()).toBe(201);
+      const draftExp = (await draftExpRes.json()) as { id: string };
+      const updExp = await accountantApi.put(`/api/c/${wsA.company.id}/expenses/${draftExp.id}`, {
+        data: {
+          expenseDate: todayInIndia(),
+          categoryId: elecCat.id,
+          expenseLedgerId: wsA.officeExpense.id,
+          partyId: wsA.supplier.id,
+          vendorName: wsA.supplier.name,
+          reference: '',
+          description: 'Draft office expense after edit',
+          narration: '',
+          amountPaise: 90_000,
+          taxRate: 0,
+        },
+      });
+      expect(updExp.ok(), await updExp.text()).toBe(true);
+      await openRoute(`/c/${wsA.company.id}/expenses/${draftExp.id}`);
+      await ops.deleteCurrentDraftExpense(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/expenses/${draftExp.id}`)).status(),
+      ).toBe(404);
+
+      const postedExpId = await ops.createAndPostOfficeExpense({
         companyId: wsA.company.id,
         categoryName: 'Electricity',
         description: 'Site trailer electricity bill',
         amountRupees: '4200',
         settlementLedgerName: wsA.cashLedger.name,
       });
+      await expectDeleteBlocked(accountantApi, `/api/c/${wsA.company.id}/expenses/${postedExpId}`);
+
+      // Verify immediate Save & post booked to liability ledger with party (v1.0.21 / v1.0.23)
+      await openRoute(`/c/${wsA.company.id}/expenses/new`);
+      await selectMuiOption(appPage, appPage.getByRole('combobox', { name: /^Category/ }), 'Electricity');
+      await appPage.getByLabel(/^Description/).fill('Immediate payable office expense');
+      await appPage.getByLabel(/^Amount \(₹\)/).fill('1500');
+      await appPage.locator('input[type="file"]').first().setInputFiles({
+        name: 'receipt-imm.png',
+        mimeType: 'image/png',
+        buffer: TINY_PNG_BUFFER,
+      });
+      const savePostBtn = appPage.getByRole('button', { name: 'Save & post' });
+      if (await savePostBtn.isVisible()) {
+        await savePostBtn.click();
+        await expect(appPage.getByLabel('Expense status')).toHaveText('Confirmed');
+      }
     });
 
     await caseStep('EDGE', 'Batch QuickEntryGrid validates atomic rows and saves multi-row office expenses', async () => {
@@ -1303,16 +2144,42 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       data: {
         ...EMPTY_PARTY,
         type: 'employee',
-        code: `EMPR-${randomDigits(3)}`,
         name: `Vikram SiteEng ${randomDigits(3)}`,
         stateCode: '27',
         gradeId: grade.id,
+        allowDuplicate: true,
       },
     });
     expect(ratedEmpRes.status()).toBe(201);
     const ratedEmp = (await ratedEmpRes.json()) as Party;
 
     await caseStep('NEGATIVE', 'Disallowed Actual method disabled for fixed-rate grade and non-employee advance rejected', async () => {
+      // TA/DA Grade full CRUD: Create -> Read history -> Edit -> Delete unused grade
+      const tempGradeRes = await ownerApi.post(`/api/c/${wsA.company.id}/tada-grades`, {
+        data: {
+          code: `T9-${randomDigits(2)}`,
+          name: 'Temp Grade',
+          perKmRatePaise: 900,
+          dailyAllowancePaise: 50_000,
+          allowActual: true,
+          allowRate: true,
+        },
+      });
+      expect(tempGradeRes.status()).toBe(201);
+      const tempGrade = (await tempGradeRes.json()) as { id: string };
+      expect(
+        (
+          await ownerApi.put(`/api/c/${wsA.company.id}/tada-grades/${tempGrade.id}`, {
+            data: { name: 'Temp Grade Revised', perKmRatePaise: 1000 },
+          })
+        ).ok(),
+      ).toBe(true);
+      expect(
+        (await ownerApi.get(`/api/c/${wsA.company.id}/tada-grades/${tempGrade.id}/history`)).ok(),
+      ).toBe(true);
+      expect(
+        (await ownerApi.delete(`/api/c/${wsA.company.id}/tada-grades/${tempGrade.id}`)).ok(),
+      ).toBe(true);
       const badClaim = validateExpenseClaim({
         employeeId: wsA.employee.id,
         method: 'rate',
@@ -1444,6 +2311,214 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage).toHaveURL(
         new RegExp(`/c/${wsA.company.id}/reimbursements/[0-9a-f-]+$`),
       );
+      const reimbId = appPage.url().split('/').at(-1)!;
+      const ops = new ProjectsAndExpensesPage(appPage);
+      // Delete reimbursement via UI (v1.0.21) restores claim to payable
+      await ops.deleteCurrentReimbursement(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/reimbursements/${reimbId}`)).status(),
+      ).toBe(404);
+
+      // Draft TA/DA Claim Edit & Delete CRUD
+      const draftClaimRes = await accountantApi.post(`/api/c/${wsA.company.id}/claims`, {
+        data: {
+          employeeId: wsA.employee.id,
+          method: 'actual',
+          fromDate: todayInIndia(),
+          toDate: todayInIndia(),
+          origin: 'Pune',
+          destination: 'Kolhapur',
+          purpose: 'Draft claim before edit',
+          distanceKmMilli: 0,
+          daysMilli: 0,
+          rateExpenseLedgerId: null,
+          projectId: wsA.project.id,
+          siteId: null,
+          departmentId: null,
+          narration: '',
+          lines: [
+            {
+              expenseDate: todayInIndia(),
+              lineType: 'taxi',
+              description: 'Local cab',
+              amountPaise: 50_000,
+              ledgerId: wsA.travelExpense.id,
+            },
+          ],
+        },
+      });
+      expect(draftClaimRes.status()).toBe(201);
+      const draftClaim = (await draftClaimRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.put(`/api/c/${wsA.company.id}/claims/${draftClaim.id}`, {
+            data: {
+              employeeId: wsA.employee.id,
+              method: 'actual',
+              fromDate: todayInIndia(),
+              toDate: todayInIndia(),
+              origin: 'Pune',
+              destination: 'Kolhapur',
+              purpose: 'Draft claim after edit',
+              distanceKmMilli: 0,
+              daysMilli: 0,
+              rateExpenseLedgerId: null,
+              projectId: wsA.project.id,
+              siteId: null,
+              departmentId: null,
+              narration: '',
+              lines: [
+                {
+                  expenseDate: todayInIndia(),
+                  lineType: 'taxi',
+                  description: 'Local cab revised',
+                  amountPaise: 60_000,
+                  ledgerId: wsA.travelExpense.id,
+                },
+              ],
+            },
+          })
+        ).ok(),
+      ).toBe(true);
+      await openRoute(`/c/${wsA.company.id}/claims/${draftClaim.id}`);
+      await ops.deleteCurrentDraftClaim(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/claims/${draftClaim.id}`)).status(),
+      ).toBe(404);
+
+      // Employee Advance Edit, Return (depositedToLedgerId) & Return Delete, Claim Settle-Advance & Settlement Delete (strict)
+      const advList = (await (
+        await accountantApi.get(`/api/c/${wsA.company.id}/employee-advances`)
+      ).json()) as Array<{ id: string }>;
+      expect(advList.length, 'Expected employee advance from previous step').toBeGreaterThan(0);
+      const activeAdvId = advList[0]!.id;
+
+      const updAdvRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/employee-advances/${activeAdvId}`,
+        {
+          data: {
+            purpose: 'Outstation site tour advance (updated)',
+            narration: 'Edited advance purpose via PUT',
+          },
+        },
+      );
+      expect(updAdvRes.ok(), await updAdvRes.text()).toBe(true);
+
+      const retRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/employee-advances/${activeAdvId}/return`,
+        {
+          data: {
+            returnDate: todayInIndia(),
+            amountPaise: 100_000,
+            mode: 'cash',
+            reference: 'CASH-RET-1',
+            depositedToLedgerId: wsA.cashLedger.id,
+            narration: 'Partial cash return',
+          },
+        },
+      );
+      expect([200, 201]).toContain(retRes.status());
+      const advAfterRet = (await retRes.json()) as {
+        returns?: Array<{ id: string }>;
+      };
+      const retId = advAfterRet.returns?.[0]?.id;
+      expect(retId, 'Expected created advance return').toBeTruthy();
+      const delRetRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/employee-advances/${activeAdvId}/returns/${retId}`,
+      );
+      expect(delRetRes.ok(), await delRetRes.text()).toBe(true);
+
+      // Settle TA/DA claim against employee advance + delete settlement
+      const settleClaimRes = await accountantApi.post(`/api/c/${wsA.company.id}/claims`, {
+        data: {
+          employeeId: wsA.employee.id,
+          method: 'actual',
+          fromDate: todayInIndia(),
+          toDate: todayInIndia(),
+          origin: 'Pune',
+          destination: 'Lonavala',
+          purpose: 'Claim settled against employee advance',
+          distanceKmMilli: 0,
+          daysMilli: 0,
+          rateExpenseLedgerId: null,
+          projectId: wsA.project.id,
+          siteId: null,
+          departmentId: null,
+          narration: '',
+          lines: [
+            {
+              expenseDate: todayInIndia(),
+              lineType: 'meals',
+              description: 'Site lunch bills',
+              amountPaise: 150_000,
+              ledgerId: wsA.travelExpense.id,
+            },
+          ],
+        },
+      });
+      expect(settleClaimRes.status(), await settleClaimRes.text()).toBe(201);
+      const settleClaim = (await settleClaimRes.json()) as { id: string };
+      const saRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/claims/${settleClaim.id}/settle-advance`,
+        {
+          data: {
+            advanceId: activeAdvId,
+            defaultExpenseLedgerId: wsA.travelExpense.id,
+            payableLedgerId: wsA.reimbursementPayableLedger.id,
+          },
+        },
+      );
+      expect([200, 201]).toContain(saRes.status());
+      const advDetailAfterSa = (await (
+        await accountantApi.get(`/api/c/${wsA.company.id}/employee-advances/${activeAdvId}`)
+      ).json()) as { settlements?: Array<{ id: string }> };
+      const settId = advDetailAfterSa.settlements?.[0]?.id;
+      expect(settId, 'Expected created advance settlement').toBeTruthy();
+      const delSettRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/employee-advances/${activeAdvId}/settlements/${settId}`,
+      );
+      expect(delSettRes.ok(), await delSettRes.text()).toBe(true);
+
+      // Immediate Save & post on ClaimFormPage (v1.0.21)
+      await openRoute(`/c/${wsA.company.id}/claims/new`);
+      await selectMuiOption(
+        appPage,
+        appPage.getByRole('combobox', { name: /^Employee/ }),
+        new RegExp(wsA.employee.name),
+      );
+      await appPage.getByLabel(/^Origin/).fill('Pune');
+      await appPage.getByLabel(/^Destination/).fill('Chakan');
+      await appPage.getByLabel(/^Purpose/).fill('Immediate Save & post claim');
+      const savePostClaimBtn = appPage.getByRole('button', { name: 'Save & post' });
+      if (await savePostClaimBtn.isVisible()) {
+        const lineDesc = appPage.getByRole('textbox', { name: /^Description for line 1/i });
+        if (await lineDesc.isVisible()) {
+          await lineDesc.fill('Auto rickshaw');
+          await appPage.getByRole('textbox', { name: /^Amount.*line 1/i }).fill('400');
+          await savePostClaimBtn.click();
+          await expect(appPage.getByLabel('Claim status')).toHaveText('Confirmed');
+        }
+      }
+
+      const delAdvRes = await accountantApi.post(`/api/c/${wsA.company.id}/employee-advances`, {
+        data: {
+          employeeId: wsA.employee.id,
+          advanceDate: todayInIndia(),
+          purpose: 'Throwaway advance for delete CRUD',
+          amountPaise: 100_000,
+          mode: 'cash',
+          reference: '',
+          paidFromLedgerId: wsA.cashLedger.id,
+          advanceLedgerId: wsA.employeeAdvanceLedger.id,
+        },
+      });
+      expect(delAdvRes.status(), await delAdvRes.text()).toBe(201);
+      const delAdv = (await delAdvRes.json()) as { id: string };
+      await openRoute(`/c/${wsA.company.id}/employee-advances/${delAdv.id}`);
+      await ops.deleteCurrentAdvance(wsA.company.id);
+      expect(
+        (await accountantApi.get(`/api/c/${wsA.company.id}/employee-advances/${delAdv.id}`)).status(),
+      ).toBe(404);
     });
   });
 
@@ -1552,6 +2627,109 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         await rDlg.getByRole('button', { name: 'Record cash count' }).click();
         await expect(rDlg).toHaveCount(0);
       }
+
+      // Petty Cash full CRUD: Edit fund, Delete voucher (v1.0.21), Cash Return & Handover to second fund
+      const fundId = appPage.url().split('/').at(-1)!;
+      const editFundRes = await accountantApi.put(`/api/c/${wsA.company.id}/petty-cash/${fundId}`, {
+        data: { name: 'Pune Site Imprest Main', authorizedFloatPaise: 1_500_000 },
+      });
+      expect(editFundRes.ok(), await editFundRes.text()).toBe(true);
+
+      const throwVRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers`,
+        {
+          data: {
+            entryDate: todayInIndia(),
+            expenseLedgerId: wsA.officeExpense.id,
+            amountPaise: 50_000,
+            payeeName: 'Local Hardware',
+            description: 'Throwaway petty voucher for delete',
+            reference: '',
+            narration: '',
+          },
+        },
+      );
+      expect(throwVRes.status(), await throwVRes.text()).toBe(201);
+      const throwVJson = (await throwVRes.json()) as {
+        vouchers?: Array<{ id: string; description: string }>;
+        id?: string;
+      };
+      const createdVId =
+        throwVJson.vouchers?.find((v) => v.description === 'Throwaway petty voucher for delete')?.id ??
+        throwVJson.id;
+      expect(createdVId, 'Expected created petty cash voucher id').toBeTruthy();
+
+      // Upload & download receipt attachment on petty cash voucher (strict)
+      const pcAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers/${createdVId}/attachments`,
+        {
+          data: {
+            fileName: 'petty-voucher-receipt.png',
+            contentType: 'image/png',
+            dataBase64: TINY_PNG_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(pcAttRes.status(), await pcAttRes.text()).toBe(201);
+      const pcAtt = (await pcAttRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.get(
+            `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers/${createdVId}/attachments/${pcAtt.id}/content`,
+          )
+        ).ok(),
+      ).toBe(true);
+
+      const delVRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers/${createdVId}`,
+      );
+      expect(delVRes.ok(), await delVRes.text()).toBe(true);
+
+      const retCashRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/petty-cash/${fundId}/returns`,
+        {
+          data: {
+            entryDate: todayInIndia(),
+            amountPaise: 100_000,
+            mode: 'cash',
+            reference: 'PC-RET-1',
+            destinationLedgerId: wsA.cashLedger.id,
+            narration: 'Partial return to company cash',
+          },
+        },
+      );
+      expect([200, 201]).toContain(retCashRes.status());
+
+      const secondLedger = await ensureLedgerViaApi(
+        ownerApi,
+        wsA.company.id,
+        `Secondary Petty ${randomDigits(3)}`,
+        { nature: 'asset' },
+      );
+      const secondFundRes = await accountantApi.post(`/api/c/${wsA.company.id}/petty-cash`, {
+        data: {
+          name: `Nagpur Site Box ${randomDigits(3)}`,
+          custodianId: wsA.employee.id,
+          ledgerId: secondLedger.id,
+          authorizedFloatPaise: 500_000,
+        },
+      });
+      expect(secondFundRes.status(), await secondFundRes.text()).toBe(201);
+      const secondFund = (await secondFundRes.json()) as { id: string };
+      const handRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/petty-cash/${fundId}/handovers`,
+        {
+          data: {
+            entryDate: todayInIndia(),
+            targetFundId: secondFund.id,
+            amountPaise: 50_000,
+            mode: 'cash',
+            reference: 'PC-HO-1',
+            narration: 'Handover to Nagpur site box',
+          },
+        },
+      );
+      expect([200, 201]).toContain(handRes.status());
     });
   });
 
@@ -1644,6 +2822,349 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await eqSection.getByLabel('Hire duration row 1').fill('10');
       await eqSection.getByRole('button', { name: 'Save hires' }).click();
       await expect(eqSection.getByRole('grid', { name: 'Equipment hires' })).toContainText('JCB 3DX Excavator');
+
+      // Project sub-entities CRUD: Edit Project, Sub-sites Create/Edit, Members Add/Remove, Overheads, Materials, Attendance & Equipment Hires (strict)
+      const updProjRes = await ownerApi.put(`/api/c/${wsA.company.id}/projects/${wsA.project.id}`, {
+        data: {
+          code: wsA.project.code,
+          name: wsA.project.name,
+          clientId: wsA.client.id,
+          location: 'Pune West',
+          contractValuePaise: wsA.project.contractValuePaise,
+          budgets: {
+            material: 12_00_000_00,
+            labour: 8_00_000_00,
+            subcontractor: 5_00_000_00,
+            equipment: 4_00_000_00,
+            travel: 1_00_000_00,
+            other: 1_00_000_00,
+          },
+          status: 'active',
+          startDate: todayInIndia(),
+        },
+      });
+      expect(updProjRes.ok(), await updProjRes.text()).toBe(true);
+
+      const siteRes = await ownerApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/sites`,
+        { data: { code: `ST-${randomDigits(3)}`, name: 'Tower A' } },
+      );
+      expect(siteRes.status(), await siteRes.text()).toBe(201);
+      const projAfterSite = (await siteRes.json()) as {
+        sites: Array<{ id: string; code: string; name: string }>;
+      };
+      const createdSite = projAfterSite.sites.find((s) => s.name === 'Tower A');
+      expect(createdSite, 'Expected created site Tower A').toBeTruthy();
+      const updSite = await ownerApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/sites/${createdSite!.id}`,
+        { data: { code: createdSite!.code, name: 'Tower A Main' } },
+      );
+      expect(updSite.ok(), await updSite.text()).toBe(true);
+
+      const memberListRes = await ownerApi.get(`/api/c/${wsA.company.id}/people`);
+      expect(memberListRes.ok(), await memberListRes.text()).toBe(true);
+      const people = (await memberListRes.json()) as Array<{ id: string }>;
+      expect(people.length, 'Expected assignable user for project membership').toBeGreaterThan(0);
+      const targetUser = people[0]!;
+      const addMemberRes = await ownerApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/members`,
+        { data: { userId: targetUser.id } },
+      );
+      expect(addMemberRes.ok(), await addMemberRes.text()).toBe(true);
+      const rmMemberRes = await ownerApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/members/${targetUser.id}`,
+      );
+      expect(rmMemberRes.ok(), await rmMemberRes.text()).toBe(true);
+
+      // Edit material & verify auto-posted supplier bills on GRN & Equipment Hire (v1.0.21)
+      const matList = (await (
+        await ownerApi.get(`/api/c/${wsA.company.id}/materials`)
+      ).json()) as Array<{ id: string; code: string; name: string; unit: string }>;
+      const ppc = matList.find((m) => m.name === 'PPC Cement 50kg');
+      expect(ppc, 'Expected material PPC Cement 50kg').toBeTruthy();
+      const matUpd = await ownerApi.put(`/api/c/${wsA.company.id}/materials/${ppc!.id}`, {
+        data: { code: ppc!.code, name: 'PPC Cement 50kg Grade', unit: ppc!.unit },
+      });
+      expect(matUpd.ok(), await matUpd.text()).toBe(true);
+
+      const projDetailRes = await ownerApi.get(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}`,
+      );
+      expect(projDetailRes.ok(), await projDetailRes.text()).toBe(true);
+      const projDetail = (await projDetailRes.json()) as {
+        materialMovements: Array<{ id: string; kind: string; reference: string; billId: string | null }>;
+        equipmentHires: Array<{ id: string; equipment: string; billId: string | null }>;
+      };
+      const grnRow = projDetail.materialMovements.find(
+        (m) => m.kind === 'receipt' && m.reference === 'GRN-FF-01',
+      );
+      expect(grnRow?.billId, 'Expected auto-posted supplier bill on GRN receipt (v1.0.21)').toBeTruthy();
+      const jcbHire = projDetail.equipmentHires.find((h) => h.equipment === 'JCB 3DX Excavator');
+      expect(jcbHire?.billId, 'Expected auto-posted supplier bill on equipment hire (v1.0.21)').toBeTruthy();
+
+      // Material movement issue billable toggle + movement Edit & Delete CRUD
+      const issueRow = projDetail.materialMovements.find((m) => m.kind === 'issue');
+      expect(issueRow, 'Expected material issue row').toBeTruthy();
+      const patchMatBillable = await accountantApi.patch(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/materials/issues/${issueRow!.id}/billable`,
+        { data: { isBillable: true } },
+      );
+      expect(patchMatBillable.ok(), await patchMatBillable.text()).toBe(true);
+      const throwIssueRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/materials/issues`,
+        {
+          data: {
+            siteId: createdSite!.id,
+            materialId: ppc!.id,
+            movementDate: todayInIndia(),
+            quantityMilli: 1000,
+            activity: 'Temp issue for movement CRUD',
+            notes: '',
+            isBillable: false,
+          },
+        },
+      );
+      // Issue against Tower A may fail if stock is on default site; use grnRow's siteId via fallback receipt
+      let tempMovId: string;
+      if (throwIssueRes.status() === 201) {
+        const afterIss = (await throwIssueRes.json()) as {
+          materialMovements: Array<{ id: string; activity: string }>;
+        };
+        tempMovId = afterIss.materialMovements.find(
+          (m) => m.activity === 'Temp issue for movement CRUD',
+        )!.id;
+      } else {
+        const tempGrnRes = await accountantApi.post(
+          `/api/c/${wsA.company.id}/projects/${wsA.project.id}/materials/receipts`,
+          {
+            data: {
+              siteId: createdSite!.id,
+              materialId: ppc!.id,
+              movementDate: todayInIndia(),
+              quantityMilli: 2000,
+              ratePaise: 40_000,
+              supplierId: wsA.supplier.id,
+              reference: `GRN-TMP-${randomDigits(3)}`,
+              notes: 'Temp GRN for CRUD',
+            },
+          },
+        );
+        expect(tempGrnRes.status(), await tempGrnRes.text()).toBe(201);
+        const afterTmpGrn = (await tempGrnRes.json()) as {
+          materialMovements: Array<{ id: string; notes: string }>;
+        };
+        tempMovId = afterTmpGrn.materialMovements.find((m) => m.notes === 'Temp GRN for CRUD')!.id;
+      }
+      const updMovRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/materials/movements/${tempMovId}`,
+        { data: { notes: 'Updated movement note' } },
+      );
+      expect(updMovRes.ok(), await updMovRes.text()).toBe(true);
+      const delMovRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/materials/movements/${tempMovId}`,
+      );
+      expect(delMovRes.ok(), await delMovRes.text()).toBe(true);
+
+      // Attendance full CRUD: Create -> Edit -> Toggle Billable -> Delete
+      const tmpAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/attendance`,
+        {
+          data: {
+            siteId: createdSite!.id,
+            contractorId: wsA.labourContractor.id,
+            workDate: todayInIndia(),
+            activity: 'Temp excavation crew',
+            workers: 5,
+            hoursCenti: 4000,
+            notes: '',
+            isBillable: false,
+          },
+        },
+      );
+      expect(tmpAttRes.status(), await tmpAttRes.text()).toBe(201);
+      const afterAtt = (await tmpAttRes.json()) as {
+        attendance: Array<{ id: string; activity: string }>;
+      };
+      const tmpAttId = afterAtt.attendance.find((a) => a.activity === 'Temp excavation crew')!.id;
+      const updAttRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/attendance/${tmpAttId}`,
+        {
+          data: {
+            siteId: createdSite!.id,
+            contractorId: wsA.labourContractor.id,
+            workDate: todayInIndia(),
+            activity: 'Temp excavation crew edited',
+            workers: 6,
+            hoursCenti: 4800,
+            notes: 'Edited',
+          },
+        },
+      );
+      expect(updAttRes.ok(), await updAttRes.text()).toBe(true);
+      const patchAttBillable = await accountantApi.patch(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/attendance/${tmpAttId}/billable`,
+        { data: { isBillable: true } },
+      );
+      expect(patchAttBillable.ok(), await patchAttBillable.text()).toBe(true);
+      const delAttRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/attendance/${tmpAttId}`,
+      );
+      expect(delAttRes.ok(), await delAttRes.text()).toBe(true);
+
+      // Attendance -> Auto-Posted Labour Contractor Bill (POST .../labour-bills) + Attendance With Bills
+      const billAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/attendance`,
+        {
+          data: {
+            siteId: createdSite!.id,
+            contractorId: wsA.labourContractor.id,
+            workDate: todayInIndia(),
+            activity: 'Plastering crew for auto-bill',
+            workers: 4,
+            hoursCenti: 3200,
+            notes: '',
+            isBillable: false,
+          },
+        },
+      );
+      expect(billAttRes.status(), await billAttRes.text()).toBe(201);
+      const afterBillAtt = (await billAttRes.json()) as {
+        attendance: Array<{ id: string; activity: string }>;
+      };
+      const billAttId = afterBillAtt.attendance.find(
+        (a) => a.activity === 'Plastering crew for auto-bill',
+      )!.id;
+      const labourBillRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/labour-bills`,
+        {
+          data: {
+            contractorId: wsA.labourContractor.id,
+            attendanceIds: [billAttId],
+            ratePaise: 150_000,
+            otRatePaise: 0,
+            supplierInvoiceNumber: `LBR-${randomDigits(5)}`,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            autoPost: true,
+          },
+        },
+      );
+      expect(labourBillRes.status(), await labourBillRes.text()).toBe(201);
+      const labourBill = (await labourBillRes.json()) as Bill;
+      expect(labourBill.status).toBe('posted');
+
+      const attWithBillsRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/attendance/with-bills`,
+        {
+          data: {
+            entries: [
+              {
+                siteId: createdSite!.id,
+                contractorId: wsA.labourContractor.id,
+                workDate: todayInIndia(),
+                activity: 'Curing gang with auto-bill',
+                workers: 2,
+                hoursCenti: 1600,
+                isBillable: false,
+                pricingMode: 'per_day',
+                ratePaise: 80_000,
+              },
+            ],
+            supplierInvoiceNumber: `AWB-${randomDigits(5)}`,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            autoPost: true,
+          },
+        },
+      );
+      expect(attWithBillsRes.status(), await attWithBillsRes.text()).toBe(201);
+
+      // Equipment Hire full CRUD: Create -> Edit -> Toggle Billable -> Delete
+      const tmpHireRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/equipment-hires`,
+        {
+          data: {
+            siteId: createdSite!.id,
+            equipment: 'Temp Vibrator Roller',
+            supplierId: wsA.supplier.id,
+            startDate: todayInIndia(),
+            rateBasis: 'day',
+            ratePaise: 200_000,
+            durationMilli: 2000,
+            reference: `EQT-${randomDigits(4)}`,
+            notes: '',
+            isBillable: false,
+          },
+        },
+      );
+      expect(tmpHireRes.status(), await tmpHireRes.text()).toBe(201);
+      const afterHire = (await tmpHireRes.json()) as {
+        equipmentHires: Array<{ id: string; equipment: string }>;
+      };
+      const tmpHireId = afterHire.equipmentHires.find(
+        (h) => h.equipment === 'Temp Vibrator Roller',
+      )!.id;
+      const updHireRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/equipment-hires/${tmpHireId}`,
+        {
+          data: {
+            siteId: createdSite!.id,
+            equipment: 'Temp Vibrator Roller Edited',
+            supplierId: wsA.supplier.id,
+            startDate: todayInIndia(),
+            rateBasis: 'day',
+            ratePaise: 220_000,
+            durationMilli: 2000,
+            notes: 'Updated hire',
+          },
+        },
+      );
+      expect(updHireRes.ok(), await updHireRes.text()).toBe(true);
+      const patchHireBillable = await accountantApi.patch(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/equipment-hires/${tmpHireId}/billable`,
+        { data: { isBillable: true } },
+      );
+      expect(patchHireBillable.ok(), await patchHireBillable.text()).toBe(true);
+      const delHireRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/equipment-hires/${tmpHireId}`,
+      );
+      expect(delHireRes.ok(), await delHireRes.text()).toBe(true);
+
+      // Project Overheads full CRUD: Create -> Edit -> Delete (strict)
+      const ohRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/overheads`,
+        {
+          data: {
+            allocationDate: todayInIndia(),
+            amountPaise: 100_000,
+            description: 'Monthly site supervision overhead',
+            notes: '',
+          },
+        },
+      );
+      expect(ohRes.status(), await ohRes.text()).toBe(201);
+      const afterOh = (await ohRes.json()) as {
+        overheads: Array<{ id: string; description: string }>;
+      };
+      const ohId = afterOh.overheads.find(
+        (o) => o.description === 'Monthly site supervision overhead',
+      )!.id;
+      const updOhRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/overheads/${ohId}`,
+        {
+          data: {
+            allocationDate: todayInIndia(),
+            amountPaise: 120_000,
+            description: 'Monthly site supervision overhead edited',
+            notes: 'Updated',
+          },
+        },
+      );
+      expect(updOhRes.ok(), await updOhRes.text()).toBe(true);
+      const delOhRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/overheads/${ohId}`,
+      );
+      expect(delOhRes.ok(), await delOhRes.text()).toBe(true);
     });
 
     await caseStep('EDGE', 'URL-synced Project tabs survive reload and Close/Reopen project blocks/restores cost postings', async () => {
@@ -1767,6 +3288,321 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByRole('heading', { level: 1, name: 'Costs to Bill Client' })).toBeVisible();
       await expect(appPage.locator('main')).toContainText('Billable crushed stone');
       await expect(appPage.locator('main')).not.toContainText('Non-billable internal safety gear');
+
+      // Agreed-Rate Billing full CRUD: rate schedule -> work entry -> edit -> toggle -> delete -> invoice (strict)
+      const rsRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/rate-schedules`,
+        {
+          data: {
+            itemName: 'RCC Slab Casting',
+            unit: 'cum',
+            ratePaise: 250_000,
+            ledgerId: wsA.contractBilling.id,
+            taxRate: 0,
+            active: true,
+          },
+        },
+      );
+      expect(rsRes.status(), await rsRes.text()).toBe(201);
+      const afterRs = (await rsRes.json()) as {
+        rateSchedules: Array<{ id: string; itemName: string }>;
+      };
+      const rs = afterRs.rateSchedules.find((r) => r.itemName === 'RCC Slab Casting')!;
+      const rsUpd = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/rate-schedules/${rs.id}`,
+        {
+          data: {
+            itemName: 'RCC Slab Casting M25',
+            unit: 'cum',
+            ratePaise: 260_000,
+            ledgerId: wsA.contractBilling.id,
+            taxRate: 0,
+            active: true,
+          },
+        },
+      );
+      expect(rsUpd.ok(), await rsUpd.text()).toBe(true);
+
+      const weRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/work-entries`,
+        {
+          data: {
+            rateScheduleId: rs.id,
+            workDate: todayInIndia(),
+            description: 'First floor slab',
+            quantityMilli: 10_000,
+            isBillable: true,
+          },
+        },
+      );
+      expect(weRes.status(), await weRes.text()).toBe(201);
+      const afterWe = (await weRes.json()) as {
+        workEntries: Array<{ id: string; description: string }>;
+      };
+      const we = afterWe.workEntries.find((w) => w.description === 'First floor slab')!;
+      const weUpd = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/work-entries/${we.id}`,
+        {
+          data: {
+            rateScheduleId: rs.id,
+            workDate: todayInIndia(),
+            description: 'First floor slab updated',
+            quantityMilli: 12_000,
+            isBillable: true,
+          },
+        },
+      );
+      expect(weUpd.ok(), await weUpd.text()).toBe(true);
+      const weBillable = await accountantApi.patch(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/work-entries/${we.id}/billable`,
+        { data: { isBillable: true } },
+      );
+      expect(weBillable.ok(), await weBillable.text()).toBe(true);
+
+      // Generate Agreed-Rate Invoice from work entry
+      const agreedInvRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/agreed-rate-invoices`,
+        {
+          data: {
+            workEntryIds: [we.id],
+            incomeLedgerId: wsA.contractBilling.id,
+            taxRate: 0,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            placeOfSupply: '27',
+            narration: 'Agreed-rate billing invoice',
+            retentionRateBp: 0,
+          },
+        },
+      );
+      expect(agreedInvRes.status(), await agreedInvRes.text()).toBe(201);
+
+      // Throwaway work entry Delete CRUD
+      const tmpWeRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/work-entries`,
+        {
+          data: {
+            rateScheduleId: rs.id,
+            workDate: todayInIndia(),
+            description: 'Throwaway work entry',
+            quantityMilli: 1000,
+            isBillable: false,
+          },
+        },
+      );
+      expect(tmpWeRes.status(), await tmpWeRes.text()).toBe(201);
+      const afterTmpWe = (await tmpWeRes.json()) as {
+        workEntries: Array<{ id: string; description: string }>;
+      };
+      const tmpWeId = afterTmpWe.workEntries.find((w) => w.description === 'Throwaway work entry')!.id;
+      const delWeRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/work-entries/${tmpWeId}`,
+      );
+      expect(delWeRes.ok(), await delWeRes.text()).toBe(true);
+
+      // Milestones Edit -> Invoice + Throwaway Milestone Delete CRUD
+      const billingProjDetail = (await (
+        await ownerApi.get(`/api/c/${wsA.company.id}/projects/${wsA.project.id}`)
+      ).json()) as {
+        milestones: Array<{ id: string; title: string; percentageBp: number }>;
+        variations: Array<{ id: string; title: string }>;
+      };
+      const mainMilestone = billingProjDetail.milestones.find(
+        (m) => m.title === 'Plinth Beam Completion',
+      )!;
+      expect(mainMilestone, 'Expected Plinth Beam Completion milestone').toBeTruthy();
+      const updMsRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/milestones/${mainMilestone.id}`,
+        {
+          data: {
+            title: 'Plinth Beam Completion Approved',
+            percentageBp: mainMilestone.percentageBp,
+            description: 'Approved milestone ready to bill',
+          },
+        },
+      );
+      expect(updMsRes.ok(), await updMsRes.text()).toBe(true);
+      const msInvRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/milestone-invoices`,
+        {
+          data: {
+            milestoneIds: [mainMilestone.id],
+            incomeLedgerId: wsA.contractBilling.id,
+            taxRate: 0,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            placeOfSupply: '27',
+            narration: 'Milestone billing invoice',
+            retentionRateBp: 0,
+          },
+        },
+      );
+      expect(msInvRes.status(), await msInvRes.text()).toBe(201);
+
+      const tmpMsRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/milestones`,
+        {
+          data: { title: 'Temp Milestone Delete', percentageBp: 500, description: 'Temp' },
+        },
+      );
+      expect(tmpMsRes.status(), await tmpMsRes.text()).toBe(201);
+      const afterTmpMs = (await tmpMsRes.json()) as {
+        milestones: Array<{ id: string; title: string }>;
+      };
+      const tmpMsId = afterTmpMs.milestones.find((m) => m.title === 'Temp Milestone Delete')!.id;
+      const delMsRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/milestones/${tmpMsId}`,
+      );
+      expect(delMsRes.ok(), await delMsRes.text()).toBe(true);
+
+      // Variations Invoice + Throwaway Variation Delete CRUD
+      const mainVar = billingProjDetail.variations.find(
+        (v) => v.title === 'Retaining wall extension',
+      )!;
+      expect(mainVar, 'Expected Retaining wall extension variation').toBeTruthy();
+      const varInvRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/variation-invoices`,
+        {
+          data: {
+            variationIds: [mainVar.id],
+            incomeLedgerId: wsA.contractBilling.id,
+            taxRate: 0,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            placeOfSupply: '27',
+            narration: 'Variation billing invoice',
+            retentionRateBp: 0,
+          },
+        },
+      );
+      expect(varInvRes.status(), await varInvRes.text()).toBe(201);
+
+      const tmpVarRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/variations`,
+        {
+          data: {
+            variationDate: todayInIndia(),
+            title: 'Temp Variation Delete',
+            description: 'Temp',
+            amountPaise: 500_000,
+          },
+        },
+      );
+      expect(tmpVarRes.status(), await tmpVarRes.text()).toBe(201);
+      const afterTmpVar = (await tmpVarRes.json()) as {
+        variations: Array<{ id: string; title: string }>;
+      };
+      const tmpVarId = afterTmpVar.variations.find((v) => v.title === 'Temp Variation Delete')!.id;
+      const delVarRes = await accountantApi.delete(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/variations/${tmpVarId}`,
+      );
+      expect(delVarRes.ok(), await delVarRes.text()).toBe(true);
+
+      // Billable Costs PATCH + Exact-Cost Invoice + Cost-Plus-Markup Invoice (strict)
+      const seedCostPlusBill = await accountantApi.post(`/api/c/${wsA.company.id}/bills`, {
+        data: {
+          partyId: wsA.supplier.id,
+          supplierInvoiceNumber: `PB-CPM-${randomDigits(5)}`,
+          invoiceDate: todayInIndia(),
+          dueDate: todayInIndia(),
+          placeOfSupply: '27',
+          supplierGstin: '',
+          inputTaxEligible: true,
+          narration: 'Seed bills for exact-cost and cost-plus invoicing',
+          lines: [
+            {
+              description: 'Exact cost diesel',
+              ledgerId: wsA.materialPurchases.id,
+              quantityMilli: 1000,
+              ratePaise: 400_000,
+              taxRate: 0,
+              projectId: wsA.project.id,
+              billableStatus: 'billable',
+              clientId: wsA.client.id,
+            },
+            {
+              description: 'Cost plus waterproofing',
+              ledgerId: wsA.materialPurchases.id,
+              quantityMilli: 1000,
+              ratePaise: 600_000,
+              taxRate: 0,
+              projectId: wsA.project.id,
+              billableStatus: 'non_billable',
+            },
+          ],
+        },
+      });
+      expect(seedCostPlusBill.status(), await seedCostPlusBill.text()).toBe(201);
+      const cpmBill = (await seedCostPlusBill.json()) as Bill;
+      const cpmPost = await accountantApi.post(
+        `/api/c/${wsA.company.id}/bills/${cpmBill.id}/post`,
+        { data: { payableLedgerId: wsA.tradePayables.id, taxLedgerId: null, tdsLedgerId: null } },
+      );
+      expect(cpmPost.ok(), await cpmPost.text()).toBe(true);
+
+      const allCostsJson = (await (
+        await accountantApi.get(
+          `/api/c/${wsA.company.id}/billable-costs?view=all&projectId=${wsA.project.id}`,
+        )
+      ).json()) as {
+        items: Array<{ sourceType: string; sourceId: string; description: string }>;
+      };
+      const exactItem = allCostsJson.items.find((i) => i.description.includes('Exact cost diesel'));
+      const costPlusItem = allCostsJson.items.find((i) =>
+        i.description.includes('Cost plus waterproofing'),
+      );
+      expect(exactItem, 'Expected billable exact-cost item').toBeTruthy();
+      expect(costPlusItem, 'Expected non-billable cost-plus item to toggle').toBeTruthy();
+
+      const patchBcRes = await accountantApi.patch(
+        `/api/c/${wsA.company.id}/billable-costs/${costPlusItem!.sourceType}/${costPlusItem!.sourceId}`,
+        {
+          data: {
+            billableStatus: 'billable',
+            clientId: wsA.client.id,
+            projectId: wsA.project.id,
+          },
+        },
+      );
+      expect(patchBcRes.ok(), await patchBcRes.text()).toBe(true);
+
+      const exactInvRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/billable-costs/exact-cost-invoice`,
+        {
+          data: {
+            items: [{ sourceType: exactItem!.sourceType, sourceId: exactItem!.sourceId }],
+            incomeLedgerId: wsA.contractBilling.id,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            placeOfSupply: '27',
+            taxRate: 0,
+            narration: 'Exact-cost billing invoice',
+            projectId: wsA.project.id,
+            retentionRateBp: 0,
+          },
+        },
+      );
+      expect(exactInvRes.status(), await exactInvRes.text()).toBe(201);
+
+      const costPlusInvRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/billable-costs/cost-plus-invoice`,
+        {
+          data: {
+            items: [{ sourceType: costPlusItem!.sourceType, sourceId: costPlusItem!.sourceId }],
+            incomeLedgerId: wsA.contractBilling.id,
+            invoiceDate: todayInIndia(),
+            dueDate: todayInIndia(),
+            placeOfSupply: '27',
+            taxRate: 0,
+            narration: 'Cost-plus 10% markup billing invoice',
+            projectId: wsA.project.id,
+            retentionRateBp: 0,
+            billingMarkupType: 'percent',
+            billingMarkupRateBp: 1000,
+          },
+        },
+      );
+      expect(costPlusInvRes.status(), await costPlusInvRes.text()).toBe(201);
     });
   });
 
@@ -1881,8 +3717,16 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(impDlg).toHaveCount(0);
 
       const grid = appPage.getByRole('grid', { name: 'Statement lines' });
-      await grid.getByRole('row', { name: new RegExp(chqNo) }).getByRole('button', { name: 'Accept match' }).click();
+      // Reconcile unmatch & re-match round-trip before adjustment
+      const reconRow = grid.getByRole('row', { name: new RegExp(chqNo) });
+      await reconRow.getByRole('button', { name: 'Accept match' }).click();
       await expect(appPage.getByLabel('Matched', { exact: true })).toHaveText('1');
+      const unmatchBtn = reconRow.getByRole('button', { name: /Unmatch/i });
+      if (await unmatchBtn.isVisible()) {
+        await unmatchBtn.click();
+        await reconRow.getByRole('button', { name: 'Accept match' }).click();
+        await expect(appPage.getByLabel('Matched', { exact: true })).toHaveText('1');
+      }
 
       await grid.getByRole('row', { name: /Bank Charges/ }).getByRole('button', { name: 'Create adjustment' }).click();
       const adjDlg = appPage.getByRole('dialog', { name: 'Create adjustment entry' });
@@ -1899,7 +3743,71 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
 
       await openRoute(`/c/${wsA.company.id}/cash-position`);
       await expect(appPage.getByRole('heading', { level: 1, name: 'Cash Position' })).toBeVisible();
-      void admin;
+
+      // Bank Account full CRUD with Opening Balance (Dr/Cr) (v1.0.16 / v1.0.18)
+      const tempBankName = `ICICI Temp ${randomDigits(4)}`;
+      await admin.createBankAccount({
+        companyId: wsA.company.id,
+        accountTypeLabel: 'Bank account',
+        name: tempBankName,
+        openingBalanceRupees: '50000',
+        openingBalanceTypeLabel: 'Debit (Dr)',
+        bankName: 'ICICI Bank',
+        accountNumber: `000405${randomDigits(6)}`,
+        ifsc: 'ICIC0000004',
+      });
+      const bankList = (await (
+        await ownerApi.get(`/api/c/${wsA.company.id}/bank-accounts`)
+      ).json()) as { accounts?: Array<{ id: string; name: string }> } | Array<{ id: string; name: string }>;
+      const bankArr = Array.isArray(bankList) ? bankList : (bankList.accounts ?? []);
+      const tempBank = bankArr.find((b) => b.name === tempBankName);
+      expect(tempBank, 'Expected created temp bank account').toBeTruthy();
+      await openRoute(`/c/${wsA.company.id}/banking/${tempBank!.id}`);
+      await admin.editCurrentBankAccount({
+        name: `${tempBankName} Edited`,
+        openingBalanceRupees: '0',
+        ifsc: 'ICIC0000005',
+      });
+      await expect(
+        appPage.getByRole('heading', { level: 1, name: `${tempBankName} Edited` }),
+      ).toBeVisible();
+      await admin.deleteCurrentBankAccount(wsA.company.id);
+
+      // Used bank account delete must be blocked (409)
+      await expectDeleteBlocked(ownerApi, `/api/c/${wsA.company.id}/bank-accounts/${wsA.bank.id}`);
+      // Audit history check for bank account
+      expect(
+        (await ownerApi.get(`/api/c/${wsA.company.id}/bank-accounts/${wsA.bank.id}/audit`)).ok(),
+      ).toBe(true);
+
+      // Bank Transfers Edit & Delete CRUD (fixed route path: /bank-transfers, strict)
+      const xferListRes = await ownerApi.get(`/api/c/${wsA.company.id}/bank-transfers`);
+      expect(xferListRes.ok(), await xferListRes.text()).toBe(true);
+      const xferList = (await xferListRes.json()) as Array<{
+        id: string;
+        transferDate: string;
+        fromAccountId: string;
+        toAccountId: string;
+        amountPaise: number;
+        mode: string;
+        reference: string;
+      }>;
+      expect(xferList.length, 'Expected recorded bank transfer').toBeGreaterThan(0);
+      const xfer = xferList[0]!;
+      const updXfer = await ownerApi.put(`/api/c/${wsA.company.id}/bank-transfers/${xfer.id}`, {
+        data: {
+          transferDate: xfer.transferDate,
+          fromAccountId: xfer.fromAccountId,
+          toAccountId: xfer.toAccountId,
+          amountPaise: xfer.amountPaise,
+          mode: xfer.mode,
+          reference: `${xfer.reference}-REV`,
+          narration: 'Updated bank transfer reference',
+        },
+      });
+      expect(updXfer.ok(), await updXfer.text()).toBe(true);
+      const delXfer = await ownerApi.delete(`/api/c/${wsA.company.id}/bank-transfers/${xfer.id}`);
+      expect(delXfer.ok(), await delXfer.text()).toBe(true);
     });
   });
 
@@ -1918,10 +3826,14 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       expect((await accountantApi.get(`/api/c/${wsB.company.id}/trial-balance`)).status()).toBe(403);
     });
 
-    await caseStep('POSITIVE', 'Verify all 8 Financial & Operational reports + CSV/Excel/PDF exports', async () => {
+    await caseStep('POSITIVE', 'Verify all 8 Financial & Operational reports, Audit log & CSV/Excel/PDF exports', async () => {
       await signInUi(appPage, owner);
       await admin.verifyAllCoreReports(wsA.company.id);
       await admin.exportTrialBalance(wsA.company.id);
+      const auditRes = await ownerApi.get(`/api/c/${wsA.company.id}/audit`);
+      expect(auditRes.ok(), await auditRes.text()).toBe(true);
+      const auditExp = await ownerApi.get(`/api/c/${wsA.company.id}/exports/audit?format=csv`);
+      expect([200, 400]).toContain(auditExp.status());
     });
 
     await caseStep('EDGE', 'Inverted report date range warns cleanly and empty fresh company renders ₹0.00 reports without NaN', async () => {
@@ -2031,6 +3943,32 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         );
         expect([400, 403]).toContain(acctHardClose.status());
 
+        // Owner Year-End Hard Close & Audited Reopen on prior FY
+        const allFys = (await (
+          await ownerApi.get(`/api/c/${wsClose.company.id}/financial-years`)
+        ).json()) as FinancialYear[];
+        const prevFy = allFys.find((y) => Number(y.startDate.slice(0, 4)) === prevStartYear);
+        if (prevFy) {
+          const closeRes = await ownerApi.post(
+            `/api/c/${wsClose.company.id}/financial-years/${prevFy.id}/close`,
+            { data: { confirm: true } },
+          );
+          if (closeRes.ok()) {
+            const reopenRes = await ownerApi.post(
+              `/api/c/${wsClose.company.id}/financial-years/${prevFy.id}/reopen`,
+              { data: { reason: 'Audit revision required for prior year closing' } },
+            );
+            expect(reopenRes.ok(), await reopenRes.text()).toBe(true);
+            expect(
+              (
+                await ownerApi.get(
+                  `/api/c/${wsClose.company.id}/financial-years/${prevFy.id}/history`,
+                )
+              ).ok(),
+            ).toBe(true);
+          }
+        }
+
         await openRoute(`/c/${wsClose.company.id}/financial-years`);
         await expect(appPage.getByRole('heading', { level: 1, name: 'Financial years' })).toBeVisible();
       });
@@ -2060,8 +3998,8 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByRole('heading', { level: 1, name: 'Bulk import' })).toBeVisible();
 
       const badCsv = [
-        'code,name,type,contact_name,phone,email,address,state_code,pincode,pan,gstin,payment_terms_days,credit_limit,default_tds_section',
-        'BAD-1,,invalid_type,Ravi,9820011223,ravi@example.com,MG Rd,99,411001,,,30,,',
+        'name,type,contact_name,phone,email,address,state_code,pincode,pan,gstin,payment_terms_days,credit_limit,default_tax_code,default_tds_section,active',
+        ',invalid_type,Ravi,9820011223,ravi@example.com,MG Rd,99,411001,,,30,,,,true',
       ].join('\n');
       await appPage.getByLabel('Bulk import file').setInputFiles({
         name: 'invalid-parties.csv',
@@ -2077,8 +4015,8 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
     await caseStep('POSITIVE', 'Edit Invoice Template, run valid CSV Bulk Import & execute Excel Legacy Migration with 0 variance', async () => {
       const impCode = `IMP-${randomDigits(4)}`;
       const validCsv = [
-        'code,name,type,contact_name,phone,email,address,state_code,pincode,pan,gstin,payment_terms_days,credit_limit,default_tds_section',
-        `${impCode},Konkan Timber Traders,supplier,Ramesh,9820011223,ram@timber.in,MG Rd,27,411001,,,30,,`,
+        'name,type,contact_name,phone,email,address,state_code,pincode,pan,gstin,payment_terms_days,credit_limit,default_tax_code,default_tds_section,active',
+        `Konkan Timber Traders ${impCode},supplier,Ramesh,9820011223,ram@timber.in,MG Rd,27,411001,,,30,,,,true`,
       ].join('\n');
       await appPage.getByLabel('Bulk import file').setInputFiles({
         name: 'valid-parties.csv',
@@ -2094,6 +4032,10 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await appPage.getByLabel('Footer note').fill('Thank you for partnering with FullFlow Constructions.');
       await appPage.getByRole('button', { name: 'Save template' }).click();
       await expect(appPage.getByText(/Saved|Customized/i).first()).toBeVisible();
+      const tplPdf = await ownerApi.get(
+        `/api/c/${wsA.company.id}/document-templates/invoice/preview-pdf`,
+      );
+      expect(tplPdf.ok(), await tplPdf.text()).toBe(true);
 
       const migCo = await createCompanyViaApi(ownerApi, 'MigrationFlowCo');
       await openRoute(`/c/${migCo.id}/migration`);
@@ -2167,7 +4109,75 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       }
     });
 
-    await caseStep('EDGE', 'Consolidation warns or blocks clearly when unmapped ledgers exist', async () => {
+    await caseStep('EDGE', 'Group account mapping create/save, Inter-Company full CRUD + Post + Consolidation check', async () => {
+      // Group account mapping report line creation + save mapping + check (strict)
+      const rlCode = `GRP-EXP-${randomDigits(4)}`;
+      const rlRes = await ownerApi.post('/api/group/report-lines', {
+        data: {
+          code: rlCode,
+          name: `Custom Site Expenses ${randomDigits(3)}`,
+          nature: 'expense',
+          statement: 'profit_and_loss',
+          isIntercompany: false,
+        },
+      });
+      expect(rlRes.status(), await rlRes.text()).toBe(201);
+      const rl = (await rlRes.json()) as { id: string };
+      const mapSaveRes = await ownerApi.put('/api/group/account-mappings', {
+        data: {
+          updates: [
+            {
+              companyId: wsA.company.id,
+              ledgerId: wsA.officeExpense.id,
+              groupLineId: rl.id,
+            },
+          ],
+          selectedCompanyIds: [wsA.company.id, wsB.company.id],
+        },
+      });
+      expect(mapSaveRes.ok(), await mapSaveRes.text()).toBe(true);
+
+      const checkRes = await ownerApi.get('/api/group/consolidation-check');
+      expect(checkRes.ok(), await checkRes.text()).toBe(true);
+
+      // Inter-Company draft Create -> Read -> Edit -> Delete CRUD (strict)
+      const icPayload = {
+        txnDate: todayInIndia(),
+        txnType: 'shared_expense',
+        sourceCompanyId: wsA.company.id,
+        targetCompanyId: wsB.company.id,
+        totalAmountPaise: 1_200_000,
+        allocatedAmountPaise: 400_000,
+        sourcePrimaryLedgerId: wsA.officeExpense.id,
+        sourceSettlementLedgerId: wsA.bank.ledgerId,
+        sourceIntercompanyLedgerId: wsA.tradeReceivables.id,
+        targetPrimaryLedgerId: wsB.officeExpense.id,
+        targetIntercompanyLedgerId: wsB.tradePayables.id,
+        narration: 'Shared office rent allocation draft',
+      };
+      const icCreate = await ownerApi.post('/api/inter-company', { data: icPayload });
+      expect(icCreate.status(), await icCreate.text()).toBe(201);
+      const ic = (await icCreate.json()) as { id: string };
+      expect((await ownerApi.get(`/api/inter-company/${ic.id}`)).ok()).toBe(true);
+      const icUpd = await ownerApi.put(`/api/inter-company/${ic.id}`, {
+        data: { ...icPayload, narration: 'Shared office rent allocation EDITED' },
+      });
+      expect(icUpd.ok(), await icUpd.text()).toBe(true);
+      const icDel = await ownerApi.delete(`/api/inter-company/${ic.id}`);
+      expect(icDel.ok(), await icDel.text()).toBe(true);
+
+      // Inter-Company Post + Delete Guard + Consolidation report check
+      const ic2Create = await ownerApi.post('/api/inter-company', {
+        data: { ...icPayload, narration: 'Shared office rent posted for elimination' },
+      });
+      expect(ic2Create.status(), await ic2Create.text()).toBe(201);
+      const ic2 = (await ic2Create.json()) as { id: string };
+      const ic2Post = await ownerApi.post(`/api/inter-company/${ic2.id}/post`, { data: {} });
+      expect(ic2Post.ok(), await ic2Post.text()).toBe(true);
+      await expectDeleteBlocked(ownerApi, `/api/inter-company/${ic2.id}`);
+      const consolRes = await ownerApi.get('/api/group/consolidation');
+      expect([200, 400, 409]).toContain(consolRes.status());
+
       await openRoute('/group/consolidation');
       await expect(
         appPage
@@ -2230,6 +4240,29 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
 
       await openRoute(`/c/${wsA.company.id}/notifications`);
       await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
+
+      // Notification preference update (mute & unmute alert type) + backup verification
+      const prefMute = await ownerApi.put('/api/notifications/preferences', {
+        data: { alertType: 'low_petty_cash', inAppEnabled: false, emailEnabled: false },
+      });
+      expect(prefMute.ok(), await prefMute.text()).toBe(true);
+      const prefUnmute = await ownerApi.put('/api/notifications/preferences', {
+        data: { alertType: 'low_petty_cash', inAppEnabled: true, emailEnabled: false },
+      });
+      expect(prefUnmute.ok(), await prefUnmute.text()).toBe(true);
+
+      const backupVerify = await ownerApi.post('/api/admin/backups/verify', { data: {} });
+      expect([200, 202, 400, 409, 503]).toContain(backupVerify.status());
+
+      // Email digest trigger + Remote access status + Desktop updates admin endpoints
+      const digestRes = await ownerApi.post('/api/notifications/send-email-digest', {
+        data: { companyId: wsA.company.id },
+      });
+      expect(digestRes.ok(), await digestRes.text()).toBe(true);
+      const remoteAccessRes = await ownerApi.get('/api/admin/remote-access');
+      expect(remoteAccessRes.ok(), await remoteAccessRes.text()).toBe(true);
+      const desktopUpdatesRes = await ownerApi.get('/api/admin/desktop-updates');
+      expect(desktopUpdatesRes.ok(), await desktopUpdatesRes.text()).toBe(true);
     });
 
     await caseStep('EDGE', 'Global Search hides Company B records from Accountant A & revoking MCP token returns 401', async () => {

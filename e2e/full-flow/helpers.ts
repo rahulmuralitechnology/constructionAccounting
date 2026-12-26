@@ -88,6 +88,27 @@ export const MINIMAL_PDF_BUFFER = Buffer.from(
   'utf8',
 );
 
+export async function expectDeleteBlocked(
+  api: APIRequestContext,
+  url: string,
+  allowedStatuses: number[] = [400, 409, 422, 423],
+): Promise<void> {
+  const res = await api.delete(url);
+  expect(
+    allowedStatuses,
+    `Expected DELETE ${url} to be blocked with one of ${allowedStatuses.join(', ')}, got ${res.status()}: ${await res.text()}`,
+  ).toContain(res.status());
+}
+
+export async function expectOkJson<T>(
+  promise: Promise<{ ok(): boolean; status(): number; text(): Promise<string>; json(): Promise<unknown> }>,
+  label = 'API request',
+): Promise<T> {
+  const res = await promise;
+  expect(res.ok(), `${label} failed (${res.status()}): ${await res.text()}`).toBe(true);
+  return (await res.json()) as T;
+}
+
 export interface SeededWorkspace {
   company: Company;
   ledgers: Ledger[];
@@ -172,7 +193,6 @@ export async function seedFullWorkspace(
 
   const createParty = async (
     type: Party['type'],
-    prefix: string,
     name: string,
     extra: Partial<Party> = {},
   ) => {
@@ -180,7 +200,6 @@ export async function seedFullWorkspace(
       data: {
         ...EMPTY_PARTY,
         type,
-        code: `${prefix}-${randomDigits(5)}`,
         name: `${tag} ${name} ${randomDigits(4)}`,
         stateCode: '27',
         paymentTermsDays: 15,
@@ -192,13 +211,13 @@ export async function seedFullWorkspace(
     return (await res.json()) as Party;
   };
 
-  const supplier = await createParty('supplier', 'SUP', 'Cement Traders');
-  const client = await createParty('customer', 'CLI', 'Infra Developers', {
+  const supplier = await createParty('supplier', 'Cement Traders');
+  const client = await createParty('customer', 'Infra Developers', {
     email: `client-${randomDigits(5)}@example.com`,
   });
-  const subcontractor = await createParty('subcontractor', 'SUB', 'Earthworks Corp');
-  const labourContractor = await createParty('labour_contractor', 'LBR', 'Masonry Gang');
-  const employee = await createParty('employee', 'EMP', 'Site Engineer');
+  const subcontractor = await createParty('subcontractor', 'Earthworks Corp');
+  const labourContractor = await createParty('labour_contractor', 'Masonry Gang');
+  const employee = await createParty('employee', 'Site Engineer');
 
   const projRes = await ownerApi.post(`/api/c/${company.id}/projects`, {
     data: {

@@ -14,6 +14,7 @@ import {
   projects,
   taxCodes,
   uuidv7,
+  voucherLines,
   vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
@@ -79,7 +80,19 @@ import {
   PeriodBillLockError,
 } from '../projects/period-lock';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 import { checkDefaultTaxCodeRefInTx, resolveSingleDocumentTaxInTx } from '../tax/tax-codes';
 
 export interface ExpenseRouteOptions {
@@ -1166,7 +1179,7 @@ export async function createDraftExpenseInTx(
   return created;
 }
 
-export async function deleteDraftExpenseInTx(
+export async function deleteExpenseInTx(
   tx: Transaction,
   companyId: string,
   expenseId: string,
@@ -1178,17 +1191,26 @@ export async function deleteDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'posted') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Only draft office expenses can be deleted. Use Cancel & Fix to reverse a posted expense.',
+      message: 'This office expense cannot be deleted.',
     });
   }
   if (current.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [current.billedInvoiceId],
+      'delete this office expense',
+    );
     throw new ExpenseError(409, {
       code: 'CONFLICT',
       message: 'This expense is linked to a client invoice and cannot be deleted.',
     });
+  }
+  if (current.status === 'posted' && current.voucherId) {
+    await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
   }
   await recordAudit(tx, {
     companyId,
@@ -1196,13 +1218,18 @@ export async function deleteDraftExpenseInTx(
     entityId: current.id,
     action: 'delete',
     actor,
-    summary: `Deleted draft office expense ${current.description || current.id}`,
+    summary: `Deleted ${current.status} office expense ${current.description || current.id} (${formatPaise(current.totalPaise)})`,
   });
   await tx.delete(officeExpenses).where(eq(officeExpenses.id, current.id));
+  if (current.voucherId) {
+    await deleteLinkedVoucherInTx(tx, current.voucherId);
+  }
   return { deleted: true, id: current.id };
 }
 
-export async function updateDraftExpenseInTx(
+export const deleteDraftExpenseInTx = deleteExpenseInTx;
+
+export async function updateExpenseInTx(
   tx: Transaction,
   companyId: string,
   expenseId: string,
@@ -1219,10 +1246,10 @@ export async function updateDraftExpenseInTx(
     .where(eq(officeExpenses.id, expenseId))
     .for('update');
   if (!current) throw new ExpenseError(404, NOT_FOUND);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'posted') {
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'Only draft office expenses can be edited.',
+      message: 'This office expense cannot be edited.',
     });
   }
   if (current.billedInvoiceId) {
@@ -1236,6 +1263,9 @@ export async function updateDraftExpenseInTx(
       code: 'CONFLICT',
       message: 'This office expense has already been billed on a client invoice and cannot be edited.',
     });
+  }
+  if (current.status === 'posted' && current.voucherId) {
+    await assertLinkedVoucherEditableInTx(tx, current.voucherId, input.expenseDate);
   }
 
   await checkExpenseReferences(tx, input);
@@ -1277,12 +1307,53 @@ export async function updateDraftExpenseInTx(
       costCategory: input.costCategory ?? null,
       billableStatus: normalizeBillableStatus(input.billableStatus),
       clientId: input.clientId ?? null,
-      status: 'draft',
+      status: current.status,
       updatedAt: new Date(),
     })
     .where(eq(officeExpenses.id, current.id));
 
-  const updated = (await loadOfficeExpense(tx, current.id))!;
+  let updated = (await loadOfficeExpense(tx, current.id))!;
+
+  if (current.status === 'posted' && current.voucherId && current.paidFromLedgerId) {
+    const [voucher] = await tx
+      .select()
+      .from(vouchers)
+      .where(eq(vouchers.id, current.voucherId));
+    const [settlement] = await tx
+      .select({ id: ledgers.id, nature: ledgers.nature })
+      .from(ledgers)
+      .where(eq(ledgers.id, current.paidFromLedgerId));
+    if (voucher && settlement) {
+      await validatePeriodAndYearForPosting(
+        tx,
+        { ...voucher, voucherDate: updated.expenseDate },
+        { system: true },
+      );
+      const accounts: OfficeExpensePostingAccounts = {
+        paidFromLedgerId: current.paidFromLedgerId,
+        taxLedgerId: updated.taxPaise > 0 ? (current.taxLedgerId ?? null) : null,
+      };
+      const lines = officeExpensePostingLines(updated, accounts, settlement.nature);
+      await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+      await tx
+        .update(vouchers)
+        .set({
+          type: officeExpenseVoucherType(settlement.nature),
+          voucherDate: updated.expenseDate,
+          narration: officeExpenseVoucherNarration(updated),
+          updatedAt: new Date(),
+        })
+        .where(eq(vouchers.id, voucher.id));
+      await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+      await insertLines(tx, companyId, voucher.id, lines);
+      await validateLinesAndDimensionsForPosting(tx, {
+        ...voucher,
+        voucherDate: updated.expenseDate,
+      });
+      updated = (await loadOfficeExpense(tx, current.id))!;
+    }
+  }
+
   await recordAudit(tx, {
     companyId,
     entityType: 'expense',
@@ -1290,9 +1361,15 @@ export async function updateDraftExpenseInTx(
     action: 'edit',
     actor,
     changes: diffRecords(before, auditView(updated), EXPENSE_FIELDS),
+    summary:
+      current.status === 'posted'
+        ? `Edited posted office expense ${updated.expenseNumber}`
+        : undefined,
   });
   return updated;
 }
+
+export const updateDraftExpenseInTx = updateExpenseInTx;
 
 export async function listOfficeExpensesInTx(
   tx: Transaction,
@@ -1356,6 +1433,16 @@ export function registerExpenseRoutes(app: FastifyInstance, options: ExpenseRout
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof ExpenseError) return reply.code(error.status).send(error.body);
     if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+    if (error instanceof LinkedVoucherDeleteError) {
+      return reply
+        .code(error.status)
+        .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    }
+    if (error instanceof PostingError) {
+      return reply
+        .code(error.status)
+        .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    }
     throw error;
   };
 

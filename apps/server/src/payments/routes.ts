@@ -19,7 +19,7 @@ import {
   voucherLines,
   vouchers,
 } from '@ledgerworks/db';
-import type { ApiErrorBody } from '@ledgerworks/core';
+import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   formatPaise,
   inactivePartyMessage,
@@ -54,9 +54,21 @@ import {
 import { listAudit, recordAudit } from '../audit/audit';
 import { duplicateChequeWarningsInTx } from '../banking/cheques';
 import { ensureStarterLedgerInTx } from '../chart/chart';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
 
-import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, isNotReversedVoucher, LinkedVoucherDeleteError } from '../vouchers/reversals';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  isNotReversedVoucher,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 export interface PaymentRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -484,6 +496,44 @@ function defaultPaymentNarration(
   const against = `Paid ${partyName} against ${settledNumbers.join(', ')}`;
   return advancePaise > 0 ? `${against} + ${formatPaise(advancePaise)} advance` : against;
 }
+
+export async function deletePaymentInTx(
+  tx: Transaction,
+  companyId: string,
+  paymentId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string } | null> {
+  const [current] = await tx
+    .select()
+    .from(supplierPayments)
+    .where(eq(supplierPayments.id, paymentId))
+    .for('update');
+  if (!current) return null;
+  await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+  await tx.delete(paymentAllocations).where(eq(paymentAllocations.paymentId, current.id));
+  await tx.delete(supplierPayments).where(eq(supplierPayments.id, current.id));
+  await deleteLinkedVoucherInTx(tx, current.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'payment',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted supplier payment dated ${current.paymentDate} (${formatPaise(current.amountPaise)})`,
+  });
+  return { deleted: true as const, id: current.id };
+}
+
+const editPaymentBody = z.object({
+  paymentDate: z.string().max(30).optional(),
+  mode: z.string().max(30).optional(),
+  reference: z.string().max(200).optional(),
+  bankReference: z.string().max(200).optional(),
+  chequeDate: z.string().max(30).nullable().optional(),
+  paidFromLedgerId: z.string().max(100).optional(),
+  narration: z.string().max(2000).optional(),
+  amountPaise: z.number().int().positive().optional(),
+});
 
 export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRouteOptions) {
   const { db, companyAccess, files } = options;
@@ -1064,33 +1114,183 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
     },
   );
 
-  app.delete('/c/:companyId/payments/:paymentId', allowed('edit'), async (request, reply) => {
+  app.put('/c/:companyId/payments/:paymentId', allowed('edit'), async (request, reply) => {
     const params = paymentParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const parsed = editPaymentBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        code: 'VALIDATION_FAILED',
+        message: 'Check the payment fields.',
+      } satisfies ApiErrorBody);
+    }
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
-      const deleted = await withCompany(db, companyId, async (tx) => {
+      const updated = await withCompany(db, companyId, async (tx) => {
         const [current] = await tx
           .select()
           .from(supplierPayments)
           .where(eq(supplierPayments.id, params.data.paymentId))
           .for('update');
         if (!current) return null;
-        await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
-        await tx.delete(paymentAllocations).where(eq(paymentAllocations.paymentId, current.id));
-        await tx.delete(supplierPayments).where(eq(supplierPayments.id, current.id));
-        await deleteLinkedVoucherInTx(tx, current.voucherId);
+
+        const nextDate = parsed.data.paymentDate?.trim() || current.paymentDate;
+        const nextMode = parsed.data.mode?.trim() || current.mode;
+        const nextReference =
+          parsed.data.reference !== undefined ? parsed.data.reference.trim() : current.reference;
+        const nextBankReference =
+          parsed.data.bankReference !== undefined
+            ? parsed.data.bankReference.trim()
+            : current.bankReference;
+        const nextChequeDate =
+          parsed.data.chequeDate !== undefined ? parsed.data.chequeDate : current.chequeDate;
+        const nextPaidFrom = parsed.data.paidFromLedgerId?.trim() || current.paidFromLedgerId;
+        const nextNarration =
+          parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
+        const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+          throw new PaymentError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Enter a valid payment date.',
+            fieldErrors: { paymentDate: 'Enter a valid payment date.' },
+          });
+        }
+        const allocRows = await tx
+          .select({ amountPaise: paymentAllocations.amountPaise })
+          .from(paymentAllocations)
+          .where(eq(paymentAllocations.paymentId, current.id));
+        const allocatedTotal = allocRows.reduce((s, r) => s + r.amountPaise, 0);
+        if (nextAmount < allocatedTotal) {
+          throw new PaymentError(409, {
+            code: 'CONFLICT',
+            message: `Payment amount cannot be less than allocated bill total (${formatPaise(allocatedTotal)}).`,
+          });
+        }
+        await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
+
+        const [bankLedger] = await tx
+          .select({ id: ledgers.id, nature: ledgers.nature })
+          .from(ledgers)
+          .where(eq(ledgers.id, nextPaidFrom));
+        if (!bankLedger || bankLedger.nature !== 'asset') {
+          throw new PaymentError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Choose an asset (cash/bank) ledger for Paid from.',
+            fieldErrors: { paidFromLedgerId: 'Choose an asset ledger.' },
+          });
+        }
+
+        const [party] = await tx
+          .select({ id: parties.id, code: parties.code, name: parties.name })
+          .from(parties)
+          .where(eq(parties.id, current.partyId));
+
+        await tx
+          .update(supplierPayments)
+          .set({
+            paymentDate: nextDate,
+            mode: nextMode as typeof current.mode,
+            reference: nextReference,
+            bankReference: nextBankReference,
+            chequeDate: nextChequeDate,
+            paidFromLedgerId: nextPaidFrom,
+            narration: nextNarration,
+            amountPaise: nextAmount,
+          })
+          .where(eq(supplierPayments.id, current.id));
+
+        const [voucher] = await tx
+          .select()
+          .from(vouchers)
+          .where(eq(vouchers.id, current.voucherId));
+        if (voucher) {
+          await validatePeriodAndYearForPosting(
+            tx,
+            { ...voucher, voucherDate: nextDate },
+            { system: true },
+          );
+          const existingLines = await tx
+            .select()
+            .from(voucherLines)
+            .where(eq(voucherLines.voucherId, voucher.id))
+            .orderBy(asc(voucherLines.lineNo));
+          const debitTotal = existingLines.reduce((s, l) => s + l.debitPaise, 0);
+          const delta = nextAmount - debitTotal;
+          const newLines = existingLines.map((l) => {
+            if (l.creditPaise > 0 && l.ledgerId === current.paidFromLedgerId) {
+              return {
+                ledgerId: nextPaidFrom,
+                debitPaise: 0,
+                creditPaise: nextAmount,
+                partyId: l.partyId,
+              };
+            }
+            return {
+              ledgerId: l.ledgerId,
+              debitPaise: l.debitPaise,
+              creditPaise: l.creditPaise,
+              partyId: l.partyId,
+            };
+          });
+          if (delta !== 0) {
+            const targetDebitIdx = newLines.findIndex((l) => l.debitPaise > 0);
+            if (targetDebitIdx >= 0) {
+              newLines[targetDebitIdx]!.debitPaise = Math.max(
+                0,
+                newLines[targetDebitIdx]!.debitPaise + delta,
+              );
+            }
+          }
+          const narration = nextNarration
+            ? `${nextNarration} (${paymentModeLabel(nextMode as typeof current.mode)}${nextReference ? ` ${nextReference}` : ''})`
+            : `Payment to ${party ? partyLabel(party) : 'supplier'} via ${paymentModeLabel(nextMode as typeof current.mode)}${nextReference ? ` ${nextReference}` : ''}`;
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx
+            .update(vouchers)
+            .set({ voucherDate: nextDate, narration, updatedAt: new Date() })
+            .where(eq(vouchers.id, voucher.id));
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+          await insertLines(tx, companyId, voucher.id, newLines);
+          await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: nextDate });
+        }
+
         await recordAudit(tx, {
           companyId,
           entityType: 'payment',
           entityId: current.id,
-          action: 'delete',
+          action: 'edit',
           actor,
-          summary: `Deleted supplier payment dated ${current.paymentDate} (${formatPaise(current.amountPaise)})`,
+          summary: `Edited supplier payment dated ${nextDate} (${formatPaise(nextAmount)})`,
         });
-        return { deleted: true as const, id: current.id };
+        return await loadPayment(tx, current.id);
       });
+      return updated ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      if (error instanceof PostingError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
+
+  app.delete('/c/:companyId/payments/:paymentId', allowed('edit'), async (request, reply) => {
+    const params = paymentParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, (tx) =>
+        deletePaymentInTx(tx, companyId, params.data.paymentId, actor),
+      );
       return deleted ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {
       if (error instanceof LinkedVoucherDeleteError) {

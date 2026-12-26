@@ -8,6 +8,7 @@ import Container from '@mui/material/Container';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
@@ -20,6 +21,7 @@ import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import type { SessionInfo } from '@ledgerworks/core';
@@ -41,6 +43,7 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import {
   ApiError,
+  deleteIntercompany,
   getIntercompanyTransaction,
   postIntercompanyTransaction,
 } from '../../api';
@@ -370,6 +373,7 @@ function InterCompanyDetailDialog({
   const [loading, setLoading] = useState(!initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -401,13 +405,29 @@ function InterCompanyDetailDialog({
   const srcSummary = detail ? companyById.get(detail.sourceCompany.id) : undefined;
   const tgtSummary = detail ? companyById.get(detail.targetCompany.id) : undefined;
   const canEdit =
-    detail?.status === 'draft' &&
+    (detail?.status === 'draft' || detail?.status === 'posted') &&
     Boolean(srcSummary && tgtSummary) &&
     (session.user.isOwner || canEditIntercompany(srcSummary!.role, tgtSummary!.role));
   const canPost =
     detail?.status === 'draft' &&
     Boolean(srcSummary && tgtSummary) &&
     (session.user.isOwner || canPostIntercompany(srcSummary!.role, tgtSummary!.role));
+
+  async function handleDelete() {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteIntercompany(detail.id);
+      setConfirmDelete(false);
+      onClose();
+      window.location.reload();
+    } catch (err) {
+      setError(messageOf(err));
+      setBusy(false);
+      setConfirmDelete(false);
+    }
+  }
 
   async function handlePost() {
     if (!detail) return;
@@ -645,14 +665,24 @@ function InterCompanyDetailDialog({
           Close
         </Button>
         {canEdit && detail && (
-          <Button
-            variant="outlined"
-            startIcon={<EditIcon />}
-            onClick={() => onEditDraft(detail)}
-            disabled={busy}
-          >
-            Edit draft
-          </Button>
+          <>
+            <Button
+              color="error"
+              startIcon={<DeleteOutlineIcon />}
+              onClick={() => setConfirmDelete(true)}
+              disabled={busy}
+            >
+              {detail.status === 'posted' ? 'Delete' : 'Delete draft'}
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<EditIcon />}
+              onClick={() => onEditDraft(detail)}
+              disabled={busy}
+            >
+              {detail.status === 'posted' ? 'Edit' : 'Edit draft'}
+            </Button>
+          </>
         )}
         {canPost && detail && (
           <Button
@@ -666,6 +696,28 @@ function InterCompanyDetailDialog({
           </Button>
         )}
       </DialogActions>
+      {confirmDelete && detail && (
+        <Dialog open onClose={() => !busy && setConfirmDelete(false)}>
+          <DialogTitle>Delete inter-company transaction?</DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              Permanently delete {detail.documentNumber}
+              {detail.status === 'posted'
+                ? ' and its posted vouchers in both companies'
+                : ''}
+              ?
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setConfirmDelete(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button color="error" variant="contained" disabled={busy} onClick={() => void handleDelete()}>
+              {busy ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      )}
     </Dialog>
   );
 }

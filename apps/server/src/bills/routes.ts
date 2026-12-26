@@ -8,9 +8,11 @@ import {
   companies,
   debitNotes,
   dimensionValues,
+  equipmentHires,
   invoices,
   labourAttendance,
   ledgers,
+  materialMovements,
   payableRetentionReleases,
   parties,
   partyNettings,
@@ -91,8 +93,20 @@ import {
 } from '../attachments/store';
 import { resolveDocumentLinesTaxInTx } from '../tax/tax-codes';
 import { listAllowedTdsSectionsInTx } from '../tax/tds';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
-import { ensureDefaultExpenseLedgerInTx } from '../chart/chart';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
+import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
 
 export interface BillRouteOptions {
   db: Database;
@@ -1194,7 +1208,153 @@ export async function createDraftBillInTx(
   return created;
 }
 
-export async function deleteDraftBillInTx(
+async function assertBillHasNoSettlementsInTx(
+  tx: Transaction,
+  billId: string,
+  action: 'edit' | 'delete',
+): Promise<void> {
+  const [alloc, dn, netting, rel] = await Promise.all([
+    tx
+      .select({ id: paymentAllocations.id })
+      .from(paymentAllocations)
+      .where(eq(paymentAllocations.billId, billId))
+      .limit(1),
+    tx
+      .select({ id: debitNotes.id })
+      .from(debitNotes)
+      .where(eq(debitNotes.billId, billId))
+      .limit(1),
+    tx
+      .select({ id: partyNettings.id })
+      .from(partyNettings)
+      .where(eq(partyNettings.billId, billId))
+      .limit(1),
+    tx
+      .select({ id: payableRetentionReleases.id })
+      .from(payableRetentionReleases)
+      .where(eq(payableRetentionReleases.billId, billId))
+      .limit(1),
+  ]);
+  if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
+    throw new BillError(409, {
+      code: 'CONFLICT',
+      message: `This bill has payments, debit notes, nettings, or retention releases recorded against it. Remove them before trying to ${action} this bill.`,
+    });
+  }
+}
+
+async function resolveExistingBillPostingAccountsInTx(
+  tx: Transaction,
+  companyId: string,
+  current: typeof bills.$inferSelect,
+  updatedBill: Bill,
+): Promise<BillPostingAccounts> {
+  const existingLines = current.voucherId
+    ? await tx
+        .select({
+          ledgerId: voucherLines.ledgerId,
+          debitPaise: voucherLines.debitPaise,
+          creditPaise: voucherLines.creditPaise,
+          partyId: voucherLines.partyId,
+          nature: ledgers.nature,
+          name: ledgers.name,
+        })
+        .from(voucherLines)
+        .innerJoin(ledgers, eq(ledgers.id, voucherLines.ledgerId))
+        .where(eq(voucherLines.voucherId, current.voucherId))
+    : [];
+
+  let payableLedgerId =
+    existingLines.find(
+      (l) => l.partyId === current.partyId && l.nature === 'liability' && l.creditPaise > 0 && l.ledgerId !== current.retentionLedgerId,
+    )?.ledgerId ??
+    existingLines.find(
+      (l) => l.nature === 'liability' && l.creditPaise > 0 && l.ledgerId !== current.retentionLedgerId,
+    )?.ledgerId ??
+    null;
+  if (!payableLedgerId) {
+    payableLedgerId = (await ensureStarterLedgerInTx(tx, companyId, 'Trade Payables')).id;
+  }
+
+  let taxLedgerId: string | null = null;
+  if (updatedBill.taxPaise > 0) {
+    taxLedgerId =
+      existingLines.find(
+        (l) =>
+          l.debitPaise > 0 &&
+          (l.name.toLowerCase().includes('gst') || l.name.toLowerCase().includes('tax')),
+      )?.ledgerId ?? null;
+    if (!taxLedgerId) {
+      const [gst] = await tx
+        .select({ id: ledgers.id })
+        .from(ledgers)
+        .where(sql`lower(${ledgers.name}) like '%input%gst%' or lower(${ledgers.name}) like '%gst%'`)
+        .limit(1);
+      taxLedgerId = gst?.id ?? null;
+    }
+  }
+
+  let tdsLedgerId: string | null = null;
+  if (updatedBill.tdsPaise > 0) {
+    tdsLedgerId =
+      existingLines.find(
+        (l) =>
+          l.nature === 'liability' &&
+          l.creditPaise > 0 &&
+          l.name.toLowerCase().includes('tds'),
+      )?.ledgerId ?? null;
+    if (!tdsLedgerId) {
+      const [tds] = await tx
+        .select({ id: ledgers.id })
+        .from(ledgers)
+        .where(and(eq(ledgers.nature, 'liability'), sql`lower(${ledgers.name}) like '%tds%'`))
+        .limit(1);
+      tdsLedgerId = tds?.id ?? null;
+    }
+  }
+
+  let retentionLedgerId: string | null = null;
+  if ((updatedBill.deductions?.retentionPaise ?? 0) > 0) {
+    retentionLedgerId = current.retentionLedgerId ?? null;
+    if (!retentionLedgerId) {
+      const [ret] = await tx
+        .select({ id: ledgers.id })
+        .from(ledgers)
+        .where(and(eq(ledgers.nature, 'liability'), sql`lower(${ledgers.name}) like '%retention%'`))
+        .limit(1);
+      retentionLedgerId = ret?.id ?? null;
+    }
+  }
+
+  let advanceLedgerId: string | null = null;
+  if ((updatedBill.deductions?.advanceRecoveryPaise ?? 0) > 0) {
+    advanceLedgerId =
+      existingLines.find(
+        (l) =>
+          l.nature === 'asset' &&
+          l.creditPaise > 0 &&
+          l.name.toLowerCase().includes('advance'),
+      )?.ledgerId ?? null;
+    if (!advanceLedgerId) {
+      const [adv] = await tx
+        .select({ id: ledgers.id })
+        .from(ledgers)
+        .where(and(eq(ledgers.nature, 'asset'), sql`lower(${ledgers.name}) like '%advance%'`))
+        .limit(1);
+      advanceLedgerId = adv?.id ?? null;
+    }
+  }
+
+  return {
+    payableLedgerId,
+    taxLedgerId,
+    tdsLedgerId,
+    retentionLedgerId,
+    advanceLedgerId,
+  };
+}
+
+export async function deleteBillInTx(
   tx: Transaction,
   companyId: string,
   billId: string,
@@ -1202,10 +1362,10 @@ export async function deleteDraftBillInTx(
 ): Promise<{ deleted: true; id: string }> {
   const [current] = await tx.select().from(bills).where(eq(bills.id, billId)).for('update');
   if (!current) throw new BillError(404, NOT_FOUND);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'posted') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Only draft bills can be deleted. Use Cancel & Fix to reverse a posted bill.',
+      message: 'This bill cannot be deleted.',
     });
   }
   await assertBillNotPeriodLockedInTx(tx, actor, current.id, 'delete this bill');
@@ -1216,26 +1376,45 @@ export async function deleteDraftBillInTx(
   if (billedLines.length > 0) {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'This draft bill has lines linked to a client invoice and cannot be deleted.',
+      message: 'This bill has lines linked to a client invoice and cannot be deleted.',
     });
+  }
+  if (current.status === 'posted') {
+    await assertBillHasNoSettlementsInTx(tx, current.id, 'delete');
+    if (current.voucherId) {
+      await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+    }
   }
   await tx
     .update(labourAttendance)
     .set({ billedBillId: null, billedBillLineId: null, billedOtBillLineId: null })
     .where(eq(labourAttendance.billedBillId, current.id));
+  await tx
+    .update(equipmentHires)
+    .set({ billId: null })
+    .where(eq(equipmentHires.billId, current.id));
+  await tx
+    .update(materialMovements)
+    .set({ billId: null })
+    .where(eq(materialMovements.billId, current.id));
   await recordAudit(tx, {
     companyId,
     entityType: 'bill',
     entityId: current.id,
     action: 'delete',
     actor,
-    summary: `Deleted draft bill ${current.supplierInvoiceNumber}`,
+    summary: `Deleted ${current.status} bill ${current.supplierInvoiceNumber} (${formatPaise(current.totalPaise)})`,
   });
   await tx.delete(bills).where(eq(bills.id, current.id));
+  if (current.voucherId) {
+    await deleteLinkedVoucherInTx(tx, current.voucherId);
+  }
   return { deleted: true, id: current.id };
 }
 
-export async function updateDraftBillInTx(
+export const deleteDraftBillInTx = deleteBillInTx;
+
+export async function updateBillInTx(
   tx: Transaction,
   companyId: string,
   billId: string,
@@ -1246,10 +1425,10 @@ export async function updateDraftBillInTx(
   if (!current) throw new BillError(404, NOT_FOUND);
   const allowedTdsSections = await listAllowedTdsSectionsInTx(tx, current.tdsSection);
   const { input: rawInput, allowDuplicate } = validatedBill(body, allowedTdsSections);
-  if (current.status !== 'draft') {
+  if (current.status !== 'draft' && current.status !== 'posted') {
     throw new BillError(409, {
       code: 'CONFLICT',
-      message: 'Only draft bills can be edited.',
+      message: 'This bill cannot be edited.',
     });
   }
   await assertBillNotPeriodLockedInTx(tx, actor, current.id, 'edit this bill');
@@ -1262,6 +1441,12 @@ export async function updateDraftBillInTx(
       code: 'CONFLICT',
       message: 'This bill has lines already billed on a client invoice and cannot be edited.',
     });
+  }
+  if (current.status === 'posted') {
+    await assertBillHasNoSettlementsInTx(tx, current.id, 'edit');
+    if (current.voucherId) {
+      await assertLinkedVoucherEditableInTx(tx, current.voucherId, rawInput.invoiceDate);
+    }
   }
   const input = await resolveBillDefaultsInTx(tx, companyId, rawInput);
   await checkReferences(tx, input);
@@ -1295,13 +1480,62 @@ export async function updateDraftBillInTx(
       ...deductionColumns(resolvedInput.deductions),
       tdsSection: resolvedInput.tdsSection,
       tdsRateBp: resolvedInput.tdsRateBp,
-      status: 'draft',
+      status: current.status,
       updatedAt: new Date(),
     })
     .where(eq(bills.id, current.id));
   await tx.delete(billLines).where(eq(billLines.billId, current.id));
   await writeLines(tx, companyId, current.id, resolvedInput);
-  const updated = (await loadBill(tx, current.id))!;
+  let updated = (await loadBill(tx, current.id))!;
+
+  if (current.status === 'posted' && current.voucherId) {
+    const [voucher] = await tx
+      .select()
+      .from(vouchers)
+      .where(eq(vouchers.id, current.voucherId));
+    if (voucher) {
+      await validatePeriodAndYearForPosting(
+        tx,
+        { ...voucher, voucherDate: resolvedInput.invoiceDate },
+        { system: true },
+      );
+      const postingAccounts = await resolveExistingBillPostingAccountsInTx(
+        tx,
+        companyId,
+        current,
+        updated,
+      );
+      const lines = billPostingLines(updated, postingAccounts);
+      await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+      await tx
+        .update(vouchers)
+        .set({
+          voucherDate: resolvedInput.invoiceDate,
+          narration: `Bill ${updated.supplierInvoiceNumber} from ${updated.partyName}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(vouchers.id, voucher.id));
+      await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+      await insertLines(tx, companyId, voucher.id, lines);
+      await validateLinesAndDimensionsForPosting(tx, {
+        ...voucher,
+        voucherDate: resolvedInput.invoiceDate,
+      });
+      if ((updated.deductions?.retentionPaise ?? 0) > 0 && postingAccounts.retentionLedgerId) {
+        await tx
+          .update(bills)
+          .set({ retentionLedgerId: postingAccounts.retentionLedgerId })
+          .where(eq(bills.id, current.id));
+      } else if ((updated.deductions?.retentionPaise ?? 0) === 0 && current.retentionLedgerId) {
+        await tx
+          .update(bills)
+          .set({ retentionLedgerId: null })
+          .where(eq(bills.id, current.id));
+      }
+      updated = (await loadBill(tx, current.id))!;
+    }
+  }
+
   await recordAudit(tx, {
     companyId,
     entityType: 'bill',
@@ -1309,9 +1543,95 @@ export async function updateDraftBillInTx(
     action: 'edit',
     actor,
     changes: diffRecords(before, auditView(updated), BILL_FIELDS),
-    summary: note,
+    summary:
+      note ??
+      (current.status === 'posted'
+        ? `Edited posted bill ${updated.supplierInvoiceNumber}`
+        : undefined),
   });
   return updated;
+}
+
+export const updateDraftBillInTx = updateBillInTx;
+
+export async function deleteDebitNoteInTx(
+  tx: Transaction,
+  companyId: string,
+  debitNoteId: string,
+  actor: AuthUser,
+  expectedBillId?: string,
+): Promise<{ deleted: true; id: string; billId: string } | null> {
+  const [note] = await tx
+    .select()
+    .from(debitNotes)
+    .where(
+      expectedBillId
+        ? and(eq(debitNotes.id, debitNoteId), eq(debitNotes.billId, expectedBillId))
+        : eq(debitNotes.id, debitNoteId),
+    )
+    .for('update');
+  if (!note) return null;
+  await assertBillNotPeriodLockedInTx(tx, actor, note.billId, 'delete a debit note on this bill');
+  await assertLinkedVoucherDeletableInTx(tx, note.voucherId);
+  await tx.delete(debitNotes).where(eq(debitNotes.id, note.id));
+  await deleteLinkedVoucherInTx(tx, note.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'debit_note',
+    entityId: note.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted debit note (${formatPaise(note.totalPaise)}): ${note.reason}`,
+  });
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: note.billId,
+    action: 'adjust',
+    actor,
+    summary: `Removed debit note (${formatPaise(note.totalPaise)}): ${note.reason}`,
+  });
+  return { deleted: true, id: note.id, billId: note.billId };
+}
+
+export async function deletePayableRetentionReleaseInTx(
+  tx: Transaction,
+  companyId: string,
+  releaseId: string,
+  actor: AuthUser,
+  expectedBillId?: string,
+): Promise<{ deleted: true; id: string; billId: string } | null> {
+  const [rel] = await tx
+    .select()
+    .from(payableRetentionReleases)
+    .where(
+      expectedBillId
+        ? and(
+            eq(payableRetentionReleases.id, releaseId),
+            eq(payableRetentionReleases.billId, expectedBillId),
+          )
+        : eq(payableRetentionReleases.id, releaseId),
+    )
+    .for('update');
+  if (!rel) return null;
+  await assertBillNotPeriodLockedInTx(
+    tx,
+    actor,
+    rel.billId,
+    'delete a retention release on this bill',
+  );
+  await assertLinkedVoucherDeletableInTx(tx, rel.voucherId);
+  await tx.delete(payableRetentionReleases).where(eq(payableRetentionReleases.id, rel.id));
+  await deleteLinkedVoucherInTx(tx, rel.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bill',
+    entityId: rel.billId,
+    action: 'adjust',
+    actor,
+    summary: `Deleted retention release dated ${rel.releaseDate} (${formatPaise(rel.amountPaise)})`,
+  });
+  return { deleted: true, id: rel.id, billId: rel.billId };
 }
 
 export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptions) {
@@ -1323,6 +1643,16 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof BillError) return reply.code(error.status).send(error.body);
     if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+    if (error instanceof LinkedVoucherDeleteError) {
+      return reply
+        .code(error.status)
+        .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    }
+    if (error instanceof PostingError) {
+      return reply
+        .code(error.status)
+        .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    }
     throw error;
   };
 
@@ -1786,6 +2116,48 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
             .code(error.status)
             .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
         }
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/bills/:billId/debit-notes/:debitNoteId',
+    allowed('edit'),
+    async (request, reply) => {
+      const { billId, debitNoteId } = request.params as { billId: string; debitNoteId: string };
+      if (!z.uuid().safeParse(billId).success || !z.uuid().safeParse(debitNoteId).success) {
+        return reply.code(404).send({ code: 'NOT_FOUND', message: 'Debit note not found.' } satisfies ApiErrorBody);
+      }
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const result = await withCompany(db, companyId, (tx) =>
+          deleteDebitNoteInTx(tx, companyId, debitNoteId, actor, billId),
+        );
+        return result ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Debit note not found.' } satisfies ApiErrorBody);
+      } catch (error) {
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/bills/:billId/retention-releases/:releaseId',
+    allowed('edit'),
+    async (request, reply) => {
+      const { billId, releaseId } = request.params as { billId: string; releaseId: string };
+      if (!z.uuid().safeParse(billId).success || !z.uuid().safeParse(releaseId).success) {
+        return reply.code(404).send({ code: 'NOT_FOUND', message: 'Retention release not found.' } satisfies ApiErrorBody);
+      }
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const result = await withCompany(db, companyId, (tx) =>
+          deletePayableRetentionReleaseInTx(tx, companyId, releaseId, actor, billId),
+        );
+        return result ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Retention release not found.' } satisfies ApiErrorBody);
+      } catch (error) {
         return fail(reply, error);
       }
     },

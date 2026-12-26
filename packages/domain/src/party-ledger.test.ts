@@ -105,6 +105,38 @@ describe('partyLedgerTotals', () => {
     });
   });
 
+  it('excludes reversed and reversal pairs from gross debit/credit totals and entry count', () => {
+    const ledger = buildPartyLedger([
+      line({
+        voucherId: 'v-1',
+        voucherDate: '2026-12-01',
+        ledgerNature: 'liability',
+        creditPaise: 200_000,
+      }),
+      line({
+        voucherId: 'v-2',
+        voucherDate: '2026-12-25',
+        ledgerNature: 'liability',
+        creditPaise: 200_000,
+        isReversed: true,
+      }),
+      line({
+        voucherId: 'v-3',
+        voucherDate: '2026-12-25',
+        ledgerNature: 'liability',
+        debitPaise: 200_000,
+        isReversal: true,
+      }),
+    ]);
+    expect(partyLedgerTotals(ledger)).toEqual({
+      totalDebitPaise: 0,
+      totalCreditPaise: 200_000,
+      payablePaise: 200_000,
+      receivablePaise: 0,
+      entryCount: 1,
+    });
+  });
+
   it('totals partial settlements with multiple debits and credits', () => {
     const ledger = buildPartyLedger([
       line({ voucherDate: '2026-10-01', ledgerNature: 'liability', creditPaise: 8_000_000 }),

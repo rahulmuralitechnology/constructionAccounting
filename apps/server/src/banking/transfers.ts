@@ -2,8 +2,8 @@ import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fasti
 import { asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { accountTransfers, bankAccounts, uuidv7, vouchers } from '@ledgerworks/db';
-import type { ApiErrorBody, ApiErrorCode } from '@ledgerworks/core';
+import { accountTransfers, bankAccounts, uuidv7, voucherLines, vouchers } from '@ledgerworks/db';
+import type { ApiErrorBody, ApiErrorCode, AuthUser } from '@ledgerworks/core';
 import {
   accountTransferNarration,
   accountTransferPostingLines,
@@ -21,9 +21,20 @@ import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
 import { duplicateChequeWarningsInTx } from './cheques';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
 
-import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 export interface AccountTransferRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -126,6 +137,32 @@ export async function loadAccountTransferInTx(
     .innerJoin(vouchers, eq(vouchers.id, accountTransfers.voucherId))
     .where(eq(accountTransfers.id, transferId));
   return row ? toAccountTransfer(row) : null;
+}
+
+export async function deleteAccountTransferInTx(
+  tx: Transaction,
+  companyId: string,
+  transferId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string } | null> {
+  const [current] = await tx
+    .select()
+    .from(accountTransfers)
+    .where(eq(accountTransfers.id, transferId))
+    .for('update');
+  if (!current) return null;
+  await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+  await tx.delete(accountTransfers).where(eq(accountTransfers.id, current.id));
+  await deleteLinkedVoucherInTx(tx, current.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'bank_account',
+    entityId: current.fromAccountId,
+    action: 'delete',
+    actor,
+    summary: `Deleted account transfer ${current.transferNumber} (${formatPaise(current.amountPaise)})`,
+  });
+  return { deleted: true as const, id: current.id };
 }
 
 export function registerAccountTransferRoutes(
@@ -361,6 +398,130 @@ export function registerAccountTransferRoutes(
     }
   });
 
+  app.put(`${base}/:transferId`, allowed('edit'), async (request, reply) => {
+    const { transferId } = request.params as { transferId: string };
+    if (!z.uuid().safeParse(transferId).success) {
+      return reply
+        .code(404)
+        .send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
+    }
+    const parsed = createTransferBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        code: 'VALIDATION_FAILED',
+        message: 'Check the transfer fields.',
+      } satisfies ApiErrorBody);
+    }
+    const input = normalizeAccountTransferInput(parsed.data as AccountTransferInput);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const updated = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(accountTransfers)
+          .where(eq(accountTransfers.id, transferId))
+          .for('update');
+        if (!current) return null;
+        await assertLinkedVoucherEditableInTx(tx, current.voucherId, input.transferDate);
+        const accounts = await tx
+          .select()
+          .from(bankAccounts)
+          .where(inArray(bankAccounts.id, [input.fromAccountId, input.toAccountId]));
+        const fromAcc = accounts.find((a) => a.id === input.fromAccountId);
+        const toAcc = accounts.find((a) => a.id === input.toAccountId);
+        const fieldErrors = validateAccountTransfer(input);
+        if (accounts.length < 2) {
+          fieldErrors.fromAccountId = fieldErrors.fromAccountId ?? 'Choose valid bank or cash accounts.';
+        }
+        if (Object.keys(fieldErrors).length > 0) {
+          throw sendError(400, 'VALIDATION_FAILED', 'Check the highlighted fields.', fieldErrors);
+        }
+        await tx
+          .update(accountTransfers)
+          .set({
+            transferDate: input.transferDate,
+            fromAccountId: input.fromAccountId,
+            toAccountId: input.toAccountId,
+            amountPaise: input.amountPaise,
+            mode: input.mode as typeof current.mode,
+            reference: input.reference,
+            bankReference: input.bankReference,
+            chequeDate: input.chequeDate ?? null,
+            narration: input.narration,
+          })
+          .where(eq(accountTransfers.id, current.id));
+        const [voucher] = await tx
+          .select()
+          .from(vouchers)
+          .where(eq(vouchers.id, current.voucherId));
+        if (voucher && fromAcc && toAcc) {
+          await validatePeriodAndYearForPosting(
+            tx,
+            { ...voucher, voucherDate: input.transferDate },
+            { system: true },
+          );
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx
+            .update(vouchers)
+            .set({
+              voucherDate: input.transferDate,
+              narration: accountTransferNarration({
+                transferNumber: current.transferNumber,
+                fromAccountName: fromAcc.name,
+                toAccountName: toAcc.name,
+                reference: input.reference,
+                narration: input.narration,
+              }),
+              updatedAt: new Date(),
+            })
+            .where(eq(vouchers.id, voucher.id));
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+          await insertLines(
+            tx,
+            companyId,
+            voucher.id,
+            accountTransferPostingLines({
+              fromLedgerId: fromAcc.ledgerId,
+              toLedgerId: toAcc.ledgerId,
+              amountPaise: input.amountPaise,
+            }),
+          );
+          await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: input.transferDate });
+        }
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'bank_account',
+          entityId: input.fromAccountId,
+          action: 'edit',
+          actor,
+          summary: `Edited account transfer ${current.transferNumber} (${formatPaise(input.amountPaise)})`,
+        });
+        const [row] = await tx
+          .select(transferColumns)
+          .from(accountTransfers)
+          .innerJoin(fromAccountAlias, eq(fromAccountAlias.id, accountTransfers.fromAccountId))
+          .innerJoin(toAccountAlias, eq(toAccountAlias.id, accountTransfers.toAccountId))
+          .innerJoin(vouchers, eq(vouchers.id, accountTransfers.voucherId))
+          .where(eq(accountTransfers.id, current.id));
+        return row ? toAccountTransfer(row) : null;
+      });
+      return (
+        updated ??
+        reply
+          .code(404)
+          .send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody)
+      );
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
+
   app.delete(`${base}/:transferId`, allowed('edit'), async (request, reply) => {
     const { transferId } = request.params as { transferId: string };
     if (!z.uuid().safeParse(transferId).success) {
@@ -369,26 +530,9 @@ export function registerAccountTransferRoutes(
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
-      const deleted = await withCompany(db, companyId, async (tx) => {
-        const [current] = await tx
-          .select()
-          .from(accountTransfers)
-          .where(eq(accountTransfers.id, transferId))
-          .for('update');
-        if (!current) return null;
-        await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
-        await tx.delete(accountTransfers).where(eq(accountTransfers.id, current.id));
-        await deleteLinkedVoucherInTx(tx, current.voucherId);
-        await recordAudit(tx, {
-          companyId,
-          entityType: 'bank_account',
-          entityId: current.fromAccountId,
-          action: 'delete',
-          actor,
-          summary: `Deleted account transfer ${current.transferNumber} (${formatPaise(current.amountPaise)})`,
-        });
-        return { deleted: true as const, id: current.id };
-      });
+      const deleted = await withCompany(db, companyId, (tx) =>
+        deleteAccountTransferInTx(tx, companyId, transferId, actor),
+      );
       return deleted ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
     } catch (error) {
       if (error instanceof LinkedVoucherDeleteError) {

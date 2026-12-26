@@ -14,9 +14,10 @@ import {
   pettyCashReconciliations,
   projects,
   uuidv7,
+  voucherLines,
   vouchers,
 } from '@ledgerworks/db';
-import type { ApiErrorBody } from '@ledgerworks/core';
+import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   canManagePettyCashFund,
   canRecordPettyCash,
@@ -87,9 +88,20 @@ import {
 import { listAudit, recordAudit } from '../audit/audit';
 import { ensureDefaultExpenseCategories } from '../expenses/routes';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
 
-import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 export interface PettyCashRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -680,6 +692,55 @@ async function checkDimensionReferences(
     }
   }
 }
+
+export async function deletePettyCashEntryInTx(
+  tx: Transaction,
+  companyId: string,
+  entryId: string,
+  actor: AuthUser,
+  expectedFundId?: string,
+): Promise<{ deleted: true; id: string } | null> {
+  const [current] = await tx
+    .select()
+    .from(pettyCashEntries)
+    .where(
+      expectedFundId
+        ? and(eq(pettyCashEntries.id, entryId), eq(pettyCashEntries.fundId, expectedFundId))
+        : eq(pettyCashEntries.id, entryId),
+    )
+    .for('update');
+  if (!current) return null;
+  if (current.billedInvoiceId) {
+    throw new LinkedVoucherDeleteError(
+      409,
+      'CONFLICT',
+      'This petty cash voucher has been billed to a client invoice and cannot be deleted.',
+    );
+  }
+  await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+  await tx.delete(pettyCashEntries).where(eq(pettyCashEntries.id, current.id));
+  await deleteLinkedVoucherInTx(tx, current.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'petty_cash',
+    entityId: current.fundId,
+    action: 'delete',
+    actor,
+    summary: `Deleted petty cash entry dated ${current.entryDate} (${formatPaise(current.amountPaise)})`,
+  });
+  return { deleted: true as const, id: current.id };
+}
+
+const editPettyCashEntryBody = z.object({
+  entryDate: z.string().max(30).optional(),
+  amountPaise: z.number().int().positive().optional(),
+  description: z.string().max(400).optional(),
+  reference: z.string().max(200).optional(),
+  narration: z.string().max(1000).optional(),
+  counterpartyLedgerId: z.string().max(100).optional(),
+  projectId: z.string().max(100).nullable().optional(),
+  siteId: z.string().max(100).nullable().optional(),
+});
 
 export function registerPettyCashRoutes(
   app: FastifyInstance,
@@ -2057,16 +2118,23 @@ export function registerPettyCashRoutes(
     },
   );
 
-  app.delete(
+  app.put(
     '/c/:companyId/petty-cash/:fundId/vouchers/:entryId',
     allowed('edit'),
     async (request, reply) => {
       const params = entryParams.safeParse(request.params);
       if (!params.success) return reply.code(404).send(ENTRY_NOT_FOUND);
+      const parsed = editPettyCashEntryBody.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          code: 'VALIDATION_FAILED',
+          message: 'Check the petty cash entry fields.',
+        } satisfies ApiErrorBody);
+      }
       const companyId = request.company!.id;
       const actor = request.auth!.user;
       try {
-        const deleted = await withCompany(db, companyId, async (tx) => {
+        const updated = await withCompany(db, companyId, async (tx) => {
           const [current] = await tx
             .select()
             .from(pettyCashEntries)
@@ -2082,22 +2150,144 @@ export function registerPettyCashRoutes(
             throw new LinkedVoucherDeleteError(
               409,
               'CONFLICT',
-              'This petty cash voucher has been billed to a client invoice and cannot be deleted.',
+              'This petty cash entry has already been billed on a client invoice and cannot be edited.',
             );
           }
-          await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
-          await tx.delete(pettyCashEntries).where(eq(pettyCashEntries.id, current.id));
-          await deleteLinkedVoucherInTx(tx, current.voucherId);
+          const nextDate = parsed.data.entryDate?.trim() || current.entryDate;
+          const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
+          const nextDesc =
+            parsed.data.description !== undefined
+              ? parsed.data.description.trim()
+              : current.description;
+          const nextRef =
+            parsed.data.reference !== undefined ? parsed.data.reference.trim() : current.reference;
+          const nextNarration =
+            parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
+          const nextCounterparty =
+            parsed.data.counterpartyLedgerId?.trim() ||
+            current.expenseLedgerId ||
+            current.sourceLedgerId ||
+            '';
+          const nextProjectId =
+            parsed.data.projectId !== undefined ? parsed.data.projectId || null : current.projectId;
+          const nextSiteId =
+            parsed.data.siteId !== undefined ? parsed.data.siteId || null : current.siteId;
+
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+            throw new PettyCashError(400, {
+              code: 'VALIDATION_FAILED',
+              message: 'Enter a valid entry date.',
+              fieldErrors: { entryDate: 'Enter a valid entry date.' },
+            });
+          }
+          await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
+
+          await tx
+            .update(pettyCashEntries)
+            .set({
+              entryDate: nextDate,
+              amountPaise: nextAmount,
+              description: nextDesc,
+              reference: nextRef,
+              narration: nextNarration,
+              ...(current.expenseLedgerId !== null && nextCounterparty
+                ? { expenseLedgerId: nextCounterparty }
+                : {}),
+              ...(current.sourceLedgerId !== null && nextCounterparty
+                ? { sourceLedgerId: nextCounterparty }
+                : {}),
+              projectId: nextProjectId,
+              siteId: nextSiteId,
+            })
+            .where(eq(pettyCashEntries.id, current.id));
+
+          const [fund] = await tx
+            .select({ ledgerId: pettyCashFunds.ledgerId, name: pettyCashFunds.name })
+            .from(pettyCashFunds)
+            .where(eq(pettyCashFunds.id, current.fundId));
+          const [voucher] = await tx
+            .select()
+            .from(vouchers)
+            .where(eq(vouchers.id, current.voucherId));
+          if (voucher && fund) {
+            await validatePeriodAndYearForPosting(
+              tx,
+              { ...voucher, voucherDate: nextDate },
+              { system: true },
+            );
+            const existingLines = await tx
+              .select()
+              .from(voucherLines)
+              .where(eq(voucherLines.voucherId, voucher.id))
+              .orderBy(asc(voucherLines.lineNo));
+            const newLines = existingLines.map((l) => {
+              const isFundLine = l.ledgerId === fund.ledgerId;
+              const isDebit = l.debitPaise > 0;
+              return {
+                ledgerId: isFundLine ? l.ledgerId : nextCounterparty,
+                debitPaise: isDebit ? nextAmount : 0,
+                creditPaise: isDebit ? 0 : nextAmount,
+                partyId: l.partyId,
+                dimensions:
+                  !isFundLine && (nextProjectId || nextSiteId || current.departmentId)
+                    ? {
+                        ...(current.departmentId ? { department: current.departmentId } : {}),
+                        ...(nextProjectId ? { project: nextProjectId } : {}),
+                        ...(nextSiteId ? { site: nextSiteId } : {}),
+                      }
+                    : undefined,
+              };
+            });
+            const narration = nextNarration || nextDesc || voucher.narration;
+            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx
+              .update(vouchers)
+              .set({ voucherDate: nextDate, narration, updatedAt: new Date() })
+              .where(eq(vouchers.id, voucher.id));
+            await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+            await insertLines(tx, companyId, voucher.id, newLines);
+            await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: nextDate });
+          }
+
           await recordAudit(tx, {
             companyId,
             entityType: 'petty_cash',
             entityId: current.fundId,
-            action: 'delete',
+            action: 'edit',
             actor,
-            summary: `Deleted petty cash voucher dated ${current.entryDate} (${formatPaise(current.amountPaise)})`,
+            summary: `Edited petty cash entry dated ${nextDate} (${formatPaise(nextAmount)})`,
           });
-          return { deleted: true as const, id: current.id };
+          return { updated: true as const, id: current.id };
         });
+        return updated ?? reply.code(404).send(ENTRY_NOT_FOUND);
+      } catch (error) {
+        if (error instanceof LinkedVoucherDeleteError) {
+          return reply
+            .code(error.status)
+            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+        }
+        if (error instanceof PostingError) {
+          return reply
+            .code(error.status)
+            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+        }
+        return fail(reply, error);
+      }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/petty-cash/:fundId/vouchers/:entryId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = entryParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(ENTRY_NOT_FOUND);
+      const companyId = request.company!.id;
+      const actor = request.auth!.user;
+      try {
+        const deleted = await withCompany(db, companyId, (tx) =>
+          deletePettyCashEntryInTx(tx, companyId, params.data.entryId, actor, params.data.fundId),
+        );
         return deleted ?? reply.code(404).send(ENTRY_NOT_FOUND);
       } catch (error) {
         if (error instanceof LinkedVoucherDeleteError) {

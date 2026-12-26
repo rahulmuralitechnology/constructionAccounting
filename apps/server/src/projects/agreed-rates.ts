@@ -523,6 +523,55 @@ export async function updateWorkEntryInTx(
   return detail!;
 }
 
+export async function deleteWorkEntryInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  entryId: string,
+): Promise<ProjectDetail> {
+  if (!UUID_RE.test(entryId)) {
+    throw new AgreedRateError(404, { code: 'NOT_FOUND', message: 'Work entry not found.' });
+  }
+  if (project.status === 'closed') {
+    throw new AgreedRateError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and work entries cannot be deleted.`,
+    });
+  }
+  const [existing] = await tx
+    .select()
+    .from(projectWorkEntries)
+    .where(and(eq(projectWorkEntries.id, entryId), eq(projectWorkEntries.projectId, project.id)))
+    .for('update');
+  if (!existing) {
+    throw new AgreedRateError(404, { code: 'NOT_FOUND', message: 'Work entry not found.' });
+  }
+  if (existing.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [existing.billedInvoiceId],
+      'delete this work entry',
+    );
+    throw new AgreedRateError(409, {
+      code: 'CONFLICT',
+      message: 'This work entry is already billed and cannot be deleted.',
+    });
+  }
+  await tx.delete(projectWorkEntries).where(eq(projectWorkEntries.id, existing.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted work entry on ${existing.workDate}: ${existing.description}`,
+  });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
 export async function toggleWorkEntryBillableInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,

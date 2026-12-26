@@ -24,6 +24,11 @@ import TableFooter from '@mui/material/TableFooter';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
+import dayjs, { type Dayjs } from 'dayjs';
+import MenuItem from '@mui/material/MenuItem';
+import TextField from '@mui/material/TextField';
+import EditIcon from '@mui/icons-material/Edit';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContentText from '@mui/material/DialogContentText';
@@ -38,8 +43,12 @@ import {
   formatPaise,
   paymentModeLabel,
   paymentReferenceLabel,
+  PAYMENT_MODES,
+  rupeesToPaise,
   type AuditEntry,
   type CompanySummary,
+  type Ledger,
+  type PaymentMode,
   type Receipt,
   type StoredDocument,
 } from '@ledgerworks/domain';
@@ -47,6 +56,8 @@ import { RecordHistory } from '@ledgerworks/ui';
 import {
   deleteReceiptAttachment,
   getReceiptAttachmentContent,
+  listLedgers,
+  updateReceipt,
   uploadReceiptAttachment,
   deleteReceipt,
   ApiError,
@@ -88,6 +99,61 @@ export function ReceiptPage() {
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editLedgers, setEditLedgers] = useState<Ledger[]>([]);
+  const [editDate, setEditDate] = useState<Dayjs | null>(null);
+  const [editMode, setEditMode] = useState<PaymentMode>(receipt.mode);
+  const [editReceivedInto, setEditReceivedInto] = useState(receipt.receivedIntoLedgerId);
+  const [editRef, setEditRef] = useState(receipt.reference);
+  const [editNarration, setEditNarration] = useState(receipt.narration);
+  const [editAmount, setEditAmount] = useState((receipt.amountPaise / 100).toFixed(2));
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  async function openEditDialog() {
+    setEditDate(dayjs(receipt.receiptDate));
+    setEditMode(receipt.mode);
+    setEditReceivedInto(receipt.receivedIntoLedgerId);
+    setEditRef(receipt.reference);
+    setEditNarration(receipt.narration);
+    setEditAmount((receipt.amountPaise / 100).toFixed(2));
+    setEditError(null);
+    setEditing(true);
+    try {
+      const all = await listLedgers(company.id);
+      setEditLedgers(all.filter((l) => l.nature === 'asset'));
+    } catch {
+      // leave current option
+    }
+  }
+
+  async function handleSaveEdit() {
+    const nextDate = editDate?.isValid() ? editDate.format('YYYY-MM-DD') : '';
+    const nextAmount = rupeesToPaise(editAmount);
+    if (!nextDate || !Number.isSafeInteger(nextAmount) || nextAmount <= 0) {
+      setEditError('Enter a valid receipt date and positive amount.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateReceipt(company.id, receipt.id, {
+        receiptDate: nextDate,
+        mode: editMode,
+        receivedIntoLedgerId: editReceivedInto,
+        reference: editRef.trim(),
+        narration: editNarration.trim(),
+        amountPaise: nextAmount,
+      });
+      setEditing(false);
+      await revalidator.revalidate();
+      setNotice('Receipt updated.');
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'Could not update receipt.');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function handleConfirmDelete() {
     setDeleting(true);
@@ -156,15 +222,25 @@ export function ReceiptPage() {
               </Button>
             )}
             {can(company.role, 'accounting', 'edit') && (
-              <Button
-                variant="outlined"
-                color="error"
-                startIcon={<DeleteOutlineIcon />}
-                disabled={deleting}
-                onClick={() => setConfirmDeleteOpen(true)}
-              >
-                Delete
-              </Button>
+              <>
+                <Button
+                  variant="outlined"
+                  startIcon={<EditIcon />}
+                  disabled={deleting || isPeriodBillLockedForActor}
+                  onClick={() => void openEditDialog()}
+                >
+                  Edit
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  startIcon={<DeleteOutlineIcon />}
+                  disabled={deleting || isPeriodBillLockedForActor}
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  Delete
+                </Button>
+              </>
             )}
           </Stack>
           </Stack>
@@ -314,6 +390,78 @@ export function ReceiptPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
+      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit customer receipt</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {editError && <Alert severity="error">{editError}</Alert>}
+            <DatePicker
+              label="Receipt date"
+              value={editDate}
+              onChange={setEditDate}
+              format="DD/MM/YYYY"
+              slotProps={{ textField: { fullWidth: true, required: true } }}
+            />
+            <TextField
+              select
+              label="Payment mode"
+              value={editMode}
+              onChange={(e) => setEditMode(e.target.value as PaymentMode)}
+              fullWidth
+            >
+              {PAYMENT_MODES.map((m) => (
+                <MenuItem key={m.value} value={m.value}>
+                  {m.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Received into"
+              value={editReceivedInto}
+              onChange={(e) => setEditReceivedInto(e.target.value)}
+              fullWidth
+            >
+              {(editLedgers.length > 0
+                ? editLedgers
+                : [{ id: receipt.receivedIntoLedgerId, name: receipt.receivedIntoLedgerName }]
+              ).map((l) => (
+                <MenuItem key={l.id} value={l.id}>
+                  {l.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="Amount (₹)"
+              value={editAmount}
+              onChange={(e) => setEditAmount(e.target.value)}
+              fullWidth
+              slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+            />
+            <TextField
+              label="Reference"
+              value={editRef}
+              onChange={(e) => setEditRef(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="Narration"
+              value={editNarration}
+              onChange={(e) => setEditNarration(e.target.value)}
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditing(false)} disabled={savingEdit}>
+            Cancel
+          </Button>
+          <Button variant="contained" disabled={savingEdit} onClick={() => void handleSaveEdit()}>
+            {savingEdit ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog
         open={confirmDeleteOpen}
         onClose={() => !deleting && setConfirmDeleteOpen(false)}

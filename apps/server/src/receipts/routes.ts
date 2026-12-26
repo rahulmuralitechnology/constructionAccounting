@@ -16,7 +16,7 @@ import {
   voucherLines,
   vouchers,
 } from '@ledgerworks/db';
-import type { ApiErrorBody } from '@ledgerworks/core';
+import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
   formatPaise,
   inactivePartyMessage,
@@ -53,9 +53,21 @@ import {
   PeriodBillLockError,
 } from '../projects/period-lock';
 import { duplicateChequeWarningsInTx } from '../banking/cheques';
-import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  postDraft,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
 
-import { assertLinkedVoucherDeletableInTx, deleteLinkedVoucherInTx, isReversedVoucherExpr, LinkedVoucherDeleteError } from '../vouchers/reversals';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  isReversedVoucherExpr,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 export interface ReceiptRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -364,6 +376,45 @@ function defaultNarration(
     : against;
 }
 
+export async function deleteReceiptInTx(
+  tx: Transaction,
+  companyId: string,
+  receiptId: string,
+  actor: AuthUser,
+): Promise<{ deleted: true; id: string } | null> {
+  const [current] = await tx
+    .select()
+    .from(customerReceipts)
+    .where(eq(customerReceipts.id, receiptId))
+    .for('update');
+  if (!current) return null;
+  await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
+  await tx.delete(receiptAllocations).where(eq(receiptAllocations.receiptId, current.id));
+  await tx.delete(customerReceipts).where(eq(customerReceipts.id, current.id));
+  await deleteLinkedVoucherInTx(tx, current.voucherId);
+  await recordAudit(tx, {
+    companyId,
+    entityType: 'receipt',
+    entityId: current.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted customer receipt dated ${current.receiptDate} (${formatPaise(current.amountPaise)})`,
+  });
+  return { deleted: true as const, id: current.id };
+}
+
+const editReceiptBody = z.object({
+  receiptDate: z.string().max(30).optional(),
+  mode: z.string().max(30).optional(),
+  reference: z.string().max(200).optional(),
+  bankReference: z.string().max(200).optional(),
+  chequeDate: z.string().max(30).nullable().optional(),
+  receivedIntoLedgerId: z.string().max(100).optional(),
+  projectId: z.string().max(100).nullable().optional(),
+  narration: z.string().max(2000).optional(),
+  amountPaise: z.number().int().positive().optional(),
+});
+
 export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRouteOptions) {
   const { db, companyAccess, files } = options;
   const allowed = (action: PermissionAction) => ({
@@ -597,33 +648,176 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
    * The receipt voucher already credited the customer's receivable when the money arrived, so
    * allocating later updates invoice balances without posting another voucher.
    */
-  app.delete(`${base}/:receiptId`, allowed('edit'), async (request, reply) => {
+  app.put(`${base}/:receiptId`, allowed('edit'), async (request, reply) => {
     const params = receiptParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const parsed = editReceiptBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        code: 'VALIDATION_FAILED',
+        message: 'Check the receipt fields.',
+      } satisfies ApiErrorBody);
+    }
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
-      const deleted = await withCompany(db, companyId, async (tx) => {
+      const updated = await withCompany(db, companyId, async (tx) => {
         const [current] = await tx
           .select()
           .from(customerReceipts)
           .where(eq(customerReceipts.id, params.data.receiptId))
           .for('update');
         if (!current) return null;
-        await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
-        await tx.delete(receiptAllocations).where(eq(receiptAllocations.receiptId, current.id));
-        await tx.delete(customerReceipts).where(eq(customerReceipts.id, current.id));
-        await deleteLinkedVoucherInTx(tx, current.voucherId);
+
+        const nextDate = parsed.data.receiptDate?.trim() || current.receiptDate;
+        const nextMode = parsed.data.mode?.trim() || current.mode;
+        const nextReference =
+          parsed.data.reference !== undefined ? parsed.data.reference.trim() : current.reference;
+        const nextBankReference =
+          parsed.data.bankReference !== undefined
+            ? parsed.data.bankReference.trim()
+            : current.bankReference;
+        const nextChequeDate =
+          parsed.data.chequeDate !== undefined ? parsed.data.chequeDate : current.chequeDate;
+        const nextReceivedInto =
+          parsed.data.receivedIntoLedgerId?.trim() || current.receivedIntoLedgerId;
+        const nextProjectId =
+          parsed.data.projectId !== undefined ? (parsed.data.projectId || null) : current.projectId;
+        const nextNarration =
+          parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
+        const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
+
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+          throw new ReceiptError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Enter a valid receipt date.',
+            fieldErrors: { receiptDate: 'Enter a valid receipt date.' },
+          });
+        }
+        const allocRows = await tx
+          .select({ amountPaise: receiptAllocations.amountPaise })
+          .from(receiptAllocations)
+          .where(eq(receiptAllocations.receiptId, current.id));
+        const allocatedTotal = allocRows.reduce((s, r) => s + r.amountPaise, 0);
+        if (nextAmount < allocatedTotal) {
+          throw new ReceiptError(409, {
+            code: 'CONFLICT',
+            message: `Receipt amount cannot be less than allocated invoice total (${formatPaise(allocatedTotal)}).`,
+          });
+        }
+        await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
+
+        const [bankLedger] = await tx
+          .select({ id: ledgers.id, nature: ledgers.nature })
+          .from(ledgers)
+          .where(eq(ledgers.id, nextReceivedInto));
+        if (!bankLedger || bankLedger.nature !== 'asset') {
+          throw new ReceiptError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Choose an asset (cash/bank) ledger for Received into.',
+            fieldErrors: { receivedIntoLedgerId: 'Choose an asset ledger.' },
+          });
+        }
+
+        const [party] = await tx
+          .select({ id: parties.id, code: parties.code, name: parties.name })
+          .from(parties)
+          .where(eq(parties.id, current.partyId));
+
+        await tx
+          .update(customerReceipts)
+          .set({
+            receiptDate: nextDate,
+            mode: nextMode as typeof current.mode,
+            reference: nextReference,
+            bankReference: nextBankReference,
+            chequeDate: nextChequeDate,
+            receivedIntoLedgerId: nextReceivedInto,
+            projectId: nextProjectId,
+            narration: nextNarration,
+            amountPaise: nextAmount,
+          })
+          .where(eq(customerReceipts.id, current.id));
+
+        const [voucher] = await tx
+          .select()
+          .from(vouchers)
+          .where(eq(vouchers.id, current.voucherId));
+        if (voucher) {
+          await validatePeriodAndYearForPosting(
+            tx,
+            { ...voucher, voucherDate: nextDate },
+            { system: true },
+          );
+          const existingLines = await tx
+            .select()
+            .from(voucherLines)
+            .where(eq(voucherLines.voucherId, voucher.id))
+            .orderBy(asc(voucherLines.lineNo));
+          const creditLine = existingLines.find((l) => l.creditPaise > 0);
+          const receivableLedgerId = creditLine?.ledgerId ?? '';
+          const narration = nextNarration
+            ? `${nextNarration} (${paymentModeLabel(nextMode as typeof current.mode)}${nextReference ? ` ${nextReference}` : ''})`
+            : `Receipt from ${party ? partyLabel(party) : 'customer'} via ${paymentModeLabel(nextMode as typeof current.mode)}${nextReference ? ` ${nextReference}` : ''}`;
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx
+            .update(vouchers)
+            .set({ voucherDate: nextDate, narration, updatedAt: new Date() })
+            .where(eq(vouchers.id, voucher.id));
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+          await insertLines(
+            tx,
+            companyId,
+            voucher.id,
+            receiptPostingLines(
+              {
+                partyId: current.partyId,
+                receivedIntoLedgerId: nextReceivedInto,
+                receivableLedgerId,
+                amountPaise: nextAmount,
+                allocations: [],
+              },
+              [],
+            ),
+          );
+          await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: nextDate });
+        }
+
         await recordAudit(tx, {
           companyId,
           entityType: 'receipt',
           entityId: current.id,
-          action: 'delete',
+          action: 'edit',
           actor,
-          summary: `Deleted customer receipt dated ${current.receiptDate} (${formatPaise(current.amountPaise)})`,
+          summary: `Edited customer receipt dated ${nextDate} (${formatPaise(nextAmount)})`,
         });
-        return { deleted: true as const, id: current.id };
+        return await loadReceipt(tx, current.id);
       });
+      return updated ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      if (error instanceof PostingError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
+
+  app.delete(`${base}/:receiptId`, allowed('edit'), async (request, reply) => {
+    const params = receiptParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, (tx) =>
+        deleteReceiptInTx(tx, companyId, params.data.receiptId, actor),
+      );
       return deleted ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {
       if (error instanceof LinkedVoucherDeleteError) {

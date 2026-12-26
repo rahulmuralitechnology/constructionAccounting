@@ -1986,7 +1986,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await billFormData(params.companyId!, params.billId!);
               if (
-                data.draft?.status !== 'draft' ||
+                !data.draft ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/bills/${params.billId}`);
@@ -2073,7 +2073,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await invoiceFormData(params.companyId!, params.invoiceId!);
               if (
-                data.draft?.status !== 'draft' ||
+                !data.draft ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/invoices/${params.invoiceId}`);
@@ -2250,7 +2250,7 @@ const routes: RouteObject[] = [
                 getNetting(id, params.nettingId!),
               ]);
               if (
-                draft.status !== 'draft' ||
+                !draft ||
                 !can(company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${company.id}/netting/${params.nettingId}`);
@@ -2369,7 +2369,7 @@ const routes: RouteObject[] = [
               await requireSession();
               const data = await officeExpenseFormData(params.companyId!, params.expenseId!);
               if (
-                data.draft?.status !== 'draft' ||
+                !data.draft ||
                 !can(data.company.role, 'accounting', 'edit')
               ) {
                 throw redirect(`/c/${data.company.id}/expenses/${params.expenseId}`);

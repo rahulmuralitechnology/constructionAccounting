@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from 'react';
-import { Link as RouterLink, useLoaderData, useLocation, useNavigate } from 'react-router';
+import { Link as RouterLink, useLoaderData, useLocation, useNavigate, useRevalidator } from 'react-router';
+import dayjs, { type Dayjs } from 'dayjs';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
+import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
@@ -15,9 +18,11 @@ import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
+import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import Alert from '@mui/material/Alert';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import EditIcon from '@mui/icons-material/Edit';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogContent from '@mui/material/DialogContent';
@@ -30,13 +35,16 @@ import {
   formatPaise,
   paymentModeLabel,
   paymentReferenceLabel,
+  PAYMENT_MODES,
   reimbursementEmployeeLabel,
   type AuditEntry,
   type CompanySummary,
   type EmployeeReimbursement,
+  type Ledger,
+  type PaymentMode,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import { ApiError, deleteReimbursement } from '../../api';
+import { ApiError, deleteReimbursement, listLedgers, updateReimbursement } from '../../api';
 import {
   DocumentFlowStepper,
   type LinkedDocLink,
@@ -79,9 +87,61 @@ function SummaryCard({ label, value }: { label: string; value: string }) {
 export function ReimbursementPage() {
   const { company, reimbursement, history } = useLoaderData() as ReimbursementData;
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editLedgers, setEditLedgers] = useState<Ledger[]>([]);
+  const [editDate, setEditDate] = useState<Dayjs | null>(null);
+  const [editMode, setEditMode] = useState<PaymentMode>(reimbursement.mode);
+  const [editPaidFrom, setEditPaidFrom] = useState(reimbursement.paidFromLedgerId);
+  const [editRef, setEditRef] = useState(reimbursement.reference);
+  const [editNarration, setEditNarration] = useState(reimbursement.narration);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  async function openEditDialog() {
+    setEditDate(dayjs(reimbursement.paymentDate));
+    setEditMode(reimbursement.mode);
+    setEditPaidFrom(reimbursement.paidFromLedgerId);
+    setEditRef(reimbursement.reference);
+    setEditNarration(reimbursement.narration);
+    setEditError(null);
+    setEditing(true);
+    try {
+      const all = await listLedgers(company.id);
+      setEditLedgers(all.filter((l) => l.nature === 'asset'));
+    } catch {
+      // leave current option
+    }
+  }
+
+  async function handleSaveEdit() {
+    const nextDate = editDate?.isValid() ? editDate.format('YYYY-MM-DD') : '';
+    if (!nextDate) {
+      setEditError('Enter a valid payment date.');
+      return;
+    }
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await updateReimbursement(company.id, reimbursement.id, {
+        paymentDate: nextDate,
+        mode: editMode,
+        paidFromLedgerId: editPaidFrom,
+        reference: editRef.trim(),
+        narration: editNarration.trim(),
+      });
+      setEditing(false);
+      await revalidator.revalidate();
+      setNotice('Reimbursement updated.');
+    } catch (err) {
+      setEditError(err instanceof ApiError ? err.message : 'Could not update reimbursement.');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function handleConfirmDelete() {
     setDeleting(true);
@@ -148,6 +208,17 @@ export function ReimbursementPage() {
                 onClick={() => setConfirmDeleteOpen(true)}
               >
                 Delete
+              </Button>
+            )}
+            {can(company.role, 'accounting', 'edit') && (
+              <Button
+                variant="outlined"
+                size="small"
+                startIcon={<EditIcon />}
+                disabled={deleting}
+                onClick={() => void openEditDialog()}
+              >
+                Edit
               </Button>
             )}
           </Stack>
@@ -266,6 +337,76 @@ export function ReimbursementPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
+      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit employee reimbursement</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {editError && <Alert severity="error">{editError}</Alert>}
+            <DatePicker
+              label="Payment date"
+              value={editDate}
+              onChange={setEditDate}
+              format="DD/MM/YYYY"
+              slotProps={{ textField: { fullWidth: true, required: true } }}
+            />
+            <TextField
+              select
+              label="Payment mode"
+              value={editMode}
+              onChange={(e) => setEditMode(e.target.value as PaymentMode)}
+              fullWidth
+            >
+              {PAYMENT_MODES.map((m) => (
+                <MenuItem key={m.value} value={m.value}>
+                  {m.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              select
+              label="Paid from"
+              value={editPaidFrom}
+              onChange={(e) => setEditPaidFrom(e.target.value)}
+              fullWidth
+            >
+              {(editLedgers.length > 0
+                ? editLedgers
+                : [
+                    {
+                      id: reimbursement.paidFromLedgerId,
+                      name: reimbursement.paidFromLedgerName,
+                    },
+                  ]
+              ).map((l) => (
+                <MenuItem key={l.id} value={l.id}>
+                  {l.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              label="Reference"
+              value={editRef}
+              onChange={(e) => setEditRef(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="Narration"
+              value={editNarration}
+              onChange={(e) => setEditNarration(e.target.value)}
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditing(false)} disabled={savingEdit}>
+            Cancel
+          </Button>
+          <Button variant="contained" disabled={savingEdit} onClick={() => void handleSaveEdit()}>
+            {savingEdit ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog
         open={confirmDeleteOpen}
         onClose={() => !deleting && setConfirmDeleteOpen(false)}

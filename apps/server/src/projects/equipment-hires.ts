@@ -23,6 +23,7 @@ import {
   dueDateFor,
   equipmentHireAmountPaise,
   equipmentHireToBillableCostItem,
+  equipmentReadingDurationMilli,
   EQUIPMENT_DURATION_UNITS,
   formatPaise,
   formatQuantity,
@@ -47,6 +48,11 @@ import {
   PostingError,
   validatePeriodAndYearForPosting,
 } from '../vouchers/routes';
+import {
+  assertLinkedVoucherDeletableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 import { assertBilledInvoiceNotPeriodLockedInTx } from './period-lock';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
@@ -71,6 +77,12 @@ interface SupplierRef {
 function wrapAccountingError(error: unknown): never {
   if (error instanceof BillError) {
     throw new EquipmentHireError(error.status, error.body);
+  }
+  if (error instanceof LinkedVoucherDeleteError) {
+    throw new EquipmentHireError(error.status, {
+      code: error.code,
+      message: error.message,
+    });
   }
   if (error instanceof PostingError) {
     throw new EquipmentHireError(error.status, {
@@ -109,11 +121,17 @@ function buildEquipmentHireBillText(params: {
   rateBasis: EquipmentRateBasis;
   ratePaise: number;
   projectName: string;
+  startReadingMilli?: number | null;
+  endReadingMilli?: number | null;
 }) {
   const unit = EQUIPMENT_DURATION_UNITS[params.rateBasis];
   const basisShort = params.rateBasis === 'day' ? 'day' : 'hr';
-  const description = `${params.equipment} (${formatQuantity(params.durationMilli)} ${unit} @ ${formatPaise(params.ratePaise)}/${basisShort})`;
-  const narration = `Equipment hire: ${params.equipment} (${formatQuantity(params.durationMilli)} ${unit} × ${formatPaise(params.ratePaise)}) — ${params.projectName}`;
+  const readingNote =
+    params.startReadingMilli != null && params.endReadingMilli != null
+      ? `, reading ${formatQuantity(params.startReadingMilli)} → ${formatQuantity(params.endReadingMilli)}`
+      : '';
+  const description = `${params.equipment} (${formatQuantity(params.durationMilli)} ${unit}${readingNote} @ ${formatPaise(params.ratePaise)}/${basisShort})`;
+  const narration = `Equipment hire: ${params.equipment} (${formatQuantity(params.durationMilli)} ${unit}${readingNote} × ${formatPaise(params.ratePaise)}) — ${params.projectName}`;
   return { description, narration };
 }
 
@@ -132,6 +150,8 @@ async function createAndPostEquipmentHireBillInTx(
     rateBasis: EquipmentRateBasis;
     ratePaise: number;
     durationMilli: number;
+    startReadingMilli?: number | null;
+    endReadingMilli?: number | null;
     reference: string;
   },
 ): Promise<Bill> {
@@ -251,25 +271,21 @@ async function deleteLinkedEquipmentHireBillInTx(
   if (!bill) return;
 
   if (bill.voucherId) {
-    const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, bill.voucherId));
-    if (voucher) {
-      try {
-        await validatePeriodAndYearForPosting(tx, voucher, { system: true });
-      } catch (error) {
-        wrapAccountingError(error);
-      }
+    try {
+      await assertLinkedVoucherDeletableInTx(tx, bill.voucherId);
+    } catch (error) {
+      wrapAccountingError(error);
     }
-    await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
   }
 
   await tx.delete(bills).where(eq(bills.id, bill.id));
 
   if (bill.voucherId) {
-    await tx
-      .update(vouchers)
-      .set({ reversalOfId: null })
-      .where(eq(vouchers.reversalOfId, bill.voucherId));
-    await tx.delete(vouchers).where(eq(vouchers.id, bill.voucherId));
+    try {
+      await deleteLinkedVoucherInTx(tx, bill.voucherId);
+    } catch (error) {
+      wrapAccountingError(error);
+    }
   }
 
   await recordAudit(tx, {
@@ -298,6 +314,8 @@ async function syncLinkedEquipmentHireBillInTx(
     rateBasis: EquipmentRateBasis;
     ratePaise: number;
     durationMilli: number;
+    startReadingMilli?: number | null;
+    endReadingMilli?: number | null;
     amountPaise: number;
     reference: string;
   },
@@ -478,6 +496,8 @@ export async function loadEquipmentHiresByProjectInTx(
       rateBasis: r.row.rateBasis === 'hour' ? 'hour' : 'day',
       ratePaise: r.row.ratePaise,
       durationMilli: r.row.durationMilli,
+      startReadingMilli: r.row.startReadingMilli ?? null,
+      endReadingMilli: r.row.endReadingMilli ?? null,
       amountPaise: r.row.amountPaise,
       reference: r.row.reference,
       notes: r.row.notes,
@@ -552,6 +572,8 @@ export async function listBillableEquipmentHireItemsInTx(
       rateBasis: r.row.rateBasis === 'hour' ? 'hour' : 'day',
       ratePaise: r.row.ratePaise,
       durationMilli: r.row.durationMilli,
+      startReadingMilli: r.row.startReadingMilli ?? null,
+      endReadingMilli: r.row.endReadingMilli ?? null,
       amountPaise: r.row.amountPaise,
       reference: r.row.reference,
       notes: r.row.notes,
@@ -592,6 +614,15 @@ export async function recordEquipmentHireInTx(
     project,
     String(body.siteId ?? ''),
   );
+  const rawStartReading =
+    body.startReadingMilli === null || body.startReadingMilli === undefined
+      ? null
+      : Number(body.startReadingMilli);
+  const rawEndReading =
+    body.endReadingMilli === null || body.endReadingMilli === undefined
+      ? null
+      : Number(body.endReadingMilli);
+  const derivedDuration = equipmentReadingDurationMilli(rawStartReading, rawEndReading);
   const input: EquipmentHireInput = {
     siteId: resolvedSite.siteId,
     equipment: String(body.equipment ?? '').trim(),
@@ -601,7 +632,10 @@ export async function recordEquipmentHireInTx(
     endDate: typeof body.endDate === 'string' && body.endDate ? body.endDate : null,
     rateBasis: String(body.rateBasis ?? ''),
     ratePaise: Number(body.ratePaise),
-    durationMilli: Number(body.durationMilli),
+    durationMilli:
+      derivedDuration !== null ? derivedDuration : Number(body.durationMilli),
+    startReadingMilli: rawStartReading,
+    endReadingMilli: rawEndReading,
     reference: String(body.reference ?? '').trim(),
     notes: typeof body.notes === 'string' ? body.notes.trim() : '',
     isBillable: Boolean(body.isBillable),
@@ -676,6 +710,8 @@ export async function recordEquipmentHireInTx(
       rateBasis: input.rateBasis,
       ratePaise: input.ratePaise,
       durationMilli: input.durationMilli,
+      startReadingMilli: input.startReadingMilli ?? null,
+      endReadingMilli: input.endReadingMilli ?? null,
       reference: input.reference ?? '',
     });
   }
@@ -692,6 +728,8 @@ export async function recordEquipmentHireInTx(
     rateBasis: input.rateBasis,
     ratePaise: input.ratePaise,
     durationMilli: input.durationMilli,
+    startReadingMilli: input.startReadingMilli ?? null,
+    endReadingMilli: input.endReadingMilli ?? null,
     amountPaise,
     reference: input.reference ?? '',
     notes: input.notes ?? '',
@@ -755,6 +793,19 @@ export async function updateEquipmentHireInTx(
     project,
     String(body.siteId ?? row.siteId),
   );
+  const nextStartReading =
+    body.startReadingMilli !== undefined
+      ? body.startReadingMilli === null
+        ? null
+        : Number(body.startReadingMilli)
+      : row.startReadingMilli ?? null;
+  const nextEndReading =
+    body.endReadingMilli !== undefined
+      ? body.endReadingMilli === null
+        ? null
+        : Number(body.endReadingMilli)
+      : row.endReadingMilli ?? null;
+  const derivedDuration = equipmentReadingDurationMilli(nextStartReading, nextEndReading);
   const input: EquipmentHireInput = {
     siteId: resolvedSite.siteId,
     equipment: String(body.equipment ?? row.equipment).trim(),
@@ -779,7 +830,10 @@ export async function updateEquipmentHireInTx(
         : row.endDate,
     rateBasis: String(body.rateBasis ?? row.rateBasis),
     ratePaise: Number(body.ratePaise ?? row.ratePaise),
-    durationMilli: Number(body.durationMilli ?? row.durationMilli),
+    durationMilli:
+      derivedDuration !== null ? derivedDuration : Number(body.durationMilli ?? row.durationMilli),
+    startReadingMilli: nextStartReading,
+    endReadingMilli: nextEndReading,
     reference: body.reference !== undefined ? String(body.reference).trim() : row.reference,
     notes: body.notes !== undefined ? String(body.notes).trim() : row.notes,
     isBillable: body.isBillable !== undefined ? Boolean(body.isBillable) : Boolean(row.isBillable),
@@ -831,6 +885,8 @@ export async function updateEquipmentHireInTx(
     input.rateBasis !== row.rateBasis ||
     input.ratePaise !== row.ratePaise ||
     input.durationMilli !== row.durationMilli ||
+    (input.startReadingMilli ?? null) !== (row.startReadingMilli ?? null) ||
+    (input.endReadingMilli ?? null) !== (row.endReadingMilli ?? null) ||
     (input.reference ?? '') !== row.reference;
 
   let nextBillId: string | null = input.billId ?? null;
@@ -869,6 +925,8 @@ export async function updateEquipmentHireInTx(
           rateBasis: input.rateBasis as EquipmentRateBasis,
           ratePaise: input.ratePaise,
           durationMilli: input.durationMilli,
+          startReadingMilli: input.startReadingMilli ?? null,
+          endReadingMilli: input.endReadingMilli ?? null,
           amountPaise,
           reference: input.reference ?? '',
         });
@@ -895,6 +953,8 @@ export async function updateEquipmentHireInTx(
       rateBasis: input.rateBasis as EquipmentRateBasis,
       ratePaise: input.ratePaise,
       durationMilli: input.durationMilli,
+      startReadingMilli: input.startReadingMilli ?? null,
+      endReadingMilli: input.endReadingMilli ?? null,
       reference: input.reference ?? '',
     });
     nextBillId = postedBill.id;
@@ -912,6 +972,8 @@ export async function updateEquipmentHireInTx(
       rateBasis: input.rateBasis as typeof row.rateBasis,
       ratePaise: input.ratePaise,
       durationMilli: input.durationMilli,
+      startReadingMilli: input.startReadingMilli ?? null,
+      endReadingMilli: input.endReadingMilli ?? null,
       amountPaise,
       reference: input.reference,
       notes: input.notes,

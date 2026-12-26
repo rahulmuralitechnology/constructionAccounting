@@ -62,6 +62,7 @@ import {
 import type { Database } from '../services';
 import { requirePermission, withCompany, type Transaction } from '../companies/context';
 import { listAudit, recordAudit } from '../audit/audit';
+import { resolveVoucherSourcesBatchInTx } from '../vouchers/linked-documents';
 import { ensureStarterLedgerInTx, findOrCreateOpeningEquityLedgerInTx } from '../chart/chart';
 import { listFinancialYears } from '../financial-years/years';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
@@ -950,6 +951,7 @@ export async function updatePartyInTx(
 export async function loadPartyLedgerInTx(
   tx: Transaction,
   partyId: string,
+  companyId?: string,
 ): Promise<PartyLedger | null> {
   const [party] = await tx.select({ id: parties.id }).from(parties).where(eq(parties.id, partyId));
   if (!party) return null;
@@ -960,6 +962,7 @@ export async function loadPartyLedgerInTx(
       voucherType: vouchers.type,
       voucherDate: vouchers.voucherDate,
       narration: vouchers.narration,
+      reversalOfId: vouchers.reversalOfId,
       lineNo: voucherLines.lineNo,
       ledgerName: ledgers.name,
       ledgerNature: ledgers.nature,
@@ -973,6 +976,18 @@ export async function loadPartyLedgerInTx(
   if (lines.length === 0) return buildPartyLedger([]);
 
   const voucherIds = [...new Set(lines.map((line) => line.voucherId))];
+  const [reversalRows, sourceDocs] = await Promise.all([
+    tx
+      .select({ reversalOfId: vouchers.reversalOfId })
+      .from(vouchers)
+      .where(and(inArray(vouchers.reversalOfId, voucherIds), eq(vouchers.status, 'posted'))),
+    companyId
+      ? resolveVoucherSourcesBatchInTx(tx, companyId, voucherIds)
+      : Promise.resolve(new Map()),
+  ]);
+  const reversedVoucherIds = new Set(
+    reversalRows.map((r) => r.reversalOfId).filter((id): id is string => Boolean(id)),
+  );
   const [
     voucherLineProjects,
     directBills,
@@ -1220,11 +1235,15 @@ export async function loadPartyLedgerInTx(
     lines.map((line) => {
       const projectSet = projectNamesByVoucher.get(line.voucherId);
       const workTypes = workTypesByVoucher.get(line.voucherId);
+      const { reversalOfId, ...rest } = line;
       return {
-        ...line,
+        ...rest,
         projectName: projectSet && projectSet.size > 0 ? [...projectSet].join(', ') : null,
         workType: workTypes && workTypes.length > 0 ? workTypes.join(', ') : null,
         workers: workersByVoucher.get(line.voucherId) ?? null,
+        isReversed: reversedVoucherIds.has(line.voucherId),
+        isReversal: Boolean(reversalOfId),
+        sourceDocument: sourceDocs.get(line.voucherId) ?? null,
       };
     }),
   );
@@ -1282,7 +1301,7 @@ export function registerPartyRoutes(app: FastifyInstance, options: PartyRouteOpt
     const params = partyParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
     const ledger = await withCompany(db, request.company!.id, (tx) =>
-      loadPartyLedgerInTx(tx, params.data.partyId),
+      loadPartyLedgerInTx(tx, params.data.partyId, request.company!.id),
     );
     return ledger ?? reply.code(404).send(NOT_FOUND);
   });

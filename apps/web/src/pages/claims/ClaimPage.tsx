@@ -180,7 +180,13 @@ export function ClaimPage() {
   const [preview, setPreview] = useState<PreviewDocument | null>(null);
 
   const claimsPath = `/c/${company.id}/claims`;
-  const editable = isClaimEditable(claim.status);
+  const editable =
+    isClaimEditable(claim.status) ||
+    (claim.status === 'posted' &&
+      !claim.billedInvoiceId &&
+      !claim.reimbursementPayment &&
+      !claim.settlementVoucher &&
+      claim.advanceAppliedPaise === 0);
   const isOwner = company.role === null;
   const isPeriodBillLockedForActor = Boolean(
     claim.periodBillLock && !isOwner && claim.periodBillLock.status !== 'unlocked',
@@ -470,7 +476,7 @@ export function ClaimPage() {
                     disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
                     onClick={() => setConfirmDeleteOpen(true)}
                   >
-                    Delete draft
+                    {claim.status === 'posted' ? 'Delete claim' : 'Delete draft'}
                   </Button>
                 </>
               )}
@@ -970,7 +976,9 @@ export function ClaimPage() {
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         aria-labelledby="delete-draft-claim-title"
       >
-        <DialogTitle id="delete-draft-claim-title">Delete draft claim?</DialogTitle>
+        <DialogTitle id="delete-draft-claim-title">
+          {claim.status === 'posted' ? 'Permanently delete claim?' : 'Delete draft claim?'}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
             Deleting {claim.claimNumber} permanently removes this draft TA/DA claim.
@@ -986,7 +994,7 @@ export function ClaimPage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : 'Delete draft'}
+            {deleting ? 'Deleting…' : claim.status === 'posted' ? 'Delete claim' : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

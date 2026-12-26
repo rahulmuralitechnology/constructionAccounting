@@ -20,6 +20,7 @@ import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
+import IconButton from '@mui/material/IconButton';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -31,6 +32,7 @@ import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
@@ -42,6 +44,7 @@ import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
 import CalculateIcon from '@mui/icons-material/Calculate';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditIcon from '@mui/icons-material/Edit';
 import PostAddIcon from '@mui/icons-material/PostAdd';
 import ReplyIcon from '@mui/icons-material/Reply';
@@ -102,6 +105,7 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import {
   ApiError,
+  deletePettyCashVoucher,
   getPettyCashVoucherAttachmentContent,
   recordPettyCashHandover,
   recordPettyCashReconciliation,
@@ -109,6 +113,7 @@ import {
   recordPettyCashReturn,
   recordPettyCashVoucher,
   updatePettyCashFund,
+  updatePettyCashVoucher,
   uploadPettyCashVoucherAttachment,
 } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
@@ -226,6 +231,16 @@ export function PettyCashFundPage() {
   const [reconciling, setReconciling] = useState(false);
   const [editingFund, setEditingFund] = useState(false);
   const [receiptEntry, setReceiptEntry] = useState<PettyCashEntry | null>(null);
+  const [editingEntry, setEditingEntry] = useState<PettyCashEntry | null>(null);
+  const [editEntryDate, setEditEntryDate] = useState<Dayjs | null>(null);
+  const [editEntryAmount, setEditEntryAmount] = useState('');
+  const [editEntryDesc, setEditEntryDesc] = useState('');
+  const [editEntryRef, setEditEntryRef] = useState('');
+  const [editEntryNarration, setEditEntryNarration] = useState('');
+  const [editEntryError, setEditEntryError] = useState<string | null>(null);
+  const [savingEditEntry, setSavingEditEntry] = useState(false);
+  const [deletingEntry, setDeletingEntry] = useState<PettyCashEntry | null>(null);
+  const [deletingEntryBusy, setDeletingEntryBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
@@ -418,6 +433,52 @@ export function PettyCashFundPage() {
           : null,
       valueFormatter: (value: number | null) => (value === null ? '—' : formatPaise(value)),
     },
+    ...(canManage
+      ? [
+          {
+            field: 'actions',
+            headerName: 'Actions',
+            width: 96,
+            sortable: false,
+            renderCell: ({ row }: { row: PettyCashEntry }) =>
+              row.billedInvoiceId ? null : (
+                <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', height: '100%' }}>
+                  <Tooltip title="Edit entry">
+                    <IconButton
+                      size="small"
+                      aria-label={`Edit petty cash entry ${row.entryNumber}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setEditingEntry(row);
+                        setEditEntryDate(dayjs(row.entryDate));
+                        setEditEntryAmount((row.amountPaise / 100).toFixed(2));
+                        setEditEntryDesc(row.description);
+                        setEditEntryRef(row.reference);
+                        setEditEntryNarration(row.narration);
+                        setEditEntryError(null);
+                      }}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Delete entry">
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={`Delete petty cash entry ${row.entryNumber}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDeletingEntry(row);
+                      }}
+                    >
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
+              ),
+          } satisfies GridColDef<PettyCashEntry>,
+        ]
+      : []),
   ];
 
   const reconciliationColumns: GridColDef<PettyCashReconciliation>[] = [
@@ -859,6 +920,130 @@ export function PettyCashFundPage() {
           </DialogActions>
         </Dialog>
       )}
+
+      <Dialog
+        open={Boolean(editingEntry)}
+        onClose={() => !savingEditEntry && setEditingEntry(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle>Edit petty cash entry {editingEntry?.entryNumber}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ pt: 1 }}>
+            {editEntryError && <Alert severity="error">{editEntryError}</Alert>}
+            <DatePicker
+              label="Entry date"
+              value={editEntryDate}
+              onChange={setEditEntryDate}
+              format="DD/MM/YYYY"
+              slotProps={{ textField: { fullWidth: true, required: true } }}
+            />
+            <TextField
+              label="Amount (₹)"
+              value={editEntryAmount}
+              onChange={(e) => setEditEntryAmount(e.target.value)}
+              fullWidth
+              slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+            />
+            <TextField
+              label="Description"
+              value={editEntryDesc}
+              onChange={(e) => setEditEntryDesc(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="Reference"
+              value={editEntryRef}
+              onChange={(e) => setEditEntryRef(e.target.value)}
+              fullWidth
+            />
+            <TextField
+              label="Narration"
+              value={editEntryNarration}
+              onChange={(e) => setEditEntryNarration(e.target.value)}
+              fullWidth
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditingEntry(null)} disabled={savingEditEntry}>
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            disabled={savingEditEntry}
+            onClick={async () => {
+              if (!editingEntry) return;
+              const entryDate = editEntryDate?.isValid() ? editEntryDate.format('YYYY-MM-DD') : '';
+              const amountPaise = rupeesToPaise(editEntryAmount);
+              if (!entryDate || !Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+                setEditEntryError('Enter a valid date and positive amount.');
+                return;
+              }
+              setSavingEditEntry(true);
+              setEditEntryError(null);
+              try {
+                await updatePettyCashVoucher(company.id, fund.id, editingEntry.id, {
+                  entryDate,
+                  amountPaise,
+                  description: editEntryDesc.trim(),
+                  reference: editEntryRef.trim(),
+                  narration: editEntryNarration.trim(),
+                });
+                setEditingEntry(null);
+                setNotice('Petty cash entry updated.');
+                await revalidator.revalidate();
+              } catch (err) {
+                setEditEntryError(err instanceof ApiError ? err.message : UNREACHABLE);
+              } finally {
+                setSavingEditEntry(false);
+              }
+            }}
+          >
+            {savingEditEntry ? 'Saving…' : 'Save changes'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deletingEntry)}
+        onClose={() => !deletingEntryBusy && setDeletingEntry(null)}
+      >
+        <DialogTitle>Delete petty cash entry?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Permanently delete petty cash entry {deletingEntry?.entryNumber} (
+            {deletingEntry ? formatPaise(deletingEntry.amountPaise) : ''}) and its posted voucher?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingEntry(null)} disabled={deletingEntryBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingEntryBusy}
+            onClick={async () => {
+              if (!deletingEntry) return;
+              setDeletingEntryBusy(true);
+              try {
+                await deletePettyCashVoucher(company.id, fund.id, deletingEntry.id);
+                setDeletingEntry(null);
+                setNotice('Petty cash entry deleted.');
+                await revalidator.revalidate();
+              } catch (err) {
+                setNotice(err instanceof ApiError ? err.message : UNREACHABLE);
+                setDeletingEntry(null);
+              } finally {
+                setDeletingEntryBusy(false);
+              }
+            }}
+          >
+            {deletingEntryBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(notice)}

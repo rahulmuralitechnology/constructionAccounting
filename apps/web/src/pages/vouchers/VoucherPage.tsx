@@ -172,6 +172,14 @@ function VoucherView({
 
   const voucherActiveStep = isDraft ? 0 : 2;
   const voucherLinkedDocs: LinkedDocLink[] = [
+    ...(voucher.sourceDocument
+      ? [
+          {
+            label: voucher.sourceDocument.label,
+            to: voucher.sourceDocument.viewPath,
+          },
+        ]
+      : []),
     ...(voucher.reversalOf
       ? [
           {
@@ -291,20 +299,33 @@ function VoucherView({
               />
               {allowed('edit') && (
                 <>
-                  <Button
-                    color="error"
-                    onClick={() => setDialog('delete')}
-                    disabled={busy || isOfflineReadOnly}
-                  >
-                    {isDraft ? 'Delete draft' : 'Delete voucher'}
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    onClick={() => navigate(`${vouchersPath}/${voucher.id}/edit`)}
-                    disabled={busy || isOfflineReadOnly}
-                  >
-                    {isDraft ? 'Edit draft' : 'Edit voucher'}
-                  </Button>
+                  {(!voucher.sourceDocument || voucher.sourceDocument.deletable) && (
+                    <Button
+                      color="error"
+                      onClick={() => setDialog('delete')}
+                      disabled={busy || isOfflineReadOnly}
+                    >
+                      {isDraft ? 'Delete draft' : 'Delete voucher'}
+                    </Button>
+                  )}
+                  {(!voucher.sourceDocument || voucher.sourceDocument.editPath) && (
+                    <Button
+                      variant="outlined"
+                      onClick={() =>
+                        navigate(
+                          voucher.sourceDocument?.editPath ??
+                            `${vouchersPath}/${voucher.id}/edit`,
+                        )
+                      }
+                      disabled={busy || isOfflineReadOnly}
+                    >
+                      {isDraft
+                        ? 'Edit draft'
+                        : voucher.sourceDocument
+                          ? `Edit ${voucher.sourceDocument.label}`
+                          : 'Edit voucher'}
+                    </Button>
+                  )}
                 </>
               )}
               {canPostHere && (
@@ -540,9 +561,12 @@ function VoucherView({
         <DeleteDraftDialog
           isPosted={!isDraft}
           voucherLabel={voucher.number ?? 'this voucher'}
+          sourceLabel={voucher.sourceDocument?.label ?? null}
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await deleteVoucher(company.id, voucher.id);
+            await deleteVoucher(company.id, voucher.id, {
+              cascade: Boolean(voucher.sourceDocument || voucher.reversalOf),
+            });
             navigate(vouchersPath, { replace: true });
           }}
         />
@@ -617,11 +641,13 @@ function Detail({ label, value }: { label: string; value: string }) {
 function DeleteDraftDialog({
   isPosted = false,
   voucherLabel = 'this voucher',
+  sourceLabel = null,
   onClose,
   onConfirm,
 }: {
   isPosted?: boolean;
   voucherLabel?: string;
+  sourceLabel?: string | null;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }) {
@@ -630,15 +656,21 @@ function DeleteDraftDialog({
   return (
     <Dialog open onClose={onClose} aria-labelledby="delete-draft-title">
       <DialogTitle id="delete-draft-title">
-        {isPosted ? `Delete posted voucher ${voucherLabel}?` : 'Delete draft voucher?'}
+        {sourceLabel
+          ? `Permanently delete ${sourceLabel}?`
+          : isPosted
+            ? `Delete posted voucher ${voucherLabel}?`
+            : 'Delete draft voucher?'}
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
           <DialogContentText>
-            {isPosted
-              ? 'This permanently removes this standalone posted voucher and its lines from ledgers and reports. Vouchers created by bills, invoices, receipts, or payments cannot be deleted here. An audit log entry is kept.'
-              : 'The draft and its lines are removed. Its history is kept.'}
+            {sourceLabel
+              ? `This permanently removes ${sourceLabel} and its posted accounting voucher (${voucherLabel}) from ledgers and reports. Entries with settlements, in closed periods, or matched in bank reconciliation are protected. An audit log entry is kept.`
+              : isPosted
+                ? 'This permanently removes this posted voucher (and any paired reversal) from ledgers and reports. An audit log entry is kept.'
+                : 'The draft and its lines are removed. Its history is kept.'}
           </DialogContentText>
         </Stack>
       </DialogContent>

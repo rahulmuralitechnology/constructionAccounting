@@ -1,12 +1,18 @@
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import {
   billLines,
   bills,
+  debitNotes,
   dimensionValues,
   labourAttendance,
   ledgers,
   parties,
+  partyNettings,
+  payableRetentionReleases,
+  paymentAllocations,
   uuidv7,
+  voucherLines,
+  vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
@@ -43,8 +49,17 @@ import {
 import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
 import { resolveOptionalProjectSiteInTx } from './default-site';
 import { loadProjectDetailsInTx } from './routes';
-import { BillError, createDraftBillInTx, postBillInTx } from '../bills/routes';
-import { PostingError } from '../vouchers/routes';
+import { BillError, createDraftBillInTx, deleteBillInTx, postBillInTx } from '../bills/routes';
+import {
+  insertLines,
+  PostingError,
+  validateLinesAndDimensionsForPosting,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
+import {
+  assertLinkedVoucherEditableInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -276,11 +291,67 @@ export async function updateAttendanceInTx(
     throw new AttendanceError(404, { code: 'NOT_FOUND', message: 'Attendance not found.' });
   }
   if (row.billedBillId) {
-    throw new AttendanceError(409, {
-      code: 'CONFLICT',
-      message:
-        'This attendance entry is already linked to a labour bill. Delete or cancel the bill before editing.',
-    });
+    const [parentBill] = await tx
+      .select()
+      .from(bills)
+      .where(eq(bills.id, row.billedBillId))
+      .for('update');
+    if (parentBill) {
+      const [alloc, dn, netting, rel, billedInvLine] = await Promise.all([
+        tx
+          .select({ id: paymentAllocations.id })
+          .from(paymentAllocations)
+          .where(eq(paymentAllocations.billId, parentBill.id))
+          .limit(1),
+        tx
+          .select({ id: debitNotes.id })
+          .from(debitNotes)
+          .where(eq(debitNotes.billId, parentBill.id))
+          .limit(1),
+        tx
+          .select({ id: partyNettings.id })
+          .from(partyNettings)
+          .where(eq(partyNettings.billId, parentBill.id))
+          .limit(1),
+        tx
+          .select({ id: payableRetentionReleases.id })
+          .from(payableRetentionReleases)
+          .where(eq(payableRetentionReleases.billId, parentBill.id))
+          .limit(1),
+        tx
+          .select({ id: billLines.id })
+          .from(billLines)
+          .where(and(eq(billLines.billId, parentBill.id), isNotNull(billLines.billedInvoiceId)))
+          .limit(1),
+      ]);
+      if (
+        alloc.length > 0 ||
+        dn.length > 0 ||
+        netting.length > 0 ||
+        rel.length > 0 ||
+        billedInvLine.length > 0
+      ) {
+        throw new AttendanceError(409, {
+          code: 'CONFLICT',
+          message:
+            'This attendance entry is linked to a settled or client-billed labour bill. Remove those settlements before editing.',
+        });
+      }
+      if (parentBill.voucherId) {
+        try {
+          await assertLinkedVoucherEditableInTx(
+            tx,
+            parentBill.voucherId,
+            String((rawBody as { workDate?: string } | undefined)?.workDate ?? row.workDate),
+          );
+        } catch (err) {
+          if (err instanceof LinkedVoucherDeleteError) {
+            throw new AttendanceError(err.status, { code: err.code, message: err.message });
+          }
+          throw err;
+        }
+      }
+    }
   }
   await assertAttendanceNotPeriodLockedInTx(tx, actor, row, 'edit this attendance entry');
 
@@ -342,6 +413,175 @@ export async function updateAttendanceInTx(
     })
     .where(eq(labourAttendance.id, row.id));
 
+  // Sync linked labour bill & posted voucher lines when present
+  if (row.billedBillId) {
+    const [parentBill] = await tx
+      .select()
+      .from(bills)
+      .where(eq(bills.id, row.billedBillId))
+      .for('update');
+    if (parentBill && row.billedBillLineId) {
+      const [baseLine] = await tx
+        .select()
+        .from(billLines)
+        .where(eq(billLines.id, row.billedBillLineId));
+      if (baseLine) {
+        const nextBaseQty = input.workers * 1000;
+        const nextBaseAmt = Math.round((nextBaseQty * baseLine.ratePaise) / 1000);
+        const nextBaseTax = Math.round((nextBaseAmt * baseLine.taxRate) / 100);
+        const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
+        const baseDesc = `${input.activity} (${input.workDate}, ${site.code})`;
+        await tx
+          .update(billLines)
+          .set({
+            description: baseDesc,
+            quantityMilli: nextBaseQty,
+            amountPaise: nextBaseAmt,
+            taxPaise: nextBaseTax,
+            siteId: input.siteId,
+          })
+          .where(eq(billLines.id, baseLine.id));
+      }
+      if (row.billedOtBillLineId) {
+        const [otLine] = await tx
+          .select()
+          .from(billLines)
+          .where(eq(billLines.id, row.billedOtBillLineId));
+        if (otLine) {
+          const otRate = input.otRatePaise ?? 0;
+          const otQtyMilli = input.hoursCenti * 10;
+          if (otQtyMilli <= 0 || otRate <= 0) {
+            await tx.delete(billLines).where(eq(billLines.id, otLine.id));
+            await tx
+              .update(labourAttendance)
+              .set({ billedOtBillLineId: null })
+              .where(eq(labourAttendance.id, row.id));
+          } else {
+            const otAmt = Math.round((otQtyMilli * otRate) / 1000);
+            const otTax = Math.round((otAmt * otLine.taxRate) / 100);
+            await tx
+              .update(billLines)
+              .set({
+                quantityMilli: otQtyMilli,
+                ratePaise: otRate,
+                amountPaise: otAmt,
+                taxPaise: otTax,
+                siteId: input.siteId,
+              })
+              .where(eq(billLines.id, otLine.id));
+          }
+        }
+      }
+
+      const remainingLines = await tx
+        .select()
+        .from(billLines)
+        .where(eq(billLines.billId, parentBill.id))
+        .orderBy(asc(billLines.lineNo));
+      const newSubtotal = remainingLines.reduce((s, l) => s + l.amountPaise, 0);
+      const newTax = remainingLines.reduce((s, l) => s + l.taxPaise, 0);
+      const newTotal = newSubtotal + newTax;
+
+      const siblingRows = await tx
+        .select({ id: labourAttendance.id })
+        .from(labourAttendance)
+        .where(and(eq(labourAttendance.billedBillId, parentBill.id), ne(labourAttendance.id, row.id)));
+      const isSingleRowBill = siblingRows.length === 0;
+      const nextBillDate = isSingleRowBill ? input.workDate : parentBill.invoiceDate;
+      const nextPartyId = isSingleRowBill ? contractor.id : parentBill.partyId;
+
+      await tx
+        .update(bills)
+        .set({
+          partyId: nextPartyId,
+          invoiceDate: nextBillDate,
+          dueDate: isSingleRowBill ? input.workDate : parentBill.dueDate,
+          subtotalPaise: newSubtotal,
+          taxPaise: newTax,
+          totalPaise: newTotal,
+          updatedAt: new Date(),
+        })
+        .where(eq(bills.id, parentBill.id));
+
+      if (parentBill.status === 'posted' && parentBill.voucherId) {
+        const [voucher] = await tx
+          .select()
+          .from(vouchers)
+          .where(eq(vouchers.id, parentBill.voucherId));
+        if (voucher) {
+          await validatePeriodAndYearForPosting(
+            tx,
+            { ...voucher, voucherDate: nextBillDate },
+            { system: true },
+          );
+          const payableLedger = await ensureStarterLedgerInTx(tx, company.id, 'Trade Payables');
+          const existingVoucherLines = await tx
+            .select({
+              ledgerId: voucherLines.ledgerId,
+              debitPaise: voucherLines.debitPaise,
+              creditPaise: voucherLines.creditPaise,
+              partyId: voucherLines.partyId,
+            })
+            .from(voucherLines)
+            .where(eq(voucherLines.voucherId, voucher.id));
+          const expLedgerIds = new Set(remainingLines.map((l) => l.ledgerId));
+          const taxLedgerLine =
+            newTax > 0
+              ? existingVoucherLines.find(
+                  (l) =>
+                    l.debitPaise > 0 &&
+                    l.partyId === null &&
+                    !expLedgerIds.has(l.ledgerId),
+                )
+              : undefined;
+          const expLines = remainingLines.map((l) => ({
+            ledgerId: l.ledgerId,
+            debitPaise: l.amountPaise,
+            creditPaise: 0,
+            partyId: null,
+            dimensions: {
+              ...(l.projectId ? { project: l.projectId } : {}),
+              ...(l.siteId ? { site: l.siteId } : {}),
+            },
+          }));
+          const vLines = [
+            ...expLines,
+            ...(newTax > 0 && taxLedgerLine
+              ? [
+                  {
+                    ledgerId: taxLedgerLine.ledgerId,
+                    debitPaise: newTax,
+                    creditPaise: 0,
+                    partyId: null,
+                  },
+                ]
+              : []),
+            {
+              ledgerId: payableLedger.id,
+              debitPaise: 0,
+              creditPaise: newTax > 0 && taxLedgerLine ? newTotal : newSubtotal,
+              partyId: nextPartyId,
+            },
+          ];
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx
+            .update(vouchers)
+            .set({
+              voucherDate: nextBillDate,
+              updatedAt: new Date(),
+            })
+            .where(eq(vouchers.id, voucher.id));
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+          await insertLines(tx, company.id, voucher.id, vLines);
+          await validateLinesAndDimensionsForPosting(tx, {
+            ...voucher,
+            voucherDate: nextBillDate,
+          });
+        }
+      }
+    }
+  }
+
   await recordAudit(tx, {
     companyId: company.id,
     entityType: 'project',
@@ -382,11 +622,182 @@ export async function deleteAttendanceInTx(
     throw new AttendanceError(404, { code: 'NOT_FOUND', message: 'Attendance not found.' });
   }
   if (row.billedBillId) {
-    throw new AttendanceError(409, {
-      code: 'CONFLICT',
-      message:
-        'This attendance entry is already linked to a labour bill. Delete the draft bill first.',
-    });
+    const linkedBillId = row.billedBillId;
+    const siblingRows = await tx
+      .select({ id: labourAttendance.id })
+      .from(labourAttendance)
+      .where(and(eq(labourAttendance.billedBillId, linkedBillId), ne(labourAttendance.id, row.id)));
+    if (siblingRows.length === 0) {
+      await tx.delete(labourAttendance).where(eq(labourAttendance.id, row.id));
+      try {
+        await deleteBillInTx(tx, company.id, linkedBillId, actor);
+      } catch (err) {
+        if (err instanceof BillError) {
+          throw new AttendanceError(err.status, err.body);
+        }
+        if (err instanceof LinkedVoucherDeleteError) {
+          throw new AttendanceError(err.status, { code: err.code, message: err.message });
+        }
+        throw err;
+      }
+      await recordAudit(tx, {
+        companyId: company.id,
+        entityType: 'project',
+        entityId: project.id,
+        action: 'delete',
+        actor,
+        summary: `Deleted attendance on ${row.workDate}: ${row.activity} (${row.workers} workers) and its linked labour bill.`,
+      });
+      const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+      return fresh!;
+    }
+    // Shared bill: check settlements and remove only this attendance row's lines
+    const [parentBill] = await tx
+      .select()
+      .from(bills)
+      .where(eq(bills.id, linkedBillId))
+      .for('update');
+    const lineIdsToRemove = [row.billedBillLineId, row.billedOtBillLineId].filter(
+      (id): id is string => Boolean(id),
+    );
+    if (parentBill) {
+      const [alloc, dn, netting, rel, billedInvLine] = await Promise.all([
+        tx
+          .select({ id: paymentAllocations.id })
+          .from(paymentAllocations)
+          .where(eq(paymentAllocations.billId, parentBill.id))
+          .limit(1),
+        tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, parentBill.id)).limit(1),
+        tx
+          .select({ id: partyNettings.id })
+          .from(partyNettings)
+          .where(eq(partyNettings.billId, parentBill.id))
+          .limit(1),
+        tx
+          .select({ id: payableRetentionReleases.id })
+          .from(payableRetentionReleases)
+          .where(eq(payableRetentionReleases.billId, parentBill.id))
+          .limit(1),
+        tx
+          .select({ id: billLines.id })
+          .from(billLines)
+          .where(and(eq(billLines.billId, parentBill.id), isNotNull(billLines.billedInvoiceId)))
+          .limit(1),
+      ]);
+      if (
+        alloc.length > 0 ||
+        dn.length > 0 ||
+        netting.length > 0 ||
+        rel.length > 0 ||
+        billedInvLine.length > 0
+      ) {
+        throw new AttendanceError(409, {
+          code: 'CONFLICT',
+          message:
+            'This attendance entry is linked to a settled or client-billed labour bill. Remove those settlements before deleting.',
+        });
+      }
+      if (parentBill.voucherId) {
+        try {
+          await assertLinkedVoucherEditableInTx(tx, parentBill.voucherId, parentBill.invoiceDate);
+        } catch (err) {
+          if (err instanceof LinkedVoucherDeleteError) {
+            throw new AttendanceError(err.status, { code: err.code, message: err.message });
+          }
+          throw err;
+        }
+      }
+      await tx.delete(labourAttendance).where(eq(labourAttendance.id, row.id));
+      if (lineIdsToRemove.length > 0) {
+        await tx.delete(billLines).where(inArray(billLines.id, lineIdsToRemove));
+      }
+      const remainingLines = await tx
+        .select()
+        .from(billLines)
+        .where(eq(billLines.billId, parentBill.id))
+        .orderBy(asc(billLines.lineNo));
+      if (remainingLines.length === 0) {
+        await deleteBillInTx(tx, company.id, parentBill.id, actor);
+      } else {
+        const newSubtotal = remainingLines.reduce((s, l) => s + l.amountPaise, 0);
+        const newTax = remainingLines.reduce((s, l) => s + l.taxPaise, 0);
+        const newTotal = newSubtotal + newTax;
+        await tx
+          .update(bills)
+          .set({ subtotalPaise: newSubtotal, taxPaise: newTax, totalPaise: newTotal, updatedAt: new Date() })
+          .where(eq(bills.id, parentBill.id));
+        if (parentBill.status === 'posted' && parentBill.voucherId) {
+          const [voucher] = await tx
+            .select()
+            .from(vouchers)
+            .where(eq(vouchers.id, parentBill.voucherId));
+          const payableLedger = await ensureStarterLedgerInTx(tx, company.id, 'Trade Payables');
+          const existingVoucherLines = await tx
+            .select({
+              ledgerId: voucherLines.ledgerId,
+              debitPaise: voucherLines.debitPaise,
+              creditPaise: voucherLines.creditPaise,
+              partyId: voucherLines.partyId,
+            })
+            .from(voucherLines)
+            .where(eq(voucherLines.voucherId, parentBill.voucherId));
+          const expLedgerIds = new Set(remainingLines.map((l) => l.ledgerId));
+          const taxLedgerLine =
+            newTax > 0
+              ? existingVoucherLines.find(
+                  (l) =>
+                    l.debitPaise > 0 &&
+                    l.partyId === null &&
+                    !expLedgerIds.has(l.ledgerId),
+                )
+              : undefined;
+          const vLines = [
+            ...remainingLines.map((l) => ({
+              ledgerId: l.ledgerId,
+              debitPaise: l.amountPaise,
+              creditPaise: 0,
+              partyId: null,
+              dimensions: {
+                ...(l.projectId ? { project: l.projectId } : {}),
+                ...(l.siteId ? { site: l.siteId } : {}),
+              },
+            })),
+            ...(newTax > 0 && taxLedgerLine
+              ? [
+                  {
+                    ledgerId: taxLedgerLine.ledgerId,
+                    debitPaise: newTax,
+                    creditPaise: 0,
+                    partyId: null,
+                  },
+                ]
+              : []),
+            {
+              ledgerId: payableLedger.id,
+              debitPaise: 0,
+              creditPaise: newTax > 0 && taxLedgerLine ? newTotal : newSubtotal,
+              partyId: parentBill.partyId,
+            },
+          ];
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, parentBill.voucherId));
+          await insertLines(tx, company.id, parentBill.voucherId, vLines);
+          if (voucher) {
+            await validateLinesAndDimensionsForPosting(tx, voucher);
+          }
+        }
+      }
+      await recordAudit(tx, {
+        companyId: company.id,
+        entityType: 'project',
+        entityId: project.id,
+        action: 'delete',
+        actor,
+        summary: `Deleted attendance on ${row.workDate}: ${row.activity} (${row.workers} workers) and updated its shared labour bill.`,
+      });
+      const [fresh] = await loadProjectDetailsInTx(tx, [project.id]);
+      return fresh!;
+    }
   }
   await assertAttendanceNotPeriodLockedInTx(tx, actor, row, 'delete this attendance entry');
 

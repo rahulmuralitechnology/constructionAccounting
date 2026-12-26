@@ -90,11 +90,102 @@ export async function assertLinkedVoucherDeletableInTx(
   return { id: v.id, number: v.number, voucherDate: v.voucherDate };
 }
 
+export async function assertLinkedVoucherEditableInTx(
+  tx: Transaction,
+  voucherId: string,
+  newVoucherDate: string,
+): Promise<{ id: string; number: string | null; voucherDate: string }> {
+  const [v] = await tx
+    .select({
+      id: vouchers.id,
+      number: vouchers.number,
+      voucherDate: vouchers.voucherDate,
+      status: vouchers.status,
+      reversalOfId: vouchers.reversalOfId,
+    })
+    .from(vouchers)
+    .where(eq(vouchers.id, voucherId))
+    .for('update');
+  if (!v) {
+    throw new LinkedVoucherDeleteError(409, 'CONFLICT', 'Linked accounting voucher not found.');
+  }
+  if (v.reversalOfId) {
+    throw new LinkedVoucherDeleteError(
+      409,
+      'CONFLICT',
+      'Reversal vouchers cannot be edited directly.',
+    );
+  }
+  const [reversedBy] = await tx
+    .select({ id: vouchers.id, number: vouchers.number })
+    .from(vouchers)
+    .where(and(eq(vouchers.reversalOfId, v.id), eq(vouchers.status, 'posted')))
+    .limit(1);
+  if (reversedBy) {
+    throw new LinkedVoucherDeleteError(
+      409,
+      'CONFLICT',
+      `This entry was reversed by ${reversedBy.number ?? reversedBy.id} and cannot be edited. Delete it permanently instead or create a new entry.`,
+    );
+  }
+
+  for (const dateToCheck of new Set([v.voucherDate, newVoucherDate])) {
+    const [period] = await tx
+      .select({ label: accountingPeriods.label, status: accountingPeriods.status })
+      .from(accountingPeriods)
+      .where(
+        and(
+          lte(accountingPeriods.startDate, dateToCheck),
+          gte(accountingPeriods.endDate, dateToCheck),
+        ),
+      );
+    if (period?.status === 'closed') {
+      throw new LinkedVoucherDeleteError(
+        409,
+        'YEAR_CLOSED',
+        `Cannot edit an entry in closed period ${period.label}. Reopen the period first.`,
+      );
+    }
+    if (period && period.status !== 'open') {
+      throw new LinkedVoucherDeleteError(
+        409,
+        'PERIOD_CLOSED',
+        `Cannot edit an entry in locked period ${period.label}. Reopen the period first.`,
+      );
+    }
+  }
+
+  const [matched] = await tx
+    .select({ id: bankStatementLines.id })
+    .from(bankStatementLines)
+    .where(
+      or(
+        eq(bankStatementLines.matchedVoucherId, v.id),
+        eq(bankStatementLines.adjustmentVoucherId, v.id),
+      ),
+    )
+    .limit(1);
+  if (matched) {
+    throw new LinkedVoucherDeleteError(
+      409,
+      'CONFLICT',
+      'This entry is matched in Bank Reconciliation. Unmatch it in Bank Reconciliation before editing.',
+    );
+  }
+  return { id: v.id, number: v.number, voucherDate: v.voucherDate };
+}
+
 export async function deleteLinkedVoucherInTx(tx: Transaction, voucherId: string): Promise<void> {
-  await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
-  await tx
-    .update(vouchers)
-    .set({ reversalOfId: null })
+  const reversalRows = await tx
+    .select({ id: vouchers.id })
+    .from(vouchers)
     .where(eq(vouchers.reversalOfId, voucherId));
+  for (const rev of reversalRows) {
+    await assertLinkedVoucherDeletableInTx(tx, rev.id);
+  }
+  await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+  if (reversalRows.length > 0) {
+    await tx.delete(vouchers).where(eq(vouchers.reversalOfId, voucherId));
+  }
   await tx.delete(vouchers).where(eq(vouchers.id, voucherId));
 }

@@ -8,7 +8,11 @@ import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
@@ -32,7 +36,7 @@ import {
   type Invoice,
   type RetentionReleaseInput,
 } from '@ledgerworks/domain';
-import { ApiError, releaseInvoiceRetention } from '../../api';
+import { ApiError, deleteRetentionRelease, releaseInvoiceRetention } from '../../api';
 
 const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
@@ -76,7 +80,24 @@ export function RetentionSection({
 }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const retentionHeld = invoiceRetentionHeld(invoice);
+
+  async function handleConfirmDelete() {
+    if (!deletingId) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      await deleteRetentionRelease(companyId, invoice.id, deletingId);
+      setDeletingId(null);
+      await onReleased(invoice);
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : UNREACHABLE);
+      setDeleteBusy(false);
+    }
+  }
   const today = todayInIndia();
   const status = retentionStatus(invoice, retentionHeld, today);
   const releaseDateLabel = invoice.retentionReleaseDate
@@ -139,6 +160,7 @@ export function RetentionSection({
                 <TableCell>Voucher</TableCell>
                 <TableCell>Notes</TableCell>
                 <TableCell align="right">Amount</TableCell>
+                {canRelease && <TableCell align="right">Actions</TableCell>}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -154,11 +176,54 @@ export function RetentionSection({
                   <TableCell>{release.voucher.number}</TableCell>
                   <TableCell>{release.notes || '—'}</TableCell>
                   <TableCell align="right">{formatPaise(release.amountPaise)}</TableCell>
+                  {canRelease && (
+                    <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                      <Tooltip title="Delete retention release">
+                        <IconButton
+                          size="small"
+                          color="error"
+                          aria-label={`Delete retention release ${release.releaseNumber}`}
+                          onClick={() => {
+                            setDeleteError(null);
+                            setDeletingId(release.id);
+                          }}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
+      )}
+      {deletingId && (
+        <Dialog open onClose={() => !deleteBusy && setDeletingId(null)}>
+          <DialogTitle>Delete retention release?</DialogTitle>
+          <DialogContent>
+            <Stack spacing={2}>
+              {deleteError && <Alert severity="error">{deleteError}</Alert>}
+              <DialogContentText>
+                Permanently delete this retention release and its posted voucher?
+              </DialogContentText>
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setDeletingId(null)} disabled={deleteBusy}>
+              Cancel
+            </Button>
+            <Button
+              color="error"
+              variant="contained"
+              disabled={deleteBusy}
+              onClick={() => void handleConfirmDelete()}
+            >
+              {deleteBusy ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
       {open && (
         <ReleaseRetentionDialog

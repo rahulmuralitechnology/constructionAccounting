@@ -18,6 +18,7 @@ import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
@@ -37,9 +38,11 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import {
   DataGrid,
@@ -88,6 +91,7 @@ import {
   createAgreedRateInvoice,
   createProjectRateSchedule,
   createProjectWorkEntry,
+  deleteProjectWorkEntry,
   toggleProjectWorkEntryBillable,
   updateProjectRateSchedule,
 } from '../../api';
@@ -943,6 +947,7 @@ export function AgreedRateSection({
   const [workView, setWorkView] = useState<'all' | 'ready_to_bill' | 'non_billable'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
+  const [deletingEntry, setDeletingEntry] = useState<ProjectWorkEntry | null>(null);
   const [toast, setToast] = useState('');
   const apiRef = useGridApiRef();
 
@@ -1099,18 +1104,34 @@ export function AgreedRateSection({
             renderCell: ({ row }) => (
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
                 {!row.billedInvoiceId && canEdit && project.status !== 'closed' && (
-                  <Button
-                    size="small"
-                    variant="text"
-                    disabled={busyEntryId !== null}
-                    aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} ${row.itemName} (${formatQuantity(row.quantityMilli)} ${row.unit})`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void handleToggleBillable(row);
-                    }}
-                  >
-                    {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                  </Button>
+                  <>
+                    <Button
+                      size="small"
+                      variant="text"
+                      disabled={busyEntryId !== null}
+                      aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} ${row.itemName} (${formatQuantity(row.quantityMilli)} ${row.unit})`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handleToggleBillable(row);
+                      }}
+                    >
+                      {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                    </Button>
+                    <Tooltip title="Delete work entry">
+                      <IconButton
+                        size="small"
+                        color="error"
+                        disabled={busyEntryId !== null}
+                        aria-label={`Delete work entry ${row.itemName}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setDeletingEntry(row);
+                        }}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </>
                 )}
               </Stack>
             ),
@@ -1384,6 +1405,45 @@ export function AgreedRateSection({
           navigate(`/c/${companyId}/invoices/${invoice.id}`);
         }}
       />
+
+      <Dialog
+        open={Boolean(deletingEntry)}
+        onClose={() => busyEntryId === null && setDeletingEntry(null)}
+      >
+        <DialogTitle>Delete work entry?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete work entry &quot;{deletingEntry?.description}&quot;?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingEntry(null)} disabled={busyEntryId !== null}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={busyEntryId !== null}
+            onClick={async () => {
+              if (!deletingEntry) return;
+              setBusyEntryId(deletingEntry.id);
+              try {
+                await deleteProjectWorkEntry(companyId, project.id, deletingEntry.id);
+                setDeletingEntry(null);
+                setToast('Work entry deleted.');
+                onUpdated();
+              } catch (caught) {
+                setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+                setDeletingEntry(null);
+              } finally {
+                setBusyEntryId(null);
+              }
+            }}
+          >
+            {busyEntryId !== null ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(toast)}

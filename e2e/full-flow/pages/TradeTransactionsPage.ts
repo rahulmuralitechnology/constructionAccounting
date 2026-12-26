@@ -129,4 +129,60 @@ export class TradeTransactionsPage {
     await cnDlg.getByRole('button', { name: 'Raise credit note' }).click();
     await expect(cnDlg).toHaveCount(0);
   }
+
+  async editDraftBill(opts: { description?: string; rate?: string }): Promise<void> {
+    await this.page.getByRole('button', { name: 'Edit bill' }).click();
+    if (opts.description !== undefined) {
+      await this.page.getByRole('textbox', { name: /^Description for line 1/ }).fill(opts.description);
+    }
+    if (opts.rate !== undefined) {
+      await this.page.getByRole('textbox', { name: /^Rate for line 1/ }).fill(opts.rate);
+    }
+    await this.page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(this.page).toHaveURL(/\/bills\/[0-9a-f-]+$/);
+  }
+
+  async deleteCurrentDraftBill(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete draft' }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete draft bill\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/bills$`));
+  }
+
+  async editDraftInvoice(opts: { description?: string; rate?: string }): Promise<void> {
+    await this.page.getByRole('button', { name: 'Edit invoice' }).click();
+    if (opts.description !== undefined) {
+      await this.page.getByRole('textbox', { name: /^Description for line 1/ }).fill(opts.description);
+    }
+    if (opts.rate !== undefined) {
+      await this.page.getByRole('textbox', { name: /^Rate for line 1/ }).fill(opts.rate);
+    }
+    await this.page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(this.page).toHaveURL(/\/invoices\/[0-9a-f-]+$/);
+  }
+
+  async deleteCurrentDraftInvoice(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete draft' }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete draft invoice\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete draft' }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/invoices$`));
+  }
+
+  async deleteCurrentPayment(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete supplier payment\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/payments$`));
+  }
+
+  async deleteCurrentReceipt(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete', exact: true }).click();
+    const dlg = this.page.getByRole('dialog', { name: /Delete customer receipt\?/ });
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/receipts$`));
+  }
 }

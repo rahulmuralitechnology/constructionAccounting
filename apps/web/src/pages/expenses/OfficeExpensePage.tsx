@@ -249,7 +249,8 @@ export function OfficeExpensePage() {
               </Button>
             )}
 
-            {expense.status === 'draft' &&
+            {(expense.status === 'draft' ||
+              (expense.status === 'posted' && !reversedBy && !expense.billedInvoiceId)) &&
               can(company.role, 'accounting', 'edit') && (
                 <>
                   <Button
@@ -267,7 +268,7 @@ export function OfficeExpensePage() {
                     disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
                     onClick={() => setConfirmDeleteOpen(true)}
                   >
-                    Delete draft
+                    {expense.status === 'draft' ? 'Delete draft' : 'Delete expense'}
                   </Button>
                 </>
               )}
@@ -471,10 +472,14 @@ export function OfficeExpensePage() {
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         aria-labelledby="delete-draft-expense-title"
       >
-        <DialogTitle id="delete-draft-expense-title">Delete draft expense?</DialogTitle>
+        <DialogTitle id="delete-draft-expense-title">
+          {expense.status === 'posted' ? 'Permanently delete expense?' : 'Delete draft expense?'}
+        </DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Permanently removes this draft office expense.
+            {expense.status === 'posted'
+              ? `Permanently removes office expense ${expense.expenseNumber} and its posted accounting voucher.`
+              : 'Permanently removes this draft office expense.'}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
@@ -487,7 +492,7 @@ export function OfficeExpensePage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : 'Delete draft'}
+            {deleting ? 'Deleting…' : expense.status === 'posted' ? 'Delete expense' : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

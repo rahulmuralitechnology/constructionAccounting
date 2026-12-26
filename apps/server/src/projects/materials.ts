@@ -41,9 +41,27 @@ import {
 import type { Database } from '../services';
 import { withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
-import { BillError, createDraftBillInTx, postBillInTx } from '../bills/routes';
+import { BillError, createDraftBillInTx, deleteBillInTx, postBillInTx } from '../bills/routes';
 import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
-import { PostingError } from '../vouchers/routes';
+import {
+  insertLines,
+  PostingError,
+  validatePeriodAndYearForPosting,
+} from '../vouchers/routes';
+import {
+  assertLinkedVoucherEditableInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
+import {
+  billLines,
+  debitNotes,
+  partyNettings,
+  payableRetentionReleases,
+  paymentAllocations,
+  voucherLines,
+  vouchers,
+} from '@ledgerworks/db';
+import { sql } from 'drizzle-orm';
 import { assertBilledInvoiceNotPeriodLockedInTx } from './period-lock';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 import { resolveOptionalProjectSiteInTx } from './default-site';
@@ -69,6 +87,12 @@ interface MaterialSupplierRef {
 function wrapMaterialAccountingError(error: unknown): never {
   if (error instanceof BillError) {
     throw new MaterialError(error.status, error.body);
+  }
+  if (error instanceof LinkedVoucherDeleteError) {
+    throw new MaterialError(error.status, {
+      code: error.code,
+      message: error.message,
+    });
   }
   if (error instanceof PostingError) {
     throw new MaterialError(error.status, {
@@ -785,6 +809,383 @@ export async function toggleMaterialIssueBillableInTx(
       summary: `Marked material issue "${row.activity}" on ${row.movementDate} as ${body.isBillable ? 'Billable' : 'Non-billable'}.`,
     });
   }
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
+/** Updates a material movement (receipt or issue), syncing any auto-linked GRN supplier bill. */
+export async function updateMaterialMovementInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  movementId: string,
+  rawBody: unknown,
+): Promise<ProjectDetail> {
+  assertOpen(project);
+  const [row] = UUID_RE.test(movementId)
+    ? await tx
+        .select()
+        .from(materialMovements)
+        .where(
+          and(eq(materialMovements.id, movementId), eq(materialMovements.projectId, project.id)),
+        )
+        .for('update')
+    : [];
+  if (!row) {
+    throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material movement not found.' });
+  }
+  if (row.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [row.billedInvoiceId],
+      'edit this material movement',
+    );
+    throw new MaterialError(409, {
+      code: 'CONFLICT',
+      message: 'This material movement is already billed to a client invoice and cannot be edited.',
+    });
+  }
+
+  const body = (rawBody ?? {}) as {
+    movementDate?: string;
+    quantityMilli?: number;
+    ratePaise?: number;
+    supplierId?: string | null;
+    reference?: string;
+    activity?: string;
+    notes?: string;
+  };
+  const nextDate = body.movementDate?.trim() || row.movementDate;
+  const nextQty = Number(body.quantityMilli ?? row.quantityMilli);
+  const nextRate = row.kind === 'receipt' ? Number(body.ratePaise ?? row.ratePaise) : row.ratePaise;
+  const nextSupplierId =
+    row.kind === 'receipt'
+      ? body.supplierId !== undefined
+        ? body.supplierId || null
+        : row.supplierId
+      : null;
+  const nextRef = body.reference !== undefined ? body.reference.trim() : row.reference;
+  const nextActivity = body.activity !== undefined ? body.activity.trim() : row.activity;
+  const nextNotes = body.notes !== undefined ? body.notes.trim() : row.notes;
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+    validationFailed({ movementDate: 'Enter a valid date.' });
+  }
+  if (!Number.isInteger(nextQty) || nextQty <= 0) {
+    validationFailed({ quantityMilli: 'Enter a quantity greater than zero.' });
+  }
+  if (row.kind === 'receipt' && (!Number.isInteger(nextRate) || nextRate <= 0)) {
+    validationFailed({ ratePaise: 'Enter a rate greater than zero.' });
+  }
+
+  const [material] = await tx
+    .select()
+    .from(materials)
+    .where(eq(materials.id, row.materialId))
+    .for('update');
+  if (!material) {
+    throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material not found.' });
+  }
+
+  // Verify stock does not go negative with the new quantity.
+  const otherMovements = await tx
+    .select({ kind: materialMovements.kind, quantityMilli: materialMovements.quantityMilli })
+    .from(materialMovements)
+    .where(
+      and(
+        eq(materialMovements.siteId, row.siteId),
+        eq(materialMovements.materialId, row.materialId),
+        ne(materialMovements.id, row.id),
+      ),
+    );
+  const balanceWithout = otherMovements.reduce(
+    (sum, m) => sum + (m.kind === 'receipt' ? m.quantityMilli : -m.quantityMilli),
+    0,
+  );
+  const nextBalance =
+    row.kind === 'receipt' ? balanceWithout + nextQty : balanceWithout - nextQty;
+  if (nextBalance < 0) {
+    throw new MaterialError(409, {
+      code: 'CONFLICT',
+      message: 'This change would make site stock negative. Check later issues of this material.',
+    });
+  }
+
+  const nextValuePaise =
+    row.kind === 'receipt'
+      ? receiptValuePaise(nextQty, nextRate)
+      : Math.round((nextQty * nextRate) / 1000);
+
+  let nextBillId = row.billId;
+  if (row.kind === 'receipt' && row.billId) {
+    const [alloc, dn, netting, rel] = await Promise.all([
+      tx
+        .select({ id: paymentAllocations.id })
+        .from(paymentAllocations)
+        .where(eq(paymentAllocations.billId, row.billId))
+        .limit(1),
+      tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, row.billId)).limit(1),
+      tx
+        .select({ id: partyNettings.id })
+        .from(partyNettings)
+        .where(eq(partyNettings.billId, row.billId))
+        .limit(1),
+      tx
+        .select({ id: payableRetentionReleases.id })
+        .from(payableRetentionReleases)
+        .where(eq(payableRetentionReleases.billId, row.billId))
+        .limit(1),
+    ]);
+    if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
+      throw new MaterialError(409, {
+        code: 'CONFLICT',
+        message:
+          "This material receipt's supplier bill already has payments or adjustments recorded against it and cannot be changed.",
+      });
+    }
+    if (!nextSupplierId) {
+      try {
+        await deleteBillInTx(tx, company.id, row.billId, actor);
+      } catch (err) {
+        wrapMaterialAccountingError(err);
+      }
+      nextBillId = null;
+    } else {
+      const [sup] = UUID_RE.test(nextSupplierId)
+        ? await tx
+            .select({
+              id: parties.id,
+              code: parties.code,
+              name: parties.name,
+              type: parties.type,
+              active: parties.active,
+              paymentTermsDays: parties.paymentTermsDays,
+            })
+            .from(parties)
+            .where(eq(parties.id, nextSupplierId))
+        : [];
+      const [bill] = await tx.select().from(bills).where(eq(bills.id, row.billId)).for('update');
+      if (sup && bill && bill.voucherId) {
+        try {
+          await assertLinkedVoucherEditableInTx(tx, bill.voucherId, nextDate);
+          const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, bill.voucherId));
+          if (voucher) {
+            await validatePeriodAndYearForPosting(
+              tx,
+              { ...voucher, voucherDate: nextDate },
+              { system: true },
+            );
+            const [expenseLedger, payableLedger, supplierInvoiceNumber] = await Promise.all([
+              ensureDefaultExpenseLedgerInTx(tx, company.id, 'material'),
+              ensureStarterLedgerInTx(tx, company.id, 'Trade Payables'),
+              resolveMaterialReceiptBillNumberInTx(
+                tx,
+                sup.id,
+                nextDate,
+                row.id,
+                nextRef,
+                bill.id,
+              ),
+            ]);
+            const dueDate = dueDateFor(nextDate as IsoDate, sup.paymentTermsDays ?? null);
+            const label = materialLabel(material);
+            const description = `${label} (${formatQuantity(nextQty)} ${material.unit} @ ${formatPaise(nextRate)}/${material.unit})`;
+            const refText = nextRef ? ` (GRN ${nextRef})` : '';
+            const narration = `Material receipt${refText}: ${label} (${formatQuantity(nextQty)} ${material.unit} × ${formatPaise(nextRate)}) — ${project.name}`;
+            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx
+              .update(bills)
+              .set({
+                partyId: sup.id,
+                supplierInvoiceNumber,
+                invoiceDate: nextDate,
+                dueDate,
+                narration,
+                subtotalPaise: nextValuePaise,
+                taxPaise: 0,
+                totalPaise: nextValuePaise,
+                updatedAt: new Date(),
+              })
+              .where(eq(bills.id, bill.id));
+            await tx.delete(billLines).where(eq(billLines.billId, bill.id));
+            await tx.insert(billLines).values({
+              id: uuidv7(),
+              companyId: company.id,
+              billId: bill.id,
+              lineNo: 1,
+              description,
+              ledgerId: expenseLedger.id,
+              quantityMilli: nextQty,
+              ratePaise: nextRate,
+              taxRate: 0,
+              amountPaise: nextValuePaise,
+              taxPaise: 0,
+              projectId: project.id,
+              siteId: row.siteId,
+              costCategory: 'material',
+              billableStatus: 'non_billable',
+              clientId: null,
+            });
+            await tx
+              .update(vouchers)
+              .set({ voucherDate: nextDate, narration, updatedAt: new Date() })
+              .where(eq(vouchers.id, voucher.id));
+            await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+            await insertLines(tx, company.id, voucher.id, [
+              {
+                ledgerId: expenseLedger.id,
+                debitPaise: nextValuePaise,
+                creditPaise: 0,
+                dimensions: { project: project.id, site: row.siteId },
+                partyId: null,
+              },
+              {
+                ledgerId: payableLedger.id,
+                debitPaise: 0,
+                creditPaise: nextValuePaise,
+                partyId: sup.id,
+              },
+            ]);
+          }
+        } catch (err) {
+          wrapMaterialAccountingError(err);
+        }
+      }
+    }
+  } else if (row.kind === 'receipt' && !row.billId && nextSupplierId) {
+    const [sup] = UUID_RE.test(nextSupplierId)
+      ? await tx
+          .select({
+            id: parties.id,
+            code: parties.code,
+            name: parties.name,
+            type: parties.type,
+            active: parties.active,
+            paymentTermsDays: parties.paymentTermsDays,
+          })
+          .from(parties)
+          .where(eq(parties.id, nextSupplierId))
+      : [];
+    if (sup && sup.active && BILLABLE_SUPPLIER_TYPES.has(sup.type)) {
+      const posted = await createAndPostMaterialReceiptBillInTx(tx, {
+        companyId: company.id,
+        actor,
+        projectId: project.id,
+        projectName: project.name,
+        siteId: row.siteId,
+        movementId: row.id,
+        supplier: sup,
+        material: { code: material.code, name: material.name, unit: material.unit },
+        movementDate: nextDate,
+        quantityMilli: nextQty,
+        ratePaise: nextRate,
+        reference: nextRef,
+      });
+      nextBillId = posted.id;
+    }
+  }
+
+  await tx
+    .update(materialMovements)
+    .set({
+      movementDate: nextDate,
+      quantityMilli: nextQty,
+      ratePaise: nextRate,
+      valuePaise: nextValuePaise,
+      supplierId: nextSupplierId,
+      billId: nextBillId,
+      reference: nextRef,
+      activity: nextActivity,
+      notes: nextNotes,
+    })
+    .where(eq(materialMovements.id, row.id));
+
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'edit',
+    actor,
+    summary: `Updated material ${row.kind} of ${materialLabel(material)} (${formatQuantity(nextQty)} ${material.unit}, ${formatPaise(nextValuePaise)}).`,
+  });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
+/** Deletes a material movement (receipt or issue) and any un-settled auto-linked GRN bill. */
+export async function deleteMaterialMovementInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  movementId: string,
+): Promise<ProjectDetail> {
+  assertOpen(project);
+  const [row] = UUID_RE.test(movementId)
+    ? await tx
+        .select()
+        .from(materialMovements)
+        .where(
+          and(eq(materialMovements.id, movementId), eq(materialMovements.projectId, project.id)),
+        )
+        .for('update')
+    : [];
+  if (!row) {
+    throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material movement not found.' });
+  }
+  if (row.billedInvoiceId) {
+    await assertBilledInvoiceNotPeriodLockedInTx(
+      tx,
+      actor,
+      [row.billedInvoiceId],
+      'delete this material movement',
+    );
+    throw new MaterialError(409, {
+      code: 'CONFLICT',
+      message: 'This material movement is already billed to a client invoice and cannot be deleted.',
+    });
+  }
+  if (row.kind === 'receipt') {
+    const otherMovements = await tx
+      .select({ kind: materialMovements.kind, quantityMilli: materialMovements.quantityMilli })
+      .from(materialMovements)
+      .where(
+        and(
+          eq(materialMovements.siteId, row.siteId),
+          eq(materialMovements.materialId, row.materialId),
+          ne(materialMovements.id, row.id),
+        ),
+      );
+    const remaining = otherMovements.reduce(
+      (sum, m) => sum + (m.kind === 'receipt' ? m.quantityMilli : -m.quantityMilli),
+      0,
+    );
+    if (remaining < 0) {
+      throw new MaterialError(409, {
+        code: 'CONFLICT',
+        message: 'Cannot delete this receipt because later material issues depend on its stock.',
+      });
+    }
+  }
+  const linkedBillId = row.billId;
+  if (linkedBillId) {
+    try {
+      await deleteBillInTx(tx, company.id, linkedBillId, actor);
+    } catch (err) {
+      wrapMaterialAccountingError(err);
+    }
+  }
+  await tx.delete(materialMovements).where(eq(materialMovements.id, row.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted material ${row.kind} on ${row.movementDate} (${formatQuantity(row.quantityMilli)} units, ${formatPaise(row.valuePaise)}).`,
+  });
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;
 }

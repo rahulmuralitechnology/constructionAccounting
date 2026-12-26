@@ -7,6 +7,7 @@ import {
   ledgers,
   users,
   uuidv7,
+  voucherLines,
   vouchers,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
@@ -40,6 +41,12 @@ import { listAudit, recordAudit } from '../audit/audit';
 import { ledgerBalances } from '../ledgers/routes';
 import { findYearForDate } from '../vouchers/numbering';
 import { insertLines, postDraft, PostingError } from '../vouchers/routes';
+import {
+  assertLinkedVoucherDeletableInTx,
+  assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
+  LinkedVoucherDeleteError,
+} from '../vouchers/reversals';
 
 export interface IntercompanyRouteOptions {
   db: Database;
@@ -782,10 +789,21 @@ export function registerIntercompanyRoutes(
               'You need accounting edit permission in both companies (or be the group owner) to edit this inter-company transaction.',
           });
         }
-        if (existing.status !== 'draft') {
+        if (existing.status !== 'draft' && existing.status !== 'posted') {
           throw new IntercompanyError(409, {
             code: 'CONFLICT',
-            message: 'Only draft inter-company transactions can be edited.',
+            message: 'This inter-company transaction cannot be edited.',
+          });
+        }
+        if (
+          existing.status === 'posted' &&
+          (input.sourceCompanyId !== existing.sourceCompanyId ||
+            input.targetCompanyId !== existing.targetCompanyId)
+        ) {
+          throw new IntercompanyError(409, {
+            code: 'CONFLICT',
+            message:
+              'Cannot change companies on a posted inter-company transaction. Delete and re-create it instead.',
           });
         }
         if (newSrc.status !== 'active' || newTgt.status !== 'active') {
@@ -795,12 +813,13 @@ export function registerIntercompanyRoutes(
           });
         }
 
-        const { resolvedSourcePrimaryId } = await resolveAndValidateLedgersInTx(
-          tx,
-          input,
-          newSrc.legalName,
-          newTgt.legalName,
-        );
+        const { resolvedSourcePrimaryId, sourceLedgers, targetLedgers } =
+          await resolveAndValidateLedgersInTx(
+            tx,
+            input,
+            newSrc.legalName,
+            newTgt.legalName,
+          );
 
         const [saved] = await tx
           .update(intercompanyTransactions)
@@ -822,7 +841,76 @@ export function registerIntercompanyRoutes(
           .where(eq(intercompanyTransactions.id, existing.id))
           .returning();
 
-        const summary = `Updated draft ${existing.documentNumber} (${newSrc.code} → ${newTgt.code}, allocated ${formatPaise(input.allocatedAmountPaise)})`;
+        if (existing.status === 'posted' && existing.sourceVoucherId && existing.targetVoucherId) {
+          const postingPair = buildIntercompanyPostingPair({
+            documentNumber: existing.documentNumber,
+            txnDate: input.txnDate,
+            txnType: input.txnType,
+            totalAmountPaise: input.totalAmountPaise,
+            allocatedAmountPaise: input.allocatedAmountPaise,
+            sourceCompanyCode: newSrc.code,
+            sourceCompanyName: newSrc.legalName,
+            targetCompanyCode: newTgt.code,
+            targetCompanyName: newTgt.legalName,
+            sourcePrimaryLedgerId: resolvedSourcePrimaryId,
+            sourceSettlementLedgerId: input.sourceSettlementLedgerId,
+            sourceIntercompanyLedgerId: input.sourceIntercompanyLedgerId,
+            targetPrimaryLedgerId: input.targetPrimaryLedgerId,
+            targetIntercompanyLedgerId: input.targetIntercompanyLedgerId,
+            narration: input.narration,
+          });
+          for (const line of postingPair.sourceLines) {
+            const meta = sourceLedgers.get(line.ledgerId);
+            if (meta && meta.requiredDimensions.length > 0) {
+              throw new IntercompanyError(422, {
+                code: 'DIMENSION_REQUIRED',
+                message: `${newSrc.legalName}: ${meta.name} requires cost dimensions and cannot be posted automatically from inter-company transactions.`,
+              });
+            }
+          }
+          for (const line of postingPair.targetLines) {
+            const meta = targetLedgers.get(line.ledgerId);
+            if (meta && meta.requiredDimensions.length > 0) {
+              throw new IntercompanyError(422, {
+                code: 'DIMENSION_REQUIRED',
+                message: `${newTgt.legalName}: ${meta.name} requires cost dimensions and cannot be posted automatically from inter-company transactions.`,
+              });
+            }
+          }
+          await setCompanyScope(tx, existing.sourceCompanyId);
+          await assertLinkedVoucherEditableInTx(tx, existing.sourceVoucherId, input.txnDate);
+          await checkCompanyDateOpenInTx(tx, input.txnDate, newSrc.legalName);
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx
+            .update(vouchers)
+            .set({
+              type: postingPair.sourceVoucherType,
+              voucherDate: input.txnDate,
+              narration: postingPair.sourceNarration,
+              updatedAt: new Date(),
+            })
+            .where(eq(vouchers.id, existing.sourceVoucherId));
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, existing.sourceVoucherId));
+          await insertLines(tx, existing.sourceCompanyId, existing.sourceVoucherId, postingPair.sourceLines);
+
+          await setCompanyScope(tx, existing.targetCompanyId);
+          await assertLinkedVoucherEditableInTx(tx, existing.targetVoucherId, input.txnDate);
+          await checkCompanyDateOpenInTx(tx, input.txnDate, newTgt.legalName);
+          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx
+            .update(vouchers)
+            .set({
+              type: postingPair.targetVoucherType,
+              voucherDate: input.txnDate,
+              narration: postingPair.targetNarration,
+              updatedAt: new Date(),
+            })
+            .where(eq(vouchers.id, existing.targetVoucherId));
+          await tx.delete(voucherLines).where(eq(voucherLines.voucherId, existing.targetVoucherId));
+          await insertLines(tx, existing.targetCompanyId, existing.targetVoucherId, postingPair.targetLines);
+        }
+
+        const summary = `Updated ${existing.status} ${existing.documentNumber} (${newSrc.code} → ${newTgt.code}, allocated ${formatPaise(input.allocatedAmountPaise)})`;
         await setCompanyScope(tx, input.sourceCompanyId);
         await recordAudit(tx, {
           companyId: input.sourceCompanyId,
@@ -847,6 +935,11 @@ export function registerIntercompanyRoutes(
 
       return updated ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
       return fail(reply, error);
     }
   });
@@ -864,25 +957,68 @@ export function registerIntercompanyRoutes(
           .where(eq(intercompanyTransactions.id, params.data.id))
           .for('update');
         if (!existing) return null;
-        if (existing.status !== 'draft') {
+        if (existing.status !== 'draft' && existing.status !== 'posted') {
           throw new IntercompanyError(409, {
             code: 'CONFLICT',
-            message: 'Only draft inter-company entries can be deleted.',
+            message: 'This inter-company entry cannot be deleted.',
           });
         }
         const src = byId.get(existing.sourceCompanyId);
         const tgt = byId.get(existing.targetCompanyId);
-        if (!src || !tgt) {
+        if (!src || !tgt || (!actor.isOwner && !canEditIntercompany(src.role, tgt.role))) {
           throw new IntercompanyError(403, {
             code: 'FORBIDDEN',
-            message: 'You need access to both companies to delete this inter-company draft.',
+            message:
+              'You need accounting edit permission in both companies (or be the group owner) to delete this inter-company transaction.',
           });
         }
+        if (existing.status === 'posted') {
+          if (existing.sourceVoucherId) {
+            await setCompanyScope(tx, existing.sourceCompanyId);
+            await assertLinkedVoucherDeletableInTx(tx, existing.sourceVoucherId);
+          }
+          if (existing.targetVoucherId) {
+            await setCompanyScope(tx, existing.targetCompanyId);
+            await assertLinkedVoucherDeletableInTx(tx, existing.targetVoucherId);
+          }
+        }
         await tx.delete(intercompanyTransactions).where(eq(intercompanyTransactions.id, existing.id));
+        if (existing.sourceVoucherId) {
+          await setCompanyScope(tx, existing.sourceCompanyId);
+          await deleteLinkedVoucherInTx(tx, existing.sourceVoucherId);
+        }
+        if (existing.targetVoucherId) {
+          await setCompanyScope(tx, existing.targetCompanyId);
+          await deleteLinkedVoucherInTx(tx, existing.targetVoucherId);
+        }
+        const summary = `Deleted ${existing.status} inter-company entry ${existing.documentNumber} (${formatPaise(existing.allocatedAmountPaise)})`;
+        await setCompanyScope(tx, existing.sourceCompanyId);
+        await recordAudit(tx, {
+          companyId: existing.sourceCompanyId,
+          entityType: 'intercompany',
+          entityId: existing.id,
+          action: 'delete',
+          actor,
+          summary,
+        });
+        await setCompanyScope(tx, existing.targetCompanyId);
+        await recordAudit(tx, {
+          companyId: existing.targetCompanyId,
+          entityType: 'intercompany',
+          entityId: existing.id,
+          action: 'delete',
+          actor,
+          summary,
+        });
         return { deleted: true as const, id: existing.id };
       });
       return deleted ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
       if (error instanceof IntercompanyError) return reply.code(error.status).send(error.body);
       throw error;
     }

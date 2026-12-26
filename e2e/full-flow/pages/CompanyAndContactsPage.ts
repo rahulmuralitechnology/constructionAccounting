@@ -60,7 +60,14 @@ export class CompanyAndContactsPage {
 
   async createContactViaForm(
     companyId: string,
-    opts: { name: string; email?: string; typeLabel?: string },
+    opts: {
+      name: string;
+      email?: string;
+      phone?: string;
+      typeLabel?: string;
+      openingBalanceRupees?: string;
+      openingBalanceType?: string;
+    },
   ): Promise<void> {
     await this.page.goto(`/c/${companyId}/parties/new`);
     await expect(this.page.getByRole('heading', { level: 1, name: 'New contact' })).toBeVisible();
@@ -74,7 +81,69 @@ export class CompanyAndContactsPage {
     if (opts.email) {
       await this.page.getByLabel('Email').fill(opts.email);
     }
+    if (opts.phone) {
+      await this.page.getByLabel('Phone').fill(opts.phone);
+    }
+    if (opts.openingBalanceRupees) {
+      await this.page.getByLabel('Opening balance (₹)').fill(opts.openingBalanceRupees);
+    }
+    if (opts.openingBalanceType) {
+      await selectMuiOption(
+        this.page,
+        this.page.getByRole('combobox', { name: /^Balance type/i }),
+        opts.openingBalanceType,
+      );
+    }
     await this.page.getByRole('button', { name: 'Create party' }).click();
+  }
+
+  async editCurrentContact(opts: {
+    name?: string;
+    phone?: string;
+    openingBalanceRupees?: string;
+    openingBalanceType?: string;
+  }): Promise<void> {
+    if (opts.name !== undefined) {
+      await this.page.getByLabel('Contact name').fill(opts.name);
+    }
+    if (opts.phone !== undefined) {
+      await this.page.getByLabel('Phone').fill(opts.phone);
+    }
+    if (opts.openingBalanceRupees !== undefined) {
+      await this.page.getByLabel('Opening balance (₹)').fill(opts.openingBalanceRupees);
+    }
+    if (opts.openingBalanceType) {
+      await selectMuiOption(
+        this.page,
+        this.page.getByRole('combobox', { name: /^Balance type/i }),
+        opts.openingBalanceType,
+      );
+    }
+    await this.page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(this.page.getByText(/saved|updated/i).first()).toBeVisible();
+  }
+
+  async deleteCurrentContact(companyId: string): Promise<void> {
+    await this.page.getByRole('button', { name: 'Delete party' }).click();
+    const dlg = this.page.getByRole('dialog');
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Delete party' }).click();
+    await expect(this.page).toHaveURL(new RegExp(`/c/${companyId}/parties$`));
+  }
+
+  async deactivateCompany(companyId: string): Promise<void> {
+    await this.page.goto(`/companies/${companyId}`);
+    await this.page.getByRole('button', { name: 'Deactivate company' }).click();
+    const dlg = this.page.getByRole('dialog');
+    await expect(dlg).toBeVisible();
+    await dlg.getByRole('button', { name: 'Deactivate', exact: true }).click();
+    await expect(this.page.getByText('Inactive', { exact: true }).first()).toBeVisible();
+  }
+
+  async reactivateCompany(companyId: string): Promise<void> {
+    await this.page.goto(`/companies/${companyId}`);
+    await this.page.getByRole('button', { name: 'Reactivate' }).click();
+    await expect(this.page.getByText('Active', { exact: true }).first()).toBeVisible();
   }
 
   async deactivateCurrentContact(): Promise<void> {

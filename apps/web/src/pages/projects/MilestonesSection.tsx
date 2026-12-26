@@ -17,6 +17,7 @@ import Chip from '@mui/material/Chip';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
 import Divider from '@mui/material/Divider';
 import Grid from '@mui/material/Grid';
@@ -35,6 +36,7 @@ import TableRow from '@mui/material/TableRow';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import {
@@ -81,6 +83,7 @@ import {
   ApiError,
   createMilestoneInvoice,
   createProjectMilestone,
+  deleteProjectMilestone,
   updateProjectMilestone,
 } from '../../api';
 import { InvoiceTotals } from '../invoices/InvoiceTotals';
@@ -749,6 +752,8 @@ export function MilestonesSection({
 
   const [milestoneDialogOpen, setMilestoneDialogOpen] = useState(false);
   const [editingMilestone, setEditingMilestone] = useState<ProjectMilestone | null>(null);
+  const [deletingMilestone, setDeletingMilestone] = useState<ProjectMilestone | null>(null);
+  const [deletingMilestoneBusy, setDeletingMilestoneBusy] = useState(false);
   const [billingDialogOpen, setBillingDialogOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [toast, setToast] = useState('');
@@ -855,17 +860,30 @@ export function MilestonesSection({
                 row.status !== 'billed' &&
                 canEdit &&
                 isOpen && (
-                  <IconButton
-                    size="small"
-                    aria-label={`Edit milestone ${row.title}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setEditingMilestone(row);
-                      setMilestoneDialogOpen(true);
-                    }}
-                  >
-                    <EditOutlinedIcon fontSize="small" />
-                  </IconButton>
+                  <>
+                    <IconButton
+                      size="small"
+                      aria-label={`Edit milestone ${row.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setEditingMilestone(row);
+                        setMilestoneDialogOpen(true);
+                      }}
+                    >
+                      <EditOutlinedIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      color="error"
+                      aria-label={`Delete milestone ${row.title}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDeletingMilestone(row);
+                      }}
+                    >
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </>
                 )}
             </Stack>
           ),
@@ -1081,6 +1099,45 @@ export function MilestonesSection({
           navigate(`/c/${companyId}/invoices/${invoice.id}`);
         }}
       />
+
+      <Dialog
+        open={Boolean(deletingMilestone)}
+        onClose={() => !deletingMilestoneBusy && setDeletingMilestone(null)}
+      >
+        <DialogTitle>Delete milestone?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Delete milestone &quot;{deletingMilestone?.title}&quot;?
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeletingMilestone(null)} disabled={deletingMilestoneBusy}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingMilestoneBusy}
+            onClick={async () => {
+              if (!deletingMilestone) return;
+              setDeletingMilestoneBusy(true);
+              try {
+                await deleteProjectMilestone(companyId, project.id, deletingMilestone.id);
+                setDeletingMilestone(null);
+                setToast('Milestone deleted.');
+                onUpdated();
+              } catch (caught) {
+                setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+                setDeletingMilestone(null);
+              } finally {
+                setDeletingMilestoneBusy(false);
+              }
+            }}
+          >
+            {deletingMilestoneBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Snackbar
         open={Boolean(toast)}

@@ -211,6 +211,49 @@ export async function createMilestoneInTx(
   return detail!;
 }
 
+export async function deleteMilestoneInTx(
+  tx: Transaction,
+  company: Pick<CompanySummary, 'id'>,
+  actor: AuthUser,
+  project: ProjectDetail,
+  milestoneId: string,
+): Promise<ProjectDetail> {
+  if (!UUID_RE.test(milestoneId)) {
+    throw new MilestoneError(404, { code: 'NOT_FOUND', message: 'Milestone not found.' });
+  }
+  if (project.status === 'closed') {
+    throw new MilestoneError(400, {
+      code: 'VALIDATION_FAILED',
+      message: `Project ${project.name} is closed and cannot delete milestones.`,
+    });
+  }
+  const [existing] = await tx
+    .select()
+    .from(projectMilestones)
+    .where(and(eq(projectMilestones.id, milestoneId), eq(projectMilestones.projectId, project.id)))
+    .for('update');
+  if (!existing) {
+    throw new MilestoneError(404, { code: 'NOT_FOUND', message: 'Milestone not found.' });
+  }
+  if (existing.billedInvoiceId) {
+    throw new MilestoneError(409, {
+      code: 'CONFLICT',
+      message: 'This milestone is already billed to an invoice and cannot be deleted.',
+    });
+  }
+  await tx.delete(projectMilestones).where(eq(projectMilestones.id, existing.id));
+  await recordAudit(tx, {
+    companyId: company.id,
+    entityType: 'project',
+    entityId: project.id,
+    action: 'delete',
+    actor,
+    summary: `Deleted milestone #${existing.sequenceNo} "${existing.title}".`,
+  });
+  const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+  return detail!;
+}
+
 export async function updateMilestoneInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,
