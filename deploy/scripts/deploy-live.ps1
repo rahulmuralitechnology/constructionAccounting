@@ -95,12 +95,22 @@ function Ensure-BlueGreenSupervisor {
   $srcLib = Join-Path $RepoRoot 'deploy\windows\blue-green-lib.mjs'
   $srcSup = Join-Path $RepoRoot 'deploy\windows\run-server.mjs'
   $srcBackup = Join-Path $RepoRoot 'deploy\windows\backup-run.mjs'
+  $srcGitBackupLib = Join-Path $RepoRoot 'deploy\windows\git-backup-lib.mjs'
+  $srcDecryptBackup = Join-Path $RepoRoot 'deploy\windows\decrypt-backup.mjs'
   $dstLib = Join-Path $LiveRoot 'blue-green-lib.mjs'
   $dstSup = Join-Path $LiveRoot 'run-server.mjs'
   $dstBackup = Join-Path $LiveRoot 'backup-run.mjs'
+  $dstGitBackupLib = Join-Path $LiveRoot 'git-backup-lib.mjs'
+  $dstDecryptBackup = Join-Path $LiveRoot 'decrypt-backup.mjs'
 
   if ((Test-Path $srcBackup) -and -not (Test-FilesMatch $srcBackup $dstBackup)) {
     Copy-Item -Force $srcBackup $dstBackup
+  }
+  if ((Test-Path $srcGitBackupLib) -and -not (Test-FilesMatch $srcGitBackupLib $dstGitBackupLib)) {
+    Copy-Item -Force $srcGitBackupLib $dstGitBackupLib
+  }
+  if ((Test-Path $srcDecryptBackup) -and -not (Test-FilesMatch $srcDecryptBackup $dstDecryptBackup)) {
+    Copy-Item -Force $srcDecryptBackup $dstDecryptBackup
   }
 
   $needSetup = $false

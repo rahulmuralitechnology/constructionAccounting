@@ -1,7 +1,7 @@
 # Registers the LedgerWorks-DailyBackup Windows Scheduled Task so LedgerWorks
 # backs up the live DB, SeaweedFS storage, .env, and complete git repo & code:
 #   1. Automatically whenever the user logs into Windows
-#   2. Automatically every hour check while live (runs whenever last backup >= 24h old)
+#   2. Automatically every 15 minutes check while live (runs local daily backup & Git catch-up whenever connected to internet)
 
 $ErrorActionPreference = 'Stop'
 $taskName = 'LedgerWorks-DailyBackup'
@@ -19,7 +19,7 @@ $triggerLogon = New-ScheduledTaskTrigger -AtLogOn -User $userId
 $triggerLogon.Delay = 'PT15S'
 
 $triggerHourly = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) `
-  -RepetitionInterval (New-TimeSpan -Hours 1) `
+  -RepetitionInterval (New-TimeSpan -Minutes 15) `
   -RepetitionDuration (New-TimeSpan -Days 3650)
 
 $settings = New-ScheduledTaskSettingsSet `

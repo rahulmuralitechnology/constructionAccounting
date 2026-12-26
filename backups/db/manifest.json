@@ -1,0 +1,35 @@
+{
+  "format": "ledgerworks-git-backup-v1",
+  "encryption": "LWENC1 (AES-256-GCM, key = SHA-256(BACKUP_ENCRYPTION_KEY))",
+  "createdAt": "2026-12-26T07:52:52.482Z",
+  "localDate": "2026-12-26",
+  "branch": "backup/2026-12-26_13-22-52",
+  "database": "ledgerworks",
+  "walStartLsn": "0/1AD59CB0",
+  "walStopLsn": "0/1AD59CB0",
+  "sourceGitBranch": "production",
+  "sourceGitHead": "7d43d074f3e00fd5e6afa0e45e853a4f40c50f02",
+  "files": {
+    "dump": {
+      "path": "backups/db/ledgerworks.dump.enc",
+      "plaintextBytes": 599802,
+      "plaintextSha256": "f6151087026bff9a934831e21e1f1a3eb0af8d3428f50e86ffc747d3dd5b1775",
+      "encryptedBytes": 599836,
+      "encryptedSha256": "827f88fc3b93fc584cce42f563088fec9a77910a3226923e945a49d3a6914b3a"
+    },
+    "roles": {
+      "path": "backups/db/roles.sql.enc",
+      "plaintextBytes": 958,
+      "plaintextSha256": "2f9ae798d0f8f991a0e70983196dbd6628b4435f00287f1f931e7a0704914eea",
+      "encryptedBytes": 992,
+      "encryptedSha256": "10128d800990b3f0c3bb4696d69ef590f38e8772cd2214c4b634adb19124b5e0"
+    }
+  },
+  "restoreInstructions": [
+    "1. Decrypt database dump: node deploy/windows/decrypt-backup.mjs backups/db/ledgerworks.dump.enc ledgerworks.dump",
+    "2. Decrypt roles SQL:     node deploy/windows/decrypt-backup.mjs backups/db/roles.sql.enc roles.sql",
+    "3. Restore roles (if empty cluster): psql -U postgres -f roles.sql",
+    "4. Restore database: pg_restore --no-owner -U <user> -d <db> ledgerworks.dump",
+    "Note: BACKUP_ENCRYPTION_KEY is read from --key, env BACKUP_ENCRYPTION_KEY, or %LOCALAPPDATA%\\LedgerWorks\\server\\.env."
+  ]
+}

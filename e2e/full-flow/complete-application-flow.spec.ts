@@ -1,4 +1,11 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext } from '@playwright/test';
+import {
+  DEVICE_ID_HEADER,
+  DEVICE_NAME_HEADER,
+  DEVICE_PLATFORM_HEADER,
+  DEVICE_TOKEN_HEADER,
+} from '@ledgerworks/core';
 import {
   DEFAULT_OFFLINE_LIMITS,
   EMPTY_PARTY,
@@ -13,6 +20,7 @@ import {
   evaluateOfflineLimitState,
   openingMismatch,
   todayInIndia,
+  trialBalanceTotals,
   validateAlertPreferenceUpdate,
   validateExpenseClaim,
   validateInvoice,
@@ -23,10 +31,18 @@ import {
   validateProjectVariation,
   validateRecurringBill,
   validateReopenReason,
+  type BalanceSheet,
   type Bill,
+  type CompanyCashFlowReport,
+  type ConsolidatedReportResponse,
   type FinancialYear,
+  type GroupAccountMappingsResponse,
   type Invoice,
+  type OwnerDashboardResponse,
   type Party,
+  type ProfitLoss,
+  type ProjectProfitabilityReport,
+  type TrialBalance,
   type Voucher,
 } from '@ledgerworks/domain';
 import { expect, test } from './fixtures';
@@ -215,6 +231,24 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       expect([200, 204]).toContain(logoutAll.status());
       const afterLogout = await appPage.request.get(`${DEPLOY_URL}/api/auth/session`);
       expect(afterLogout.status()).toBe(401);
+    });
+
+    await caseStep('NEGATIVE', 'Brute-force login lockout blocks 6th attempt with 429 even with valid password', async () => {
+      const lockUser = createUser('ff-lock');
+      try {
+        for (let i = 0; i < 5; i += 1) {
+          const badRes = await appPage.request.post(`${DEPLOY_URL}/api/auth/login`, {
+            data: { email: lockUser.email, password: `wrong-pass-${i}` },
+          });
+          expect(badRes.status()).toBe(401);
+        }
+        const lockedRes = await appPage.request.post(`${DEPLOY_URL}/api/auth/login`, {
+          data: { email: lockUser.email, password: lockUser.password },
+        });
+        expect(lockedRes.status()).toBe(429);
+      } finally {
+        sql(`delete from login_attempts where email = '${lockUser.email.toLowerCase()}'`);
+      }
     });
   });
 
@@ -428,6 +462,17 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByRole('list', { name: 'History' })).toContainText(/Updated|Mumbai/i);
 
       await coPage.openOverview(wsA.company.id);
+      // Multi-company CompanySwitcher click switches visible company context
+      const switcher = appPage.getByRole('combobox', { name: 'Current company' });
+      await expect(switcher).toBeVisible();
+      await switcher.click();
+      await appPage.getByRole('option', { name: new RegExp(wsB.company.legalName) }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsB.company.id}/`));
+      await expect(appPage.locator('body')).toContainText(wsB.company.legalName);
+      await switcher.click();
+      await appPage.getByRole('option', { name: new RegExp(wsA.company.legalName) }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/`));
+      await coPage.openOverview(wsA.company.id);
       const dailyGuide = appPage.getByRole('region', { name: 'How daily work flows here' });
       await expect(dailyGuide).toBeVisible();
       await appPage.getByRole('button', { name: 'Dismiss daily workflow guide' }).click();
@@ -637,6 +682,13 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await signInUi(appPage, owner);
       await openRoute(`/c/${wsA.company.id}/chart`);
       await expect(appPage.getByRole('list', { name: 'Chart of accounts' })).toBeVisible();
+
+      // Ensure default ledgers endpoint is idempotent and healthy
+      const ensureDefaultsRes = await ownerApi.post(
+        `/api/c/${wsA.company.id}/ledgers/ensure-defaults`,
+        { data: {} },
+      );
+      expect(ensureDefaultsRes.ok(), await ensureDefaultsRes.text()).toBe(true);
 
       // Create custom sub-group under Indirect Expenses via API
       const groupsRes = await ownerApi.get(`/api/c/${wsA.company.id}/ledger-groups`);
@@ -1114,8 +1166,48 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       ).toBe(true);
       await trade.editDraftBill({ description: 'Temp draft aggregate EDITED', rate: '1200' });
       await expect(appPage.locator('main')).toContainText('Temp draft aggregate EDITED');
+      // Verify inline DocumentPreviewDialog & CameraCaptureDialog trigger button
+      const viewBillAtt = appPage.getByRole('button', { name: /^View bill-scan\.pdf/i });
+      if (await viewBillAtt.isVisible()) {
+        await viewBillAtt.click();
+        const prevDlg = appPage.getByRole('dialog');
+        await expect(prevDlg).toBeVisible();
+        await prevDlg.getByRole('button', { name: /Close/i }).first().click();
+        await expect(prevDlg).toHaveCount(0);
+      }
+      await expect(appPage.getByRole('button', { name: /Take photo/i })).toBeVisible();
       await trade.deleteCurrentDraftBill(wsA.company.id);
       expect((await accountantApi.get(`/api/c/${wsA.company.id}/bills/${draftBillId}`)).status()).toBe(404);
+
+      // PrintDocumentDialog + audited PDF download + CancelAndFixDialog on posted Purchase Bill
+      await openRoute(`/c/${wsA.company.id}/bills/${firstBillId}`);
+      await appPage.getByRole('button', { name: 'Print / PDF' }).click();
+      const billPrintDlg = appPage.getByRole('dialog');
+      await expect(billPrintDlg).toBeVisible();
+      await billPrintDlg.getByRole('button', { name: /Close/i }).first().click();
+      await expect(billPrintDlg).toHaveCount(0);
+
+      const billPdfRes = await accountantApi.get(
+        `/api/c/${wsA.company.id}/exports/document?type=bill&id=${firstBillId}`,
+      );
+      expect(billPdfRes.status(), await billPdfRes.text()).toBe(200);
+      expect((await billPdfRes.body()).subarray(0, 8).toString('utf8')).toContain('%PDF-1.4');
+
+      const cfBillId = await trade.createPurchaseBill({
+        companyId: wsA.company.id,
+        supplierName: wsA.supplier.name,
+        invoiceNumber: `PB-CF-${randomDigits(5)}`,
+        description: 'Bill for Cancel & Fix UI',
+        quantity: '1',
+        rate: '2000',
+      });
+      await trade.confirmCurrentBill();
+      await appPage.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
+      const cfBillDlg = appPage.getByRole('dialog', { name: /Cancel & Fix/i });
+      await expect(cfBillDlg).toBeVisible();
+      await cfBillDlg.getByLabel(/^Reason/).fill('Revise unit rate on purchase bill');
+      await cfBillDlg.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/bills/new\\?copyOf=${cfBillId}`));
     });
 
     await caseStep('EDGE', 'Duplicate supplier bill warning & 1-step Already paid today', async () => {
@@ -1288,6 +1380,17 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       });
       expect(tempPayRes.status(), await tempPayRes.text()).toBe(201);
       const tempPay = (await tempPayRes.json()) as { id: string };
+      // Edit Supplier Payment (PUT) before deleting it
+      const updPayRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/payments/${tempPay.id}`,
+        {
+          data: {
+            narration: 'Throwaway payment updated before delete',
+            reference: 'UTR-UPD-1',
+          },
+        },
+      );
+      expect(updPayRes.ok(), await updPayRes.text()).toBe(true);
       const trade = new TradeTransactionsPage(appPage);
       await openRoute(`/c/${wsA.company.id}/payments/${tempPay.id}`);
       await trade.deleteCurrentPayment(wsA.company.id);
@@ -1342,6 +1445,11 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         { data: {} },
       );
       expect([200, 201]).toContain(skipRes.status());
+      const runRecRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/recurring-bills/run`,
+        { data: { asOf: todayInIndia() } },
+      );
+      expect(runRecRes.ok(), await runRecRes.text()).toBe(true);
       const delRec = await accountantApi.delete(
         `/api/c/${wsA.company.id}/recurring-bills/${recTpl.id}`,
       );
@@ -1526,10 +1634,28 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         relIdToDelete = invAfterRel.retentionReleases?.[0]?.id;
       }
       expect(relIdToDelete, 'Expected receivable retention release to delete').toBeTruthy();
+      // Visit RetentionReleasePage UI before deleting release
+      await openRoute(`/c/${wsA.company.id}/retention-releases/${relIdToDelete}`);
+      await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(appPage.locator('main')).not.toContainText('NaN');
       const delInvRel = await accountantApi.delete(
         `/api/c/${wsA.company.id}/invoices/${retentionInvoiceId}/retention-releases/${relIdToDelete}`,
       );
       expect(delInvRel.ok(), await delInvRel.text()).toBe(true);
+
+      // PrintDocumentDialog + audited PDF download on Client Invoice
+      await openRoute(`/c/${wsA.company.id}/invoices/${retentionInvoiceId}`);
+      await appPage.getByRole('button', { name: 'Print / PDF' }).click();
+      const invPrintDlg = appPage.getByRole('dialog');
+      await expect(invPrintDlg).toBeVisible();
+      await invPrintDlg.getByRole('button', { name: /Close/i }).first().click();
+      await expect(invPrintDlg).toHaveCount(0);
+
+      const invPdfRes = await accountantApi.get(
+        `/api/c/${wsA.company.id}/exports/document?type=invoice&id=${retentionInvoiceId}`,
+      );
+      expect(invPdfRes.status(), await invPdfRes.text()).toBe(200);
+      expect((await invPdfRes.body()).subarray(0, 8).toString('utf8')).toContain('%PDF-1.4');
 
       // Period Bill Edit Lock lifecycle (v1.0.15): seed billable cost -> preview -> generate -> lock/unlock round-trip (strict)
       const pbSeedBillRes = await accountantApi.post(`/api/c/${wsA.company.id}/bills`, {
@@ -1611,31 +1737,66 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         { data: { reason: 'no' } },
       );
       expect(shortReq.status()).toBe(400);
-      const reqUnlock1 = await accountantApi.post(
-        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/request-unlock`,
-        { data: { reason: 'Need to revise period billing line items' } },
-      );
-      expect(reqUnlock1.ok(), await reqUnlock1.text()).toBe(true);
-      const rejectRes = await ownerApi.post(
-        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/reject-unlock`,
-        { data: { note: 'Missing signed measurement sheet' } },
-      );
-      expect(rejectRes.ok(), await rejectRes.text()).toBe(true);
+
+      // Drive PeriodBillLockBanner directly in the Browser UI (Request unlock -> Reject -> Approve -> Re-lock)
+      await openRoute(`/c/${wsA.company.id}/invoices/${pbInv.id}`);
+      const lockBanner = appPage.getByRole('alert', { name: 'Period bill edit lock status' });
+      await expect(lockBanner).toBeVisible();
+      await lockBanner.getByRole('button', { name: /Request unlock/i }).click();
+      const reqDlg = appPage.getByRole('dialog');
+      await reqDlg.getByLabel('Reason for unlock request').fill('Need to revise period billing line items');
+      await reqDlg.getByRole('button', { name: /Request unlock|Send request/i }).last().click();
+      await expect(reqDlg).toHaveCount(0);
+      await expect(lockBanner).toContainText(/Unlock requested/i);
+
+      await signOutUi(appPage);
+      await signInUi(appPage, owner);
+      await openRoute(`/c/${wsA.company.id}/invoices/${pbInv.id}`);
+      const ownerBanner = appPage.getByRole('alert', { name: 'Period bill edit lock status' });
+      await ownerBanner.getByRole('button', { name: /Reject unlock/i }).click();
+      const rejDlg = appPage.getByRole('dialog');
+      await rejDlg.getByLabel('Note (optional)').fill('Missing signed measurement sheet');
+      await rejDlg.getByRole('button', { name: /Reject/i }).last().click();
+      await expect(rejDlg).toHaveCount(0);
+      await expect(ownerBanner).toContainText(/Locked/i);
+
       const reqUnlock2 = await accountantApi.post(
         `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/request-unlock`,
         { data: { reason: 'Attached signed measurement sheet now' } },
       );
       expect(reqUnlock2.ok(), await reqUnlock2.text()).toBe(true);
-      const approveRes = await ownerApi.post(
-        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/approve-unlock`,
-        { data: { note: 'Approved for correction' } },
-      );
-      expect(approveRes.ok(), await approveRes.text()).toBe(true);
-      const relockRes = await ownerApi.post(
-        `/api/c/${wsA.company.id}/invoices/${pbInv.id}/period-lock/lock`,
-        { data: { note: 'Re-locked after review' } },
-      );
-      expect(relockRes.ok(), await relockRes.text()).toBe(true);
+      await appPage.reload();
+      await ownerBanner.getByRole('button', { name: /Approve unlock/i }).click();
+      const appDlg = appPage.getByRole('dialog');
+      await appDlg.getByLabel('Note (optional)').fill('Approved for correction');
+      await appDlg.getByRole('button', { name: /Approve/i }).last().click();
+      await expect(appDlg).toHaveCount(0);
+      await expect(ownerBanner).toContainText(/Unlocked/i);
+
+      await ownerBanner.getByRole('button', { name: 'Re-lock period bill' }).click();
+      const relockDlg = appPage.getByRole('dialog');
+      await relockDlg.getByLabel('Note (optional)').fill('Re-locked after review');
+      await relockDlg.getByRole('button', { name: 'Re-lock' }).click();
+      await expect(relockDlg).toHaveCount(0);
+      await expect(ownerBanner).toContainText(/Locked/i);
+
+      // CancelAndFixDialog on a freshly posted Client Invoice
+      const cfInvId = await trade.createClientInvoice({
+        companyId: wsA.company.id,
+        projectName: wsA.project.name,
+        expectedClientName: wsA.client.name,
+        description: 'Invoice for Cancel & Fix UI',
+        incomeLedgerName: wsA.contractBilling.name,
+        quantity: '1',
+        rate: '3000',
+      });
+      await trade.confirmCurrentInvoice();
+      await appPage.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
+      const cfInvDlg = appPage.getByRole('dialog', { name: /Cancel & Fix/i });
+      await expect(cfInvDlg).toBeVisible();
+      await cfInvDlg.getByLabel(/^Reason/).fill('Revise billing description on invoice');
+      await cfInvDlg.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/invoices/new\\?copyOf=${cfInvId}`));
 
       await signOutUi(appPage);
       await signInUi(appPage, owner);
@@ -1834,6 +1995,10 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       });
       expect(draftNetRes.status(), await draftNetRes.text()).toBe(201);
       const dn = (await draftNetRes.json()) as { id: string };
+      // Open NettingFormPage edit UI route before API update/delete
+      await openRoute(`/c/${wsA.company.id}/netting/${dn.id}/edit`);
+      await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(appPage.locator('main')).not.toContainText('NaN');
       const updNet = await accountantApi.put(`/api/c/${wsA.company.id}/netting/${dn.id}`, {
         data: {
           partyId: dualParty.id,
@@ -1865,6 +2030,17 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       });
       expect(tempRcptRes.status(), await tempRcptRes.text()).toBe(201);
       const tempRcpt = (await tempRcptRes.json()) as { id: string };
+      // Edit Customer Receipt (PUT) before attaching/deleting
+      const updRcptRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/receipts/${tempRcpt.id}`,
+        {
+          data: {
+            narration: 'Throwaway receipt updated before delete',
+            reference: 'UTR-RCPT-UPD',
+          },
+        },
+      );
+      expect(updRcptRes.ok(), await updRcptRes.text()).toBe(true);
       const rAttRes = await accountantApi.post(
         `/api/c/${wsA.company.id}/receipts/${tempRcpt.id}/attachments`,
         {
@@ -2016,6 +2192,9 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       ).toBe(true);
       const catDel = await ownerApi.delete(`/api/c/${wsA.company.id}/expense-categories/${cat.id}`);
       expect(catDel.ok(), await catDel.text()).toBe(true);
+      // Visit ExpenseCategoriesPage UI
+      await openRoute(`/c/${wsA.company.id}/expense-categories`);
+      await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
 
       await ops.createExpensePolicy({
         companyId: wsA.company.id,
@@ -2072,6 +2251,10 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         },
       });
       expect(updExp.ok(), await updExp.text()).toBe(true);
+      // Visit OfficeExpenseFormPage edit UI route before deleting draft
+      await openRoute(`/c/${wsA.company.id}/expenses/${draftExp.id}/edit`);
+      await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(appPage.getByLabel(/^Description/)).toHaveValue('Draft office expense after edit');
       await openRoute(`/c/${wsA.company.id}/expenses/${draftExp.id}`);
       await ops.deleteCurrentDraftExpense(wsA.company.id);
       expect(
@@ -2086,6 +2269,22 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         settlementLedgerName: wsA.cashLedger.name,
       });
       await expectDeleteBlocked(accountantApi, `/api/c/${wsA.company.id}/expenses/${postedExpId}`);
+      // Inline DocumentPreviewDialog + CancelAndFixDialog on posted Office Expense
+      await openRoute(`/c/${wsA.company.id}/expenses/${postedExpId}`);
+      const viewExpAtt = appPage.getByRole('button', { name: /^View receipt\.png/i });
+      if (await viewExpAtt.isVisible()) {
+        await viewExpAtt.click();
+        const prevDlg = appPage.getByRole('dialog');
+        await expect(prevDlg).toBeVisible();
+        await prevDlg.getByRole('button', { name: /Close/i }).first().click();
+        await expect(prevDlg).toHaveCount(0);
+      }
+      await appPage.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
+      const cfExpDlg = appPage.getByRole('dialog', { name: /Cancel & Fix/i });
+      await expect(cfExpDlg).toBeVisible();
+      await cfExpDlg.getByLabel(/^Reason/).fill('Reclassify office electricity expense');
+      await cfExpDlg.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
+      await expect(appPage).toHaveURL(new RegExp(`/c/${wsA.company.id}/expenses/new\\?copyOf=${postedExpId}`));
 
       // Verify immediate Save & post booked to liability ledger with party (v1.0.21 / v1.0.23)
       await openRoute(`/c/${wsA.company.id}/expenses/new`);
@@ -2113,6 +2312,14 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await expect(appPage.getByRole('alert').first()).toBeVisible();
 
       const rows = grid.locator('tbody tr');
+      // Verify QuickEntryGrid Ctrl+V clipboard TSV paste handler
+      await rows.nth(0).getByRole('textbox').nth(1).evaluate((el) => {
+        const dt = new DataTransfer();
+        dt.setData('text/plain', 'Pasted site tea\t250');
+        el.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }),
+        );
+      });
       await rows.nth(0).getByRole('textbox').nth(1).fill('Tea and snacks for site review');
       await rows.nth(0).getByRole('textbox').nth(2).fill('350');
       await appPage.getByRole('button', { name: 'Save all rows' }).click();
@@ -2180,6 +2387,11 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       expect(
         (await ownerApi.delete(`/api/c/${wsA.company.id}/tada-grades/${tempGrade.id}`)).ok(),
       ).toBe(true);
+      // Visit TadaGradesPage UI
+      await signInUi(appPage, owner);
+      await openRoute(`/c/${wsA.company.id}/tada-grades`);
+      await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
+      await signOutUi(appPage);
       const badClaim = validateExpenseClaim({
         employeeId: wsA.employee.id,
         method: 'rate',
@@ -2312,6 +2524,17 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         new RegExp(`/c/${wsA.company.id}/reimbursements/[0-9a-f-]+$`),
       );
       const reimbId = appPage.url().split('/').at(-1)!;
+      // Edit Employee Reimbursement (PUT) before deleting it
+      const updReimbRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/reimbursements/${reimbId}`,
+        {
+          data: {
+            narration: 'Updated reimbursement narration',
+            reference: 'UTR-RMB-UPD',
+          },
+        },
+      );
+      expect(updReimbRes.ok(), await updReimbRes.text()).toBe(true);
       const ops = new ProjectsAndExpensesPage(appPage);
       // Delete reimbursement via UI (v1.0.21) restores claim to payable
       await ops.deleteCurrentReimbursement(wsA.company.id);
@@ -2380,11 +2603,108 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
           })
         ).ok(),
       ).toBe(true);
+      // Claim-level attachment upload/download + line-level receipt upload on draft claim
+      const claimAttRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/claims/${draftClaim.id}/attachments`,
+        {
+          data: {
+            fileName: 'claim-summary.pdf',
+            contentType: 'application/pdf',
+            dataBase64: MINIMAL_PDF_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(claimAttRes.status(), await claimAttRes.text()).toBe(201);
+      const claimAtt = (await claimAttRes.json()) as { id: string };
+      expect(
+        (
+          await accountantApi.get(
+            `/api/c/${wsA.company.id}/claims/${draftClaim.id}/attachments/${claimAtt.id}/content`,
+          )
+        ).ok(),
+      ).toBe(true);
+
+      const lineReceiptRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/claims/${draftClaim.id}/lines/1/receipt`,
+        {
+          data: {
+            fileName: 'taxi-line-1.png',
+            contentType: 'image/png',
+            dataBase64: TINY_PNG_BUFFER.toString('base64'),
+          },
+        },
+      );
+      expect(lineReceiptRes.status(), await lineReceiptRes.text()).toBe(201);
+
+      // Visit ClaimFormPage edit UI route before deleting draft
+      await openRoute(`/c/${wsA.company.id}/claims/${draftClaim.id}/edit`);
+      await expect(appPage.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(appPage.getByLabel(/^Purpose/)).toHaveValue('Draft claim after edit');
       await openRoute(`/c/${wsA.company.id}/claims/${draftClaim.id}`);
       await ops.deleteCurrentDraftClaim(wsA.company.id);
       expect(
         (await accountantApi.get(`/api/c/${wsA.company.id}/claims/${draftClaim.id}`)).status(),
       ).toBe(404);
+
+      // Direct claim settlement (POST /claims/:claimId/settle)
+      const directClaimRes = await accountantApi.post(`/api/c/${wsA.company.id}/claims`, {
+        data: {
+          employeeId: wsA.employee.id,
+          method: 'actual',
+          fromDate: todayInIndia(),
+          toDate: todayInIndia(),
+          origin: 'Pune',
+          destination: 'Bhosari',
+          purpose: 'Claim for direct settlement',
+          distanceKmMilli: 0,
+          daysMilli: 0,
+          rateExpenseLedgerId: null,
+          projectId: wsA.project.id,
+          siteId: null,
+          departmentId: null,
+          narration: '',
+          lines: [
+            {
+              expenseDate: todayInIndia(),
+              lineType: 'taxi',
+              description: 'Bhosari cab',
+              amountPaise: 40_000,
+              ledgerId: wsA.travelExpense.id,
+            },
+          ],
+        },
+      });
+      expect(directClaimRes.status(), await directClaimRes.text()).toBe(201);
+      const directClaim = (await directClaimRes.json()) as { id: string };
+      const directPostRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/claims/${directClaim.id}/post`,
+        {
+          data: {
+            paidFromLedgerId: wsA.reimbursementPayableLedger.id,
+            defaultExpenseLedgerId: wsA.travelExpense.id,
+          },
+        },
+      );
+      expect(directPostRes.ok(), await directPostRes.text()).toBe(true);
+      const directSettleRes = await accountantApi.post(
+        `/api/c/${wsA.company.id}/claims/${directClaim.id}/settle`,
+        {
+          data: {
+            settlementDate: todayInIndia(),
+            settledFromLedgerId: wsA.cashLedger.id,
+            mode: 'cash',
+            reference: 'SETTLE-DIRECT-1',
+            narration: 'Direct claim settlement',
+          },
+        },
+      );
+      expect(directSettleRes.ok(), await directSettleRes.text()).toBe(true);
+      // Audited claim PDF download (exports/document?type=claim)
+      const claimPdfRes = await accountantApi.get(
+        `/api/c/${wsA.company.id}/exports/document?type=claim&id=${directClaim.id}`,
+      );
+      expect(claimPdfRes.status(), await claimPdfRes.text()).toBe(200);
+      expect((await claimPdfRes.body()).subarray(0, 8).toString('utf8')).toContain('%PDF-1.4');
 
       // Employee Advance Edit, Return (depositedToLedgerId) & Return Delete, Claim Settle-Advance & Settlement Delete (strict)
       const advList = (await (
@@ -2489,6 +2809,11 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       await appPage.getByLabel(/^Origin/).fill('Pune');
       await appPage.getByLabel(/^Destination/).fill('Chakan');
       await appPage.getByLabel(/^Purpose/).fill('Immediate Save & post claim');
+      const copyLastTripBtn = appPage.getByRole('button', { name: 'Copy last trip' });
+      if (await copyLastTripBtn.isVisible()) {
+        await copyLastTripBtn.click();
+        await appPage.getByLabel(/^Purpose/).fill('Immediate Save & post claim');
+      }
       const savePostClaimBtn = appPage.getByRole('button', { name: 'Save & post' });
       if (await savePostClaimBtn.isVisible()) {
         const lineDesc = appPage.getByRole('textbox', { name: /^Description for line 1/i });
@@ -2628,8 +2953,16 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         await expect(rDlg).toHaveCount(0);
       }
 
-      // Petty Cash full CRUD: Edit fund, Delete voucher (v1.0.21), Cash Return & Handover to second fund
+      // Petty Cash full CRUD: Edit fund (UI dialog check + API), Delete voucher (v1.0.21), Cash Return & Handover to second fund
       const fundId = appPage.url().split('/').at(-1)!;
+      const editFundBtn = appPage.getByRole('button', { name: /Edit fund/i });
+      if (await editFundBtn.isVisible()) {
+        await editFundBtn.click();
+        const efDlg = appPage.getByRole('dialog', { name: 'Edit petty cash fund' });
+        await expect(efDlg).toBeVisible();
+        await efDlg.getByRole('button', { name: /Cancel/i }).click();
+        await expect(efDlg).toHaveCount(0);
+      }
       const editFundRes = await accountantApi.put(`/api/c/${wsA.company.id}/petty-cash/${fundId}`, {
         data: { name: 'Pune Site Imprest Main', authorizedFloatPaise: 1_500_000 },
       });
@@ -2659,7 +2992,7 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         throwVJson.id;
       expect(createdVId, 'Expected created petty cash voucher id').toBeTruthy();
 
-      // Upload & download receipt attachment on petty cash voucher (strict)
+      // Upload & download receipt attachment on petty cash voucher (strict), Edit (PUT), then Delete
       const pcAttRes = await accountantApi.post(
         `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers/${createdVId}/attachments`,
         {
@@ -2679,6 +3012,17 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
           )
         ).ok(),
       ).toBe(true);
+
+      const updPcVRes = await accountantApi.put(
+        `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers/${createdVId}`,
+        {
+          data: {
+            description: 'Throwaway petty voucher updated before delete',
+            narration: 'Edited petty cash entry',
+          },
+        },
+      );
+      expect(updPcVRes.ok(), await updPcVRes.text()).toBe(true);
 
       const delVRes = await accountantApi.delete(
         `/api/c/${wsA.company.id}/petty-cash/${fundId}/vouchers/${createdVId}`,
@@ -3165,6 +3509,19 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         `/api/c/${wsA.company.id}/projects/${wsA.project.id}/overheads/${ohId}`,
       );
       expect(delOhRes.ok(), await delOhRes.text()).toBe(true);
+
+      // Verify Project Profitability mathematical invariants end-to-end
+      const profRes = await ownerApi.get(
+        `/api/c/${wsA.company.id}/projects/${wsA.project.id}/profitability`,
+      );
+      expect(profRes.ok(), await profRes.text()).toBe(true);
+      const prof = (await profRes.json()) as ProjectProfitabilityReport;
+      expect(prof.effectiveContractValuePaise).toBe(
+        prof.contractValuePaise + prof.approvedVariationsPaise,
+      );
+      expect(prof.totalCostsPaise).toBe(prof.directCostsPaise + prof.allocatedOverheadsPaise);
+      expect(prof.marginPaise).toBe(prof.billedRevenuePaise - prof.totalCostsPaise);
+      expect(prof.directCostsPaise).toBeGreaterThan(0);
     });
 
     await caseStep('EDGE', 'URL-synced Project tabs survive reload and Close/Reopen project blocks/restores cost postings', async () => {
@@ -3826,10 +4183,70 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       expect((await accountantApi.get(`/api/c/${wsB.company.id}/trial-balance`)).status()).toBe(403);
     });
 
-    await caseStep('POSITIVE', 'Verify all 8 Financial & Operational reports, Audit log & CSV/Excel/PDF exports', async () => {
+    await caseStep('POSITIVE', 'Verify all 8 Financial & Operational reports, accounting math invariants, Audit log & all 9 CSV/PDF exports', async () => {
       await signInUi(appPage, owner);
       await admin.verifyAllCoreReports(wsA.company.id);
       await admin.exportTrialBalance(wsA.company.id);
+
+      // Strict Double-Entry Accounting Math Assertions
+      const tbRes = await ownerApi.get(`/api/c/${wsA.company.id}/trial-balance`);
+      expect(tbRes.ok(), await tbRes.text()).toBe(true);
+      const tb = (await tbRes.json()) as TrialBalance;
+      const tbTotals = trialBalanceTotals(tb.rows);
+      expect(tbTotals.openingDebit).toBe(tbTotals.openingCredit);
+      expect(tbTotals.debit).toBe(tbTotals.credit);
+      expect(tbTotals.closingDebit).toBe(tbTotals.closingCredit);
+      expect(tbTotals.debit).toBeGreaterThan(0);
+
+      const bsRes = await ownerApi.get(`/api/c/${wsA.company.id}/balance-sheet`);
+      expect(bsRes.ok(), await bsRes.text()).toBe(true);
+      const bs = (await bsRes.json()) as BalanceSheet;
+      expect(bs.balanced).toBe(true);
+      expect(bs.assets.totalPaise).toBe(bs.liabilitiesAndEquityPaise);
+
+      const pnlRes = await ownerApi.get(`/api/c/${wsA.company.id}/profit-and-loss`);
+      expect(pnlRes.ok(), await pnlRes.text()).toBe(true);
+      const pnl = (await pnlRes.json()) as ProfitLoss;
+      expect(pnl.netPaise).toBe(pnl.income.totalPaise - pnl.expenses.totalPaise);
+      expect(pnl.income.totalPaise).toBeGreaterThan(0);
+      expect(pnl.expenses.totalPaise).toBeGreaterThan(0);
+
+      const cfRes = await ownerApi.get(`/api/c/${wsA.company.id}/cash-flow`);
+      expect(cfRes.ok(), await cfRes.text()).toBe(true);
+      const cf = (await cfRes.json()) as CompanyCashFlowReport;
+      expect(cf.reconciled).toBe(true);
+      expect(cf.discrepancyPaise).toBe(0);
+      expect(cf.netCashMovementPaise).toBe(cf.closingCashAndBankPaise - cf.openingCashAndBankPaise);
+
+      // Export all 9 exportable report kinds via CSV
+      const reportExports = [
+        'report=trial-balance',
+        'report=profit-and-loss',
+        'report=balance-sheet',
+        'report=cash-flow',
+        'report=ageing',
+        'report=expense-reports',
+        'report=project-reports',
+        `report=general-ledger&ledgerId=${wsA.cashLedger.id}`,
+        `report=party-ledger&partyId=${wsA.supplier.id}`,
+      ];
+      for (const qs of reportExports) {
+        const expRes = await ownerApi.get(`/api/c/${wsA.company.id}/exports/report?${qs}&format=csv`);
+        expect(expRes.status(), `${qs} export failed: ${await expRes.text()}`).toBe(200);
+      }
+
+      // Voucher PDF export (exports/document?type=voucher)
+      const vListRes = await ownerApi.get(`/api/c/${wsA.company.id}/vouchers`);
+      expect(vListRes.ok(), await vListRes.text()).toBe(true);
+      const vList = (await vListRes.json()) as Voucher[];
+      const postedVoucher = vList.find((v) => v.status === 'posted');
+      expect(postedVoucher, 'Expected posted voucher for PDF export').toBeTruthy();
+      const vPdfRes = await ownerApi.get(
+        `/api/c/${wsA.company.id}/exports/document?type=voucher&id=${postedVoucher!.id}`,
+      );
+      expect(vPdfRes.status(), await vPdfRes.text()).toBe(200);
+      expect((await vPdfRes.body()).subarray(0, 8).toString('utf8')).toContain('%PDF-1.4');
+
       const auditRes = await ownerApi.get(`/api/c/${wsA.company.id}/audit`);
       expect(auditRes.ok(), await auditRes.text()).toBe(true);
       const auditExp = await ownerApi.get(`/api/c/${wsA.company.id}/exports/audit?format=csv`);
@@ -4175,8 +4592,59 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
       const ic2Post = await ownerApi.post(`/api/inter-company/${ic2.id}/post`, { data: {} });
       expect(ic2Post.ok(), await ic2Post.text()).toBe(true);
       await expectDeleteBlocked(ownerApi, `/api/inter-company/${ic2.id}`);
-      const consolRes = await ownerApi.get('/api/group/consolidation');
-      expect([200, 400, 409]).toContain(consolRes.status());
+      // Owner Dashboard KPI reconciliation math (totals === sum of company rows)
+      const dashRes = await ownerApi.get('/api/owner/dashboard');
+      expect(dashRes.ok(), await dashRes.text()).toBe(true);
+      const dash = (await dashRes.json()) as OwnerDashboardResponse;
+      expect(dash.companies.some((c) => c.companyId === wsA.company.id)).toBe(true);
+      expect(dash.companies.some((c) => c.companyId === wsB.company.id)).toBe(true);
+      expect(dash.totals.cashAndBankPaise).toBe(
+        dash.companies.reduce((s, c) => s + c.cashAndBankPaise, 0),
+      );
+      expect(dash.totals.receivablesPaise).toBe(
+        dash.companies.reduce((s, c) => s + c.receivablesPaise, 0),
+      );
+      expect(dash.totals.payablesPaise).toBe(
+        dash.companies.reduce((s, c) => s + c.payablesPaise, 0),
+      );
+
+      // Map any remaining unmapped ledgers across wsA + wsB and verify balanced Consolidated Report
+      const allMapRes = await ownerApi.get(
+        `/api/group/account-mappings?companyIds=${wsA.company.id},${wsB.company.id}`,
+      );
+      expect(allMapRes.ok(), await allMapRes.text()).toBe(true);
+      const allMap = (await allMapRes.json()) as GroupAccountMappingsResponse;
+      const lineByNature = new Map<string, string>();
+      for (const gl of allMap.groupLines) {
+        if (!lineByNature.has(gl.nature)) lineByNature.set(gl.nature, gl.id);
+      }
+      const unmappedUpdates = allMap.companyLedgers
+        .filter((l) => !l.groupLineId && lineByNature.has(l.nature))
+        .map((l) => ({
+          companyId: l.companyId,
+          ledgerId: l.ledgerId,
+          groupLineId: lineByNature.get(l.nature)!,
+        }));
+      if (unmappedUpdates.length > 0) {
+        const autoMapRes = await ownerApi.put('/api/group/account-mappings', {
+          data: {
+            updates: unmappedUpdates,
+            selectedCompanyIds: [wsA.company.id, wsB.company.id],
+          },
+        });
+        expect(autoMapRes.ok(), await autoMapRes.text()).toBe(true);
+      }
+
+      const consolRes = await ownerApi.get(
+        `/api/group/consolidation?companyIds=${wsA.company.id},${wsB.company.id}`,
+      );
+      expect(consolRes.ok(), await consolRes.text()).toBe(true);
+      const consol = (await consolRes.json()) as ConsolidatedReportResponse;
+      expect(consol.ready).toBe(true);
+      expect(consol.balanceSheet.balanced).toBe(true);
+      expect(consol.balanceSheet.totalAssets.groupTotalPaise).toBe(
+        consol.balanceSheet.liabilitiesAndEquity.groupTotalPaise,
+      );
 
       await openRoute('/group/consolidation');
       await expect(
@@ -4233,6 +4701,73 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
       });
       expect(mcpRes.ok()).toBe(true);
+
+      // Exercise live MCP tools/call across core analytics tools
+      const callMcp = async (token: string, name: string, args: Record<string, unknown>, id: number) => {
+        const res = await appPage.request.post(`${DEPLOY_URL}/api/mcp`, {
+          headers: {
+            authorization: `Bearer ${token}`,
+            'content-type': 'application/json',
+            accept: 'application/json, text/event-stream',
+          },
+          data: {
+            jsonrpc: '2.0',
+            id,
+            method: 'tools/call',
+            params: { name, arguments: args },
+          },
+        });
+        expect(res.ok(), `MCP ${name} HTTP ${res.status()}`).toBe(true);
+        return (await res.json()) as {
+          result?: { isError?: boolean; content?: Array<{ type: string; text?: string }> };
+          error?: { code: number; message: string };
+        };
+      };
+
+      for (const [idx, [toolName, args]] of (
+        [
+          ['get_workspace_overview', {}],
+          ['list_companies', {}],
+          ['get_trial_balance', { companyId: wsA.company.id }],
+          ['list_supplier_bills', { companyId: wsA.company.id }],
+          ['list_projects', { companyId: wsA.company.id }],
+          ['get_cash_and_bank', { companyId: wsA.company.id }],
+          ['search_records', { query: firstBillNo }],
+        ] as Array<[string, Record<string, unknown>]>
+      ).entries()) {
+        const payload = await callMcp(mcpToken, toolName, args, 10 + idx);
+        expect(payload.error, `MCP tool ${toolName} returned JSON-RPC error`).toBeUndefined();
+        expect(payload.result?.isError, `MCP tool ${toolName} returned isError=true`).not.toBe(true);
+      }
+
+      // Company-A-scoped MCP token isolation: allows Company A, rejects Company B
+      const scopedTokRes = await ownerApi.post('/api/mcp/tokens', {
+        data: { name: 'Alpha Scoped MCP', companyIds: [wsA.company.id] },
+      });
+      expect(scopedTokRes.status(), await scopedTokRes.text()).toBe(201);
+      const scopedTok = (await scopedTokRes.json()) as { id: string; token: string };
+      const allowARes = await callMcp(
+        scopedTok.token,
+        'get_trial_balance',
+        { companyId: wsA.company.id },
+        30,
+      );
+      expect(allowARes.result?.isError).not.toBe(true);
+      const denyBRes = await callMcp(
+        scopedTok.token,
+        'get_trial_balance',
+        { companyId: wsB.company.id },
+        31,
+      );
+      expect(Boolean(denyBRes.error || denyBRes.result?.isError)).toBe(true);
+      const delScopedTok = await ownerApi.delete(`/api/mcp/tokens/${scopedTok.id}`);
+      expect(delScopedTok.ok(), await delScopedTok.text()).toBe(true);
+
+      // Exercise MCP session close (DELETE /api/mcp)
+      const mcpDelRes = await appPage.request.delete(`${DEPLOY_URL}/api/mcp`, {
+        headers: { authorization: `Bearer ${mcpToken}` },
+      });
+      expect([200, 204, 405]).toContain(mcpDelRes.status());
 
       await openRoute('/search');
       await appPage.getByRole('main').getByRole('textbox').first().fill(firstBillNo);
@@ -4320,6 +4855,56 @@ test.describe('Complete Application Full-Flow (Headless-by-Default E2E: Positive
         data: newCompany('AuditorBlocked'),
       });
       expect([401, 403]).toContain(auditMutate.status());
+
+      // Full Server-Side Device Lifecycle + Authenticated Sync Protocol + Desktop Updates Feed
+      const virtDeviceId = randomUUID();
+      const virtDeviceToken = randomBytes(32).toString('base64url');
+      const devHeaders = {
+        [DEVICE_ID_HEADER]: virtDeviceId,
+        [DEVICE_TOKEN_HEADER]: virtDeviceToken,
+        [DEVICE_NAME_HEADER]: encodeURIComponent('E2E Virtual Laptop'),
+        [DEVICE_PLATFORM_HEADER]: 'win32',
+      };
+      const regRes = await ownerApi.post('/api/devices/register', { headers: devHeaders });
+      expect([200, 201]).toContain(regRes.status());
+      const enableRes = await ownerApi.post(`/api/devices/${virtDeviceId}/enable`, {
+        data: { numberPrefix: `E2${randomDigits(2)}` },
+      });
+      expect(enableRes.ok(), await enableRes.text()).toBe(true);
+      const checkEnabled = await appPage.request.post(`${DEPLOY_URL}/api/devices/check`, {
+        headers: devHeaders,
+      });
+      expect(checkEnabled.ok(), await checkEnabled.text()).toBe(true);
+      const checkEnabledJson = (await checkEnabled.json()) as { status: string };
+      expect(checkEnabledJson.status).toBe('enabled');
+
+      const bootRes = await ownerApi.get('/api/sync/bootstrap', { headers: devHeaders });
+      expect(bootRes.ok(), await bootRes.text()).toBe(true);
+      const changesRes = await ownerApi.get('/api/sync/changes?since=0', { headers: devHeaders });
+      expect(changesRes.ok(), await changesRes.text()).toBe(true);
+      const pushRes = await ownerApi.post('/api/sync/push', {
+        headers: devHeaders,
+        data: { commands: [] },
+      });
+      expect(pushRes.ok(), await pushRes.text()).toBe(true);
+
+      const revokeRes = await ownerApi.post(`/api/devices/${virtDeviceId}/revoke`);
+      expect(revokeRes.ok(), await revokeRes.text()).toBe(true);
+      const deregRes = await ownerApi.post(`/api/devices/${virtDeviceId}/deregister`);
+      expect(deregRes.ok(), await deregRes.text()).toBe(true);
+      const checkWiped = await appPage.request.post(`${DEPLOY_URL}/api/devices/check`, {
+        headers: devHeaders,
+      });
+      expect(checkWiped.ok(), await checkWiped.text()).toBe(true);
+      const checkWipedJson = (await checkWiped.json()) as { status: string };
+      expect(checkWipedJson.status).toBe('deregistered');
+      const ackWipeRes = await appPage.request.post(`${DEPLOY_URL}/api/devices/ack-wipe`, {
+        headers: devHeaders,
+      });
+      expect(ackWipeRes.ok(), await ackWipeRes.text()).toBe(true);
+
+      const latestYmlRes = await appPage.request.get(`${DEPLOY_URL}/api/updates/latest.yml`);
+      expect([200, 404]).toContain(latestYmlRes.status());
     });
 
     await caseStep('POSITIVE', 'Server Connection, Sync Issues & Register Device render cleanly and Mobile (390x844) + Tablet (820x1180) fit without overflow', async () => {
