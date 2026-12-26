@@ -11,21 +11,23 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   checkInternetForGitRemote,
+  createS3Client,
   detectGitRunner,
   encryptAes256Gcm,
   formatBackupBranchName,
   formatLocalDateKey,
   isGitBackupDueToday,
+  packEntriesToEncryptedBuffer,
   parseGitRemoteHostPort,
   pushDbAndCodeBackupToGit,
   readGitBackupState,
   runGitCommand,
   toWslPath,
+  writeChunkedEncryptedFile,
   writeGitBackupState,
 } from './git-backup-lib.mjs';
 
@@ -176,73 +178,15 @@ function sha256Hex(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-function hmac(key, data) {
-  return crypto.createHmac('sha256', key).update(data).digest();
-}
-
-function s3Request(method, urlPath, body = Buffer.alloc(0)) {
-  return new Promise((resolve, reject) => {
-    const now = new Date();
-    const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
-    const dateStamp = amzDate.slice(0, 8);
-    const region = 'us-east-1';
-    const service = 's3';
-    const host = '127.0.0.1:8333';
-    const payloadHash = sha256Hex(body);
-
-    const [canonicalUri, canonicalQuery = ''] = urlPath.split('?');
-    const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
-    const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-    const canonicalRequest = [
-      method,
-      canonicalUri,
-      canonicalQuery,
-      canonicalHeaders,
-      signedHeaders,
-      payloadHash,
-    ].join('\n');
-
-    const scope = `${dateStamp}/${region}/${service}/aws4_request`;
-    const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
-    const kDate = hmac(`AWS4${cfg.S3_SECRET_KEY}`, dateStamp);
-    const kRegion = hmac(kDate, region);
-    const kService = hmac(kRegion, service);
-    const kSigning = hmac(kService, 'aws4_request');
-    const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');
-
-    const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port: 8333,
-        method,
-        path: urlPath,
-        headers: {
-          Host: host,
-          'x-amz-date': amzDate,
-          'x-amz-content-sha256': payloadHash,
-          Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.S3_ACCESS_KEY}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-          ...(body.length > 0 ? { 'Content-Length': body.length } : {}),
-        },
-        timeout: 30000,
-      },
-      (res) => {
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            resolve({ status: res.statusCode, text });
-          } else {
-            reject(new Error(`S3 ${method} ${urlPath} failed (${res.statusCode}): ${text.slice(0, 300)}`));
-          }
-        });
-      },
-    );
-    req.on('error', reject);
-    if (body.length > 0) req.write(body);
-    req.end();
-  });
-}
+const s3Client = createS3Client({
+  endpoint: s3Endpoint,
+  accessKey: cfg.S3_ACCESS_KEY,
+  secretKey: cfg.S3_SECRET_KEY,
+  region: cfg.S3_REGION || 'us-east-1',
+});
+const attachmentsBucket = cfg.S3_BUCKET || 'ledgerworks-attachments';
+const s3KeepCountRaw = Number(cfg.BACKUP_S3_KEEP_COUNT || process.env.BACKUP_S3_KEEP_COUNT || 30);
+const s3KeepCount = Number.isFinite(s3KeepCountRaw) && s3KeepCountRaw >= 1 ? Math.floor(s3KeepCountRaw) : 30;
 
 function dirSizeBytes(dir) {
   let total = 0;
@@ -287,6 +231,8 @@ const dumpPath = path.join(stagingDir, 'ledgerworks.dump');
 const rolesPath = path.join(stagingDir, 'roles.sql');
 const dumpEncPath = path.join(stagingDir, 'ledgerworks.dump.enc');
 const rolesEncPath = path.join(stagingDir, 'roles.sql.enc');
+const serverConfigBasePath = path.join(stagingDir, 'server-config.lwpack.enc');
+const attachmentsBasePath = path.join(stagingDir, 'attachments.lwpack.enc');
 const manifestPath = path.join(stagingDir, 'manifest.json');
 const bundlePath = path.join(stagingDir, 'repo.bundle');
 const pgEnv = { ...process.env, PGPASSWORD: cfg.POSTGRES_PASSWORD };
@@ -296,6 +242,8 @@ const resticEnv = {
   RESTIC_PASSWORD: cfg.BACKUP_ENCRYPTION_KEY,
 };
 
+let serverConfigPaths = [];
+let attachmentPaths = [];
 let codeRepoIncluded = false;
 let gitBundleIncluded = false;
 let gitBundleSizeBytes = 0;
@@ -303,7 +251,9 @@ let s3Key = null;
 let s3Synced = false;
 let s3ObjectCount = null;
 let s3SizeBytes = null;
+let s3PrunedCount = 0;
 let resticSynced = false;
+let resticChecked = false;
 let snapshotId = null;
 let repoSizeBytes = null;
 let gitBackupSummary = gitBackupEnabled
@@ -346,6 +296,55 @@ try {
   writeFileSync(dumpEncPath, dumpEncBuf);
   writeFileSync(rolesEncPath, rolesEncBuf);
 
+  // 1b. Pack & encrypt all live server config & operational files (including server/.env & deploy/.env)
+  const configCandidates = [
+    { key: 'server/.env', fullPath: path.join(root, '.env') },
+    { key: 'server/s3.json', fullPath: path.join(root, 's3.json') },
+    { key: 'server/Caddyfile', fullPath: path.join(root, 'Caddyfile') },
+    { key: 'server/active-slot.json', fullPath: path.join(root, 'active-slot.json') },
+    { key: 'server/mcp-chatgpt-bridge.mjs', fullPath: path.join(root, 'mcp-chatgpt-bridge.mjs') },
+    { key: 'server/restore-verify.mjs', fullPath: path.join(root, 'restore-verify.mjs') },
+    { key: 'server/install-autostart.ps1', fullPath: path.join(root, 'install-autostart.ps1') },
+    { key: 'server/stop-server.ps1', fullPath: path.join(root, 'stop-server.ps1') },
+    { key: 'server/configure-ngrok.ps1', fullPath: path.join(root, 'configure-ngrok.ps1') },
+    { key: 'server/create-owner.ps1', fullPath: path.join(root, 'create-owner.ps1') },
+    { key: 'server/start-server.vbs', fullPath: path.join(root, 'start-server.vbs') },
+    { key: 'server/run-server-hidden.vbs', fullPath: path.join(root, 'run-server-hidden.vbs') },
+    { key: 'deploy/.env', fullPath: path.join(codeRepoDir, 'deploy', '.env') },
+  ];
+  const configEntries = [];
+  for (const item of configCandidates) {
+    if (!existsSync(item.fullPath)) continue;
+    const st = statSync(item.fullPath);
+    configEntries.push({
+      key: item.key,
+      data: readFileSync(item.fullPath),
+      contentType: 'application/octet-stream',
+      mtime: st.mtime.toISOString(),
+    });
+  }
+  const serverConfigPack = packEntriesToEncryptedBuffer(configEntries, cfg.BACKUP_ENCRYPTION_KEY);
+  serverConfigPaths = writeChunkedEncryptedFile(serverConfigBasePath, serverConfigPack.encryptedBuf);
+
+  // 1c. Crash-consistent export of ALL SeaweedFS S3 attachments (encrypted LWPACK1, auto-chunked for GitHub)
+  let attachmentObjects = [];
+  try {
+    attachmentObjects = await s3Client.listObjects(attachmentsBucket);
+  } catch (listErr) {
+    console.warn(`Warning: could not list attachments bucket "${attachmentsBucket}" (${listErr?.message || listErr}).`);
+  }
+  const attachmentEntries = [];
+  for (const obj of attachmentObjects) {
+    const fetched = await s3Client.getObject(attachmentsBucket, obj.key);
+    attachmentEntries.push({
+      key: obj.key,
+      data: fetched.buffer,
+      contentType: fetched.contentType,
+    });
+  }
+  const attachmentsPack = packEntriesToEncryptedBuffer(attachmentEntries, cfg.BACKUP_ENCRYPTION_KEY);
+  attachmentPaths = writeChunkedEncryptedFile(attachmentsBasePath, attachmentsPack.encryptedBuf);
+
   let sourceGitHead = null;
   let sourceGitBranch = null;
   if (existsSync(codeRepoDir)) {
@@ -360,8 +359,8 @@ try {
 
   const branchName = formatBackupBranchName(startedAt);
   const manifest = {
-    format: 'ledgerworks-git-backup-v1',
-    encryption: 'LWENC1 (AES-256-GCM, key = SHA-256(BACKUP_ENCRYPTION_KEY))',
+    format: 'ledgerworks-git-backup-v2',
+    encryption: 'LWENC1 (AES-256-GCM, key = SHA-256(BACKUP_ENCRYPTION_KEY)); bundles use gzip LWPACK1',
     createdAt: startedAt.toISOString(),
     localDate: todayKey,
     branch: branchName,
@@ -385,27 +384,52 @@ try {
         encryptedBytes: rolesEncBuf.length,
         encryptedSha256: sha256Hex(rolesEncBuf),
       },
+      serverConfig: {
+        paths: serverConfigPaths.map((p) => `backups/db/${path.basename(p)}`),
+        entryCount: serverConfigPack.entryCount,
+        entries: configEntries.map((e) => e.key),
+        plaintextBytes: serverConfigPack.plaintextBytes,
+        encryptedBytes: serverConfigPack.encryptedBuf.length,
+        encryptedSha256: serverConfigPack.encryptedSha256,
+      },
+      attachments: {
+        bucket: attachmentsBucket,
+        paths: attachmentPaths.map((p) => `backups/db/${path.basename(p)}`),
+        objectCount: attachmentsPack.entryCount,
+        plaintextBytes: attachmentsPack.plaintextBytes,
+        encryptedBytes: attachmentsPack.encryptedBuf.length,
+        encryptedSha256: attachmentsPack.encryptedSha256,
+      },
     },
     restoreInstructions: [
-      '1. Decrypt database dump: node deploy/windows/decrypt-backup.mjs backups/db/ledgerworks.dump.enc ledgerworks.dump',
+      '1. Decrypt DB dump:       node deploy/windows/decrypt-backup.mjs backups/db/ledgerworks.dump.enc ledgerworks.dump',
       '2. Decrypt roles SQL:     node deploy/windows/decrypt-backup.mjs backups/db/roles.sql.enc roles.sql',
-      '3. Restore roles (if empty cluster): psql -U postgres -f roles.sql',
-      '4. Restore database: pg_restore --no-owner -U <user> -d <db> ledgerworks.dump',
-      'Note: BACKUP_ENCRYPTION_KEY is read from --key, env BACKUP_ENCRYPTION_KEY, or %LOCALAPPDATA%\\LedgerWorks\\server\\.env.',
+      '3. Unpack server config:  node deploy/windows/decrypt-backup.mjs --unpack backups/db/server-config.lwpack.enc ./restored-config',
+      '4. Unpack attachments:    node deploy/windows/decrypt-backup.mjs --unpack backups/db/attachments.lwpack.enc ./restored-attachments',
+      '5. Restore roles (empty): psql -U postgres -f roles.sql',
+      '6. Restore database:      pg_restore --no-owner -U <user> -d <db> ledgerworks.dump',
+      'Note: One-click restore: D:\\LedgerWorks-Backups\\Restore-From-Git.cmd or /backups UI (add --restore-config to also restore server/.env & configs).',
     ],
   };
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
   if (localDue) {
-    // 2. Mirror AES-256-GCM encrypted dump to SeaweedFS S3 ledgerworks-backups bucket
+    // 2. Mirror AES-256-GCM encrypted dump to SeaweedFS S3 ledgerworks-backups bucket + prune old dumps
     s3Key = `db/ledgerworks-${stamp}.dump.enc`;
-    await s3Request('PUT', `/${s3Bucket}/${s3Key}`, dumpEncBuf);
+    await s3Client.putObject(s3Bucket, s3Key, dumpEncBuf);
 
-    const listResp = await s3Request('GET', `/${s3Bucket}?list-type=2`);
-    const sizes = [...listResp.text.matchAll(/<Size>(\d+)<\/Size>/g)].map((m) => Number(m[1]));
+    const existingDumps = (await s3Client.listObjects(s3Bucket, 'db/'))
+      .filter((o) => o.key.startsWith('db/ledgerworks-') && o.key.endsWith('.dump.enc'))
+      .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
+    for (const stale of existingDumps.slice(s3KeepCount)) {
+      await s3Client.deleteObject(s3Bucket, stale.key);
+      s3PrunedCount += 1;
+    }
+
+    const allBackupObjs = await s3Client.listObjects(s3Bucket);
     s3Synced = true;
-    s3ObjectCount = sizes.length;
-    s3SizeBytes = sizes.reduce((a, b) => a + b, 0);
+    s3ObjectCount = allBackupObjs.length;
+    s3SizeBytes = allBackupObjs.reduce((a, b) => a + b.size, 0);
 
     // 3. Create portable Git bundle containing all branches & tags (works natively or via WSL)
     if (codeRepoIncluded) {
@@ -479,6 +503,14 @@ try {
       { env: resticEnv, stdio: 'ignore' },
     );
 
+    // Integrity check: verify 5% of repository pack data on every local backup
+    execFileSync(
+      resticExe,
+      ['check', '--read-data-subset=5%'],
+      { env: resticEnv, stdio: 'ignore', timeout: 180_000 },
+    );
+    resticChecked = true;
+
     resticSynced = true;
     repoSizeBytes = dirSizeBytes(resticRepo);
 
@@ -516,11 +548,16 @@ try {
         );
       } else {
         try {
+          const extraBackupFiles = [...serverConfigPaths, ...attachmentPaths].map((localPath) => ({
+            localPath,
+            repoRelPath: `backups/db/${path.basename(localPath)}`,
+          }));
           const gitResult = pushDbAndCodeBackupToGit({
             repoDir: codeRepoDir,
             dumpEncPath,
             rolesEncPath,
             manifestPath,
+            extraBackupFiles,
             branchName,
             remote: gitBackupRemote,
             retentionDays: gitBackupRetentionDays,
@@ -586,18 +623,22 @@ try {
       details: {
         mode: localDue ? 'windows-native' : 'windows-native-git-catchup',
         s3Key,
+        s3PrunedCount,
+        resticChecked,
         storageDir,
         codeRepoDir: codeRepoIncluded ? codeRepoDir : null,
         codeRepoIncluded,
         gitBundleIncluded,
         gitBundleSizeBytes,
+        serverConfigEntries: configEntries.length,
+        attachmentObjects: attachmentEntries.length,
         gitBackup: gitBackupSummary,
       },
     });
   }
 
   console.log(
-    `Backup succeeded! Local=${localDue} Snapshot=${snapshotId ?? 'skipped'} Dump=${dumpSizeBytes}B GitBundle=${gitBundleSizeBytes}B CodeIncluded=${codeRepoIncluded} Repo=${repoSizeBytes ?? 0}B S3Objects=${s3ObjectCount ?? 0} GitBackup=${gitBackupSummary.status}${gitBackupSummary.branch ? `(${gitBackupSummary.branch})` : ''}${gitBackupSummary.prunedBranches?.length ? ` Pruned=${gitBackupSummary.prunedBranches.length}` : ''}`,
+    `Backup succeeded! Local=${localDue} Snapshot=${snapshotId ?? 'skipped'} ResticCheck=${resticChecked} Dump=${dumpSizeBytes}B ConfigFiles=${configEntries.length} Attachments=${attachmentEntries.length} GitBundle=${gitBundleSizeBytes}B CodeIncluded=${codeRepoIncluded} Repo=${repoSizeBytes ?? 0}B S3Objects=${s3ObjectCount ?? 0} S3Pruned=${s3PrunedCount} GitBackup=${gitBackupSummary.status}${gitBackupSummary.branch ? `(${gitBackupSummary.branch})` : ''}${gitBackupSummary.prunedBranches?.length ? ` Pruned=${gitBackupSummary.prunedBranches.length}` : ''}`,
   );
 } catch (err) {
   const finishedAt = new Date();
@@ -624,6 +665,8 @@ try {
   rmSync(rolesPath, { force: true });
   rmSync(dumpEncPath, { force: true });
   rmSync(rolesEncPath, { force: true });
+  for (const p of serverConfigPaths) rmSync(p, { force: true });
+  for (const p of attachmentPaths) rmSync(p, { force: true });
   rmSync(manifestPath, { force: true });
   rmSync(bundlePath, { force: true });
   rmSync(lockPath, { force: true });

@@ -50,9 +50,9 @@ For Linux Docker Compose deployments, LedgerWorks runs as a stack defined in `de
 ### Live Windows Production (Active)
 Full guide: **[docs/backup-and-recovery.md](./backup-and-recovery.md)**
 
-1. **Daily Encrypted Git Branch Backups (`backup/YYYY-MM-DD_HH-MM-SS`):** Full codebase + `LWENC1` AES-256-GCM encrypted `ledgerworks.dump.enc` + `roles.sql.enc` + `manifest.json` pushed to `origin` with **7-day rolling retention** and **15-minute internet catch-up** (`LedgerWorks-DailyBackup` + supervisor timer).
-2. **Local Encrypted `restic` Repository (`D:\LedgerWorks-Backups\restic-repo`):** DB dump, roles, `repo.bundle`, SeaweedFS `storage/`, `.env`, and repo tree (30 daily / 12 weekly / 12 monthly).
-3. **Local SeaweedFS S3 Mirror (`ledgerworks-backups`):** Encrypted DB dump copies at `http://127.0.0.1:8333`.
+1. **Daily Encrypted Git Branch Backups (`backup/YYYY-MM-DD_HH-MM-SS`, `v2`):** Full codebase + `LWENC1` AES-256-GCM encrypted `ledgerworks.dump.enc`, `roles.sql.enc`, **`server-config.lwpack.enc`** (server `.env`, `deploy/.env`, `s3.json`, `Caddyfile`, `active-slot.json`, operational scripts), **`attachments.lwpack.enc`** (crash-consistent S3 export of all uploaded files, auto-chunked at 45 MiB), and `manifest.json` pushed to `origin` with **7-day rolling retention** and **15-minute internet catch-up** (`LedgerWorks-DailyBackup` + supervisor timer).
+2. **Local Encrypted `restic` Repository (`D:\LedgerWorks-Backups\restic-repo`):** DB dump, roles, encrypted config & attachments bundles, `repo.bundle`, SeaweedFS `storage/`, `.env`, and repo tree (30 daily / 12 weekly / 12 monthly, verified with `restic check --read-data-subset=5%`).
+3. **Local SeaweedFS S3 Mirror (`ledgerworks-backups`):** Encrypted DB dump copies at `http://127.0.0.1:8333` (pruned to newest 30 dumps).
 4. **Off-Server Backup Key Location:** `BACKUP_ENCRYPTION_KEY` is saved in **Google Password Manager** (`chrome://password-manager/passwords/ledgerworks.bkp`) under site `ledgerworks.bkp` (username: `BACKUP_ENCRYPTION_KEY`) on the `rahulmuralitechnology@gmail.com` Chrome profile (never store the key value itself in Git).
 5. **One-Click Restore:**
    - **Owner UI (`/backups`):** Select any snapshot branch → **Database only** or **Database + Codebase** → type `RESTORE`.

@@ -24,9 +24,9 @@ flowchart LR
 
 | Layer | Location / Target | Contents | Encryption | Retention |
 | --- | --- | --- | --- | --- |
-| **1. Offsite Git Backup Branches** | `origin` (`git@github.com:rahulmuralitechnology/constructionAccounting.git`) → `backup/YYYY-MM-DD_HH-MM-SS` | Full codebase (respecting `.gitignore`, excluding live `.env` files) + `backups/db/ledgerworks.dump.enc`, `backups/db/roles.sql.enc`, `backups/db/manifest.json` | `LWENC1` AES-256-GCM (`SHA-256(BACKUP_ENCRYPTION_KEY)`) for DB dump & roles | **7 distinct backup days** (older `backup/*` branches are pruned automatically) |
-| **2. Local Encrypted Restic Repository** | `D:\LedgerWorks-Backups\restic-repo` | DB dump, roles SQL, manifest, `repo.bundle`, SeaweedFS `storage/`, `.env`, and working repo tree | AES-256 (`restic`, password = `BACKUP_ENCRYPTION_KEY`) | 30 daily, 12 weekly, 12 monthly |
-| **3. Local SeaweedFS S3 Mirror** | `http://127.0.0.1:8333` (`ledgerworks-backups` bucket) | `db/ledgerworks-<timestamp>.dump.enc` | `LWENC1` AES-256-GCM | Manual / bucket lifecycle |
+| **1. Offsite Git Backup Branches** | `origin` (`git@github.com:rahulmuralitechnology/constructionAccounting.git`) → `backup/YYYY-MM-DD_HH-MM-SS` | Full codebase (respecting `.gitignore`, excluding plaintext `.env` files) + `backups/db/ledgerworks.dump.enc`, `backups/db/roles.sql.enc`, **`backups/db/server-config.lwpack.enc`** (encrypted `server/.env`, `deploy/.env`, `s3.json`, `Caddyfile`, `active-slot.json`, bridge/helper scripts), **`backups/db/attachments.lwpack.enc`** (crash-consistent S3 export of all receipts/contracts, auto-chunked at 45 MiB), and `backups/db/manifest.json` (`ledgerworks-git-backup-v2`) | `LWENC1` AES-256-GCM (`SHA-256(BACKUP_ENCRYPTION_KEY)`); bundles use gzip `LWPACK1` | **7 distinct backup days** (older `backup/*` branches are pruned automatically) |
+| **2. Local Encrypted Restic Repository** | `D:\LedgerWorks-Backups\restic-repo` | DB dump, roles SQL, encrypted server-config & attachments bundles, manifest, `repo.bundle`, SeaweedFS `storage/`, `.env`, and working repo tree (verified with `restic check --read-data-subset=5%`) | AES-256 (`restic`, password = `BACKUP_ENCRYPTION_KEY`) | 30 daily, 12 weekly, 12 monthly |
+| **3. Local SeaweedFS S3 Mirror** | `http://127.0.0.1:8333` (`ledgerworks-backups` bucket) | `db/ledgerworks-<timestamp>.dump.enc` | `LWENC1` AES-256-GCM | Newest **30** dumps (`BACKUP_S3_KEEP_COUNT`) |
 
 ### How Git Backup Works Without Disrupting Your Repo
 - `deploy/windows/git-backup-lib.mjs` builds each backup commit using a **temporary `GIT_INDEX_FILE`**, commits it via `git commit-tree`, and pushes `<commit>:refs/heads/backup/YYYY-MM-DD_HH-MM-SS`.
@@ -113,8 +113,11 @@ node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --lates
 # Restore a specific branch (DB + Codebase)
 node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --branch backup/2026-12-26_13-22-52 --mode full --yes
 
-# Non-destructive verification against a temporary database (zero live impact)
+# Non-destructive verification of DB + server config (.env/MFA key) + S3 attachments
 node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes
+
+# Live restore including server config files (backs up existing .env/s3.json/Caddyfile first)
+node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --mode db --restore-config --yes
 ```
 
 ### Built-In Restore Safety Guarantees
@@ -137,11 +140,13 @@ Restores into a temporary database (`ledgerworks_git_restore_test`), checks comp
 ### Test Restoring the Local `restic` Repository
 Double-click **`D:\LedgerWorks-Backups\Verify-Restore.cmd`** (runs `C:\Users\User\AppData\Local\LedgerWorks\server\restore-verify.mjs`).
 
-### Manual Decryption Helper (`decrypt-backup.mjs`)
-To decrypt any `LWENC1` `.enc` file extracted from GitHub or S3:
+### Manual Decryption & Unpacking Helper (`decrypt-backup.mjs`)
+To decrypt any `LWENC1` `.enc` file or unpack an `LWPACK1` bundle (including auto-chunked `.part001`, `.part002`, ... files) extracted from GitHub or S3:
 ```powershell
 node deploy\windows\decrypt-backup.mjs backups\db\ledgerworks.dump.enc ledgerworks.dump
 node deploy\windows\decrypt-backup.mjs backups\db\roles.sql.enc roles.sql
+node deploy\windows\decrypt-backup.mjs --unpack backups\db\server-config.lwpack.enc .\restored-config
+node deploy\windows\decrypt-backup.mjs --unpack backups\db\attachments.lwpack.enc .\restored-attachments
 
 # Or supply the key explicitly on a new machine:
 node deploy\windows\decrypt-backup.mjs ledgerworks.dump.enc ledgerworks.dump --key "<BACKUP_ENCRYPTION_KEY>"

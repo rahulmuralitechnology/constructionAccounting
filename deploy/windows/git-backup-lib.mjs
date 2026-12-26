@@ -9,12 +9,16 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 export const BACKUP_BRANCH_REGEX = /^backup\/(\d{4}-\d{2}-\d{2})_(\d{2}-\d{2}-\d{2})$/;
 export const MAX_GITHUB_BLOB_BYTES = 95 * 1024 * 1024;
+export const MAX_GIT_CHUNK_BYTES = 45 * 1024 * 1024;
 const LWENC_MAGIC = Buffer.from('LWENC1');
 const LWENC_IV_LEN = 12;
 const LWENC_TAG_LEN = 16;
@@ -149,6 +153,263 @@ export function decryptAes256Gcm(encryptedBuf, keyStr) {
   const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+}
+
+function sha256HexLocal(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+/**
+ * Packs an array of `{ key, data, contentType?, mtime? }` entries into a gzipped
+ * JSON bundle (`LWPACK1`) encrypted with `LWENC1` AES-256-GCM.
+ */
+export function packEntriesToEncryptedBuffer(entries, keyStr) {
+  if (!Array.isArray(entries)) {
+    throw new Error('packEntriesToEncryptedBuffer expects an entries array.');
+  }
+  const serializedEntries = entries.map((entry) => {
+    const dataBuf = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data);
+    return {
+      key: String(entry.key),
+      contentType: entry.contentType || 'application/octet-stream',
+      mtime: entry.mtime || null,
+      size: dataBuf.length,
+      sha256: sha256HexLocal(dataBuf),
+      dataBase64: dataBuf.toString('base64'),
+    };
+  });
+  const payloadObj = {
+    format: 'LWPACK1',
+    createdAt: new Date().toISOString(),
+    entries: serializedEntries,
+  };
+  const jsonBuf = Buffer.from(JSON.stringify(payloadObj), 'utf8');
+  const gzBuf = gzipSync(jsonBuf, { level: 6 });
+  const encryptedBuf = encryptAes256Gcm(gzBuf, keyStr);
+  const plaintextBytes = serializedEntries.reduce((sum, e) => sum + e.size, 0);
+  return {
+    encryptedBuf,
+    plaintextBytes,
+    entryCount: serializedEntries.length,
+    plaintextSha256: sha256HexLocal(jsonBuf),
+    encryptedSha256: sha256HexLocal(encryptedBuf),
+  };
+}
+
+/** Decrypts and unpacks an `LWENC1` + gzip `LWPACK1` bundle, verifying per-entry SHA-256. */
+export function unpackEncryptedBufferToEntries(encryptedBuf, keyStr) {
+  const gzBuf = decryptAes256Gcm(encryptedBuf, keyStr);
+  const jsonBuf = gunzipSync(gzBuf);
+  const parsed = JSON.parse(jsonBuf.toString('utf8'));
+  if (!parsed || parsed.format !== 'LWPACK1' || !Array.isArray(parsed.entries)) {
+    throw new Error('Invalid encrypted backup bundle: missing LWPACK1 format header.');
+  }
+  const entries = parsed.entries.map((item) => {
+    const data = Buffer.from(String(item.dataBase64 || ''), 'base64');
+    const actualSha = sha256HexLocal(data);
+    if (item.sha256 && actualSha !== item.sha256) {
+      throw new Error(`Bundle entry SHA-256 mismatch for "${item.key}" (expected ${item.sha256}, got ${actualSha}).`);
+    }
+    return {
+      key: String(item.key),
+      contentType: item.contentType || 'application/octet-stream',
+      mtime: item.mtime || null,
+      size: data.length,
+      sha256: actualSha,
+      data,
+    };
+  });
+  return {
+    createdAt: parsed.createdAt || null,
+    entries,
+  };
+}
+
+/**
+ * Writes an encrypted buffer as a single file if <= `maxChunkBytes`, or splits it
+ * into `${basePath}.part001`, `${basePath}.part002`, ... so every blob stays under
+ * GitHub's size limits. Returns the ordered list of written file paths.
+ */
+export function writeChunkedEncryptedFile(basePath, encryptedBuf, maxChunkBytes = MAX_GIT_CHUNK_BYTES) {
+  const buf = Buffer.isBuffer(encryptedBuf) ? encryptedBuf : Buffer.from(encryptedBuf);
+  mkdirSync(path.dirname(path.resolve(basePath)), { recursive: true });
+  if (buf.length <= maxChunkBytes) {
+    writeFileSync(basePath, buf);
+    return [basePath];
+  }
+  const paths = [];
+  let partNum = 1;
+  for (let offset = 0; offset < buf.length; offset += maxChunkBytes) {
+    const suffix = `.part${String(partNum).padStart(3, '0')}`;
+    const partPath = `${basePath}${suffix}`;
+    writeFileSync(partPath, buf.subarray(offset, Math.min(offset + maxChunkBytes, buf.length)));
+    paths.push(partPath);
+    partNum += 1;
+  }
+  return paths;
+}
+
+/** Reads and concatenates one or more ordered chunked encrypted files. */
+export function readChunkedEncryptedFiles(paths) {
+  if (!Array.isArray(paths) || paths.length === 0) {
+    throw new Error('readChunkedEncryptedFiles requires at least one file path.');
+  }
+  return Buffer.concat(paths.map((p) => readFileSync(p)));
+}
+
+function awsEncodeSegment(value) {
+  return encodeURIComponent(String(value)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function unescapeXml(value) {
+  return String(value)
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+function hmacBuf(key, data) {
+  return crypto.createHmac('sha256', key).update(data).digest();
+}
+
+/** Minimal zero-dependency S3 SigV4 client for SeaweedFS backup/restore. */
+export function createS3Client({
+  endpoint = 'http://127.0.0.1:8333',
+  accessKey,
+  secretKey,
+  region = 'us-east-1',
+}) {
+  const base = new URL(endpoint);
+  const isHttps = base.protocol === 'https:';
+  const transport = isHttps ? https : http;
+  const hostHeader = base.port ? `${base.hostname}:${base.port}` : base.hostname;
+
+  function request(method, bucket, key = '', queryParams = {}, body = Buffer.alloc(0), contentType = null) {
+    return new Promise((resolve, reject) => {
+      const now = new Date();
+      const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
+      const dateStamp = amzDate.slice(0, 8);
+      const payloadBuf = Buffer.isBuffer(body) ? body : Buffer.from(body);
+      const payloadHash = sha256HexLocal(payloadBuf);
+
+      const encodedKey = key
+        ? `/${key.split('/').map(awsEncodeSegment).join('/')}`
+        : '';
+      const canonicalUri = `/${awsEncodeSegment(bucket)}${encodedKey}`;
+      const canonicalQuery = Object.entries(queryParams)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => `${awsEncodeSegment(k)}=${awsEncodeSegment(v)}`)
+        .join('&');
+
+      const canonicalHeaders = `host:${hostHeader}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+      const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+      const canonicalRequest = [
+        method,
+        canonicalUri,
+        canonicalQuery,
+        canonicalHeaders,
+        signedHeaders,
+        payloadHash,
+      ].join('\n');
+
+      const scope = `${dateStamp}/${region}/s3/aws4_request`;
+      const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256HexLocal(canonicalRequest)].join('\n');
+      const kDate = hmacBuf(`AWS4${secretKey}`, dateStamp);
+      const kRegion = hmacBuf(kDate, region);
+      const kService = hmacBuf(kRegion, 's3');
+      const kSigning = hmacBuf(kService, 'aws4_request');
+      const signature = crypto.createHmac('sha256', kSigning).update(stringToSign).digest('hex');
+
+      const reqPath = canonicalQuery ? `${canonicalUri}?${canonicalQuery}` : canonicalUri;
+      const headers = {
+        Host: hostHeader,
+        'x-amz-date': amzDate,
+        'x-amz-content-sha256': payloadHash,
+        Authorization: `AWS4-HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+      };
+      if (payloadBuf.length > 0) headers['Content-Length'] = payloadBuf.length;
+      if (contentType) headers['Content-Type'] = contentType;
+
+      const req = transport.request(
+        {
+          hostname: base.hostname,
+          port: base.port || (isHttps ? 443 : 80),
+          method,
+          path: reqPath,
+          headers,
+          timeout: 60_000,
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => {
+            const buffer = Buffer.concat(chunks);
+            if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+              resolve({
+                statusCode: res.statusCode,
+                buffer,
+                text: buffer.toString('utf8'),
+                contentType: res.headers['content-type'] || 'application/octet-stream',
+              });
+            } else {
+              reject(
+                new Error(
+                  `S3 ${method} ${reqPath} failed (${res.statusCode}): ${buffer.toString('utf8').slice(0, 300)}`,
+                ),
+              );
+            }
+          });
+        },
+      );
+      req.on('timeout', () => req.destroy(new Error(`S3 timeout on ${method} ${reqPath}`)));
+      req.on('error', reject);
+      if (payloadBuf.length > 0) req.write(payloadBuf);
+      req.end();
+    });
+  }
+
+  return {
+    async listObjects(bucket, prefix = '') {
+      const objects = [];
+      let continuationToken = '';
+      for (let page = 0; page < 1000; page += 1) {
+        const query = { 'list-type': '2' };
+        if (prefix) query.prefix = prefix;
+        if (continuationToken) query['continuation-token'] = continuationToken;
+        const resp = await request('GET', bucket, '', query);
+        const contentsMatches = resp.text.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g);
+        for (const match of contentsMatches) {
+          const block = match[1];
+          const keyMatch = /<Key>([\s\S]*?)<\/Key>/.exec(block);
+          const sizeMatch = /<Size>(\d+)<\/Size>/.exec(block);
+          if (keyMatch) {
+            objects.push({
+              key: unescapeXml(keyMatch[1]),
+              size: sizeMatch ? Number(sizeMatch[1]) : 0,
+            });
+          }
+        }
+        const isTruncated = /<IsTruncated>true<\/IsTruncated>/i.test(resp.text);
+        const tokenMatch = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(resp.text);
+        if (!isTruncated || !tokenMatch) break;
+        continuationToken = unescapeXml(tokenMatch[1]);
+      }
+      return objects;
+    },
+    async getObject(bucket, key) {
+      const resp = await request('GET', bucket, key);
+      return { buffer: resp.buffer, contentType: resp.contentType };
+    },
+    async putObject(bucket, key, buffer, contentType = 'application/octet-stream') {
+      await request('PUT', bucket, key, {}, buffer, contentType);
+    },
+    async deleteObject(bucket, key) {
+      await request('DELETE', bucket, key);
+    },
+  };
 }
 
 /** Converts Windows drive paths (e.g. C:\foo\bar) to WSL paths (/mnt/c/foo/bar). */
@@ -332,9 +593,18 @@ git -c safe.directory=* -C "$REPO" update-index --add --cacheinfo "100644,$DUMP_
 git -c safe.directory=* -C "$REPO" update-index --add --cacheinfo "100644,$ROLES_OID,backups/db/roles.sql.enc"
 git -c safe.directory=* -C "$REPO" update-index --add --cacheinfo "100644,$MANIFEST_OID,backups/db/manifest.json"
 
+shift 7
+while [ "$#" -ge 2 ]; do
+  EXTRA_LOCAL="$1"
+  EXTRA_REL="$2"
+  shift 2
+  EXTRA_OID=$(git -c safe.directory=* -C "$REPO" hash-object -w "$EXTRA_LOCAL")
+  git -c safe.directory=* -C "$REPO" update-index --add --cacheinfo "100644,$EXTRA_OID,$EXTRA_REL"
+done
+
 TREE=$(git -c safe.directory=* -C "$REPO" write-tree)
 HEAD_SHA=$(git -c safe.directory=* -C "$REPO" rev-parse HEAD)
-COMMIT=$(GIT_AUTHOR_NAME="${GIT_BACKUP_AUTHOR_NAME}" GIT_AUTHOR_EMAIL="${GIT_BACKUP_AUTHOR_EMAIL}" GIT_COMMITTER_NAME="${GIT_BACKUP_AUTHOR_NAME}" GIT_COMMITTER_EMAIL="${GIT_BACKUP_AUTHOR_EMAIL}" git -c safe.directory=* -C "$REPO" commit-tree "$TREE" -p "$HEAD_SHA" -m "backup(daily): DB + codebase snapshot $BRANCH")
+COMMIT=$(GIT_AUTHOR_NAME="${GIT_BACKUP_AUTHOR_NAME}" GIT_AUTHOR_EMAIL="${GIT_BACKUP_AUTHOR_EMAIL}" GIT_COMMITTER_NAME="${GIT_BACKUP_AUTHOR_NAME}" GIT_COMMITTER_EMAIL="${GIT_BACKUP_AUTHOR_EMAIL}" git -c safe.directory=* -C "$REPO" commit-tree "$TREE" -p "$HEAD_SHA" -m "backup(daily): full DB + config + attachments + codebase snapshot $BRANCH")
 
 git -c safe.directory=* -C "$REPO" push "$REMOTE" "$COMMIT:refs/heads/$BRANCH"
 printf '%s\n' "$COMMIT"
@@ -342,14 +612,16 @@ printf '%s\n' "$COMMIT"
 
 /**
  * Commits the full codebase (via temporary GIT_INDEX_FILE without touching HEAD/working tree)
- * together with encrypted DB dump, roles, and manifest, pushes to a timestamped branch on
- * `remote`, and prunes remote backup/* branches older than `retentionDays` distinct dates.
+ * together with encrypted DB dump, roles, manifest, and optional extra encrypted bundles
+ * (server config, S3 attachments), pushes to a timestamped branch on `remote`, and prunes
+ * remote backup/* branches older than `retentionDays` distinct dates.
  */
 export function pushDbAndCodeBackupToGit({
   repoDir,
   dumpEncPath,
   rolesEncPath,
   manifestPath,
+  extraBackupFiles = [],
   branchName,
   remote = 'origin',
   retentionDays = 7,
@@ -365,6 +637,14 @@ export function pushDbAndCodeBackupToGit({
       `Encrypted DB dump (${dumpSize} bytes) exceeds 95 MiB safe GitHub blob limit (${MAX_GITHUB_BLOB_BYTES} bytes).`,
     );
   }
+  for (const extra of extraBackupFiles) {
+    const extraSize = statSync(extra.localPath).size;
+    if (extraSize > MAX_GITHUB_BLOB_BYTES) {
+      throw new Error(
+        `Backup artifact ${extra.repoRelPath} (${extraSize} bytes) exceeds 95 MiB safe GitHub blob limit (${MAX_GITHUB_BLOB_BYTES} bytes).`,
+      );
+    }
+  }
 
   const runner = detectGitRunner({ wslDistro, gitExe });
   let commit = '';
@@ -373,6 +653,10 @@ export function pushDbAndCodeBackupToGit({
     const tmpIndex = `/tmp/lw-git-backup-index-${process.pid}-${Date.now()}`;
     const tmpScript = path.join(os.tmpdir(), `lw-git-backup-${process.pid}-${Date.now()}.sh`);
     writeFileSync(tmpScript, WSL_COMMIT_AND_PUSH_SCRIPT.replace(/\r\n/g, '\n'), 'utf8');
+    const extraArgs = [];
+    for (const extra of extraBackupFiles) {
+      extraArgs.push(toWslPath(extra.localPath), extra.repoRelPath);
+    }
     let stdout = '';
     try {
       stdout = execFileSync(
@@ -391,6 +675,7 @@ export function pushDbAndCodeBackupToGit({
           branchName,
           remote,
           tmpIndex,
+          ...extraArgs,
         ],
         {
           encoding: 'utf8',
@@ -486,12 +771,22 @@ export function pushDbAndCodeBackupToGit({
         { env: gitEnv },
       );
 
+      for (const extra of extraBackupFiles) {
+        const extraOid = runGitCommand(runner, repoDir, ['hash-object', '-w', extra.localPath], { env: gitEnv }).trim();
+        runGitCommand(
+          runner,
+          repoDir,
+          ['update-index', '--add', '--cacheinfo', `100644,${extraOid},${extra.repoRelPath}`],
+          { env: gitEnv },
+        );
+      }
+
       const tree = runGitCommand(runner, repoDir, ['write-tree'], { env: gitEnv }).trim();
       const headSha = runGitCommand(runner, repoDir, ['rev-parse', 'HEAD'], { env: gitEnv }).trim();
       commit = runGitCommand(
         runner,
         repoDir,
-        ['commit-tree', tree, '-p', headSha, '-m', `backup(daily): DB + codebase snapshot ${branchName}`],
+        ['commit-tree', tree, '-p', headSha, '-m', `backup(daily): full DB + config + attachments + codebase snapshot ${branchName}`],
         { env: commitEnv },
       ).trim();
 
@@ -580,16 +875,19 @@ OUT="$4"
 mkdir -p "$OUT"
 git -c safe.directory=* -C "$REPO" fetch "$REMOTE" "refs/heads/$BRANCH"
 FETCH_SHA=$(git -c safe.directory=* -C "$REPO" rev-parse FETCH_HEAD)
-git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/ledgerworks.dump.enc" > "$OUT/ledgerworks.dump.enc"
-git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/roles.sql.enc" > "$OUT/roles.sql.enc"
-git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/manifest.json" > "$OUT/manifest.json"
+git -c safe.directory=* -C "$REPO" ls-tree --name-only "FETCH_HEAD:backups/db/" | while IFS= read -r fname; do
+  if [ -n "$fname" ]; then
+    git -c safe.directory=* -C "$REPO" show "FETCH_HEAD:backups/db/$fname" > "$OUT/$fname"
+  fi
+done
 printf '%s\n' "$FETCH_SHA"
 `;
 
 /**
  * Fetches `refs/heads/<branchName>` into FETCH_HEAD (without touching HEAD,
- * production, or the working tree), extracts raw encrypted DB artifacts +
- * manifest into `outputDir`, and verifies encrypted SHA-256 hashes if present.
+ * production, or the working tree), extracts all files under `backups/db/`
+ * (supporting both v1 DB-only and v2 DB + config + attachments + chunked archives),
+ * and verifies SHA-256 hashes recorded in `manifest.json`.
  */
 export function fetchAndExtractGitBackupFiles({
   repoDir,
@@ -654,6 +952,7 @@ export function fetchAndExtractGitBackupFiles({
       timeout: 300_000,
     });
     fetchHeadSha = runGitCommand(runner, repoDir, ['rev-parse', 'FETCH_HEAD']).trim();
+    const listOut = runGitCommand(runner, repoDir, ['ls-tree', '--name-only', 'FETCH_HEAD:backups/db/']);
     const showBinary = (relPath) =>
       execFileSync(
         runner.exe || 'git',
@@ -666,15 +965,15 @@ export function fetchAndExtractGitBackupFiles({
           timeout: 180_000,
         },
       );
-    writeFileSync(dumpEncPath, showBinary('backups/db/ledgerworks.dump.enc'));
-    writeFileSync(rolesEncPath, showBinary('backups/db/roles.sql.enc'));
-    writeFileSync(manifestPath, showBinary('backups/db/manifest.json'));
+    for (const fname of listOut.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+      writeFileSync(path.join(outputDir, fname), showBinary(`backups/db/${fname}`));
+    }
   }
 
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const expectedDumpSha = manifest?.files?.dump?.encryptedSha256;
   if (expectedDumpSha) {
-    const actualDumpSha = crypto.createHash('sha256').update(readFileSync(dumpEncPath)).digest('hex');
+    const actualDumpSha = sha256HexLocal(readFileSync(dumpEncPath));
     if (actualDumpSha !== expectedDumpSha) {
       throw new Error(
         `Encrypted dump SHA-256 mismatch (expected ${expectedDumpSha}, got ${actualDumpSha}).`,
@@ -683,7 +982,7 @@ export function fetchAndExtractGitBackupFiles({
   }
   const expectedRolesSha = manifest?.files?.roles?.encryptedSha256;
   if (expectedRolesSha) {
-    const actualRolesSha = crypto.createHash('sha256').update(readFileSync(rolesEncPath)).digest('hex');
+    const actualRolesSha = sha256HexLocal(readFileSync(rolesEncPath));
     if (actualRolesSha !== expectedRolesSha) {
       throw new Error(
         `Encrypted roles SHA-256 mismatch (expected ${expectedRolesSha}, got ${actualRolesSha}).`,
@@ -691,10 +990,50 @@ export function fetchAndExtractGitBackupFiles({
     }
   }
 
+  let serverConfigPaths = [];
+  const serverConfigMeta = manifest?.files?.serverConfig;
+  if (serverConfigMeta) {
+    const relPaths = Array.isArray(serverConfigMeta.paths)
+      ? serverConfigMeta.paths
+      : serverConfigMeta.path
+        ? [serverConfigMeta.path]
+        : [];
+    serverConfigPaths = relPaths.map((p) => path.join(outputDir, path.basename(p))).filter((p) => existsSync(p));
+    if (serverConfigMeta.encryptedSha256 && serverConfigPaths.length > 0) {
+      const actualCfgSha = sha256HexLocal(readChunkedEncryptedFiles(serverConfigPaths));
+      if (actualCfgSha !== serverConfigMeta.encryptedSha256) {
+        throw new Error(
+          `Encrypted server config SHA-256 mismatch (expected ${serverConfigMeta.encryptedSha256}, got ${actualCfgSha}).`,
+        );
+      }
+    }
+  }
+
+  let attachmentPaths = [];
+  const attachMeta = manifest?.files?.attachments;
+  if (attachMeta) {
+    const relPaths = Array.isArray(attachMeta.paths)
+      ? attachMeta.paths
+      : attachMeta.path
+        ? [attachMeta.path]
+        : [];
+    attachmentPaths = relPaths.map((p) => path.join(outputDir, path.basename(p))).filter((p) => existsSync(p));
+    if (attachMeta.encryptedSha256 && attachmentPaths.length > 0) {
+      const actualAttSha = sha256HexLocal(readChunkedEncryptedFiles(attachmentPaths));
+      if (actualAttSha !== attachMeta.encryptedSha256) {
+        throw new Error(
+          `Encrypted attachments SHA-256 mismatch (expected ${attachMeta.encryptedSha256}, got ${actualAttSha}).`,
+        );
+      }
+    }
+  }
+
   return {
     dumpEncPath,
     rolesEncPath,
     manifestPath,
+    serverConfigPaths,
+    attachmentPaths,
     manifest,
     fetchHeadSha,
   };
