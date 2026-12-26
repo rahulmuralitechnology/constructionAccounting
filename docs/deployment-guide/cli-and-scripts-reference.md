@@ -64,20 +64,21 @@ docker compose -f deploy/docker-compose.yml exec -i api \
   node dist/cli.js create-user \
   --email user@company.in --name "Full Name" --password-stdin
 
-# Grant company access (company_admin | accountant | project_manager | approver | cashier | auditor)
+# Grant company access (`accountant` is the company role; Owners automatically access every company)
 docker compose -f deploy/docker-compose.yml exec -T api \
   node dist/cli.js grant-company \
   --email user@company.in --company COMP01 --role accountant
-
-# Optional monetary approval cap in paise (e.g., 50000000 = ₹5,00,000)
-docker compose -f deploy/docker-compose.yml exec -T api \
-  node dist/cli.js grant-company \
-  --email approver@company.in --company COMP01 --role approver --approval-limit-paise 50000000
 
 # Enforce or reset MFA, or force password reset
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js require-mfa --email user@company.in
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js reset-mfa --email user@company.in
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js force-password-reset --email user@company.in
+
+# Record backup telemetry from JSON stdin or run data-integrity backfills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js record-backup --json-stdin
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-equipment-hire-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-material-receipt-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-cash-party-lines
 ```
 
 ---
@@ -115,3 +116,34 @@ pnpm --filter @ledgerworks/desktop run package:win
 ```
 
 *(Publish built `.exe` to `/updates` via Owner session `POST /api/admin/desktop-updates` as detailed in [Chapter 8](chapters/08-desktop-auto-updates.md).)*
+
+---
+
+## B.6 Live Windows Native Blue-Green Deploy, Rollback & Git Backup/Restore CLI
+
+Run via **Windows PowerShell (`winps` / `deploy-live`)** — append `< /dev/null` from WSL bash:
+
+```bash
+# Deploy Web + API + Desktop (tests, stages inactive slot, reloads Caddy, upgrades local Desktop)
+deploy-live -Targets all < /dev/null
+deploy-live -Targets web,api < /dev/null
+deploy-live -Targets desktop < /dev/null
+
+# Status and zero-downtime instant rollback
+deploy-live -Status < /dev/null
+deploy-live -Rollback < /dev/null
+
+# Bootstrap/upgrade supervisor or register 15-min daily backup task
+winps -File 'deploy\scripts\setup-blue-green.ps1' -Force < /dev/null
+winps -File 'deploy\windows\install-daily-backup-task.ps1' < /dev/null
+
+# Run Windows helper unit tests
+winps -Command "node --test deploy\windows\git-backup-lib.test.mjs deploy\windows\blue-green-lib.test.mjs" < /dev/null
+
+# Manual backup, non-destructive Git restore test, and standalone decryptor
+winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\backup-run.mjs' < /dev/null
+winps -Command 'node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes' < /dev/null
+winps -Command 'node deploy\windows\decrypt-backup.mjs backups\db\ledgerworks.dump.enc ledgerworks.dump' < /dev/null
+```
+
+Full guides: [Live Windows Deployment](../windows-live-deployment.md) · [Backup & Recovery](../backup-and-recovery.md)

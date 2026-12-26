@@ -1,13 +1,17 @@
 # LedgerWorks Administrator Handover Documentation
 
-**Requirement:** `14.6` — Server operations, backups, remote access, devices, installers, and user governance.  
-**Target Environment:** On-premise Linux host running Docker Compose + Windows desktop workstations.
+**Requirement:** `14.6` — Server operations, backups, remote access, devices, installers, AI/MCP, and user governance.  
+**Target Environments:**
+- **Live Native Windows Production (Active):** `C:\Users\User\AppData\Local\LedgerWorks\server\` with zero-downtime blue-green slots ([docs/windows-live-deployment.md](./windows-live-deployment.md)).
+- **On-Premise Linux Host (Optional):** Docker Compose stack defined in `deploy/docker-compose.yml`.
 
 ---
 
 ## 1. Server Stack & Service Architecture
 
-LedgerWorks runs as a Docker Compose stack defined in `deploy/docker-compose.yml` (with developer mail testing overrides in `deploy/docker-compose.dev.yml`):
+> **Active Windows Host:** See [docs/windows-live-deployment.md](./windows-live-deployment.md) for the live native blue-green layout (`caddy.exe` on `:8080`, `slots\blue` `:3001`, `slots\green` `:3002`, supervisor `:48081`, PostgreSQL 17 `pgdata\`, SeaweedFS `storage\`, `updates\`, and ChatGPT MCP bridge `:8090`).
+
+For Linux Docker Compose deployments, LedgerWorks runs as a stack defined in `deploy/docker-compose.yml` (with developer mail testing overrides in `deploy/docker-compose.dev.yml`):
 
 | Service                            | Image / Build                                       | Purpose & Persistent Volumes                                                                                                                                        |
 | ---------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,9 +45,22 @@ LedgerWorks runs as a Docker Compose stack defined in `deploy/docker-compose.yml
 
 ---
 
-## 2. Three-Tier Backups, Offsite Sync & Staging Restore Drill
+## 2. Backups, Offsite Git Snapshots & One-Click Restore
 
-LedgerWorks implements three backup tiers orchestrated by `deploy/scripts/`:
+### Live Windows Production (Active)
+Full guide: **[docs/backup-and-recovery.md](./backup-and-recovery.md)**
+
+1. **Daily Encrypted Git Branch Backups (`backup/YYYY-MM-DD_HH-MM-SS`):** Full codebase + `LWENC1` AES-256-GCM encrypted `ledgerworks.dump.enc` + `roles.sql.enc` + `manifest.json` pushed to `origin` with **7-day rolling retention** and **15-minute internet catch-up** (`LedgerWorks-DailyBackup` + supervisor timer).
+2. **Local Encrypted `restic` Repository (`D:\LedgerWorks-Backups\restic-repo`):** DB dump, roles, `repo.bundle`, SeaweedFS `storage/`, `.env`, and repo tree (30 daily / 12 weekly / 12 monthly).
+3. **Local SeaweedFS S3 Mirror (`ledgerworks-backups`):** Encrypted DB dump copies at `http://127.0.0.1:8333`.
+4. **Off-Server Backup Key Location:** `BACKUP_ENCRYPTION_KEY` is saved in **Google Password Manager** (`chrome://password-manager/passwords/ledgerworks.bkp`) under site `ledgerworks.bkp` (username: `BACKUP_ENCRYPTION_KEY`) on the `rahulmuralitechnology@gmail.com` Chrome profile (never store the key value itself in Git).
+5. **One-Click Restore:**
+   - **Owner UI (`/backups`):** Select any snapshot branch → **Database only** or **Database + Codebase** → type `RESTORE`.
+   - **Windows Launcher:** Double-click `D:\LedgerWorks-Backups\Restore-From-Git.cmd` (works even if the Web UI is down).
+   - **Non-Destructive Test:** `node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes`.
+
+### Linux Docker Compose Stack
+LedgerWorks also supports three backup tiers orchestrated by `deploy/scripts/`:
 
 1. **Continuous WAL Archiving + Base Backups (`pgbackrest`)**: Point-in-time recovery (`--target-time`) for PostgreSQL.
 2. **Attachment S3 Bucket Mirror (`rclone` -> SeaweedFS backup bucket)**: Copies attachments from `S3_BUCKET` (`ledgerworks-attachments`) into `BACKUP_S3_BUCKET` (`ledgerworks-backups`).
@@ -81,8 +98,7 @@ docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js create-
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js create-user \
   --email accountant@company.in --name "Chief Accountant" --password-stdin
 
-# Grant company access with a built-in role
-# Roles: company_admin | accountant | project_manager | approver | cashier | auditor
+# Grant company access with the built-in company role (`accountant`; Owners automatically access every company)
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js grant-company \
   --email accountant@company.in --company COMP01 --role accountant
 
@@ -92,9 +108,15 @@ docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js reset-m
 
 # Revoke sessions and require immediate password change
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js force-password-reset --email user@company.in
+
+# Record backup telemetry from stdin or run data-integrity backfills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js record-backup --json-stdin
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-equipment-hire-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-material-receipt-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-cash-party-lines
 ```
 
-Owners and Company Administrators can also invite users, deactivate accounts, assign roles/project scopes/approval limits, and revoke user sessions from the `/users` screen.
+Owners can also invite users, deactivate accounts, assign companies, reset MFA, and revoke sessions from the `/users` screen.
 
 ---
 
@@ -116,10 +138,9 @@ Installers read Caddy's local root CA certificate and preconfigured LAN/Tailscal
 
 ### Device Registration, Limits & Remote Wipe (`/devices`)
 
-1. New desktop installations register a unique cryptographic device identity and await admin approval on `/devices`.
-2. Approved devices receive a unique two-character voucher number prefix (e.g., `D01-JV/26-27/0001`) so offline postings never collide with server numbers or other devices.
-3. Administrators configure offline time limits per company/device: reminder at **3 days**, posting disabled at **7 days**, read-only lock at **14 days**.
-4. **Lost/Stolen Laptop Response:** De-registering a device on `/devices` immediately rejects its API sessions (`403 DEVICE_DEREGISTERED`), revokes offline sync session tokens, and forces the client's main process to physically wipe `offline.db`, rotate its device identity/key, and confirm wipe completion.
+1. New desktop installations register a unique cryptographic device identity and are **auto-approved** (`0092_remove_device_approvals.sql`) with a unique two-character voucher number prefix (e.g., `D01-JV/26-27/0001`) so offline postings never collide with server numbers or other devices.
+2. Administrators configure offline time limits per company/device: reminder at **3 days**, posting disabled at **7 days**, read-only lock at **14 days**.
+3. **Lost/Stolen Laptop Response:** De-registering a device on `/devices` immediately rejects its API sessions (`403 DEVICE_DEREGISTERED`), revokes offline sync session tokens, and forces the client's main process to physically wipe `offline.db`, rotate its device identity/key, and confirm wipe completion.
 
 ### Publishing Desktop Auto-Updates
 
@@ -140,3 +161,9 @@ Refer to `deploy/remote-access/README.md` for full network setup commands. Key g
   1. Rejects logins/sessions for owners and non-auditor roles (`403 TUNNEL_ACCESS_DENIED`).
   2. Rejects every business/configuration mutation (`POST`, `PUT`, `PATCH`, `DELETE` outside login/MFA-verify/logout) with `403 TUNNEL_READ_ONLY`.
 - Owners can review live endpoints and access posture under `/security` (`Remote access`).
+
+---
+
+## 6. AI & MCP Integration (`/mcp`, `/api/mcp`)
+
+LedgerWorks exposes a strictly read-only **Model Context Protocol (MCP)** Streamable HTTP server at `POST /api/mcp` authenticated by personal bearer tokens managed under **AI & MCP** (`/mcp`). On the live Windows host, the supervisor also manages the optional **ChatGPT OAuth 2.1 + MCP Bridge** on `127.0.0.1:8090`. See **[docs/ai-mcp-integration.md](./ai-mcp-integration.md)** for setup, security guarantees, and the full tool catalog.

@@ -33,3 +33,23 @@ All UI in LedgerWorks (web app and Electron desktop app) is built with **MUI** (
 - **Always** run `pnpm` builds/tests/deploys via **Windows PowerShell** (`winps`), NEVER Linux `pnpm` inside WSL `/mnt/c/` (`node_modules` is Windows-native and runs 5x-15x faster natively on Windows).
 - **Never** run `pnpm deploy:up` (Docker Compose) to deploy to live production (port `:8080` is owned by live Caddy), and **never** overwrite or delete `pgdata\`, `storage\`, or `.env`.
 - Whenever asked to test and deploy to web, desktop, and/or server, follow `.agents/skills/deploy-live-windows/SKILL.md`, run the single fast pipeline `deploy/scripts/deploy-live.ps1` via Windows PowerShell (`deploy-live`), and **always commit and push the deployed changes to GitHub (`git@github.com:rahulmuralitechnology/constructionAccounting.git`, current branch) after every successful deploy**.
+
+## 4. Documentation synchronization rule
+
+Whenever a change affects application behavior, UI workflows, roles/permissions, database migrations, API routes, CLI commands, environment variables, MCP tools, backups/restore, or deployment scripts, **update all associated documentation in the same task** and commit those doc updates alongside the code change:
+
+| Change Area | Associated Documentation to Update |
+| --- | --- |
+| User-facing features, labels, forms, reports, or workflows | `docs/ledgerworks-complete-business-guide.md`, relevant `docs/user-manual/chapters/*.md`, `docs/role-training-guide.md` |
+| Roles, permissions, auth, MFA, or device policies | `docs/ledgerworks-complete-business-guide.md`, `docs/role-training-guide.md`, `docs/admin-handover.md`, `docs/deployment-guide/chapters/05-bootstrap-users-roles-mfa.md`, `docs/user-manual/chapters/18-organization-administration.md` |
+| Backups, encryption, retention, scheduling, or restore | `docs/backup-and-recovery.md`, `docs/ledgerworks-complete-business-guide.md`, `docs/admin-handover.md`, `docs/deployment-guide/chapters/09-backups-cron-disaster-recovery.md`, `docs/deployment-guide/env-reference.md`, `docs/deployment-guide/cli-and-scripts-reference.md` |
+| Windows live deploy, blue-green supervisor, ports, or scheduled tasks | `docs/windows-live-deployment.md`, `docs/admin-handover.md`, `docs/deployment-guide/cli-and-scripts-reference.md`, `docs/deployment-guide/chapters/08-desktop-auto-updates.md`, `docs/deployment-guide/chapters/10-upgrades-maintenance.md`, `docs/deployment-guide/go-live-checklist.md` |
+| AI & MCP endpoints, tokens, or tool catalog (`apps/server/src/mcp/`) | `docs/ai-mcp-integration.md`, `docs/integration-readiness.md`, `docs/ledgerworks-complete-business-guide.md`, `docs/admin-handover.md`, `docs/user-manual/chapters/18-organization-administration.md` |
+| Backend modules, DB schema/migrations (`packages/db/migrations/`), or architecture | `docs/developer-architecture-and-api.md` |
+| CLI commands (`apps/server/src/cli.ts`) or `.env` variables | `docs/deployment-guide/cli-and-scripts-reference.md`, `docs/deployment-guide/env-reference.md`, `docs/admin-handover.md` |
+| Any production release or version bump (`deploy-live`) | `docs/release-notes-and-changelog.md` |
+| New or renamed documentation files | `docs/README.md`, `README.md` |
+
+- **Never put real secrets in documentation:** Never write actual passwords, API tokens, or `BACKUP_ENCRYPTION_KEY` values into `README.md`, `docs/`, or any tracked file — record only the **location pointer** (for example, Google Password Manager entry `ledgerworks.bkp`).
+- **Exception:** Pure internal refactors, formatting-only edits, or test-only changes that do not alter behavior, UI, API, CLI, schema, or config do not require doc edits.
+- Keep this rule mirrored with `.cursor/rules/documentation-sync.mdc`.

@@ -45,7 +45,9 @@ Use this checklist before handing over a client installation to the organization
 - [ ] Isolated staging restore drill executed and verified (`pnpm backup:restore-staging -- --mode prod`).
 - [ ] Nightly `02:00` full backup and weekly Sunday `03:00` restore verification cron jobs installed (`install-backup-cron.sh`).
 - [ ] Owner verified green backup telemetry on `/backups` (`Verify storage & archiver`).
-- [ ] Client IT Administrator received copies of `deploy/.env` keys, `ledgerworks-ca.crt`, and the [Customer User Manual](../user-manual/LedgerWorks-Customer-User-Manual.pdf).
+- [ ] **Windows Native Production:** Blue-green supervisor healthy (`deploy-live -Status`), `LedgerWorks-DailyBackup` task registered (`Ready`, 15-min interval), latest `backup/YYYY-MM-DD_HH-MM-SS` pushed to GitHub, `D:\LedgerWorks-Backups\Restore-From-Git.cmd` present, and `restore-from-git.mjs --latest --test-only --yes` passed.
+- [ ] **AI & MCP (if enabled):** Verified `/mcp` token creation and read-only query response against `/api/mcp`.
+- [ ] Client IT Administrator received copies of `deploy/.env` keys (stored **outside** Git), `ledgerworks-ca.crt`, [Backup & Recovery Guide](../backup-and-recovery.md), and the [Customer User Manual](../user-manual/README.md).
 
 | Sign-Off Role | Name | Signature | Date |
 | :--- | :--- | :--- | :--- |

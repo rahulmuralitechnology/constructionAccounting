@@ -59,3 +59,18 @@ Follow this zero-surprise checklist whenever deploying a newer LedgerWorks versi
 - **Monthly Log & Docker Prune:** Clean dangling unused build cache (`docker image prune -f`) while keeping active volumes untouched. **Never run `docker volume prune` or `docker compose down -v`.**
 - **Monthly Disaster Recovery Drill Check:** Inspect `/backups` or `/var/log/ledgerworks/restore-verify.log` to confirm Sunday staging restore checks succeed continuously.
 - **Quarterly Offsite Volume Verification:** Copy an encrypted `restic` snapshot directory off-server to cold/NAS storage and test decryption using `BACKUP_ENCRYPTION_KEY`.
+
+---
+
+## 10.5 Zero-Downtime Blue-Green Upgrades on Live Windows Host
+
+For the native Windows production host (`C:\Users\User\AppData\Local\LedgerWorks\server\`), use **`deploy-live`** instead of Docker Compose:
+
+```bash
+deploy-live -Targets all < /dev/null      # Web + API + Desktop NSIS upgrade
+deploy-live -Targets web,api < /dev/null  # Web + API only (fastest)
+deploy-live -Status < /dev/null           # Inspect active/previous slots
+deploy-live -Rollback < /dev/null         # Instant zero-downtime rollback
+```
+
+The script tests/builds natively on Windows, auto-backs up before DB migrations, stages and smoke-checks the inactive slot (`blue` `:3001` or `green` `:3002`), atomically reloads Caddy (`:8080`), and drains the old slot. Full details: [docs/windows-live-deployment.md](../../windows-live-deployment.md).

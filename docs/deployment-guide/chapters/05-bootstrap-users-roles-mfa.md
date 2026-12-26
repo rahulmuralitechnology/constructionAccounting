@@ -38,14 +38,10 @@ Temporary-Initial-Password-2026!
 EOF
 ```
 
-### Grant Company Access & Built-In Role
-Available role keys (`packages/domain/src/users.ts`):
-- `company_admin` (Company Administrator)
-- `accountant` (Accountant)
-- `project_manager` (Project Manager — project-scoped)
-- `approver` (Approver — supports optional rupee approval ceiling)
-- `cashier` (Cashier)
-- `auditor` (Read-only Auditor — default if `--role` omitted)
+### Grant Company Access & Role
+LedgerWorks currently uses a streamlined **two-role model** (`0084_two_roles_and_edit_requests.sql`):
+- **Owner** (`--owner` on `create-user`): automatically accesses every company and group administration screen.
+- **Accountant** (`--role accountant` — default): full day-to-day accounting access within granted companies.
 
 ```sh
 docker compose -f deploy/docker-compose.yml exec -T api \
@@ -55,18 +51,13 @@ docker compose -f deploy/docker-compose.yml exec -T api \
   --role accountant
 ```
 
-For an **Approver** with a `₹5,00,000` (`50,000,000` paise) approval ceiling:
-
+### Maintenance & Backfill Commands
 ```sh
-docker compose -f deploy/docker-compose.yml exec -T api \
-  node dist/cli.js grant-company \
-  --email approver@clientcompany.in \
-  --company APEXB \
-  --role approver \
-  --approval-limit-paise 50000000
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js record-backup --json-stdin
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-equipment-hire-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-material-receipt-bills
+docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-cash-party-lines
 ```
-
-*(Pass `--approval-limit-paise null` or `""` to remove an approval cap later.)*
 
 ---
 

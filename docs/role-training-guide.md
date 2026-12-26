@@ -6,17 +6,16 @@
 
 ## 1. System Role Matrix Overview
 
-LedgerWorks enforces access by user, company, and (for Project Managers) assigned projects:
+> **Current Production Model (Migrations `0084`, `0091`, `0092`):** LedgerWorks operates with a streamlined **two-role model**:
+> - **Owner (`isOwner = true`):** Full group oversight across all companies, Users, Devices, Backups & one-click Git restore, Consolidated Reports, Period Bill Unlock approvals, Year-end Hard Close, and Desktop Updates.
+> - **Accountant (`accountant`):** Day-to-day company accounting, vouchers, contacts, bills, invoices, receipts, payments, projects, banking, GST/TDS reports, migration, and direct posting (`draft` → `posted` with audited edit/delete for standalone posted entries).
+>
+> *Historical Note:* Earlier releases included granular `company_admin`, `project_manager`, `approver`, `cashier`, and `auditor` roles alongside multi-step pre-posting approval queues. Those accounts were migrated cleanly to `accountant` (`0084_two_roles_and_edit_requests.sql`), and pre-posting/device approval gates were removed (`0091`, `0092`). The curriculum modules below retain workflow groupings so teams can still train by job responsibility.
 
-| Role                                        | `accounting`                                       | `projects`               | `documents`                        | Key Operational Focus                                                                                            |
-| ------------------------------------------- | -------------------------------------------------- | ------------------------ | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Owner** (`isOwner`)                       | All actions across all companies                   | All actions              | All actions                        | Group oversight, consolidated reports, year-end hard close, backups, users, updates, remote access               |
-| **Company Administrator** (`company_admin`) | All actions                                        | All actions              | All actions                        | Company master setup, Chart/TDS/Tax setup, approvals, period reopen, users, devices                              |
-| **Accountant** (`accountant`)               | `view`, `create`, `edit`, `post`, `void`, `export` | `view`, `export`         | `view`, `create`, `edit`, `export` | Vouchers, supplier bills, GST/TDS compliance, bank reconciliation, migration, financial statements               |
-| **Project Manager** (`project_manager`)     | `view` _(assigned projects)_                       | `view`, `edit`, `export` | _(none)_                           | Project budgets, materials, labour attendance, equipment hire, RA billing, billable flagging                     |
-| **Approver** (`approver`)                   | `view`, `approve`, `export`                        | `view`, `approve`        | `view`                             | Approval inbox review, policy-flag inspection, monetary tier escalation & audit rejections                       |
-| **Cashier** (`cashier`)                     | `view`, `create`                                   | `view`                   | `view`                             | Site petty cash custody, denomination counts, employee claim payouts, supplier/customer receipts                 |
-| **Auditor** (`auditor`)                     | `view`, `export`                                   | `view`, `export`         | `view`, `export`                   | Read-only financial statement inspection, audit trail review, CSV/XLSX/PDF exports (including Cloudflare Tunnel) |
+| Role | Scope | Key Operational Focus |
+| --- | --- | --- |
+| **Owner** (`isOwner`) | All companies & group | Group KPIs, consolidated reports, period bill unlock approval, year-end hard close, users, devices, backups & one-click Git restore, AI & MCP |
+| **Accountant** (`accountant`) | Assigned companies | Contacts, opening balances (Dr/Cr), direct posting, audited voucher edits, supplier bills, project period billing, labour/equipment/materials, banking, GST/TDS, reports |
 
 ---
 
@@ -25,33 +24,36 @@ LedgerWorks enforces access by user, company, and (for Project Managers) assigne
 ### Module A — Common Foundations (All Staff)
 
 - **Web vs. Windows Desktop App:** Signing in (`F0.03`), enforcing TOTP MFA (`/security`), switching companies (`CompanySwitcher`), Global Search (`Ctrl+K`, `/search`), notifications (`/notifications`), and contextual Help Centre links (`/help`).
-- **Desktop Connectivity & Offline Mode (`F0.12`, `F3.01`–`F3.09`, `F8.06`):** Registering a workstation (`/register-device`), verifying LAN vs. Tailscale status on `/server`, monitoring the unsynced banner on reports, resolving rejected sync items on `/sync-issues`, and understanding Day 3 / Day 7 / Day 14 offline rules.
+- **Desktop Connectivity & Offline Mode (`F0.12`, `F3.01`–`F3.09`, `F8.06`):** Connecting a workstation (auto-approved with `D01+` voucher prefix), verifying LAN vs. Tailscale status on `/server`, monitoring the unsynced banner on reports, resolving rejected sync items on `/sync-issues`, and understanding Day 3 / Day 7 / Day 14 offline rules.
+- **AI & MCP Assistant Access (`/mcp`):** Creating personal read-only bearer tokens, viewing the tool catalog, and connecting Claude Desktop / Cursor / ChatGPT ([docs/ai-mcp-integration.md](./ai-mcp-integration.md)).
 
 ### Module B — Owner & Company Administrator Track
 
 - **Guides (`HELP_GUIDES`):** `owner-group-consolidation`, `owner-backups-governance`
 - **Hands-on Lab:**
-  1. Inspect `/owner-dashboard` across entities, drill into company ledgers, check `/cash-position`, and approve an inter-company entry (`/inter-company`).
+  1. Inspect `/owner-dashboard` across entities, drill into company ledgers, check `/cash-position`, and review inter-company entries (`/inter-company`).
   2. Complete `/group/account-mapping`, resolve unmapped warnings, and generate `/group/consolidation` and `/group/cash-flow` with eliminations verified to zero.
-  3. Approve/revoke a desktop workstation (`/devices`), invite a user and enforce MFA (`/users`), review backup & staging restore logs (`/backups`), check Desktop auto-updates (`/about`), and inspect Remote access endpoints (`/security`).
-  4. Execute monthly soft close (`/c/:id/period-close`) and year-end hard close (`/c/:id/financial-years`).
+  3. Manage desktop workstations (`/devices` — revoke/wipe & offline limits), invite users and enforce MFA (`/users`), review **Git backup snapshots & one-click restore** (`/backups`), check Desktop auto-updates (`/about`), and inspect Remote access endpoints (`/security`).
+  4. Review locked **Project Period Bill** unlock requests when accountants need to revise posted period bills.
+  5. Execute monthly soft close (`/c/:id/period-close`) and year-end hard close (`/c/:id/financial-years`).
 
 ### Module C — Accountant Track
 
 - **Guides (`HELP_GUIDES`):** `accountant-vouchers-ledgers`, `accountant-payables-tax`, `accountant-data-migration`
 - **Hands-on Lab:**
-  1. Configure Chart of Accounts (`/c/:id/chart`), Ledgers with mandatory dimensions (`/c/:id/ledgers`), Voucher numbering rules (`/c/:id/voucher-numbering`), Tax codes, and TDS sections.
-  2. Post balanced journals, reverse a posted entry with reason (`/c/:id/vouchers`), enter opening balances (`/c/:id/opening-balances`).
-  3. Enter and post Supplier Bills (`/c/:id/bills`) checking intra-state CGST+SGST vs. inter-state IGST, Section 194C/194J TDS withholding, debit notes, recurring bills, and party ledger AP/AR separation + explicit netting (`/c/:id/netting`).
-  4. Reconcile HDFC/ICICI/SBI/Generic CSV/XLSX bank statements (`/c/:id/banking`), verify GSTR/TDS outputs on `/c/:id/tax-reports`, and import & reconcile a legacy Tally XML / Excel migration workbook (`/c/:id/migration`).
+  1. Configure Chart of Accounts (`/c/:id/chart`), Ledgers and Cash/Bank accounts (including **Opening Balance Dr/Cr** directly on create/edit forms), Voucher numbering rules (`/c/:id/voucher-numbering`), Tax codes, and TDS sections.
+  2. Manage **Contacts** (`/c/:id/parties` — shared non-client contacts, no contact code, Dr/Cr opening balances settled dynamically by receipts/payments, smart delete), review the summary-only **Receivable/Payable** print report (`/c/:id/receivable-payable`).
+  3. Post balanced journals directly (`draft` → `posted`), perform **audited edit/delete** of standalone posted vouchers, and enter opening balances (`/c/:id/opening-balances`).
+  4. Enter and post Supplier Bills (`/c/:id/bills`) checking intra-state CGST+SGST vs. inter-state IGST, Section 194C/194J TDS withholding, manual additional advance adjustments, debit notes, recurring bills, and party ledger AP/AR separation + explicit netting (`/c/:id/netting`).
+  5. Reconcile HDFC/ICICI/SBI/Generic CSV/XLSX bank statements (`/c/:id/banking`), verify GSTR/TDS outputs on `/c/:id/tax-reports`, and import & reconcile a legacy Tally XML / Excel migration workbook (`/c/:id/migration`).
 
 ### Module D — Project Manager Track
 
 - **Guides (`HELP_GUIDES`):** `pm-projects-costs`, `pm-client-billing`, `claims-guide`
 - **Hands-on Lab:**
   1. Configure project sites, category budgets, and WBS cost tags (`/c/:id/projects`), monitoring Budget vs. Actual variance (`/c/:id/project-reports`).
-  2. Record site material receipts/issues (GRN), labour attendance/contractor bills (with retention/advance deductions), and equipment hire durations.
-  3. Flag billable vs. non-billable costs (`/c/:id/billable-costs`), approve variations, and generate RA Client Invoices using Exact-cost, Cost-plus, Agreed-rate, and Milestone schedules (`/c/:id/invoices`).
+  2. Record site material receipts/issues (GRN — auto-posts supplier bills), labour attendance (with OT hours & auto-posting), and equipment hire durations & **meter readings** (auto-posts supplier bills).
+  3. Flag billable vs. non-billable costs (`/c/:id/billable-costs`), manage variations, and generate RA Client Invoices using **Project Period Billing** (with period statements & Owner-unlockable edit lock), Exact-cost, Cost-plus, Agreed-rate, and Milestone schedules (`/c/:id/invoices`).
 
 ### Module E — Approver Track
 

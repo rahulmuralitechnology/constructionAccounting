@@ -2,7 +2,13 @@
 
 Developer and systems-engineering handbook for deploying **LedgerWorks** on client on-premise infrastructure (Docker Compose stack) and rolling out **Windows Desktop Offline** workstations.
 
-*(Looking for business-user training? See the [Customer User Manual](../user-manual/LedgerWorks-Customer-User-Manual.pdf).)*
+*(Looking for business-user training? See the [Customer User Manual](../user-manual/README.md).)*
+
+> **Live Native Windows Production:** For the active Windows host (zero-downtime blue-green slots, `deploy-live`, daily encrypted Git backups, and one-click restore), see:
+> - [Live Windows Production & Blue-Green Deployment](../windows-live-deployment.md)
+> - [Backup & Recovery Guide](../backup-and-recovery.md)
+> - [AI & MCP Integration Guide](../ai-mcp-integration.md)
+> - [Developer Architecture & API Map](../developer-architecture-and-api.md)
 
 ---
 

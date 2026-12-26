@@ -1,0 +1,72 @@
+# LedgerWorks Release Notes & Changelog
+
+Summary of production releases shipped on the `production` branch (derived from Git history).
+
+---
+
+## v1.0.26 (`e7449fb`) — 2026-12-26
+- Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.26`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.26.0`.
+
+## v1.0.25 (`c30f766`) — 2026-12-26
+- **One-Click Git Backup Restore (UI + Windows Launcher):**
+  - Added Owner-only **Git backup snapshots (one-click restore)** panel on `/backups` with confirmation dialog, `Database only` / `Database + Codebase` scope toggle, `RESTORE` guard, and live status polling.
+  - Added `deploy/windows/restore-from-git.mjs` and double-click launcher `Restore-From-Git.cmd` (synced to `server\` and `D:\LedgerWorks-Backups\`), featuring SHA-256 checksum checks, `pg_restore --list` validation, automatic pre-restore safety dumps (newest 5 retained), automatic rollback on failure, and `--test-only` dry-run mode.
+  - Added supervisor loopback endpoints (`GET /backups/git-branches`, `GET /backups/restore-status`, `POST /backups/restore-git`) and Owner API routes (`GET /admin/backups/git-branches`, `POST /admin/backups/restore-git`).
+
+## Daily Encrypted Git Backups (`8f4af09`) — 2026-12-26
+- Added `deploy/windows/git-backup-lib.mjs`, unit tests (`git-backup-lib.test.mjs`), and standalone decryptor (`decrypt-backup.mjs`).
+- Pushes **full codebase + `LWENC1` AES-256-GCM encrypted DB dump & roles + `manifest.json`** to timestamped Git branches (`backup/YYYY-MM-DD_HH-MM-SS`) without modifying `production`, `HEAD`, or `.git/index`.
+- Automatically prunes remote `backup/*` branches outside the newest **7 distinct calendar dates**.
+- Added **15-minute internet catch-up** via both the supervisor scheduler and `LedgerWorks-DailyBackup` Windows Scheduled Task so offline days catch up automatically as soon as connectivity returns.
+- Fixed `git bundle` execution on Windows hosts without native `git.exe` via WSL (`wsl.exe -d Ubuntu -- sh -eu <temp-script>`).
+
+## Core Accounting & Project Billing Upgrades (`7d43d07`) — 2026-12-25 / 26
+- Dynamic edit/delete support for standalone posted vouchers with automatic reversal cleanup.
+- Added equipment hire meter readings (`0097_equipment_hire_readings.sql`) and live amount grids across project sections.
+
+## v1.0.23 (`f9898d0`) — 2026-12-25
+- Added CLI/startup backfill for cash expense and claim party lines (`backfill-cash-party-lines`).
+- Settled liability office expenses accurately in ageing reports and the Owner dashboard.
+
+## v1.0.21 (`ca67977`) — 2026-12-25
+- Auto-posted supplier bills for equipment hire (`backfill-equipment-hire-bills`) and material receipts (`backfill-material-receipt-bills`).
+- Auto-posted labour attendance entries and synchronized expense/claim party ledgers and ageing.
+
+## v1.0.20 (`359852b`) — 2026-12-25
+- Dynamically settled contact opening balances (Dr/Cr) against receipts and payments across Receivables, Payables, Ageing, and the Owner dashboard.
+
+## v1.0.19 (`8be69e6`) — 2026-12-24
+- Allowed audited edit/delete of standalone posted vouchers (`0096_allow_audited_posted_voucher_mutation.sql`).
+- Added smart party/contact delete and fixed opening balance reversal math.
+
+## v1.0.18 (`0dc206b`) — 2026-12-24
+- Included contact opening balances across Receivables, Payables, Ageing, and Dashboard with safe edit/delete flows.
+
+## v1.0.17 (`382c3c4`) — 2026-12-24
+- Added Opening Balance (Dr/Cr) fields directly to Ledger and Contact create/edit forms.
+
+## v1.0.16 (`411b7e5`) — 2026-12-23
+- Added Opening Balance (Dr/Cr) support on Cash/Bank account create and edit forms.
+
+## Automated Daily Backup Trigger (`6e5ed13`) — 2026-12-22
+- Added automatic daily backup trigger on production login (`POST /backups/trigger-if-due`) and every 24h while live.
+
+## v1.0.15 (`cd90946`) — 2026-12-21
+- Enforced **period bill edit lock** (`0095_period_bill_edit_lock.sql`) with explicit Owner unlock approval before modifying locked period bills.
+
+## Summary-Only Receivable/Payable Print (`661c463`)
+- Added summary-only print mode on the Receivable/Payable report dialog.
+
+## Contact Code Removal & Label Updates (`ff2b8a1`, `08cefc0` / v1.0.11)
+- Removed contact code fields across Web, Desktop, and Server.
+- Updated "Parties" UI labels to "Contacts", expanded full-flow E2E suite, and released Desktop `v1.0.11`.
+
+## Desktop Auto-Upgrade & Zero-Downtime Blue-Green (`ee8deae`, `eb6c50d` / v1.0.10, `c1e06b8`, `7646ada`)
+- Added **zero-downtime blue-green deployment** (`deploy/scripts/deploy-live.ps1`, `rollback-live.ps1`, `setup-blue-green.ps1`, `blue-green-lib.mjs`) with Caddy `:8080` + loopback admin `:2019` and supervisor control plane `:48081`.
+- Added automatic silent local NSIS Desktop upgrade (`--updated /S`) on every Desktop deploy.
+- Disabled HTML caching for SPA routes so browsers always load the newest bundle immediately after cutover.
+
+## v1.0.6 (`f22ec2c`, `95b71ef`)
+- Simplified purchase bill entry form and fixed validation highlighting.
+- Added manual additional advance payment & adjustment support (`0093_supplier_payment_advances.sql`) and fixed PowerShell BOM handling in deploy scripts.

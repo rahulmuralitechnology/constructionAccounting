@@ -8,7 +8,8 @@ Construction accounting, project costing, GST/TDS compliance, banking, and multi
 - **Desktop App (`apps/desktop`)**: Electron offline-capable client with encrypted SQLite local store and background sync.
 - **API Server (`apps/server`)**: Fastify + Drizzle ORM connecting as the row-level-security role `ledgerworks_app`.
 - **Shared Packages (`packages/*`)**: `@ledgerworks/core`, `@ledgerworks/db`, `@ledgerworks/domain`, `@ledgerworks/ui`.
-- **Infrastructure (`deploy/`)**: Docker Compose stack (`postgres`, `storage`, `setup`, `api`, `web`) with optional remote-access sidecars (`ngrok`, `tailscale`, `cloudflared`).
+- **Infrastructure (`deploy/`)**: Live native Windows blue-green stack (`deploy/windows/`, `deploy/scripts/deploy-live.ps1`) with automated daily encrypted Git backups & one-click restore, plus optional Docker Compose stack (`postgres`, `storage`, `setup`, `api`, `web`) with remote-access sidecars (`ngrok`, `tailscale`, `cloudflared`).
+- **AI & MCP Server (`apps/server/src/mcp/`)**: Stateless read-only Streamable HTTP MCP endpoint (`/api/mcp`) and `/mcp` token management UI (plus optional ChatGPT OAuth 2.1 bridge on `:8090`).
 
 ## Quick Start
 
@@ -74,9 +75,16 @@ See [deploy/remote-access/README.md](deploy/remote-access/README.md) for Tailsca
 
 ## Packaging & Documentation
 
+- **Complete Business Guide (Non-Technical, Covers All):** [docs/ledgerworks-complete-business-guide.md](docs/ledgerworks-complete-business-guide.md)
 - **Build Zero-Source Client Bundle:** `pnpm deploy:bundle` (see [deploy/scripts/build-client-bundle.mjs](deploy/scripts/build-client-bundle.mjs))
+- **Live Windows Production & Blue-Green Ops:** [docs/windows-live-deployment.md](docs/windows-live-deployment.md)
+- **Backup & One-Click Restore Guide:** [docs/backup-and-recovery.md](docs/backup-and-recovery.md)
+- **AI & MCP Integration Guide:** [docs/ai-mcp-integration.md](docs/ai-mcp-integration.md)
+- **Developer Architecture & API Map:** [docs/developer-architecture-and-api.md](docs/developer-architecture-and-api.md)
+- **Release Notes & Changelog:** [docs/release-notes-and-changelog.md](docs/release-notes-and-changelog.md)
 - **Remote Access Guide:** [deploy/remote-access/README.md](deploy/remote-access/README.md)
-- **Installation & Deployment Guide:** [docs/deployment-guide/README.md](docs/deployment-guide/README.md)
+- **Installation & Deployment Guide (Docker / Linux):** [docs/deployment-guide/README.md](docs/deployment-guide/README.md)
 - **Go-Live Documentation Packs:** [docs/README.md](docs/README.md)
 - **Administrator Handover Guide:** [docs/admin-handover.md](docs/admin-handover.md)
+- **Customer User Manual:** [docs/user-manual/README.md](docs/user-manual/README.md)
 - **Feature Roadmap:** [ROADMAP.md](ROADMAP.md)

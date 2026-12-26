@@ -1,5 +1,7 @@
 # Chapter 9: Backups, Automated Cron & Disaster Recovery
 
+> **Live Windows Production Host:** For the native Windows server (`C:\Users\User\AppData\Local\LedgerWorks\server\`), including **daily encrypted Git branch backups (`backup/YYYY-MM-DD_HH-MM-SS`, 7-day rolling retention, automatic internet catch-up)** and **one-click restore** via `/backups` or `Restore-From-Git.cmd`, see [docs/backup-and-recovery.md](../../backup-and-recovery.md).
+
 LedgerWorks implements an automated **three-tier backup architecture** inside `deploy/postgres.Dockerfile` and `deploy/scripts/` so financial data and uploaded contracts/receipts are encrypted, point-in-time recoverable, and continuously verified.
 
 {{SVG:backups}}

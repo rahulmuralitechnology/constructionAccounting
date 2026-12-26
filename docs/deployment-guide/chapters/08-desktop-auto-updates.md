@@ -72,3 +72,17 @@ rm -f owner-cookies.txt /tmp/release-payload.json
 *Figure 7: Desktop `/about` screen checking the on-premise `/updates/latest.yml` feed and verifying SHA-512 installer downloads.*
 
 3. Click **Download** and **Restart to install**. Local settings (`server.json`) and encrypted offline books (`offline.db`) remain intact across upgrades.
+
+---
+
+## 8.4 Automated Build, Publish & Local Upgrade (Live Windows Host)
+
+On the native Windows production host (`C:\Users\User\AppData\Local\LedgerWorks\server\`), `deploy-live` automates the entire Desktop release flow in one command:
+
+```bash
+deploy-live -Targets desktop < /dev/null
+# or alongside Web and API:
+deploy-live -Targets all < /dev/null
+```
+
+This automatically bumps the patch version in `apps/desktop/package.json`, runs `package:win` (setting `LEDGERWORKS_ALLOW_UNSIGNED=1` if no signing cert is configured), copies `latest.yml`, `LedgerWorks-Setup-*.exe`, and `.blockmap` into `server\updates\`, silently upgrades the locally installed `LedgerWorks.exe` (`--updated /S`), and verifies its `ProductVersion` and live `/updates/latest.yml` feed. See [docs/windows-live-deployment.md](../../windows-live-deployment.md).

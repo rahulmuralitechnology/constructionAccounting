@@ -67,3 +67,19 @@ Complete reference of all server and desktop environment variables verified from
 | `LEDGERWORKS_USER_DATA` | Client PC | Custom Electron `userData` directory for isolated profile / multi-instance runs. |
 | `CSC_LINK` / `CSC_KEY_PASSWORD` | Build Host | Windows Authenticode `.pfx` certificate path and passphrase for `package:win`. |
 | `LEDGERWORKS_ALLOW_UNSIGNED` | Build Host | Set `1` only for non-production unsigned local NSIS build testing. |
+
+---
+
+## A.5 Live Windows Production & Automated Git Backup Variables (`server\.env`)
+
+Used by `deploy/windows/run-server.mjs`, `backup-run.mjs`, and `restore-from-git.mjs` on the native Windows host (`C:\Users\User\AppData\Local\LedgerWorks\server\.env`). See [docs/backup-and-recovery.md](../backup-and-recovery.md) and [docs/windows-live-deployment.md](../windows-live-deployment.md).
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `DEPLOY_SLOT` | *(set by supervisor)* | Runtime slot tag (`blue` or `green`) echoed in `X-LedgerWorks-Slot`. |
+| `BACKUP_INTERVAL_HOURS` | `24` | Minimum interval between local `restic` + S3 backups. |
+| `CODE_REPO_DIR` | `C:\Users\User\Downloads\constructionAccounting-production\constructionAccounting-production` | Source Git repo backed up into daily `backup/*` branches and `repo.bundle`. |
+| `GIT_BACKUP_ENABLED` | `true` | Enables/disables daily encrypted DB + codebase Git branch pushes. |
+| `GIT_BACKUP_REMOTE` | `origin` | Git remote name for backup pushes, branch listing, 7-day pruning, and restores. |
+| `GIT_BACKUP_RETENTION_DAYS` | `7` | Distinct calendar backup days retained on the Git remote. |
+| `GIT_BACKUP_WSL_DISTRO` | `Ubuntu` | WSL distribution used when native `git.exe` is not installed on Windows. |
