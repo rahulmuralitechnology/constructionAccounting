@@ -106,7 +106,7 @@ jobs:
       - run: pnpm deploy:up
       # Electron needs a display on Linux runners.
       - run: xvfb-run --auto-servernum pnpm exec playwright test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
