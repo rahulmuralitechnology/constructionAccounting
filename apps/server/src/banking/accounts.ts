@@ -12,11 +12,14 @@ import {
   financialYears,
   ledgerGroups,
   ledgers,
+  materialMovements,
+  materials,
   officeExpenses,
   openingBalances,
   parties,
   pettyCashEntries,
   pettyCashReconciliations,
+  projects,
   reimbursementPayments,
   supplierPayments,
   uuidv7,
@@ -323,6 +326,7 @@ export async function loadLinkedVoucherMeta(
     pettyCashRows,
     pettyRecRows,
     transferRows,
+    materialRows,
     allLines,
   ] = await Promise.all([
     tx
@@ -447,6 +451,17 @@ export async function loadLinkedVoucherMeta(
       .where(inArray(accountTransfers.voucherId, ids)),
     tx
       .select({
+        voucherId: materialMovements.voucherId,
+        materialName: materials.name,
+        notes: materialMovements.notes,
+        projectName: projects.name,
+      })
+      .from(materialMovements)
+      .innerJoin(materials, eq(materials.id, materialMovements.materialId))
+      .innerJoin(projects, eq(projects.id, materialMovements.projectId))
+      .where(inArray(materialMovements.voucherId, ids)),
+    tx
+      .select({
         voucherId: voucherLines.voucherId,
         ledgerId: voucherLines.ledgerId,
         ledgerName: lineLedgerAlias.name,
@@ -564,6 +579,16 @@ export async function loadLinkedVoucherMeta(
       reference: `${row.transferNumber} · ${row.reference}`,
       bankReference: row.bankReference,
       chequeDate: row.chequeDate,
+    });
+  }
+  for (const row of materialRows) {
+    if (!row.voucherId || meta.has(row.voucherId)) continue;
+    const trimmedNotes = row.notes.trim();
+    meta.set(row.voucherId, {
+      transactionKind: 'Material',
+      partyName: row.projectName,
+      mode: null,
+      reference: trimmedNotes ? `${row.materialName} — ${trimmedNotes}` : row.materialName,
     });
   }
 

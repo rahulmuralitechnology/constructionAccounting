@@ -1852,16 +1852,18 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<PayablesData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, bills, ledgers, bankAccountsRes] = await Promise.all([
+              const [company, bills, ledgers, ledgerGroups, bankAccountsRes] = await Promise.all([
                 getCompanySummary(id),
                 listPayables(id),
                 listLedgers(id, { includeBalances: false }).catch(() => []),
+                listLedgerGroups(id).catch(() => []),
                 listBankAccounts(id).catch(() => ({ accounts: [] })),
               ]);
               return {
                 company,
                 bills,
                 assetLedgers: ledgers.filter((l) => l.nature === 'asset'),
+                ledgerGroups,
                 bankAccounts: bankAccountsRes.accounts,
               };
             },
@@ -1892,10 +1894,12 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<PaymentFormData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, parties, ledgers] = await Promise.all([
+              const [company, parties, ledgers, ledgerGroups, bankAccountsRes] = await Promise.all([
                 getCompanySummary(id),
                 listParties(id),
                 listLedgers(id),
+                listLedgerGroups(id).catch(() => []),
+                listBankAccounts(id).catch(() => ({ accounts: [] })),
               ]);
               if (!can(company.role, 'accounting', 'post')) {
                 throw redirect(`/c/${company.id}/payments`);
@@ -1911,6 +1915,8 @@ const routes: RouteObject[] = [
                 company,
                 suppliers,
                 ledgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
+                ledgerGroups,
+                bankAccounts: bankAccountsRes.accounts,
                 preset: presetSupplier
                   ? {
                       supplier: presetSupplier,
@@ -2006,16 +2012,20 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<InvoicesData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, invoices, ledgers, bankAccountsRes] = await Promise.all([
-                getCompanySummary(id),
-                listInvoices(id, { limit: 200 }),
-                listLedgers(id, { includeBalances: false }).catch(() => []),
-                listBankAccounts(id).catch(() => ({ accounts: [] })),
-              ]);
+              const [company, invoices, ledgers, ledgerGroups, bankAccountsRes] = await Promise.all(
+                [
+                  getCompanySummary(id),
+                  listInvoices(id, { limit: 200 }),
+                  listLedgers(id, { includeBalances: false }).catch(() => []),
+                  listLedgerGroups(id).catch(() => []),
+                  listBankAccounts(id).catch(() => ({ accounts: [] })),
+                ],
+              );
               return {
                 company,
                 invoices,
                 assetLedgers: ledgers.filter((l) => l.nature === 'asset'),
+                ledgerGroups,
                 bankAccounts: bankAccountsRes.accounts,
               };
             },
@@ -2119,10 +2129,12 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<ReceiptFormData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, parties, ledgers] = await Promise.all([
+              const [company, parties, ledgers, ledgerGroups, bankAccountsRes] = await Promise.all([
                 getCompanySummary(id),
                 listParties(id),
                 listLedgers(id),
+                listLedgerGroups(id).catch(() => []),
+                listBankAccounts(id).catch(() => ({ accounts: [] })),
               ]);
               if (!can(company.role, 'accounting', 'post')) {
                 throw redirect(`/c/${company.id}/receipts`);
@@ -2136,6 +2148,8 @@ const routes: RouteObject[] = [
                 company,
                 customers,
                 ledgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
+                ledgerGroups,
+                bankAccounts: bankAccountsRes.accounts,
                 preset: presetCustomer
                   ? {
                       customer: presetCustomer,
@@ -2865,6 +2879,9 @@ const routes: RouteObject[] = [
                 materials,
                 bills,
                 ledgers,
+                ledgerGroups,
+                bankAccountsRes,
+                pettyCashFunds,
                 defaults,
               ] = await Promise.all([
                 getProject(company.id, params.projectId!),
@@ -2881,6 +2898,15 @@ const routes: RouteObject[] = [
                   : [],
                 (canEdit || canBill) && canViewAccounting
                   ? listLedgers(company.id).catch(() => [])
+                  : [],
+                (canEdit || canBill) && canViewAccounting
+                  ? listLedgerGroups(company.id).catch(() => [])
+                  : [],
+                (canEdit || canBill) && canViewAccounting
+                  ? listBankAccounts(company.id).catch(() => ({ accounts: [] }))
+                  : Promise.resolve({ accounts: [] }),
+                (canEdit || canBill) && canViewAccounting
+                  ? listPettyCashFunds(company.id).catch(() => [])
                   : [],
                 canBill
                   ? getInvoiceDefaults(company.id).catch(() => ({ companyStateCode: '' }))
@@ -2904,6 +2930,9 @@ const routes: RouteObject[] = [
                 incomeLedgers: ledgers.filter((ledger) => ledger.nature === 'income'),
                 expenseLedgers: ledgers.filter((ledger) => ledger.nature === 'expense'),
                 assetLedgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
+                ledgerGroups,
+                bankAccounts: bankAccountsRes.accounts,
+                pettyCashFunds,
                 companyStateCode: defaults.companyStateCode,
                 taxCodes: [],
                 history,
