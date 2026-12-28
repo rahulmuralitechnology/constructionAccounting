@@ -21,7 +21,8 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createGroupReportLine } from '../../api';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function GroupReportLineDialog({
   onClose,

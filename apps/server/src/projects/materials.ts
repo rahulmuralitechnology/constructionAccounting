@@ -43,15 +43,8 @@ import { withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
 import { BillError, createDraftBillInTx, deleteBillInTx, postBillInTx } from '../bills/routes';
 import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
-import {
-  insertLines,
-  PostingError,
-  validatePeriodAndYearForPosting,
-} from '../vouchers/routes';
-import {
-  assertLinkedVoucherEditableInTx,
-  LinkedVoucherDeleteError,
-} from '../vouchers/reversals';
+import { insertLines, PostingError, validatePeriodAndYearForPosting } from '../vouchers/routes';
+import { assertLinkedVoucherEditableInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
 import {
   billLines,
   debitNotes,
@@ -497,8 +490,7 @@ export async function listBillableMaterialIssueItemsInTx(
     const item = materialIssueToBillableCostItem(movement, {
       name: r.projectName,
       clientId: r.clientId,
-      clientName:
-        r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
+      clientName: r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
     });
     if (item) items.push(item);
   }
@@ -715,7 +707,8 @@ export async function recordMaterialIssueInTx(
   );
   const fieldErrors = validateMaterialIssue(input, resolvedSite.sites, stock);
   if (input.isBillable && !project.clientId) {
-    fieldErrors.isBillable = 'Link a client to this project before marking material issues billable.';
+    fieldErrors.isBillable =
+      'Link a client to this project before marking material issues billable.';
   }
   if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
 
@@ -776,7 +769,9 @@ export async function toggleMaterialIssueBillableInTx(
     throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material movement not found.' });
   }
   if (row.kind !== 'issue') {
-    validationFailed({ isBillable: 'Only material issues can be marked billable or non-billable.' });
+    validationFailed({
+      isBillable: 'Only material issues can be marked billable or non-billable.',
+    });
   }
   if (row.billedInvoiceId) {
     await assertBilledInvoiceNotPeriodLockedInTx(
@@ -904,8 +899,7 @@ export async function updateMaterialMovementInTx(
     (sum, m) => sum + (m.kind === 'receipt' ? m.quantityMilli : -m.quantityMilli),
     0,
   );
-  const nextBalance =
-    row.kind === 'receipt' ? balanceWithout + nextQty : balanceWithout - nextQty;
+  const nextBalance = row.kind === 'receipt' ? balanceWithout + nextQty : balanceWithout - nextQty;
   if (nextBalance < 0) {
     throw new MaterialError(409, {
       code: 'CONFLICT',
@@ -926,7 +920,11 @@ export async function updateMaterialMovementInTx(
         .from(paymentAllocations)
         .where(eq(paymentAllocations.billId, row.billId))
         .limit(1),
-      tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, row.billId)).limit(1),
+      tx
+        .select({ id: debitNotes.id })
+        .from(debitNotes)
+        .where(eq(debitNotes.billId, row.billId))
+        .limit(1),
       tx
         .select({ id: partyNettings.id })
         .from(partyNettings)
@@ -980,21 +978,16 @@ export async function updateMaterialMovementInTx(
             const [expenseLedger, payableLedger, supplierInvoiceNumber] = await Promise.all([
               ensureDefaultExpenseLedgerInTx(tx, company.id, 'material'),
               ensureStarterLedgerInTx(tx, company.id, 'Trade Payables'),
-              resolveMaterialReceiptBillNumberInTx(
-                tx,
-                sup.id,
-                nextDate,
-                row.id,
-                nextRef,
-                bill.id,
-              ),
+              resolveMaterialReceiptBillNumberInTx(tx, sup.id, nextDate, row.id, nextRef, bill.id),
             ]);
             const dueDate = dueDateFor(nextDate as IsoDate, sup.paymentTermsDays ?? null);
             const label = materialLabel(material);
             const description = `${label} (${formatQuantity(nextQty)} ${material.unit} @ ${formatPaise(nextRate)}/${material.unit})`;
             const refText = nextRef ? ` (GRN ${nextRef})` : '';
             const narration = `Material receipt${refText}: ${label} (${formatQuantity(nextQty)} ${material.unit} × ${formatPaise(nextRate)}) — ${project.name}`;
-            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx.execute(
+              sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+            );
             await tx
               .update(bills)
               .set({
@@ -1144,7 +1137,8 @@ export async function deleteMaterialMovementInTx(
     );
     throw new MaterialError(409, {
       code: 'CONFLICT',
-      message: 'This material movement is already billed to a client invoice and cannot be deleted.',
+      message:
+        'This material movement is already billed to a client invoice and cannot be deleted.',
     });
   }
   if (row.kind === 'receipt') {

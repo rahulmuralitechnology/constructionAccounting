@@ -622,7 +622,11 @@ export const vouchers = pgTable(
   (table) => [
     index('vouchers_company_date_idx').on(table.companyId, table.voucherDate),
     index('vouchers_company_status_date_idx').on(table.companyId, table.status, table.voucherDate),
-    index('vouchers_company_date_created_idx').on(table.companyId, table.voucherDate, table.createdAt),
+    index('vouchers_company_date_created_idx').on(
+      table.companyId,
+      table.voucherDate,
+      table.createdAt,
+    ),
     index('vouchers_company_search_trgm_idx').using(
       'gin',
       table.companyId,
@@ -788,8 +792,16 @@ export const bills = pgTable(
   (table) => [
     index('bills_party_idx').on(table.partyId),
     index('bills_company_status_due_idx').on(table.companyId, table.status, table.dueDate),
-    index('bills_company_status_invoice_date_idx').on(table.companyId, table.status, table.invoiceDate),
-    index('bills_company_invoice_date_created_idx').on(table.companyId, table.invoiceDate, table.createdAt),
+    index('bills_company_status_invoice_date_idx').on(
+      table.companyId,
+      table.status,
+      table.invoiceDate,
+    ),
+    index('bills_company_invoice_date_created_idx').on(
+      table.companyId,
+      table.invoiceDate,
+      table.createdAt,
+    ),
     index('bills_voucher_idx').on(table.voucherId),
     index('bills_company_search_trgm_idx').using(
       'gin',
@@ -1095,7 +1107,9 @@ export const invoices = pgTable(
     billingPeriodFrom: date('billing_period_from', { mode: 'string' }),
     billingPeriodTo: date('billing_period_to', { mode: 'string' }),
     profitMode: text('profit_mode').notNull().default('none'),
-    amountNotBilledPaise: bigint('amount_not_billed_paise', { mode: 'number' }).notNull().default(0),
+    amountNotBilledPaise: bigint('amount_not_billed_paise', { mode: 'number' })
+      .notNull()
+      .default(0),
     advanceAdjustedPaise: bigint('advance_adjusted_paise', { mode: 'number' }).notNull().default(0),
     openingBalancePaise: bigint('opening_balance_paise', { mode: 'number' }).notNull().default(0),
     closingBalancePaise: bigint('closing_balance_paise', { mode: 'number' }).notNull().default(0),
@@ -1170,10 +1184,7 @@ export const invoices = pgTable(
     ),
     check('invoices_billing_markup_rate_non_negative', sql`${table.billingMarkupRateBp} >= 0`),
     check('invoices_markup_non_negative', sql`${table.markupPaise} >= 0`),
-    check(
-      'invoices_profit_mode_valid',
-      sql`${table.profitMode} in ('none', 'per_entry', 'total')`,
-    ),
+    check('invoices_profit_mode_valid', sql`${table.profitMode} in ('none', 'per_entry', 'total')`),
     check('invoices_amount_not_billed_non_negative', sql`${table.amountNotBilledPaise} >= 0`),
     check('invoices_advance_adjusted_non_negative', sql`${table.advanceAdjustedPaise} >= 0`),
     check(
@@ -1186,7 +1197,9 @@ export const invoices = pgTable(
     ),
     index('invoices_period_unlock_requested_idx')
       .on(table.companyId, table.periodEditLockStatus)
-      .where(sql`${table.billingMode} = 'project_period' and ${table.periodEditLockStatus} = 'unlock_requested'`),
+      .where(
+        sql`${table.billingMode} = 'project_period' and ${table.periodEditLockStatus} = 'unlock_requested'`,
+      ),
     companyIsolation('invoices'),
   ],
 );
@@ -1336,10 +1349,7 @@ export const invoicePeriodPayments = pgTable(
     allocatedAtPosting: boolean('allocated_at_posting').notNull().default(false),
   },
   (table) => [
-    uniqueIndex('invoice_period_payments_invoice_receipt_key').on(
-      table.invoiceId,
-      table.receiptId,
-    ),
+    uniqueIndex('invoice_period_payments_invoice_receipt_key').on(table.invoiceId, table.receiptId),
     index('invoice_period_payments_invoice_idx').on(table.invoiceId),
     check('invoice_period_payments_positive', sql`${table.appliedPaise} > 0`),
     companyIsolation('invoice_period_payments'),
@@ -2159,9 +2169,12 @@ export const pettyCashEntries = pgTable(
       .references(() => pettyCashFunds.id, { onDelete: 'restrict' }),
     entryType: pettyCashEntryType('entry_type').notNull(),
     spendKind: pettyCashSpendKind('spend_kind'),
-    counterpartyFundId: uuid('counterparty_fund_id').references((): AnyPgColumn => pettyCashFunds.id, {
-      onDelete: 'restrict',
-    }),
+    counterpartyFundId: uuid('counterparty_fund_id').references(
+      (): AnyPgColumn => pettyCashFunds.id,
+      {
+        onDelete: 'restrict',
+      },
+    ),
     entryNumber: text('entry_number').notNull(),
     entryDate: date('entry_date', { mode: 'string' }).notNull(),
     amountPaise: bigint('amount_paise', { mode: 'number' }).notNull(),
@@ -2519,9 +2532,7 @@ export const tdsSections = pgTable(
     singleBillThresholdPaise: bigint('single_bill_threshold_paise', { mode: 'number' })
       .notNull()
       .default(0),
-    annualThresholdPaise: bigint('annual_threshold_paise', { mode: 'number' })
-      .notNull()
-      .default(0),
+    annualThresholdPaise: bigint('annual_threshold_paise', { mode: 'number' }).notNull().default(0),
     active: boolean('active').notNull().default(true),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamptz('created_at').notNull().defaultNow(),

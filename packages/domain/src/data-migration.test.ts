@@ -23,7 +23,7 @@ function sampleContext(): MigrationCompanyContext {
       nature,
       isPrimary: true,
     });
-    const addLeaves = (groups: typeof CONSTRUCTION_CHART_TEMPLATE[typeof nature]) => {
+    const addLeaves = (groups: (typeof CONSTRUCTION_CHART_TEMPLATE)[typeof nature]) => {
       for (const g of groups) {
         ledgerGroups.push({
           id: `grp-${idx++}`,
@@ -49,9 +49,7 @@ function sampleContext(): MigrationCompanyContext {
       { id: 'p-may', startDate: '2025-05-01', endDate: '2025-05-31', status: 'open' },
     ],
     ledgerGroups,
-    existingLedgers: [
-      { id: 'led-cash', name: 'Cash', nature: 'asset', groupName: 'Cash-in-Hand' },
-    ],
+    existingLedgers: [{ id: 'led-cash', name: 'Cash', nature: 'asset', groupName: 'Cash-in-Hand' }],
     existingParties: [],
     existingProjects: [],
     taxCodes: [{ id: 'tc-18', code: 'GST18', name: 'GST 18%', active: true }],

@@ -239,14 +239,33 @@ const DOMAIN_KNOWLEDGE_ENTRIES = [
   {
     id: 'domain-indian-fy',
     title: 'Indian Financial Year (April to March) and Period Closing',
-    keywords: ['financial year', 'fy', 'april', 'march', 'period', 'soft close', 'hard close', 'lock', 'reopen'],
+    keywords: [
+      'financial year',
+      'fy',
+      'april',
+      'march',
+      'period',
+      'soft close',
+      'hard close',
+      'lock',
+      'reopen',
+    ],
     summary:
       'Default Indian financial years run from 1 April to 31 March with 12 monthly accounting periods. Monthly soft close requires clearing the close checklist (bank reconciliations, unsynced devices, inter-company matches) and can be reopened by a Company Admin with an audited reason. Year-end hard close is Owner-only, transfers net profit/loss to retained earnings, carries forward balances, and starts a new voucher numbering year.',
   },
   {
     id: 'domain-separate-ap-ar',
     title: 'Separate Payables (AP) and Receivables (AR) — Never Auto-Offset',
-    keywords: ['payable', 'receivable', 'ap', 'ar', 'netting', 'offset', 'party ledger', 'contractor'],
+    keywords: [
+      'payable',
+      'receivable',
+      'ap',
+      'ar',
+      'netting',
+      'offset',
+      'party ledger',
+      'contractor',
+    ],
     summary:
       'When a party is both a supplier/contractor and a customer, LedgerWorks always tracks Payables (AP) and Receivables (AR) separately and never auto-offsets them. Settling AP against AR requires an explicit Party Netting document.',
   },
@@ -260,7 +279,17 @@ const DOMAIN_KNOWLEDGE_ENTRIES = [
   {
     id: 'domain-offline-desktop',
     title: 'Windows Desktop Offline Mode & Time Limits (3 / 7 / 14 days)',
-    keywords: ['offline', 'desktop', 'sync', '3 days', '7 days', '14 days', 'device', 'wipe', 'windows'],
+    keywords: [
+      'offline',
+      'desktop',
+      'sync',
+      '3 days',
+      '7 days',
+      '14 days',
+      'device',
+      'wipe',
+      'windows',
+    ],
     summary:
       'The Windows Electron desktop app uses an encrypted SQLite (SQLCipher) cache and idempotent outbox queue. Offline posting uses per-device voucher number prefixes and respects user role. Offline time limits: reminder banner at 3 days, posting blocked at 7 days, read-only mode at 14 days; de-registered devices wipe local data on next start or sync.',
   },
@@ -274,7 +303,18 @@ const DOMAIN_KNOWLEDGE_ENTRIES = [
   {
     id: 'domain-mcp-security',
     title: 'How LedgerWorks MCP Connection Security Works',
-    keywords: ['mcp', 'ai', 'agent', 'token', 'bearer', 'read-only', 'scope', 'security', 'cursor', 'claude'],
+    keywords: [
+      'mcp',
+      'ai',
+      'agent',
+      'token',
+      'bearer',
+      'read-only',
+      'scope',
+      'security',
+      'cursor',
+      'claude',
+    ],
     summary:
       'Every LedgerWorks MCP token is strictly read-only, belongs to the user who created it, enforces that user’s company/project permissions and PostgreSQL Row-Level Security, and can optionally be restricted to a subset of companies and an expiry date. Tokens can be revoked at any time from AI & MCP Connections.',
   },
@@ -474,7 +514,9 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Returns posted transactions and running balance for a specific ledger, optionally filtered by date range or cost allocation dimension.',
     schema: z.object({
       companyId: companyIdSchema,
-      ledgerId: z.string().describe('Ledger UUID (from list_chart_of_accounts or get_trial_balance)'),
+      ledgerId: z
+        .string()
+        .describe('Ledger UUID (from list_chart_of_accounts or get_trial_balance)'),
       from: z.string().optional().describe(`Start date (${isoDateDesc})`),
       to: z.string().optional().describe(`End date (${isoDateDesc})`),
       dimension: z
@@ -530,7 +572,10 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Returns Assets, Liabilities, and Equity (including current-year profit) as at a specified date.',
     schema: z.object({
       companyId: companyIdSchema,
-      asAt: z.string().optional().describe(`As-at date (${isoDateDesc}, defaults to today in India)`),
+      asAt: z
+        .string()
+        .optional()
+        .describe(`As-at date (${isoDateDesc}, defaults to today in India)`),
     }),
     handler: async (ctx, args) => {
       const check = assertCompanyInScope(ctx, args.companyId);
@@ -570,11 +615,23 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Lists receipt, payment, journal, and adjustment vouchers for a company, with optional filters by status, type, or date range.',
     schema: z.object({
       companyId: companyIdSchema,
-      status: z.string().optional().describe('Optional status filter (e.g. draft, posted, reversed)'),
-      type: z.string().optional().describe('Optional voucher type filter (receipt, payment, journal, adjustment)'),
+      status: z
+        .string()
+        .optional()
+        .describe('Optional status filter (e.g. draft, posted, reversed)'),
+      type: z
+        .string()
+        .optional()
+        .describe('Optional voucher type filter (receipt, payment, journal, adjustment)'),
       from: z.string().optional().describe(`Start voucherDate (${isoDateDesc})`),
       to: z.string().optional().describe(`End voucherDate (${isoDateDesc})`),
-      limit: z.number().int().min(1).max(200).optional().describe('Max vouchers to return (default 100)'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe('Max vouchers to return (default 100)'),
     }),
     handler: async (ctx, args) => {
       const check = assertCompanyInScope(ctx, args.companyId);
@@ -586,8 +643,12 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       let items = Array.isArray(res.data) ? (res.data as Array<Record<string, unknown>>) : [];
       if (args.status) items = items.filter((v) => v.status === args.status);
       if (args.type) items = items.filter((v) => v.type === args.type);
-      if (args.from) items = items.filter((v) => typeof v.voucherDate === 'string' && v.voucherDate >= args.from!);
-      if (args.to) items = items.filter((v) => typeof v.voucherDate === 'string' && v.voucherDate <= args.to!);
+      if (args.from)
+        items = items.filter(
+          (v) => typeof v.voucherDate === 'string' && v.voucherDate >= args.from!,
+        );
+      if (args.to)
+        items = items.filter((v) => typeof v.voucherDate === 'string' && v.voucherDate <= args.to!);
       return okResult(items.slice(0, args.limit ?? 100));
     },
   }),
@@ -680,7 +741,13 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       companyId: companyIdSchema,
       status: z.string().optional().describe('Optional bill status (draft, posted)'),
       partyId: z.string().optional().describe('Optional supplier/contractor party UUID'),
-      limit: z.number().int().min(1).max(200).optional().describe('Max bills to return (default 100)'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe('Max bills to return (default 100)'),
     }),
     handler: async (ctx, args) => {
       const check = assertCompanyInScope(ctx, args.companyId);
@@ -876,9 +943,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
     schema: z.object({
       companyId: companyIdSchema,
       employeeId: z.string().optional().describe('Optional employee party UUID'),
-      status: z
-        .enum(['draft', 'posted', 'settled'])
-        .optional(),
+      status: z.enum(['draft', 'posted', 'settled']).optional(),
       limit: z.number().int().min(1).max(200).optional(),
     }),
     handler: async (ctx, args) => {
@@ -920,7 +985,10 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       'Lists all petty cash floats/custodians/balances for a company, or fetches detailed vouchers and reconciliations when fundId is supplied.',
     schema: z.object({
       companyId: companyIdSchema,
-      fundId: z.string().optional().describe('Optional petty cash fund UUID for full ledger & reconciliation detail'),
+      fundId: z
+        .string()
+        .optional()
+        .describe('Optional petty cash fund UUID for full ledger & reconciliation detail'),
     }),
     handler: async (ctx, args) => {
       const check = assertCompanyInScope(ctx, args.companyId);
@@ -1087,7 +1155,9 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
       accountId: z
         .string()
         .optional()
-        .describe('Optional bank/cash account UUID for detailed transaction history and reconciliation'),
+        .describe(
+          'Optional bank/cash account UUID for detailed transaction history and reconciliation',
+        ),
       includeCheques: z.boolean().optional().describe('Also return the cheque register'),
       asAt: z.string().optional().describe(`As-at date for cash position (${isoDateDesc})`),
     }),
@@ -1208,10 +1278,7 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
         return okResult(filtered);
       }
 
-      const pathByMode: Record<
-        Exclude<typeof args.mode, 'intercompany'>,
-        string
-      > = {
+      const pathByMode: Record<Exclude<typeof args.mode, 'intercompany'>, string> = {
         owner_dashboard: '/owner-dashboard',
         cash_position: '/cash-position',
         consolidation: '/group/consolidation',
@@ -1311,7 +1378,8 @@ export const LEDGERWORKS_MCP_TOOLS: readonly RegisteredMcpTool[] = [
 
       const rules = DOMAIN_KNOWLEDGE_ENTRIES.filter((entry) => {
         if (tokens.length === 0) return true;
-        const haystack = `${entry.title} ${entry.summary} ${entry.keywords.join(' ')}`.toLowerCase();
+        const haystack =
+          `${entry.title} ${entry.summary} ${entry.keywords.join(' ')}`.toLowerCase();
         return tokens.some((token) => haystack.includes(token));
       });
 

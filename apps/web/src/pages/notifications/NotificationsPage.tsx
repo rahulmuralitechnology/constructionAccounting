@@ -167,7 +167,9 @@ export function NotificationsPage() {
     setBusyType(alertType);
     setFeedback(null);
     updateDraftPrefs((current) =>
-      current.map((pref) => (pref.alertType === alertType ? { ...pref, inAppEnabled: false } : pref)),
+      current.map((pref) =>
+        pref.alertType === alertType ? { ...pref, inAppEnabled: false } : pref,
+      ),
     );
     try {
       const next = await updateNotificationPreferences(
@@ -190,7 +192,9 @@ export function NotificationsPage() {
       });
     } catch (error) {
       updateDraftPrefs((current) =>
-        current.map((pref) => (pref.alertType === alertType ? { ...pref, inAppEnabled: true } : pref)),
+        current.map((pref) =>
+          pref.alertType === alertType ? { ...pref, inAppEnabled: true } : pref,
+        ),
       );
       setFeedback({
         severity: 'error',
@@ -229,7 +233,9 @@ export function NotificationsPage() {
       }
     } catch (error) {
       updateDraftPrefs((current) =>
-        current.map((pref) => (pref.alertType === alertType ? { ...pref, [field]: !checked } : pref)),
+        current.map((pref) =>
+          pref.alertType === alertType ? { ...pref, [field]: !checked } : pref,
+        ),
       );
       setFeedback({
         severity: 'error',
@@ -261,9 +267,7 @@ export function NotificationsPage() {
         alertType: pref.alertType,
         inAppEnabled: pref.inAppEnabled,
         emailEnabled: pref.emailEnabled,
-        ...(pref.alertType === 'low_petty_cash'
-          ? { lowPettyCashPercent: parsedThreshold }
-          : {}),
+        ...(pref.alertType === 'low_petty_cash' ? { lowPettyCashPercent: parsedThreshold } : {}),
       }));
       const next = await updateNotificationPreferences(payload, queryFor(companyFilter));
       if (seq === prefRequestSeqRef.current) {
@@ -271,7 +275,8 @@ export function NotificationsPage() {
         updateDraftPrefs(next.preferences);
         setThresholdText(
           String(
-            next.preferences.find((p) => p.alertType === 'low_petty_cash')?.lowPettyCashPercent ?? 20,
+            next.preferences.find((p) => p.alertType === 'low_petty_cash')?.lowPettyCashPercent ??
+              20,
           ),
         );
         dispatchNotificationsUpdated(next);
@@ -636,7 +641,11 @@ export function NotificationsPage() {
                     <Stack
                       direction="row"
                       spacing={1.5}
-                      sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+                      sx={{
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                      }}
                     >
                       <Box>
                         <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600 }}>

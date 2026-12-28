@@ -45,17 +45,29 @@ function assertValidPdfStructure(bytes: Uint8Array): { text: string; pageCount: 
 /** Minimal valid JPEG byte buffer containing SOI + SOF0 (width=64, height=32, RGB) + EOI. */
 function minimalValidJpegBytes(width = 64, height = 32): Uint8Array {
   return Uint8Array.from([
-    0xff, 0xd8, // SOI
-    0xff, 0xc0, // SOF0
-    0x00, 0x11, // length = 17
+    0xff,
+    0xd8, // SOI
+    0xff,
+    0xc0, // SOF0
+    0x00,
+    0x11, // length = 17
     0x08, // bits per sample = 8
-    (height >> 8) & 0xff, height & 0xff,
-    (width >> 8) & 0xff, width & 0xff,
+    (height >> 8) & 0xff,
+    height & 0xff,
+    (width >> 8) & 0xff,
+    width & 0xff,
     0x03, // components = 3 (RGB)
-    0x01, 0x11, 0x00,
-    0x02, 0x11, 0x00,
-    0x03, 0x11, 0x00,
-    0xff, 0xd9, // EOI
+    0x01,
+    0x11,
+    0x00,
+    0x02,
+    0x11,
+    0x00,
+    0x03,
+    0x11,
+    0x00,
+    0xff,
+    0xd9, // EOI
   ]);
 }
 
@@ -175,9 +187,7 @@ describe('pdf generator', () => {
         { header: 'Description', widthWeight: 2.4 },
         { header: 'Amount', align: 'right', widthWeight: 1.2 },
       ],
-      rows: [
-        ['1', 'RCC Pile Foundation (M40)', '₹2,50,000.00'],
-      ],
+      rows: [['1', 'RCC Pile Foundation (M40)', '₹2,50,000.00']],
       summaryLines: [
         { label: 'Amount before GST', value: '₹2,50,000.00' },
         { label: 'CGST (9%)', value: '₹22,500.00' },

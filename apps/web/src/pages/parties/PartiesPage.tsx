@@ -215,7 +215,11 @@ export function PartiesPage() {
                     title="No contacts yet."
                     description="Save your clients, suppliers, contractors, and employees once so you can pick them on any bill, invoice, or claim."
                     example="e.g. your cement supplier, labour contractor, client, or site engineer"
-                    actionLabel={can(company.role, 'accounting', 'create') ? 'Add your first contact' : undefined}
+                    actionLabel={
+                      can(company.role, 'accounting', 'create')
+                        ? 'Add your first contact'
+                        : undefined
+                    }
                     actionDisabled={isOfflineReadOnly}
                     onAction={() => navigate(`/c/${company.id}/parties/new`)}
                   />

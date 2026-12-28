@@ -148,8 +148,7 @@ export function decodeUtf8(bytes: Uint8Array): string {
       const b2 = bytes[i + 2]!;
       const b3 = bytes[i + 3]!;
       if ((b1 & 0xc0) === 0x80 && (b2 & 0xc0) === 0x80 && (b3 & 0xc0) === 0x80) {
-        const cp =
-          ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
+        const cp = ((b0 & 0x07) << 18) | ((b1 & 0x3f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
         if (cp >= 0x10000 && cp <= 0x10ffff) {
           const adj = cp - 0x10000;
           current += String.fromCharCode(0xd800 | (adj >> 10), 0xdc00 | (adj & 0x3ff));
@@ -173,9 +172,7 @@ export function decodeUtf8(bytes: Uint8Array): string {
 function decodeUtf16(bytes: Uint8Array, littleEndian: boolean): string {
   const units: number[] = [];
   for (let i = 0; i + 1 < bytes.length; i += 2) {
-    const unit = littleEndian
-      ? bytes[i]! | (bytes[i + 1]! << 8)
-      : (bytes[i]! << 8) | bytes[i + 1]!;
+    const unit = littleEndian ? bytes[i]! | (bytes[i + 1]! << 8) : (bytes[i]! << 8) | bytes[i + 1]!;
     units.push(unit);
   }
   const result = String.fromCharCode(...units);
@@ -268,12 +265,7 @@ function formatCsvCell(cell: SpreadsheetCell, delimiter: string): string {
   } else {
     str = String(cell);
   }
-  if (
-    str.includes(delimiter) ||
-    str.includes('"') ||
-    str.includes('\n') ||
-    str.includes('\r')
-  ) {
+  if (str.includes(delimiter) || str.includes('"') || str.includes('\n') || str.includes('\r')) {
     return `"${str.replaceAll('"', '""')}"`;
   }
   return str;
@@ -440,7 +432,9 @@ function readZip(
       }
       files.set(fileName, inflateRaw(payload));
     } else {
-      throw new SpreadsheetError(`Unsupported .xlsx compression method (${method}) for ${fileName}.`);
+      throw new SpreadsheetError(
+        `Unsupported .xlsx compression method (${method}) for ${fileName}.`,
+      );
     }
   }
   return files;
@@ -665,10 +659,7 @@ export function buildXlsx(
     `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
     `<sheets>` +
     sheetMeta
-      .map(
-        (s) =>
-          `<sheet name="${escapeXml(s.name)}" sheetId="${s.sheetId}" r:id="${s.rId}"/>`,
-      )
+      .map((s) => `<sheet name="${escapeXml(s.name)}" sheetId="${s.sheetId}" r:id="${s.rId}"/>`)
       .join('') +
     `</sheets>` +
     `</workbook>`;
@@ -703,9 +694,7 @@ export function buildXlsx(
   const sharedStringsXml =
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${stringRefs}" uniqueCount="${sharedStrings.length}">` +
-    sharedStrings
-      .map((str) => `<si><t xml:space="preserve">${escapeXml(str)}</t></si>`)
-      .join('') +
+    sharedStrings.map((str) => `<si><t xml:space="preserve">${escapeXml(str)}</t></si>`).join('') +
     `</sst>`;
 
   return buildZip([
@@ -751,7 +740,10 @@ function resolveWorkbookTarget(target: string): string {
 
 function extractTextRuns(xmlFragment: string): string {
   // Remove phonetic hints <rPh>...</rPh> so Japanese/phonetic ruby text isn't appended.
-  const withoutPhonetic = xmlFragment.replace(/<(?:[A-Za-z_][\w.-]*:)?rPh\b[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?rPh>/g, '');
+  const withoutPhonetic = xmlFragment.replace(
+    /<(?:[A-Za-z_][\w.-]*:)?rPh\b[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?rPh>/g,
+    '',
+  );
   const parts: string[] = [];
   const tRegex = /<(?:[A-Za-z_][\w.-]*:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?t>/g;
   let match: RegExpExecArray | null;
@@ -798,9 +790,10 @@ function parseDateStyleIndices(stylesXml: string | undefined): Set<number> {
     }
   }
 
-  const cellXfsMatch = /<(?:[A-Za-z_][\w.-]*:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?cellXfs>/.exec(
-    stylesXml,
-  );
+  const cellXfsMatch =
+    /<(?:[A-Za-z_][\w.-]*:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?cellXfs>/.exec(
+      stylesXml,
+    );
   if (!cellXfsMatch) return dateStyleIndices;
 
   const xfRe = /<(?:[A-Za-z_][\w.-]*:)?xf\b([^>]*)(?:\/>|>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?xf>)/g;
@@ -874,16 +867,15 @@ function parseWorksheetXml(
         value = extractTextRuns(isMatch ? isMatch[1]! : body);
       } else {
         const vMatch =
-          /<(?:[A-Za-z_][\w.-]*:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?v>/.exec(
-            body,
-          );
+          /<(?:[A-Za-z_][\w.-]*:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?v>/.exec(body);
         const rawVal = vMatch ? unescapeXml(vMatch[1]!) : '';
 
         if (cellType === 's') {
           const idx = Number.parseInt(rawVal, 10);
           value = Number.isInteger(idx) && idx >= 0 ? (sharedStrings[idx] ?? '') : '';
         } else if (cellType === 'b') {
-          value = rawVal === '1' || rawVal.toLowerCase() === 'true' ? 'TRUE' : rawVal ? 'FALSE' : '';
+          value =
+            rawVal === '1' || rawVal.toLowerCase() === 'true' ? 'TRUE' : rawVal ? 'FALSE' : '';
         } else if (cellType === 'str' || cellType === 'e') {
           value = rawVal;
         } else if (rawVal !== '') {
@@ -992,12 +984,7 @@ export function parseXlsx(bytes: Uint8Array, options?: ParseXlsxOptions): Parsed
     }
     sheets.push({
       name: 'Sheet1',
-      rows: parseWorksheetXml(
-        decodeUtf8(fallbackSheet),
-        sharedStrings,
-        dateStyleIndices,
-        date1904,
-      ),
+      rows: parseWorksheetXml(decodeUtf8(fallbackSheet), sharedStrings, dateStyleIndices, date1904),
     });
   }
 

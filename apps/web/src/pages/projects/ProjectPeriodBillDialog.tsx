@@ -208,12 +208,7 @@ export function ProjectPeriodBillDialog({
   );
 
   const fetchPreview = useCallback(
-    async (
-      fromIso: string,
-      toIso: string,
-      prior: boolean,
-      autoSelectReceiptId?: string,
-    ) => {
+    async (fromIso: string, toIso: string, prior: boolean, autoSelectReceiptId?: string) => {
       if (!fromIso || !toIso || toIso < fromIso) return;
       setLoadingPreview(true);
       setLoadError(null);
@@ -377,7 +372,12 @@ export function ProjectPeriodBillDialog({
   const calcById = useMemo(() => {
     const map = new Map<
       string,
-      { action: 'bill' | 'defer'; profitRateBp: number; profitPaise: number; billedAmountPaise: number }
+      {
+        action: 'bill' | 'defer';
+        profitRateBp: number;
+        profitPaise: number;
+        billedAmountPaise: number;
+      }
     >();
     for (const item of calculation.billedItems) {
       map.set(item.candidate.id, item);
@@ -440,9 +440,7 @@ export function ProjectPeriodBillDialog({
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <DialogTitle id="period-bill-dialog-title">
           <Stack spacing={0.25}>
-            <span>
-              Generate project period bill — {project.name}
-            </span>
+            <span>Generate project period bill — {project.name}</span>
             <Typography variant="caption" color="text.secondary">
               {preview?.nextBillNo ? `Bill No. ${preview.nextBillNo}` : 'Next Bill'} · Place:{' '}
               {preview?.projectLocation || project.location || '—'}
@@ -466,10 +464,18 @@ export function ProjectPeriodBillDialog({
                     1. Billing period &amp; invoice details
                   </Typography>
                   <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-                    <Button size="small" variant="outlined" onClick={() => applyPreset('this_month')}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => applyPreset('this_month')}
+                    >
                       This month
                     </Button>
-                    <Button size="small" variant="outlined" onClick={() => applyPreset('last_month')}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      onClick={() => applyPreset('last_month')}
+                    >
                       Last month
                     </Button>
                     <Button size="small" variant="outlined" onClick={() => applyPreset('last_15')}>
@@ -653,7 +659,12 @@ export function ProjectPeriodBillDialog({
                     </strong>
                   </Typography>
                 </Box>
-                <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  useFlexGap
+                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                >
                   <ToggleButtonGroup
                     size="small"
                     exclusive
@@ -670,7 +681,10 @@ export function ProjectPeriodBillDialog({
                       if (next === 'per_entry') {
                         setProfitMode('per_entry');
                       } else if (next === 'total_fixed') {
-                        if (totalProfitAmountText.trim() === '' && calculation.totalProfitPaise > 0) {
+                        if (
+                          totalProfitAmountText.trim() === '' &&
+                          calculation.totalProfitPaise > 0
+                        ) {
                           setTotalProfitAmountText(paiseToInput(calculation.totalProfitPaise));
                         }
                         setProfitMode('total');
@@ -687,14 +701,22 @@ export function ProjectPeriodBillDialog({
                   </ToggleButtonGroup>
 
                   {profitMode === 'total' && totalProfitType === 'fixed' ? (
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                    >
                       <TextField
                         size="small"
                         label="Profit amount (₹)"
                         value={totalProfitAmountText}
                         onChange={(e) => setTotalProfitAmountText(e.target.value)}
                         slotProps={{
-                          htmlInput: { inputMode: 'decimal', style: { textAlign: 'right', width: 110 } },
+                          htmlInput: {
+                            inputMode: 'decimal',
+                            style: { textAlign: 'right', width: 110 },
+                          },
                         }}
                         error={Boolean(errors.totalProfitAmountPaise)}
                         helperText={errors.totalProfitAmountPaise}
@@ -733,14 +755,22 @@ export function ProjectPeriodBillDialog({
                       </Button>
                     </Stack>
                   ) : profitMode === 'total' ? (
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                    >
                       <TextField
                         size="small"
                         label="Total profit (%)"
                         value={totalProfitText}
                         onChange={(e) => setTotalProfitText(e.target.value)}
                         slotProps={{
-                          htmlInput: { inputMode: 'decimal', style: { textAlign: 'right', width: 90 } },
+                          htmlInput: {
+                            inputMode: 'decimal',
+                            style: { textAlign: 'right', width: 90 },
+                          },
                         }}
                         error={Boolean(errors.totalProfitRateBp)}
                         helperText={errors.totalProfitRateBp}
@@ -775,14 +805,22 @@ export function ProjectPeriodBillDialog({
                       </Button>
                     </Stack>
                   ) : (
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                    >
                       <TextField
                         size="small"
                         label="Apply % to all entries"
                         value={bulkProfitText}
                         onChange={(e) => setBulkProfitText(e.target.value)}
                         slotProps={{
-                          htmlInput: { inputMode: 'decimal', style: { textAlign: 'right', width: 80 } },
+                          htmlInput: {
+                            inputMode: 'decimal',
+                            style: { textAlign: 'right', width: 80 },
+                          },
                         }}
                       />
                       <Button size="small" variant="outlined" onClick={applyBulkProfit}>
@@ -816,7 +854,12 @@ export function ProjectPeriodBillDialog({
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1}
-                sx={{ px: 2, py: 1.5, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                sx={{
+                  px: 2,
+                  py: 1.5,
+                  justifyContent: 'space-between',
+                  alignItems: { sm: 'center' },
+                }}
               >
                 <Box>
                   <Typography variant="subtitle1" fontWeight={600}>
@@ -938,8 +981,16 @@ export function ProjectPeriodBillDialog({
                                         key={pct}
                                         size="small"
                                         label={`${pct}%`}
-                                        variant={(profitTextById[item.id] ?? '0').trim() === pct ? 'filled' : 'outlined'}
-                                        color={(profitTextById[item.id] ?? '0').trim() === pct ? 'primary' : 'default'}
+                                        variant={
+                                          (profitTextById[item.id] ?? '0').trim() === pct
+                                            ? 'filled'
+                                            : 'outlined'
+                                        }
+                                        color={
+                                          (profitTextById[item.id] ?? '0').trim() === pct
+                                            ? 'primary'
+                                            : 'default'
+                                        }
                                         onClick={() =>
                                           setProfitTextById((prev) => ({
                                             ...prev,
@@ -1018,7 +1069,12 @@ export function ProjectPeriodBillDialog({
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1.5}
-                sx={{ px: 2, py: 1.5, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+                sx={{
+                  px: 2,
+                  py: 1.5,
+                  justifyContent: 'space-between',
+                  alignItems: { sm: 'center' },
+                }}
               >
                 <Box>
                   <Typography variant="subtitle1" fontWeight={600}>
@@ -1062,8 +1118,8 @@ export function ProjectPeriodBillDialog({
                       <TableRow>
                         <TableCell colSpan={6}>
                           <Typography variant="body2" color="text.secondary">
-                            No unallocated client payments found. Use &quot;Record client payment&quot;
-                            if the client paid an advance during this period.
+                            No unallocated client payments found. Use &quot;Record client
+                            payment&quot; if the client paid an advance during this period.
                           </Typography>
                         </TableCell>
                       </TableRow>
@@ -1090,7 +1146,12 @@ export function ProjectPeriodBillDialog({
                               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                                 <span>{formatIsoDate(pay.receiptDate)}</span>
                                 {pay.inPeriod && (
-                                  <Chip size="small" color="info" variant="outlined" label="In period" />
+                                  <Chip
+                                    size="small"
+                                    color="info"
+                                    variant="outlined"
+                                    label="In period"
+                                  />
                                 )}
                               </Stack>
                             </TableCell>
@@ -1215,7 +1276,8 @@ export function ProjectPeriodBillDialog({
                   </Grid>
                   <Grid size={{ xs: 12, sm: 6, md: 4, lg: 2 }}>
                     <Typography variant="caption" color="text.secondary" component="p">
-                      Closing / Next month opening ({closingBalanceLabel(calculation.closingBalancePaise)})
+                      Closing / Next month opening (
+                      {closingBalanceLabel(calculation.closingBalancePaise)})
                     </Typography>
                     <Typography
                       variant="h6"
@@ -1295,7 +1357,8 @@ export function ProjectPeriodBillDialog({
                                 sx={{
                                   fontVariantNumeric: 'tabular-nums',
                                   fontWeight: 600,
-                                  color: row.runningBalancePaise < 0 ? 'success.main' : 'text.primary',
+                                  color:
+                                    row.runningBalancePaise < 0 ? 'success.main' : 'text.primary',
                                 }}
                               >
                                 {formatPaise(row.runningBalancePaise)}
@@ -1310,7 +1373,11 @@ export function ProjectPeriodBillDialog({
                             </TableCell>
                             <TableCell
                               align="right"
-                              sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                              sx={{
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: 700,
+                                color: 'text.primary',
+                              }}
                             >
                               {formatPaise(
                                 Math.max(0, calculation.openingBalancePaise) +
@@ -1320,7 +1387,11 @@ export function ProjectPeriodBillDialog({
                             </TableCell>
                             <TableCell
                               align="right"
-                              sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                              sx={{
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: 700,
+                                color: 'text.primary',
+                              }}
                             >
                               {formatPaise(
                                 Math.max(0, -calculation.openingBalancePaise) +
@@ -1329,7 +1400,11 @@ export function ProjectPeriodBillDialog({
                             </TableCell>
                             <TableCell
                               align="right"
-                              sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                              sx={{
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: 700,
+                                color: 'text.primary',
+                              }}
                             >
                               {formatPaise(calculation.closingBalancePaise)}
                             </TableCell>
@@ -1338,15 +1413,26 @@ export function ProjectPeriodBillDialog({
                             <TableCell colSpan={7} align="right">
                               Total this month bill
                             </TableCell>
-                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                            <TableCell
+                              align="right"
+                              sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                            >
                               {formatPaise(calculation.baseBilledPaise)}
                             </TableCell>
                           </TableRow>
                           <TableRow>
                             <TableCell colSpan={7} align="right">
-                              + {formatPeriodProfitLabel(profitMode, calculation.totalProfitType, calculation.effectiveProfitRateBp)}
+                              +{' '}
+                              {formatPeriodProfitLabel(
+                                profitMode,
+                                calculation.totalProfitType,
+                                calculation.effectiveProfitRateBp,
+                              )}
                             </TableCell>
-                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                            <TableCell
+                              align="right"
+                              sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                            >
                               {formatPaise(calculation.totalProfitPaise)}
                             </TableCell>
                           </TableRow>
@@ -1355,17 +1441,28 @@ export function ProjectPeriodBillDialog({
                             <TableCell colSpan={7} align="right">
                               ± Opening balance (prev closing)
                             </TableCell>
-                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                            <TableCell
+                              align="right"
+                              sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                            >
                               {formatPaise(calculation.openingBalancePaise)}
                             </TableCell>
                           </TableRow>
                           <TableRow>
-                            <TableCell colSpan={7} align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                            <TableCell
+                              colSpan={7}
+                              align="right"
+                              sx={{ fontWeight: 700, color: 'text.primary' }}
+                            >
                               = Total amount (Total this month bill + Profit ± Opening balance)
                             </TableCell>
                             <TableCell
                               align="right"
-                              sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                              sx={{
+                                fontVariantNumeric: 'tabular-nums',
+                                fontWeight: 700,
+                                color: 'text.primary',
+                              }}
                             >
                               {formatPaise(calculation.totalAmountWithOpeningPaise)}
                             </TableCell>
@@ -1374,15 +1471,23 @@ export function ProjectPeriodBillDialog({
                             <TableCell colSpan={7} align="right">
                               − Received amount
                             </TableCell>
-                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                            <TableCell
+                              align="right"
+                              sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                            >
                               {calculation.clientPaymentsPaise > 0
                                 ? `-${formatPaise(calculation.clientPaymentsPaise)}`
                                 : formatPaise(0)}
                             </TableCell>
                           </TableRow>
                           <TableRow>
-                            <TableCell colSpan={7} align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                              = Closing balance / Next month opening balance ({closingBalanceLabel(calculation.closingBalancePaise)})
+                            <TableCell
+                              colSpan={7}
+                              align="right"
+                              sx={{ fontWeight: 700, color: 'text.primary' }}
+                            >
+                              = Closing balance / Next month opening balance (
+                              {closingBalanceLabel(calculation.closingBalancePaise)})
                             </TableCell>
                             <TableCell
                               align="right"
@@ -1392,7 +1497,8 @@ export function ProjectPeriodBillDialog({
                                 color:
                                   closingBalanceKind(calculation.closingBalancePaise) === 'negative'
                                     ? 'success.main'
-                                    : closingBalanceKind(calculation.closingBalancePaise) === 'positive'
+                                    : closingBalanceKind(calculation.closingBalancePaise) ===
+                                        'positive'
                                       ? 'primary.main'
                                       : 'text.primary',
                               }}
@@ -1440,7 +1546,9 @@ export function ProjectPeriodBillDialog({
                             <TableCell>{att.contractorName}</TableCell>
                             <TableCell>{att.quantityLabel}</TableCell>
                             <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                              {att.hoursCenti > 0 ? formatQuantityCompact(att.hoursCenti * 10) : '—'}
+                              {att.hoursCenti > 0
+                                ? formatQuantityCompact(att.hoursCenti * 10)
+                                : '—'}
                             </TableCell>
                             <TableCell>{att.notes || '—'}</TableCell>
                           </TableRow>
@@ -1640,9 +1748,7 @@ function RecordClientPaymentDialog({
               onChange={(_, val) => setReceivable(val)}
               getOptionLabel={(l) => l.name}
               isOptionEqualToValue={(a, b) => a.id === b.id}
-              renderInput={(params) => (
-                <TextField {...params} label="Customer receivable ledger" />
-              )}
+              renderInput={(params) => <TextField {...params} label="Customer receivable ledger" />}
             />
             <TextField
               size="small"

@@ -22,7 +22,8 @@ describe('backfillCashExpenseAndClaimPartyLines', () => {
       execute: vi.fn(async (query: SQL) => {
         const text = pgDialect.sqlToQuery(query).sql;
         executedSql.push(text);
-        if (text.includes('from office_expenses')) return { rows: [{ id: 'vl-1' }, { id: 'vl-2' }] };
+        if (text.includes('from office_expenses'))
+          return { rows: [{ id: 'vl-1' }, { id: 'vl-2' }] };
         if (text.includes('from expense_claims')) return { rows: [{ id: 'vl-3' }] };
         return { rows: [] };
       }),
@@ -44,7 +45,9 @@ describe('backfillCashExpenseAndClaimPartyLines', () => {
       claimLinesUpdated: 2,
     });
     expect(withCompanyMock).toHaveBeenCalledTimes(2);
-    expect(executedSql.filter((s) => s.includes('app.allow_posted_voucher_mutation'))).toHaveLength(2);
+    expect(executedSql.filter((s) => s.includes('app.allow_posted_voucher_mutation'))).toHaveLength(
+      2,
+    );
     expect(executedSql.filter((s) => s.includes('from office_expenses'))).toHaveLength(2);
     expect(executedSql.filter((s) => s.includes('from expense_claims'))).toHaveLength(2);
     expect(logger.info).toHaveBeenCalledTimes(1);

@@ -253,13 +253,9 @@ function parseBill(body: unknown): { input: BillInput; allowDuplicate: boolean }
     ...(data.supplierGstin !== undefined
       ? { supplierGstin: normalizeGstin(data.supplierGstin) }
       : {}),
-    ...(data.placeOfSupply !== undefined
-      ? { placeOfSupply: data.placeOfSupply.trim() }
-      : {}),
+    ...(data.placeOfSupply !== undefined ? { placeOfSupply: data.placeOfSupply.trim() } : {}),
     inputTaxEligible,
-    inputTaxIneligibleReason: inputTaxEligible
-      ? ''
-      : (data.inputTaxIneligibleReason ?? '').trim(),
+    inputTaxIneligibleReason: inputTaxEligible ? '' : (data.inputTaxIneligibleReason ?? '').trim(),
     deductions: data.deductions
       ? { ...data.deductions, otherDeductionNote: data.deductions.otherDeductionNote.trim() }
       : { ...NO_DEDUCTIONS },
@@ -967,9 +963,7 @@ const auditView = (
   invoiceDate: bill.invoiceDate,
   dueDate: bill.dueDate,
   supplierGstin: bill.supplierGstin || null,
-  placeOfSupply: bill.placeOfSupply
-    ? (stateName(bill.placeOfSupply) ?? bill.placeOfSupply)
-    : null,
+  placeOfSupply: bill.placeOfSupply ? (stateName(bill.placeOfSupply) ?? bill.placeOfSupply) : null,
   inputTaxEligible: bill.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC',
   inputTaxIneligibleReason: bill.inputTaxIneligibleReason || null,
   narration: bill.narration,
@@ -1074,7 +1068,8 @@ export async function postBillInTx(
     type: 'journal',
     status: 'draft',
     voucherDate: bill.invoiceDate,
-    narration: options?.voucherNarration ?? `Bill ${bill.supplierInvoiceNumber} from ${bill.partyName}`,
+    narration:
+      options?.voucherNarration ?? `Bill ${bill.supplierInvoiceNumber} from ${bill.partyName}`,
     createdBy: actor.id,
   });
   await insertLines(tx, companyId, voucherId, billPostingLines(bill, accounts));
@@ -1219,11 +1214,7 @@ async function assertBillHasNoSettlementsInTx(
       .from(paymentAllocations)
       .where(eq(paymentAllocations.billId, billId))
       .limit(1),
-    tx
-      .select({ id: debitNotes.id })
-      .from(debitNotes)
-      .where(eq(debitNotes.billId, billId))
-      .limit(1),
+    tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, billId)).limit(1),
     tx
       .select({ id: partyNettings.id })
       .from(partyNettings)
@@ -1266,10 +1257,15 @@ async function resolveExistingBillPostingAccountsInTx(
 
   let payableLedgerId =
     existingLines.find(
-      (l) => l.partyId === current.partyId && l.nature === 'liability' && l.creditPaise > 0 && l.ledgerId !== current.retentionLedgerId,
+      (l) =>
+        l.partyId === current.partyId &&
+        l.nature === 'liability' &&
+        l.creditPaise > 0 &&
+        l.ledgerId !== current.retentionLedgerId,
     )?.ledgerId ??
     existingLines.find(
-      (l) => l.nature === 'liability' && l.creditPaise > 0 && l.ledgerId !== current.retentionLedgerId,
+      (l) =>
+        l.nature === 'liability' && l.creditPaise > 0 && l.ledgerId !== current.retentionLedgerId,
     )?.ledgerId ??
     null;
   if (!payableLedgerId) {
@@ -1288,7 +1284,9 @@ async function resolveExistingBillPostingAccountsInTx(
       const [gst] = await tx
         .select({ id: ledgers.id })
         .from(ledgers)
-        .where(sql`lower(${ledgers.name}) like '%input%gst%' or lower(${ledgers.name}) like '%gst%'`)
+        .where(
+          sql`lower(${ledgers.name}) like '%input%gst%' or lower(${ledgers.name}) like '%gst%'`,
+        )
         .limit(1);
       taxLedgerId = gst?.id ?? null;
     }
@@ -1299,9 +1297,7 @@ async function resolveExistingBillPostingAccountsInTx(
     tdsLedgerId =
       existingLines.find(
         (l) =>
-          l.nature === 'liability' &&
-          l.creditPaise > 0 &&
-          l.name.toLowerCase().includes('tds'),
+          l.nature === 'liability' && l.creditPaise > 0 && l.name.toLowerCase().includes('tds'),
       )?.ledgerId ?? null;
     if (!tdsLedgerId) {
       const [tds] = await tx
@@ -1331,9 +1327,7 @@ async function resolveExistingBillPostingAccountsInTx(
     advanceLedgerId =
       existingLines.find(
         (l) =>
-          l.nature === 'asset' &&
-          l.creditPaise > 0 &&
-          l.name.toLowerCase().includes('advance'),
+          l.nature === 'asset' && l.creditPaise > 0 && l.name.toLowerCase().includes('advance'),
       )?.ledgerId ?? null;
     if (!advanceLedgerId) {
       const [adv] = await tx
@@ -1489,10 +1483,7 @@ export async function updateBillInTx(
   let updated = (await loadBill(tx, current.id))!;
 
   if (current.status === 'posted' && current.voucherId) {
-    const [voucher] = await tx
-      .select()
-      .from(vouchers)
-      .where(eq(vouchers.id, current.voucherId));
+    const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, current.voucherId));
     if (voucher) {
       await validatePeriodAndYearForPosting(
         tx,
@@ -1527,10 +1518,7 @@ export async function updateBillInTx(
           .set({ retentionLedgerId: postingAccounts.retentionLedgerId })
           .where(eq(bills.id, current.id));
       } else if ((updated.deductions?.retentionPaise ?? 0) === 0 && current.retentionLedgerId) {
-        await tx
-          .update(bills)
-          .set({ retentionLedgerId: null })
-          .where(eq(bills.id, current.id));
+        await tx.update(bills).set({ retentionLedgerId: null }).where(eq(bills.id, current.id));
       }
       updated = (await loadBill(tx, current.id))!;
     }
@@ -2127,7 +2115,9 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     async (request, reply) => {
       const { billId, debitNoteId } = request.params as { billId: string; debitNoteId: string };
       if (!z.uuid().safeParse(billId).success || !z.uuid().safeParse(debitNoteId).success) {
-        return reply.code(404).send({ code: 'NOT_FOUND', message: 'Debit note not found.' } satisfies ApiErrorBody);
+        return reply
+          .code(404)
+          .send({ code: 'NOT_FOUND', message: 'Debit note not found.' } satisfies ApiErrorBody);
       }
       const companyId = request.company!.id;
       const actor = request.auth!.user;
@@ -2135,7 +2125,12 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
         const result = await withCompany(db, companyId, (tx) =>
           deleteDebitNoteInTx(tx, companyId, debitNoteId, actor, billId),
         );
-        return result ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Debit note not found.' } satisfies ApiErrorBody);
+        return (
+          result ??
+          reply
+            .code(404)
+            .send({ code: 'NOT_FOUND', message: 'Debit note not found.' } satisfies ApiErrorBody)
+        );
       } catch (error) {
         return fail(reply, error);
       }
@@ -2148,7 +2143,10 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
     async (request, reply) => {
       const { billId, releaseId } = request.params as { billId: string; releaseId: string };
       if (!z.uuid().safeParse(billId).success || !z.uuid().safeParse(releaseId).success) {
-        return reply.code(404).send({ code: 'NOT_FOUND', message: 'Retention release not found.' } satisfies ApiErrorBody);
+        return reply.code(404).send({
+          code: 'NOT_FOUND',
+          message: 'Retention release not found.',
+        } satisfies ApiErrorBody);
       }
       const companyId = request.company!.id;
       const actor = request.auth!.user;
@@ -2156,7 +2154,13 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
         const result = await withCompany(db, companyId, (tx) =>
           deletePayableRetentionReleaseInTx(tx, companyId, releaseId, actor, billId),
         );
-        return result ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Retention release not found.' } satisfies ApiErrorBody);
+        return (
+          result ??
+          reply.code(404).send({
+            code: 'NOT_FOUND',
+            message: 'Retention release not found.',
+          } satisfies ApiErrorBody)
+        );
       } catch (error) {
         return fail(reply, error);
       }

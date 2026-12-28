@@ -12,6 +12,7 @@ export default tseslint.config(
       'apps/desktop/renderer/**',
       'playwright-report/**',
       'test-results/**',
+      'engineering-framework/**',
     ],
   },
   js.configs.recommended,

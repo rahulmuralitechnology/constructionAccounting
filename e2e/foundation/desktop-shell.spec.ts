@@ -4,12 +4,7 @@ import { expect, test } from '../fixtures';
 import { createCompanyViaApi } from '../support/companies';
 import { createUser, DEPLOY_URL } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
-import {
-  openCompanyCard,
-  openHome,
-  openSideNavItem,
-  signInUi as signIn,
-} from '../support/ui';
+import { openCompanyCard, openHome, openSideNavItem, signInUi as signIn } from '../support/ui';
 
 /** Nothing listens on the discard port, so connections are refused straight away. */
 const UNREACHABLE = 'https://127.0.0.1:9';

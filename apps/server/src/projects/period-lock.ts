@@ -28,7 +28,11 @@ import { recordAudit } from '../audit/audit';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const requestUnlockBodySchema = z.object({
-  reason: z.string().trim().min(5, 'Enter at least 5 characters explaining why this bill needs editing.').max(500, 'Keep the reason under 500 characters.'),
+  reason: z
+    .string()
+    .trim()
+    .min(5, 'Enter at least 5 characters explaining why this bill needs editing.')
+    .max(500, 'Keep the reason under 500 characters.'),
 });
 
 const decisionNoteBodySchema = z.object({
@@ -69,7 +73,9 @@ export async function findPeriodBillLockForInvoiceIdsInTx(
   tx: Transaction,
   invoiceIds: readonly (string | null | undefined)[],
 ): Promise<LinkedPeriodBillLock | null> {
-  const uniqueIds = [...new Set(invoiceIds.filter((id): id is string => Boolean(id) && UUID_RE.test(id!)))];
+  const uniqueIds = [
+    ...new Set(invoiceIds.filter((id): id is string => Boolean(id) && UUID_RE.test(id!))),
+  ];
   if (uniqueIds.length === 0) return null;
   const rows = await tx
     .select({
@@ -226,10 +232,7 @@ export async function findVoucherPeriodLockInTx(
       .select({ invoiceId: retentionReleases.invoiceId })
       .from(retentionReleases)
       .where(eq(retentionReleases.voucherId, voucherId)),
-    tx
-      .select({ id: bills.id })
-      .from(bills)
-      .where(eq(bills.voucherId, voucherId)),
+    tx.select({ id: bills.id }).from(bills).where(eq(bills.voucherId, voucherId)),
     tx
       .select({ billId: debitNotes.billId })
       .from(debitNotes)
@@ -241,7 +244,9 @@ export async function findVoucherPeriodLockInTx(
     tx
       .select({ billedInvoiceId: officeExpenses.billedInvoiceId })
       .from(officeExpenses)
-      .where(and(eq(officeExpenses.voucherId, voucherId), isNotNull(officeExpenses.billedInvoiceId))),
+      .where(
+        and(eq(officeExpenses.voucherId, voucherId), isNotNull(officeExpenses.billedInvoiceId)),
+      ),
     tx
       .select({ billedInvoiceId: expenseClaims.billedInvoiceId })
       .from(expenseClaims)
@@ -249,7 +254,9 @@ export async function findVoucherPeriodLockInTx(
     tx
       .select({ billedInvoiceId: pettyCashEntries.billedInvoiceId })
       .from(pettyCashEntries)
-      .where(and(eq(pettyCashEntries.voucherId, voucherId), isNotNull(pettyCashEntries.billedInvoiceId))),
+      .where(
+        and(eq(pettyCashEntries.voucherId, voucherId), isNotNull(pettyCashEntries.billedInvoiceId)),
+      ),
     tx
       .select({ id: customerReceipts.id })
       .from(customerReceipts)
@@ -283,7 +290,9 @@ export async function findVoucherPeriodLockInTx(
     const linkedBillLineInvoices = await tx
       .select({ billedInvoiceId: billLines.billedInvoiceId })
       .from(billLines)
-      .where(and(inArray(billLines.billId, candidateBillIds), isNotNull(billLines.billedInvoiceId)));
+      .where(
+        and(inArray(billLines.billId, candidateBillIds), isNotNull(billLines.billedInvoiceId)),
+      );
     for (const row of linkedBillLineInvoices) {
       if (row.billedInvoiceId) candidateInvoiceIds.push(row.billedInvoiceId);
     }

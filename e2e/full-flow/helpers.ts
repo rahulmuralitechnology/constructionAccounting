@@ -101,7 +101,12 @@ export async function expectDeleteBlocked(
 }
 
 export async function expectOkJson<T>(
-  promise: Promise<{ ok(): boolean; status(): number; text(): Promise<string>; json(): Promise<unknown> }>,
+  promise: Promise<{
+    ok(): boolean;
+    status(): number;
+    text(): Promise<string>;
+    json(): Promise<unknown>;
+  }>,
   label = 'API request',
 ): Promise<T> {
   const res = await promise;
@@ -191,11 +196,7 @@ export async function seedFullWorkspace(
 
   const tag = label.replace(/[^a-zA-Z0-9]/g, '');
 
-  const createParty = async (
-    type: Party['type'],
-    name: string,
-    extra: Partial<Party> = {},
-  ) => {
+  const createParty = async (type: Party['type'], name: string, extra: Partial<Party> = {}) => {
     const res = await ownerApi.post(`/api/c/${company.id}/parties`, {
       data: {
         ...EMPTY_PARTY,

@@ -62,7 +62,8 @@ export interface LedgerData {
   statement: LedgerStatement;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function Detail({ label, children }: { label: string; children: string }) {
   return (
@@ -106,7 +107,12 @@ export function LedgerPage() {
               {ledger.name}
             </Typography>
             {canEdit && (
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', flexShrink: 0 }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ flexWrap: 'wrap', flexShrink: 0 }}
+              >
                 <Button
                   variant="outlined"
                   startIcon={<EditIcon />}

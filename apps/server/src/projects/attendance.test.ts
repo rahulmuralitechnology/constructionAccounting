@@ -329,14 +329,9 @@ describe('toggleAttendanceBillableInTx', () => {
       parties: [{ id: CLIENT_ID, type: 'customer', active: true }],
     });
 
-    await toggleAttendanceBillableInTx(
-      state.tx,
-      { id: COMPANY_ID },
-      ACTOR,
-      PROJECT,
-      ATT_1_ID,
-      { isBillable: true },
-    );
+    await toggleAttendanceBillableInTx(state.tx, { id: COMPANY_ID }, ACTOR, PROJECT, ATT_1_ID, {
+      isBillable: true,
+    });
 
     expect(state.attendanceRows[0]!.isBillable).toBe(true);
     expect(state.billLineRows[0]).toMatchObject({
@@ -344,14 +339,9 @@ describe('toggleAttendanceBillableInTx', () => {
       clientId: CLIENT_ID,
     });
 
-    await toggleAttendanceBillableInTx(
-      state.tx,
-      { id: COMPANY_ID },
-      ACTOR,
-      PROJECT,
-      ATT_1_ID,
-      { isBillable: false },
-    );
+    await toggleAttendanceBillableInTx(state.tx, { id: COMPANY_ID }, ACTOR, PROJECT, ATT_1_ID, {
+      isBillable: false,
+    });
 
     expect(state.attendanceRows[0]!.isBillable).toBe(false);
     expect(state.billLineRows[0]).toMatchObject({
@@ -423,14 +413,9 @@ describe('toggleAttendanceBillableInTx', () => {
       parties: [{ id: CLIENT_ID, type: 'customer', active: true }],
     });
 
-    await toggleAttendanceBillableInTx(
-      state.tx,
-      { id: COMPANY_ID },
-      ACTOR,
-      PROJECT,
-      ATT_1_ID,
-      { isBillable: true },
-    );
+    await toggleAttendanceBillableInTx(state.tx, { id: COMPANY_ID }, ACTOR, PROJECT, ATT_1_ID, {
+      isBillable: true,
+    });
 
     expect(state.attendanceRows[0]!.billedBillLineId).toBe(LINE_1_ID);
     expect(state.billLineRows[0]).toMatchObject({
@@ -443,14 +428,9 @@ describe('toggleAttendanceBillableInTx', () => {
     });
 
     // Toggling ATT_1_ID back to false should keep LINE_1_ID billable because ATT_2_ID is still billable.
-    await toggleAttendanceBillableInTx(
-      state.tx,
-      { id: COMPANY_ID },
-      ACTOR,
-      PROJECT,
-      ATT_1_ID,
-      { isBillable: false },
-    );
+    await toggleAttendanceBillableInTx(state.tx, { id: COMPANY_ID }, ACTOR, PROJECT, ATT_1_ID, {
+      isBillable: false,
+    });
 
     expect(state.attendanceRows[0]!.isBillable).toBe(false);
     expect(state.billLineRows[0]).toMatchObject({
@@ -553,17 +533,18 @@ describe('toggleAttendanceBillableInTx', () => {
       parties: [{ id: CLIENT_ID, type: 'customer', active: true }],
     });
 
-    await toggleAttendanceBillableInTx(
-      state.tx,
-      { id: COMPANY_ID },
-      ACTOR,
-      PROJECT,
-      ATT_1_ID,
-      { isBillable: true },
-    );
+    await toggleAttendanceBillableInTx(state.tx, { id: COMPANY_ID }, ACTOR, PROJECT, ATT_1_ID, {
+      isBillable: true,
+    });
 
-    expect(state.billLineRows[0]).toMatchObject({ billableStatus: 'billable', clientId: CLIENT_ID });
-    expect(state.billLineRows[1]).toMatchObject({ billableStatus: 'billable', clientId: CLIENT_ID });
+    expect(state.billLineRows[0]).toMatchObject({
+      billableStatus: 'billable',
+      clientId: CLIENT_ID,
+    });
+    expect(state.billLineRows[1]).toMatchObject({
+      billableStatus: 'billable',
+      clientId: CLIENT_ID,
+    });
 
     state.billLineRows[1]!.billedInvoiceId = INVOICE_ID;
     await expect(

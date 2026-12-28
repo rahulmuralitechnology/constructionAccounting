@@ -367,7 +367,12 @@ describe('resolveGuidedAccountSuggestions', () => {
     expect(supRes.defaultLedger?.name).toBe('Trade Payables');
     expect(supRes.recommended.map((l) => l.name)).toContain('Material Purchases');
 
-    const empPayable = makeLedger('l-emp-pay', 'Employee Reimbursements Payable', 'liability', 'grp-ap');
+    const empPayable = makeLedger(
+      'l-emp-pay',
+      'Employee Reimbursements Payable',
+      'liability',
+      'grp-ap',
+    );
     const empRes = resolveGuidedAccountSuggestions({
       voucherType: 'payment',
       party: { type: 'employee', name: 'Ramesh' },

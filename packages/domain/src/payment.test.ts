@@ -126,17 +126,11 @@ describe('validatePayment', () => {
   });
 
   it('rejects negative, invalid, or same-ledger additional advance amounts', () => {
+    expect(validatePayment(input({ advancePaise: -100 }), open).advancePaise).toBeDefined();
+    expect(validatePayment(input({ advancePaise: Number.NaN }), open).advancePaise).toBeDefined();
     expect(
-      validatePayment(input({ advancePaise: -100 }), open).advancePaise,
-    ).toBeDefined();
-    expect(
-      validatePayment(input({ advancePaise: Number.NaN }), open).advancePaise,
-    ).toBeDefined();
-    expect(
-      validatePayment(
-        input({ advancePaise: 100_000, advanceLedgerId: 'bank' }),
-        open,
-      ).advanceLedgerId,
+      validatePayment(input({ advancePaise: 100_000, advanceLedgerId: 'bank' }), open)
+        .advanceLedgerId,
     ).toBe('Choose an advance ledger separate from the cash or bank ledger.');
   });
 });

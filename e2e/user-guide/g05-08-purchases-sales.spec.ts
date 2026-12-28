@@ -108,11 +108,15 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
         },
       );
 
-      await guide.explainAndFill(page.getByRole('textbox', { name: /^Quantity for line 1/ }), '45', {
-        label: 'Quantity',
-        why: 'Cubic meters or units billed; multiplied by Rate to verify supplier math.',
-        narration: 'Enter quantity 45 cubic meters from the delivery challan.',
-      });
+      await guide.explainAndFill(
+        page.getByRole('textbox', { name: /^Quantity for line 1/ }),
+        '45',
+        {
+          label: 'Quantity',
+          why: 'Cubic meters or units billed; multiplied by Rate to verify supplier math.',
+          narration: 'Enter quantity 45 cubic meters from the delivery challan.',
+        },
+      );
 
       await guide.explainAndFill(page.getByRole('textbox', { name: /^Rate for line 1/ }), '5800', {
         label: 'Unit rate (₹)',
@@ -138,7 +142,8 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
           label: 'Project tag',
           valueDisplay: `${fx.project.code} — BKC Commercial Tower`,
           why: 'Charges this concrete cost directly to BKC Commercial Tower Budget vs Actual.',
-          narration: 'Tag Project BKC Commercial Tower so this expense updates live project margins.',
+          narration:
+            'Tag Project BKC Commercial Tower so this expense updates live project margins.',
         },
       );
 
@@ -162,12 +167,15 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
 
       await expect(page.getByRole('button', { name: 'Confirm (Post to accounts)' })).toBeVisible();
 
-      await guide.explainAndClick(page.getByRole('button', { name: 'Confirm (Post to accounts)' }), {
-        label: 'Confirm (Post to accounts)',
-        why: 'Posts the purchase voucher directly into Payables, Input GST, and TDS Payable.',
-        narration:
-          'Click Confirm (Post to accounts). Your supplier bill moves straight to Confirmed in the General Ledger.',
-      });
+      await guide.explainAndClick(
+        page.getByRole('button', { name: 'Confirm (Post to accounts)' }),
+        {
+          label: 'Confirm (Post to accounts)',
+          why: 'Posts the purchase voucher directly into Payables, Input GST, and TDS Payable.',
+          narration:
+            'Click Confirm (Post to accounts). Your supplier bill moves straight to Confirmed in the General Ledger.',
+        },
+      );
 
       await expect(page.getByLabel('Bill status')).toHaveText('Confirmed');
     } finally {
@@ -238,12 +246,16 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
         narration: 'Click Use recommended account to pick HDFC Current Account.',
       });
 
-      await guide.explainAndFill(page.getByLabel(`Pay against ${bill.supplierInvoiceNumber}`), '100000', {
-        label: 'Amount allocated to bill (₹)',
-        why: 'Supports partial or full settlement against the exact supplier invoice.',
-        narration:
-          'Enter one lakh rupees against this invoice—you can pay partially or click Pay all open bills in full.',
-      });
+      await guide.explainAndFill(
+        page.getByLabel(`Pay against ${bill.supplierInvoiceNumber}`),
+        '100000',
+        {
+          label: 'Amount allocated to bill (₹)',
+          why: 'Supports partial or full settlement against the exact supplier invoice.',
+          narration:
+            'Enter one lakh rupees against this invoice—you can pay partially or click Pay all open bills in full.',
+        },
+      );
 
       await guide.highlightRegion(page.getByRole('status', { name: 'Plain-English summary' }), {
         label: 'Plain-English Summary',
@@ -453,11 +465,15 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
         narration: 'Enter quantity 1 lot for this certified RA slab.',
       });
 
-      await guide.explainAndFill(page.getByRole('textbox', { name: /^Rate for line 1/ }), '1250000', {
-        label: 'Certified bill value (₹)',
-        why: 'Pre-GST base work value of twelve lakh fifty thousand rupees.',
-        narration: 'Enter twelve lakh fifty thousand rupees as the certified taxable value.',
-      });
+      await guide.explainAndFill(
+        page.getByRole('textbox', { name: /^Rate for line 1/ }),
+        '1250000',
+        {
+          label: 'Certified bill value (₹)',
+          why: 'Pre-GST base work value of twelve lakh fifty thousand rupees.',
+          narration: 'Enter twelve lakh fifty thousand rupees as the certified taxable value.',
+        },
+      );
 
       await guide.explainAndSelect(
         page.getByRole('combobox', { name: /^Tax code for line 1/ }),
@@ -487,11 +503,15 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
         narration: 'Enter 5 percent retention. Notice Retention calculates on the pre-GST amount.',
       });
 
-      await guide.fillDate(page.getByRole('group', { name: 'Retention release date' }), todayInIndia(), {
-        label: 'Retention release date',
-        why: 'Tracks when held-back retention becomes due back from the client.',
-        narration: 'Set the scheduled Retention release date for future follow-up.',
-      });
+      await guide.fillDate(
+        page.getByRole('group', { name: 'Retention release date' }),
+        todayInIndia(),
+        {
+          label: 'Retention release date',
+          why: 'Tracks when held-back retention becomes due back from the client.',
+          narration: 'Set the scheduled Retention release date for future follow-up.',
+        },
+      );
 
       await guide.section(
         'Step 4 · Save, Confirm & Issue Credit Note',
@@ -517,11 +537,14 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
       });
 
       const postDlg = page.getByRole('dialog');
-      await guide.explainAndClick(postDlg.getByRole('button', { name: 'Use recommended accounts' }), {
-        label: 'Use recommended accounts',
-        why: 'Fills Sundry Debtors, Retention Receivable, and Output GST automatically.',
-        narration: 'Use recommended accounts, then click Post.',
-      });
+      await guide.explainAndClick(
+        postDlg.getByRole('button', { name: 'Use recommended accounts' }),
+        {
+          label: 'Use recommended accounts',
+          why: 'Fills Sundry Debtors, Retention Receivable, and Output GST automatically.',
+          narration: 'Use recommended accounts, then click Post.',
+        },
+      );
       await guide.explainAndClick(postDlg.getByRole('button', { name: 'Post' }), {
         label: 'Post invoice voucher',
         why: 'Locks the RA invoice as Confirmed.',
@@ -652,7 +675,8 @@ test.describe('User Guides 05-08: Purchase Bills, Payments, Client Invoices, Rec
       await guide.explainAndClick(page.getByRole('button', { name: 'Use recommended accounts' }), {
         label: 'Use recommended accounts',
         why: 'Fills HDFC Current Account and Sundry Debtors automatically.',
-        narration: 'Click Use recommended accounts to select your receiving bank and receivable ledger.',
+        narration:
+          'Click Use recommended accounts to select your receiving bank and receivable ledger.',
       });
 
       await guide.explainAndClick(

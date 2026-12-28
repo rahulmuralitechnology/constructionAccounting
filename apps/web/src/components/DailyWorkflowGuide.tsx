@@ -123,11 +123,7 @@ export function DailyWorkflowGuide({
                 : 'Your 4-step Accountant routine: add contacts, record daily work, confirm entries, and settle payments.'}
             </Typography>
           </Box>
-          <IconButton
-            size="small"
-            aria-label="Dismiss daily workflow guide"
-            onClick={onDismiss}
-          >
+          <IconButton size="small" aria-label="Dismiss daily workflow guide" onClick={onDismiss}>
             <CloseIcon fontSize="small" />
           </IconButton>
         </Stack>
@@ -138,7 +134,12 @@ export function DailyWorkflowGuide({
               <Card variant="outlined" sx={{ height: '100%' }}>
                 <CardActionArea
                   onClick={item.onClick}
-                  sx={{ height: '100%', alignItems: 'flex-start', display: 'flex', flexDirection: 'column' }}
+                  sx={{
+                    height: '100%',
+                    alignItems: 'flex-start',
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}
                 >
                   <CardContent sx={{ width: '100%' }}>
                     <Stack spacing={0.75}>
@@ -146,7 +147,11 @@ export function DailyWorkflowGuide({
                         direction="row"
                         spacing={1}
                         useFlexGap
-                        sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+                        sx={{
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                        }}
                       >
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                           <Box
@@ -156,7 +161,9 @@ export function DailyWorkflowGuide({
                               height: 24,
                               borderRadius: '50%',
                               bgcolor: (theme) =>
-                                item.done ? theme.palette.pastel.mint : theme.palette.pastel.lavender,
+                                item.done
+                                  ? theme.palette.pastel.mint
+                                  : theme.palette.pastel.lavender,
                               color: item.done ? 'success.dark' : 'primary.dark',
                               border: 1,
                               borderColor: (theme) =>
@@ -180,7 +187,12 @@ export function DailyWorkflowGuide({
                         </Stack>
                         {item.done && <CheckCircleIcon color="success" fontSize="small" />}
                         {item.badge && (
-                          <Chip size="small" color="warning" variant="outlined" label={item.badge} />
+                          <Chip
+                            size="small"
+                            color="warning"
+                            variant="outlined"
+                            label={item.badge}
+                          />
                         )}
                       </Stack>
                       <Typography variant="caption" color="text.secondary">

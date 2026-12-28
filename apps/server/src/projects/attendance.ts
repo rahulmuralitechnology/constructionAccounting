@@ -56,10 +56,7 @@ import {
   validateLinesAndDimensionsForPosting,
   validatePeriodAndYearForPosting,
 } from '../vouchers/routes';
-import {
-  assertLinkedVoucherEditableInTx,
-  LinkedVoucherDeleteError,
-} from '../vouchers/reversals';
+import { assertLinkedVoucherEditableInTx, LinkedVoucherDeleteError } from '../vouchers/reversals';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -175,7 +172,9 @@ export async function createAttendanceInTx(
     activity: String(payload.activity ?? ''),
     workers: Number(payload.workers),
     hoursCenti:
-      payload.hoursCenti === undefined || payload.hoursCenti === null ? 0 : Number(payload.hoursCenti),
+      payload.hoursCenti === undefined || payload.hoursCenti === null
+        ? 0
+        : Number(payload.hoursCenti),
     otRatePaise:
       payload.otRatePaise === undefined || payload.otRatePaise === null
         ? 0
@@ -485,7 +484,9 @@ export async function updateAttendanceInTx(
       const siblingRows = await tx
         .select({ id: labourAttendance.id })
         .from(labourAttendance)
-        .where(and(eq(labourAttendance.billedBillId, parentBill.id), ne(labourAttendance.id, row.id)));
+        .where(
+          and(eq(labourAttendance.billedBillId, parentBill.id), ne(labourAttendance.id, row.id)),
+        );
       const isSingleRowBill = siblingRows.length === 0;
       const nextBillDate = isSingleRowBill ? input.workDate : parentBill.invoiceDate;
       const nextPartyId = isSingleRowBill ? contractor.id : parentBill.partyId;
@@ -528,10 +529,7 @@ export async function updateAttendanceInTx(
           const taxLedgerLine =
             newTax > 0
               ? existingVoucherLines.find(
-                  (l) =>
-                    l.debitPaise > 0 &&
-                    l.partyId === null &&
-                    !expLedgerIds.has(l.ledgerId),
+                  (l) => l.debitPaise > 0 && l.partyId === null && !expLedgerIds.has(l.ledgerId),
                 )
               : undefined;
           const expLines = remainingLines.map((l) => ({
@@ -563,7 +561,9 @@ export async function updateAttendanceInTx(
               partyId: nextPartyId,
             },
           ];
-          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
           await tx
             .update(vouchers)
             .set({
@@ -667,7 +667,11 @@ export async function deleteAttendanceInTx(
           .from(paymentAllocations)
           .where(eq(paymentAllocations.billId, parentBill.id))
           .limit(1),
-        tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, parentBill.id)).limit(1),
+        tx
+          .select({ id: debitNotes.id })
+          .from(debitNotes)
+          .where(eq(debitNotes.billId, parentBill.id))
+          .limit(1),
         tx
           .select({ id: partyNettings.id })
           .from(partyNettings)
@@ -724,7 +728,12 @@ export async function deleteAttendanceInTx(
         const newTotal = newSubtotal + newTax;
         await tx
           .update(bills)
-          .set({ subtotalPaise: newSubtotal, taxPaise: newTax, totalPaise: newTotal, updatedAt: new Date() })
+          .set({
+            subtotalPaise: newSubtotal,
+            taxPaise: newTax,
+            totalPaise: newTotal,
+            updatedAt: new Date(),
+          })
           .where(eq(bills.id, parentBill.id));
         if (parentBill.status === 'posted' && parentBill.voucherId) {
           const [voucher] = await tx
@@ -745,10 +754,7 @@ export async function deleteAttendanceInTx(
           const taxLedgerLine =
             newTax > 0
               ? existingVoucherLines.find(
-                  (l) =>
-                    l.debitPaise > 0 &&
-                    l.partyId === null &&
-                    !expLedgerIds.has(l.ledgerId),
+                  (l) => l.debitPaise > 0 && l.partyId === null && !expLedgerIds.has(l.ledgerId),
                 )
               : undefined;
           const vLines = [
@@ -779,7 +785,9 @@ export async function deleteAttendanceInTx(
               partyId: parentBill.partyId,
             },
           ];
-          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
           await tx.delete(voucherLines).where(eq(voucherLines.voucherId, parentBill.voucherId));
           await insertLines(tx, company.id, parentBill.voucherId, vLines);
           if (voucher) {
@@ -879,8 +887,7 @@ export async function toggleAttendanceBillableInTx(
                 if (allLines.length === 1) return allLines;
                 const prefix = `${row.activity.toLowerCase()} · `;
                 return allLines.filter(
-                  (l) =>
-                    l.siteId === row.siteId && l.description.toLowerCase().startsWith(prefix),
+                  (l) => l.siteId === row.siteId && l.description.toLowerCase().startsWith(prefix),
                 );
               })();
 
@@ -902,11 +909,7 @@ export async function toggleAttendanceBillableInTx(
           if (!row.billedBillLineId && matchedLines.length === 1) {
             resolvedBilledBillLineId = matchedLines[0]!.id;
           }
-          const desired = await resolveProjectBillableLineFieldsInTx(
-            tx,
-            project,
-            body.isBillable,
-          );
+          const desired = await resolveProjectBillableLineFieldsInTx(tx, project, body.isBillable);
           let updatedAnyLine = false;
           for (const line of matchedLines) {
             if (!body.isBillable) {
@@ -930,9 +933,7 @@ export async function toggleAttendanceBillableInTx(
                 s.billedBillLineId || s.billedOtBillLineId
                   ? s.billedBillLineId === line.id || s.billedOtBillLineId === line.id
                   : s.siteId === line.siteId &&
-                    line.description
-                      .toLowerCase()
-                      .startsWith(`${s.activity.toLowerCase()} · `),
+                    line.description.toLowerCase().startsWith(`${s.activity.toLowerCase()} · `),
               );
               if (hasOtherBillableSibling) continue;
             }
@@ -1070,8 +1071,7 @@ export async function createLabourBillInTx(
     partyType,
     request.ledgerId,
   );
-  const lineCostCategory =
-    (ledger.costCategory as ProjectCostCategory | null) ?? defaultCategory;
+  const lineCostCategory = (ledger.costCategory as ProjectCostCategory | null) ?? defaultCategory;
   const selected = records.filter((r) => request.attendanceIds.includes(r.id));
   const lines = buildLabourBillLines(selected, request.ratePaise, request.otRatePaise);
   const days = selected.reduce((sum, r) => sum + r.workers, 0);
@@ -1276,7 +1276,12 @@ export async function createAttendanceWithBillsInTx(
   const prepared: PreparedEntry[] = [];
   for (let i = 0; i < request.entries.length; i += 1) {
     const entry = request.entries[i]!;
-    const resolvedSite = await resolveOptionalProjectSiteInTx(tx, company.id, project, entry.siteId);
+    const resolvedSite = await resolveOptionalProjectSiteInTx(
+      tx,
+      company.id,
+      project,
+      entry.siteId,
+    );
     const input = normalizeLabourAttendanceInput({
       siteId: resolvedSite.siteId,
       contractorId: entry.contractorId,
@@ -1351,9 +1356,7 @@ export async function createAttendanceWithBillsInTx(
       const baseNum = group[0]!.explicitBillNumber;
       let supplierInvoiceNumber: string;
       if (baseNum) {
-        supplierInvoiceNumber = usedBillNumbers.has(baseNum)
-          ? `${baseNum}-${party.code}`
-          : baseNum;
+        supplierInvoiceNumber = usedBillNumbers.has(baseNum) ? `${baseNum}-${party.code}` : baseNum;
       } else {
         const shortId = group[0]!.id.slice(-4).toUpperCase();
         supplierInvoiceNumber = `ATT-${request.invoiceDate.replace(/-/g, '')}-${party.code}-${shortId}`;
@@ -1361,8 +1364,11 @@ export async function createAttendanceWithBillsInTx(
       usedBillNumbers.add(supplierInvoiceNumber);
 
       const billLinesPayload = [];
-      const lineLinks: Array<{ attendanceId: string; baseLineIdx: number; otLineIdx: number | null }> =
-        [];
+      const lineLinks: Array<{
+        attendanceId: string;
+        baseLineIdx: number;
+        otLineIdx: number | null;
+      }> = [];
       for (const item of group) {
         const ledger = await resolveAttendanceExpenseLedgerInTx(
           tx,

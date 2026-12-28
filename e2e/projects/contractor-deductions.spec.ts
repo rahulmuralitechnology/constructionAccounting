@@ -10,12 +10,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  ensureLedgerViaApi,
-  expandAccordion,
-  openCompanySection,
-  signInUi,
-} from '../support/ui';
+import { ensureLedgerViaApi, expandAccordion, openCompanySection, signInUi } from '../support/ui';
 
 async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).fill(text);

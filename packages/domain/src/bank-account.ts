@@ -220,7 +220,8 @@ export function summarizeBankAccounts(accounts: readonly BankAccount[]): BankAcc
     activeCount += 1;
     if (account.accountType === 'bank') totalBankPaise += account.currentBalancePaise;
     else if (account.accountType === 'cash') totalCashPaise += account.currentBalancePaise;
-    else if (account.accountType === 'petty_cash') totalPettyCashPaise += account.currentBalancePaise;
+    else if (account.accountType === 'petty_cash')
+      totalPettyCashPaise += account.currentBalancePaise;
   }
 
   return {

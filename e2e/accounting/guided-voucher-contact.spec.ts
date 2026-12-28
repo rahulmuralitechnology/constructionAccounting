@@ -68,7 +68,9 @@ test.describe('Guided voucher entry: required Contact & optional contact-aware P
     const contactInput = guidedSection.getByRole('combobox', { name: /^Contact/ });
     await contactInput.click();
     await contactInput.fill(labourName);
-    await appPage.getByRole('option', { name: new RegExp(`\\+ Create contact "${labourName}"`) }).click();
+    await appPage
+      .getByRole('option', { name: new RegExp(`\\+ Create contact "${labourName}"`) })
+      .click();
 
     const contactDlg = appPage.getByRole('dialog', { name: 'Quick add contact' });
     await expect(contactDlg).toBeVisible();
@@ -82,7 +84,9 @@ test.describe('Guided voucher entry: required Contact & optional contact-aware P
     await expect(contactInput).toHaveValue(new RegExp(labourName));
     const paidForInput = guidedSection.getByRole('combobox', { name: /Paid for/ });
     await expect(paidForInput).toHaveValue('Trade Payables');
-    await expect(guidedSection.getByText(/Auto-selected Payable for Labour contractor/)).toBeVisible();
+    await expect(
+      guidedSection.getByText(/Auto-selected Payable for Labour contractor/),
+    ).toBeVisible();
 
     // Open Paid for dropdown: verify Recommended group, All other accounts, and Create new option
     await paidForInput.click();
@@ -99,7 +103,9 @@ test.describe('Guided voucher entry: required Contact & optional contact-aware P
     await clearPaidForBtn.click();
     await expect(paidForInput).toHaveValue('');
     await expect(
-      guidedSection.getByText(/Optional — will automatically post to Trade Payables \(Payable\) when saved\./),
+      guidedSection.getByText(
+        /Optional — will automatically post to Trade Payables \(Payable\) when saved\./,
+      ),
     ).toBeVisible();
 
     await appPage.getByRole('button', { name: 'Post voucher' }).click();
@@ -172,7 +178,9 @@ test.describe('Guided voucher entry: required Contact & optional contact-aware P
     await receivedFrom.locator('..').getByRole('button', { name: 'Clear' }).click();
     await expect(receivedFrom).toHaveValue('');
     await expect(
-      guidedSection.getByText(/Optional — will automatically post to Trade Receivables \(Receivable\) when saved\./),
+      guidedSection.getByText(
+        /Optional — will automatically post to Trade Receivables \(Receivable\) when saved\./,
+      ),
     ).toBeVisible();
 
     await guidedSection.getByRole('textbox', { name: /Amount \(₹\)/ }).fill('25000');
@@ -190,7 +198,9 @@ test.describe('Guided voucher entry: required Contact & optional contact-aware P
     await appPage.getByRole('button', { name: 'Switch to Debit / Credit view' }).click();
     const manualLines = appPage.getByRole('table', { name: 'Voucher lines' });
     await expect(manualLines).toBeVisible();
-    await manualLines.getByRole('combobox', { name: 'Ledger for line 1' }).fill('General Site Expenses');
+    await manualLines
+      .getByRole('combobox', { name: 'Ledger for line 1' })
+      .fill('General Site Expenses');
     await appPage.getByRole('option', { name: 'General Site Expenses', exact: true }).click();
     await manualLines.getByLabel('Debit for line 1').fill('500');
     await manualLines.getByRole('combobox', { name: 'Ledger for line 2' }).fill('Cash in Hand');

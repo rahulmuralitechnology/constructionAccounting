@@ -7,11 +7,17 @@ import type { SessionInfo } from '@ledgerworks/core';
 import type { Company, Ledger } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany } from '../support/companies';
-import { createUser, DEPLOY_URL, exportCaddyRootCertificate, type TestUser } from '../support/deployment';
+import {
+  createUser,
+  DEPLOY_URL,
+  exportCaddyRootCertificate,
+  type TestUser,
+} from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
 import { openCompanySection, openHome, openSideNavItem, signInUi } from '../support/ui';
 
-const TAILSCALE_URL = process.env.LEDGERWORKS_TAILSCALE_URL ?? 'https://ledgerworks-ts.localhost:8443';
+const TAILSCALE_URL =
+  process.env.LEDGERWORKS_TAILSCALE_URL ?? 'https://ledgerworks-ts.localhost:8443';
 const AUDITOR_TUNNEL_URL = process.env.LEDGERWORKS_AUDITOR_URL ?? 'https://audit.localhost:8443';
 const UNREACHABLE_URL = 'https://127.0.0.1:9';
 
@@ -45,7 +51,8 @@ async function seedCompanyWithSampleVoucher(
     expect(groupsRes.status()).toBe(200);
     const groups = (await groupsRes.json()) as Array<{ id: string; nature: string }>;
     const drGroup = groups.find((g) => g.nature === 'asset') ?? groups[0]!;
-    const crGroup = groups.find((g) => g.nature === 'equity' || g.nature === 'income') ?? groups[1] ?? drGroup;
+    const crGroup =
+      groups.find((g) => g.nature === 'equity' || g.nature === 'income') ?? groups[1] ?? drGroup;
 
     const drRes = await api.post(`/api/c/${company.id}/ledgers`, {
       data: { name: 'Site Imprest Cash', groupId: drGroup.id },
@@ -149,7 +156,10 @@ async function startLanForwarder(): Promise<{ url: string; close: () => Promise<
 }
 
 test.describe('F8.06 Remote access (Web)', () => {
-  test.skip(({ target }) => target !== 'web', 'Tailscale & Cloudflare Tunnel web checks run on web.');
+  test.skip(
+    ({ target }) => target !== 'web',
+    'Tailscale & Cloudflare Tunnel web checks run on web.',
+  );
 
   test('app is reachable over the Tailscale HTTPS hostname with full read-write access', async ({
     playwright,
@@ -188,17 +198,20 @@ test.describe('F8.06 Remote access (Web)', () => {
       await page.goto(`/c/${company.id}/ledgers`);
       await expect(page.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
 
-      const createVoucher = await page.request.post(`${TAILSCALE_URL}/api/c/${company.id}/vouchers`, {
-        data: {
-          type: 'journal',
-          voucherDate,
-          narration: 'Created over Tailscale HTTPS',
-          lines: [
-            { ledgerId: ledgers[0]!.id, debitPaise: 500000, creditPaise: 0 },
-            { ledgerId: ledgers[1]!.id, debitPaise: 0, creditPaise: 500000 },
-          ],
+      const createVoucher = await page.request.post(
+        `${TAILSCALE_URL}/api/c/${company.id}/vouchers`,
+        {
+          data: {
+            type: 'journal',
+            voucherDate,
+            narration: 'Created over Tailscale HTTPS',
+            lines: [
+              { ledgerId: ledgers[0]!.id, debitPaise: 500000, creditPaise: 0 },
+              { ledgerId: ledgers[1]!.id, debitPaise: 0, creditPaise: 500000 },
+            ],
+          },
         },
-      });
+      );
       expect(createVoucher.status(), await createVoucher.text()).toBe(201);
     } finally {
       await context.browser()?.close();
@@ -254,7 +267,9 @@ test.describe('F8.06 Remote access (Web)', () => {
       // Reads (Accounts, Vouchers, Trial Balance) succeed normally for the auditor.
       await openCompanySection(page, company, 'Trial Balance');
 
-      const tbRes = await page.request.get(`${AUDITOR_TUNNEL_URL}/api/c/${company.id}/trial-balance`);
+      const tbRes = await page.request.get(
+        `${AUDITOR_TUNNEL_URL}/api/c/${company.id}/trial-balance`,
+      );
       expect(tbRes.status()).toBe(200);
 
       // Every write mutation across the Cloudflare Tunnel is rejected with 403 TUNNEL_READ_ONLY.
@@ -270,7 +285,9 @@ test.describe('F8.06 Remote access (Web)', () => {
             ],
           },
         }),
-        page.request.post(`${AUDITOR_TUNNEL_URL}/api/companies`, { data: { legalName: 'Blocked' } }),
+        page.request.post(`${AUDITOR_TUNNEL_URL}/api/companies`, {
+          data: { legalName: 'Blocked' },
+        }),
         page.request.post(`${AUDITOR_TUNNEL_URL}/api/backups/run`, { data: {} }),
         page.request.put(`${AUDITOR_TUNNEL_URL}/api/notifications/preferences`, {
           data: { preferences: [] },
@@ -287,7 +304,10 @@ test.describe('F8.06 Remote access (Web)', () => {
 });
 
 test.describe('F8.06 Remote access (Desktop)', () => {
-  test.skip(({ target }) => target !== 'desktop', 'Desktop LAN -> Tailscale failover runs on desktop.');
+  test.skip(
+    ({ target }) => target !== 'desktop',
+    'Desktop LAN -> Tailscale failover runs on desktop.',
+  );
 
   test('desktop connects via Tailscale at startup when LAN is unreachable and switches automatically mid-session when LAN drops', async ({
     playwright,
@@ -347,12 +367,14 @@ test.describe('F8.06 Remote access (Desktop)', () => {
 
       // Opening Server Connection confirms the active connection switched to the Tailscale HTTPS URL.
       await page.getByText('Tailscale', { exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Server connection' })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { level: 1, name: 'Server connection' }),
+      ).toBeVisible();
       await expect(page.getByRole('status')).toContainText(
         `Connected to ${TAILSCALE_URL} over Tailscale.`,
       );
     } finally {
-      await lanProxy.close().catch(() => { });
+      await lanProxy.close().catch(() => {});
       await liveDesktop.close();
     }
   });

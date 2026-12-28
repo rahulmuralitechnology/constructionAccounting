@@ -529,7 +529,10 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
         }
         if (input.projectId) {
           const [proj] = uuid.safeParse(input.projectId).success
-            ? await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, input.projectId))
+            ? await tx
+                .select({ id: projects.id })
+                .from(projects)
+                .where(eq(projects.id, input.projectId))
             : [];
           if (!proj) {
             errors.projectId = 'Choose a valid project from this company.';
@@ -682,7 +685,7 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
         const nextReceivedInto =
           parsed.data.receivedIntoLedgerId?.trim() || current.receivedIntoLedgerId;
         const nextProjectId =
-          parsed.data.projectId !== undefined ? (parsed.data.projectId || null) : current.projectId;
+          parsed.data.projectId !== undefined ? parsed.data.projectId || null : current.projectId;
         const nextNarration =
           parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
         const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
@@ -759,7 +762,9 @@ export function registerReceiptRoutes(app: FastifyInstance, options: ReceiptRout
           const narration = nextNarration
             ? `${nextNarration} (${paymentModeLabel(nextMode as typeof current.mode)}${nextReference ? ` ${nextReference}` : ''})`
             : `Receipt from ${party ? partyLabel(party) : 'customer'} via ${paymentModeLabel(nextMode as typeof current.mode)}${nextReference ? ` ${nextReference}` : ''}`;
-          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
           await tx
             .update(vouchers)
             .set({ voucherDate: nextDate, narration, updatedAt: new Date() })

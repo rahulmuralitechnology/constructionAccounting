@@ -121,25 +121,32 @@ export function registerRemoteAccessRoutes(
     remoteAccess: RemoteAccessOptions;
   },
 ) {
-  app.get('/admin/remote-access', { preHandler: options.requireSession }, async (request, reply) => {
-    if (!request.auth!.user.isOwner) {
-      return reply.code(403).send({
-        code: 'FORBIDDEN',
-        message: 'Only the group owner can inspect remote access configuration.',
-      } satisfies ApiErrorBody);
-    }
+  app.get(
+    '/admin/remote-access',
+    { preHandler: options.requireSession },
+    async (request, reply) => {
+      if (!request.auth!.user.isOwner) {
+        return reply.code(403).send({
+          code: 'FORBIDDEN',
+          message: 'Only the group owner can inspect remote access configuration.',
+        } satisfies ApiErrorBody);
+      }
 
-    const channel = requestAccessChannel(request, options.remoteAccess);
-    const body: RemoteAccessConfigStatus = {
-      currentChannel: channel,
-      readOnly: channel === 'cloudflare_tunnel',
-      lanHost: normalizeRemoteHostname(options.publicUrl) ?? normalizeRemoteHostname(request.hostname) ?? 'localhost',
-      tailscaleHost:
-        normalizeRemoteHostname(options.remoteAccess.tailscaleHost) ?? 'ledgerworks-ts.localhost',
-      cloudflareAuditorHost:
-        normalizeRemoteHostname(options.remoteAccess.cloudflareAuditorHost) ?? 'audit.localhost',
-      cloudflareAccessEnforced: Boolean(options.remoteAccess.cloudflareAccessRequired),
-    };
-    return body;
-  });
+      const channel = requestAccessChannel(request, options.remoteAccess);
+      const body: RemoteAccessConfigStatus = {
+        currentChannel: channel,
+        readOnly: channel === 'cloudflare_tunnel',
+        lanHost:
+          normalizeRemoteHostname(options.publicUrl) ??
+          normalizeRemoteHostname(request.hostname) ??
+          'localhost',
+        tailscaleHost:
+          normalizeRemoteHostname(options.remoteAccess.tailscaleHost) ?? 'ledgerworks-ts.localhost',
+        cloudflareAuditorHost:
+          normalizeRemoteHostname(options.remoteAccess.cloudflareAuditorHost) ?? 'audit.localhost',
+        cloudflareAccessEnforced: Boolean(options.remoteAccess.cloudflareAccessRequired),
+      };
+      return body;
+    },
+  );
 }

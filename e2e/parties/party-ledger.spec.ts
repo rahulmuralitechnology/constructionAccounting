@@ -170,7 +170,12 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
   }) => {
     const today = todayInIndia();
     const partyRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
-      data: { ...EMPTY_PARTY, code: 'LC-POL', name: 'Anand Marble Polishers', type: 'labour_contractor' },
+      data: {
+        ...EMPTY_PARTY,
+        code: 'LC-POL',
+        name: 'Anand Marble Polishers',
+        type: 'labour_contractor',
+      },
     });
     expect(partyRes.status()).toBe(201);
     const labourContractor = (await partyRes.json()) as Party;
@@ -215,10 +220,9 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
     const { bills: createdBills } = (await attBillRes.json()) as { bills: Bill[] };
     const draftBill = createdBills[0]!;
 
-    const postedRes = await accountantApi.post(
-      `/api/c/${company.id}/bills/${draftBill.id}/post`,
-      { data: { payableLedgerId: ledgers.payables!.id, taxLedgerId: null } },
-    );
+    const postedRes = await accountantApi.post(`/api/c/${company.id}/bills/${draftBill.id}/post`, {
+      data: { payableLedgerId: ledgers.payables!.id, taxLedgerId: null },
+    });
     expect(postedRes.status()).toBe(200);
     expect(((await postedRes.json()) as Bill).status).toBe('posted');
 
@@ -344,7 +348,12 @@ test.describe('F2.04 Party ledger with separate payables and receivables', () =>
   }) => {
     const today = todayInIndia();
     const partyRes = await accountantApi.post(`/api/c/${company.id}/parties`, {
-      data: { ...EMPTY_PARTY, code: 'SUB-PRJ', name: 'Project Filter Builders', type: 'subcontractor' },
+      data: {
+        ...EMPTY_PARTY,
+        code: 'SUB-PRJ',
+        name: 'Project Filter Builders',
+        type: 'subcontractor',
+      },
     });
     expect(partyRes.status()).toBe(201);
     const filteredParty = (await partyRes.json()) as Party;

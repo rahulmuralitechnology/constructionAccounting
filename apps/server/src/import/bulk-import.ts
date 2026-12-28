@@ -200,9 +200,7 @@ async function loadBulkImportContextInTx(
           active: taxCodes.active,
         })
         .from(taxCodes),
-      tx
-        .select({ section: tdsSections.section, active: tdsSections.active })
-        .from(tdsSections),
+      tx.select({ section: tdsSections.section, active: tdsSections.active }).from(tdsSections),
     ]);
     return {
       kind: 'parties',
@@ -653,9 +651,7 @@ export function registerBulkImportRoutes(app: FastifyInstance, options: BulkImpo
       try {
         const outcome: CommitOutcome = await withCompany(db, companyId, async (tx) => {
           // Serialize concurrent bulk imports of the same kind for this company.
-          await tx.execute(
-            sql`select pg_advisory_xact_lock(hashtext(${`${companyId}:${kind}`}))`,
-          );
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${companyId}:${kind}`}))`);
 
           const context = await loadBulkImportContextInTx(tx, companyId, kind);
           const preview = parseAndValidateBulkImport(
@@ -672,14 +668,10 @@ export function registerBulkImportRoutes(app: FastifyInstance, options: BulkImpo
           let auditEntityId = uuidv7();
 
           if (kind === 'parties') {
-            const items = preview.rows.map(
-              (r) => r.normalized as BulkImportNormalizedParty,
-            );
+            const items = preview.rows.map((r) => r.normalized as BulkImportNormalizedParty);
             createdIds = await commitPartiesInTx(tx, companyId, actor, items);
           } else if (kind === 'ledgers') {
-            const items = preview.rows.map(
-              (r) => r.normalized as BulkImportNormalizedLedger,
-            );
+            const items = preview.rows.map((r) => r.normalized as BulkImportNormalizedLedger);
             createdIds = await commitLedgersInTx(tx, companyId, actor, items);
           } else if (kind === 'opening_balances') {
             const items = preview.rows.map(
@@ -689,9 +681,7 @@ export function registerBulkImportRoutes(app: FastifyInstance, options: BulkImpo
             createdIds = ob.createdIds;
             auditEntityId = ob.entityId;
           } else {
-            const items = preview.rows.map(
-              (r) => r.normalized as BulkImportNormalizedProject,
-            );
+            const items = preview.rows.map((r) => r.normalized as BulkImportNormalizedProject);
             createdIds = await commitProjectsInTx(tx, companyId, actor, items);
           }
 

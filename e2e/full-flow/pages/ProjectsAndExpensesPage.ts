@@ -103,7 +103,11 @@ export class ProjectsAndExpensesPage {
     await expect(mSec.getByRole('grid', { name: 'Milestones' })).toContainText(title);
   }
 
-  async addProjectVariation(title: string, amountRupees: string, description: string): Promise<void> {
+  async addProjectVariation(
+    title: string,
+    amountRupees: string,
+    description: string,
+  ): Promise<void> {
     const vSec = this.page.getByRole('region', { name: 'Variations & change orders' });
     await vSec.getByRole('button', { name: 'Add variation' }).click();
     const vDlg = this.page.getByRole('dialog', { name: 'Add variation' });

@@ -201,7 +201,8 @@ export function toPettyCashFundSummary(fund: PettyCashFund): PettyCashFundSummar
     totalAdjustmentsPaise: fund.totalAdjustmentsPaise,
     expectedBalancePaise: fund.expectedBalancePaise,
     dueToHolderPaise:
-      fund.dueToHolderPaise ?? (fund.expectedBalancePaise < 0 ? Math.abs(fund.expectedBalancePaise) : 0),
+      fund.dueToHolderPaise ??
+      (fund.expectedBalancePaise < 0 ? Math.abs(fund.expectedBalancePaise) : 0),
     imprestTopUpNeededPaise: fund.imprestTopUpNeededPaise,
     lastReconciledDate: fund.lastReconciledDate,
     lastCountedPaise: fund.lastCountedPaise,
@@ -1114,8 +1115,7 @@ export function pettyCashVoucherNarration(input: {
   if (input.narration?.trim()) return input.narration.trim();
   const payee = input.payeeName?.trim() ? ` to ${input.payeeName.trim()}` : '';
   const kindLabel =
-    input.categoryName?.trim() ||
-    (input.spendKind === 'self_ta' ? 'Self TA' : 'Petty cash');
+    input.categoryName?.trim() || (input.spendKind === 'self_ta' ? 'Self TA' : 'Petty cash');
   return `Petty cash voucher ${input.entryNumber} (${input.fundName})${payee} — ${kindLabel}: ${input.description}`;
 }
 
@@ -1164,9 +1164,7 @@ export function defaultTravelExpenseLedger<
   T extends Pick<Ledger, 'id' | 'name' | 'nature'> & { isSummary?: boolean },
 >(ledgers: readonly T[]): T | null {
   const expenseLedgers = ledgers.filter((l) => l.nature === 'expense' && !l.isSummary);
-  return (
-    expenseLedgers.find((l) => /travel|ta\s*\/\s*da|\bta\b|conveyance/i.test(l.name)) ?? null
-  );
+  return expenseLedgers.find((l) => /travel|ta\s*\/\s*da|\bta\b|conveyance/i.test(l.name)) ?? null;
 }
 
 export const PETTY_CASH_FUND_AUDIT_FIELDS = {

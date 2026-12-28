@@ -5,11 +5,7 @@ export const BACKUP_RUN_STATUSES = ['running', 'succeeded', 'failed'] as const;
 export type BackupRunStatus = (typeof BACKUP_RUN_STATUSES)[number];
 
 export type BackupTierHealthStatus =
-  | 'healthy'
-  | 'warning'
-  | 'overdue'
-  | 'failed'
-  | 'not_configured';
+  'healthy' | 'warning' | 'overdue' | 'failed' | 'not_configured';
 
 export type BackupTierKey = 'pgbackrest' | 's3_copy' | 'restic_offsite';
 
@@ -98,7 +94,12 @@ export function formatByteSize(bytes: number | null | undefined): string {
 }
 
 export function formatDurationMs(durationMs: number | null | undefined): string {
-  if (durationMs === null || durationMs === undefined || !Number.isFinite(durationMs) || durationMs < 0) {
+  if (
+    durationMs === null ||
+    durationMs === undefined ||
+    !Number.isFinite(durationMs) ||
+    durationMs < 0
+  ) {
     return '—';
   }
   if (durationMs < 1000) return `${Math.round(durationMs)} ms`;
@@ -181,7 +182,9 @@ export function evaluateBackupHealth(input: {
       timestampMs(lastSuccessfulBackup.finishedAt ?? lastSuccessfulBackup.startedAt)
   ) {
     pgBackRestStatus = 'failed';
-  } else if (ageHours(lastSuccessfulBackup.finishedAt ?? lastSuccessfulBackup.startedAt, now) > maxRpoHours) {
+  } else if (
+    ageHours(lastSuccessfulBackup.finishedAt ?? lastSuccessfulBackup.startedAt, now) > maxRpoHours
+  ) {
     pgBackRestStatus = 'overdue';
   } else {
     pgBackRestStatus = 'healthy';
@@ -201,7 +204,9 @@ export function evaluateBackupHealth(input: {
   let resticStatus: BackupTierHealthStatus;
   if (!lastResticSuccess) {
     resticStatus = lastSuccessfulBackup ? 'warning' : 'not_configured';
-  } else if (ageHours(lastResticSuccess.finishedAt ?? lastResticSuccess.startedAt, now) > maxRpoHours) {
+  } else if (
+    ageHours(lastResticSuccess.finishedAt ?? lastResticSuccess.startedAt, now) > maxRpoHours
+  ) {
     resticStatus = 'overdue';
   } else {
     resticStatus = 'healthy';
@@ -211,7 +216,8 @@ export function evaluateBackupHealth(input: {
     {
       key: 'pgbackrest',
       label: 'pgBackRest PITR & WAL archive',
-      description: 'Continuous WAL archiving and encrypted local base backups for point-in-time recovery.',
+      description:
+        'Continuous WAL archiving and encrypted local base backups for point-in-time recovery.',
       status: pgBackRestStatus,
       lastSuccessAt: lastSuccessfulBackup?.finishedAt ?? lastSuccessfulBackup?.startedAt ?? null,
       summary: lastSuccessfulBackup
@@ -224,7 +230,8 @@ export function evaluateBackupHealth(input: {
     {
       key: 's3_copy',
       label: 'Nightly S3 / MinIO-compatible copy',
-      description: 'Synced pgBackRest repository and S3 attachments mirrored to backup object storage.',
+      description:
+        'Synced pgBackRest repository and S3 attachments mirrored to backup object storage.',
       status: s3Status,
       lastSuccessAt: lastS3Success?.finishedAt ?? lastS3Success?.startedAt ?? null,
       summary: lastS3Success
@@ -257,7 +264,8 @@ export function evaluateBackupHealth(input: {
       statusHeadline = 'All backup tiers are current and verified.';
       break;
     case 'warning':
-      statusHeadline = 'Primary backup completed, but one or more offsite copy tiers need attention.';
+      statusHeadline =
+        'Primary backup completed, but one or more offsite copy tiers need attention.';
       break;
     case 'overdue':
       statusHeadline = `No successful backup within the ${maxRpoHours}-hour recovery point window.`;

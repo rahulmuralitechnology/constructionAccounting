@@ -9,11 +9,7 @@ import type {
   RemoteAccessConfigStatus,
   SessionInfo,
 } from '@ledgerworks/core';
-import {
-  taxReportExportFilename,
-  taxReportToCsv,
-  taxReportToXlsx,
-} from '@ledgerworks/domain';
+import { taxReportExportFilename, taxReportToCsv, taxReportToXlsx } from '@ledgerworks/domain';
 import type {
   AccountTransfer,
   AccountTransferInput,
@@ -802,11 +798,7 @@ export const updateProjectEquipmentHire = (
     body: input,
   });
 
-export const deleteProjectEquipmentHire = (
-  companyId: string,
-  projectId: string,
-  hireId: string,
-) =>
+export const deleteProjectEquipmentHire = (companyId: string, projectId: string, hireId: string) =>
   call<ProjectDetail>({
     method: 'DELETE',
     path: `${projectPath(companyId, projectId)}/equipment-hires/${encodeURIComponent(hireId)}`,
@@ -842,31 +834,19 @@ export const deleteProjectMaterialMovement = (
     path: `${projectPath(companyId, projectId)}/materials/movements/${encodeURIComponent(movementId)}`,
   });
 
-export const deleteProjectWorkEntry = (
-  companyId: string,
-  projectId: string,
-  entryId: string,
-) =>
+export const deleteProjectWorkEntry = (companyId: string, projectId: string, entryId: string) =>
   call<ProjectDetail>({
     method: 'DELETE',
     path: `${projectPath(companyId, projectId)}/work-entries/${encodeURIComponent(entryId)}`,
   });
 
-export const deleteProjectMilestone = (
-  companyId: string,
-  projectId: string,
-  milestoneId: string,
-) =>
+export const deleteProjectMilestone = (companyId: string, projectId: string, milestoneId: string) =>
   call<ProjectDetail>({
     method: 'DELETE',
     path: `${projectPath(companyId, projectId)}/milestones/${encodeURIComponent(milestoneId)}`,
   });
 
-export const deleteProjectVariation = (
-  companyId: string,
-  projectId: string,
-  variationId: string,
-) =>
+export const deleteProjectVariation = (companyId: string, projectId: string, variationId: string) =>
   call<ProjectDetail>({
     method: 'DELETE',
     path: `${projectPath(companyId, projectId)}/variations/${encodeURIComponent(variationId)}`,
@@ -884,11 +864,7 @@ export const updateProjectOverhead = (
     body: input,
   });
 
-export const deleteProjectOverhead = (
-  companyId: string,
-  projectId: string,
-  overheadId: string,
-) =>
+export const deleteProjectOverhead = (companyId: string, projectId: string, overheadId: string) =>
   call<ProjectDetail>({
     method: 'DELETE',
     path: `${projectPath(companyId, projectId)}/overheads/${encodeURIComponent(overheadId)}`,
@@ -1410,11 +1386,7 @@ export const deleteCreditNote = (companyId: string, invoiceId: string, creditNot
     path: `${companyPath(companyId)}/invoices/${encodeURIComponent(invoiceId)}/credit-notes/${encodeURIComponent(creditNoteId)}`,
   });
 
-export const deleteRetentionRelease = (
-  companyId: string,
-  invoiceId: string,
-  releaseId: string,
-) =>
+export const deleteRetentionRelease = (companyId: string, invoiceId: string, releaseId: string) =>
   call<{ deleted: true; id: string; invoiceId: string }>({
     method: 'DELETE',
     path: `${companyPath(companyId)}/invoices/${encodeURIComponent(invoiceId)}/retention-releases/${encodeURIComponent(releaseId)}`,
@@ -1654,11 +1626,7 @@ export const inviteUser = (input: InviteUserInput) =>
 export const resendInvitation = (id: string) =>
   call<null>({ method: 'POST', path: `${userPath(id)}/resend-invitation` });
 
-export const setMembership = (
-  id: string,
-  companyId: string,
-  role: CompanyRole,
-) =>
+export const setMembership = (id: string, companyId: string, role: CompanyRole) =>
   call<ManagedUser>({
     method: 'PUT',
     path: `${userPath(id)}/memberships`,
@@ -3236,10 +3204,7 @@ export const getDocumentTemplate = (companyId: string, documentType: DocumentTem
     path: `${companyPath(companyId)}/document-templates/${documentType}`,
   });
 
-export const getDocumentTemplateHistory = (
-  companyId: string,
-  documentType: DocumentTemplateType,
-) =>
+export const getDocumentTemplateHistory = (companyId: string, documentType: DocumentTemplateType) =>
   call<AuditEntry[]>({
     method: 'GET',
     path: `${companyPath(companyId)}/document-templates/${documentType}/history`,
@@ -3327,20 +3292,14 @@ export function downloadMigrationTemplate(
   );
 }
 
-export const previewDataMigration = (
-  companyId: string,
-  payload: DataMigrationUploadPayload,
-) =>
+export const previewDataMigration = (companyId: string, payload: DataMigrationUploadPayload) =>
   call<MigrationPreviewResult>({
     method: 'POST',
     path: `${companyPath(companyId)}/migration/preview`,
     body: payload,
   });
 
-export const commitDataMigration = (
-  companyId: string,
-  payload: DataMigrationUploadPayload,
-) =>
+export const commitDataMigration = (companyId: string, payload: DataMigrationUploadPayload) =>
   call<{ ok: true; batch: MigrationBatchSummary; reconciliation: MigrationReconciliationReport }>({
     method: 'POST',
     path: `${companyPath(companyId)}/migration/commit`,
@@ -3483,8 +3442,7 @@ export const restoreFromGitBackup = (input: { branch: string; mode: GitRestoreMo
 export const getMcpCatalog = () =>
   call<McpCatalogResponse>({ method: 'GET', path: '/mcp/catalog' });
 
-export const listMcpTokens = () =>
-  call<McpTokenSummary[]>({ method: 'GET', path: '/mcp/tokens' });
+export const listMcpTokens = () => call<McpTokenSummary[]>({ method: 'GET', path: '/mcp/tokens' });
 
 export const createMcpToken = (input: CreateMcpTokenInput) =>
   call<CreatedMcpTokenResponse>({ method: 'POST', path: '/mcp/tokens', body: input });

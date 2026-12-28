@@ -73,7 +73,14 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     summary:
       'Manage company users, registered devices, MFA policies, financial period locks, encrypted multi-tier backups, and staging restore verification.',
     roles: ['owner'],
-    contextPaths: ['/backups', '/users', '/devices', '/companies', '/period-close', '/financial-years'],
+    contextPaths: [
+      '/backups',
+      '/users',
+      '/devices',
+      '/companies',
+      '/period-close',
+      '/financial-years',
+    ],
     groupRoutePath: '/backups',
     sections: [
       {
@@ -138,13 +145,7 @@ export const HELP_GUIDES: readonly HelpGuide[] = [
     summary:
       'Record contractor and material supplier bills with retention holdbacks and deductions, and reconcile bank statements.',
     roles: ['accountant'],
-    contextPaths: [
-      '/bills',
-      '/payables',
-      '/retention-payable',
-      '/recurring-bills',
-      '/banking',
-    ],
+    contextPaths: ['/bills', '/payables', '/retention-payable', '/recurring-bills', '/banking'],
     companyRouteSegment: 'bills',
     sections: [
       {
@@ -394,7 +395,9 @@ export function resolveContextualHelpGuide(pathname: string): HelpGuide | null {
   // Strip leading `/c/<companyId>` prefix when matching company-scoped routes.
   const normalized = clean.replace(/^\/c\/[^/]+/, '') || '/';
   // Prefer specific guides first (e.g. claims-guide on `/claims` or `/tada-grades`)
-  const sorted = [...HELP_GUIDES].sort((a, b) => (a.id === 'claims-guide' ? -1 : b.id === 'claims-guide' ? 1 : 0));
+  const sorted = [...HELP_GUIDES].sort((a, b) =>
+    a.id === 'claims-guide' ? -1 : b.id === 'claims-guide' ? 1 : 0,
+  );
   for (const guide of sorted) {
     if (
       guide.contextPaths.some(

@@ -112,7 +112,9 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
 
     await appPage.getByRole('link', { name: 'Claims guide' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: 'Help centre' })).toBeVisible();
-    await expect(appPage.getByText('Opened contextual guide: TA/DA & Expense Claims Guide')).toBeVisible();
+    await expect(
+      appPage.getByText('Opened contextual guide: TA/DA & Expense Claims Guide'),
+    ).toBeVisible();
     await expect(
       appPage.getByRole('heading', { level: 2, name: 'TA/DA & Expense Claims Guide' }),
     ).toBeVisible();
@@ -129,6 +131,8 @@ test.describe('F8.04 In-app help and role-based guidance', () => {
       appPage.getByRole('heading', { level: 1, name: 'New Travel & Site Claim' }),
     ).toBeVisible();
     await appPage.getByRole('link', { name: 'Claims guide' }).click();
-    await expect(appPage.getByText('Opened contextual guide: TA/DA & Expense Claims Guide')).toBeVisible();
+    await expect(
+      appPage.getByText('Opened contextual guide: TA/DA & Expense Claims Guide'),
+    ).toBeVisible();
   });
 });

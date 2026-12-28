@@ -34,7 +34,12 @@ export function InvoiceTotals({ totals, interState }: { totals: Totals; interSta
       direction={{ xs: 'column', sm: 'row' }}
       spacing={{ xs: 1, sm: 4 }}
       useFlexGap
-      sx={{ justifyContent: 'flex-end', alignItems: { xs: 'flex-end', sm: 'center' }, flexWrap: 'wrap', textAlign: 'right' }}
+      sx={{
+        justifyContent: 'flex-end',
+        alignItems: { xs: 'flex-end', sm: 'center' },
+        flexWrap: 'wrap',
+        textAlign: 'right',
+      }}
     >
       {rows.map(({ label, value }) => (
         <Typography key={label}>

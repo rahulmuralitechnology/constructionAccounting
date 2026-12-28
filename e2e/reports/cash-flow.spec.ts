@@ -187,11 +187,7 @@ test.describe('F7.05 Cash flow report', () => {
       return (await res.json()) as Party;
     };
 
-    const createBankAccount = async (
-      companyId: string,
-      name: string,
-      openingRupees: number,
-    ) => {
+    const createBankAccount = async (companyId: string, name: string, openingRupees: number) => {
       const res = await ownerApi.post(`/api/c/${companyId}/bank-accounts`, {
         data: {
           accountType: 'bank',

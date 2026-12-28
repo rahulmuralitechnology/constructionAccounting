@@ -111,7 +111,10 @@ async function loadPayablesInputs(
       .where(
         and(
           billWhere,
-          lte(sql`coalesce(${paymentAllocations.adjustmentDate}, ${supplierPayments.paymentDate})`, asAt),
+          lte(
+            sql`coalesce(${paymentAllocations.adjustmentDate}, ${supplierPayments.paymentDate})`,
+            asAt,
+          ),
         ),
       )
       .groupBy(paymentAllocations.billId),
@@ -430,11 +433,17 @@ async function loadOpeningBalanceAgeingInputsInTx(
   ]);
 
   const unallocRecByParty = new Map<string, number>();
-  for (const r of (unallocRecRes.rows ?? []) as Array<{ party_id?: string; unallocated?: string }>) {
+  for (const r of (unallocRecRes.rows ?? []) as Array<{
+    party_id?: string;
+    unallocated?: string;
+  }>) {
     if (r.party_id) unallocRecByParty.set(r.party_id, Number(r.unallocated ?? 0));
   }
   const unallocPayByParty = new Map<string, number>();
-  for (const r of (unallocPayRes.rows ?? []) as Array<{ party_id?: string; unallocated?: string }>) {
+  for (const r of (unallocPayRes.rows ?? []) as Array<{
+    party_id?: string;
+    unallocated?: string;
+  }>) {
     if (r.party_id) unallocPayByParty.set(r.party_id, Number(r.unallocated ?? 0));
   }
   const standaloneRecCredit = new Map<string, number>();
@@ -714,9 +723,7 @@ export async function loadAgeingReportInTx(
   const companyProjects = await tx
     .select({ id: projects.id, code: projects.code, name: projects.name })
     .from(projects);
-  const projectLabels = new Map(
-    companyProjects.map((project) => [project.id, project.name]),
-  );
+  const projectLabels = new Map(companyProjects.map((project) => [project.id, project.name]));
 
   if (projectId) {
     if (!projectLabels.has(projectId)) return { kind: 'not-found' };

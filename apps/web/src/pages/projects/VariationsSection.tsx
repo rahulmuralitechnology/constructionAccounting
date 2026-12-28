@@ -393,8 +393,7 @@ function VariationBillingDialog({
       selectedVariations,
       {
         ...payload,
-        incomeLedgerId:
-          payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
+        incomeLedgerId: payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
       },
       { id: project.id, clientId: project.clientId },
       { interState },
@@ -404,10 +403,10 @@ function VariationBillingDialog({
       setErrors(validation.fieldErrors);
       setSubmitError(
         validation.conflictMessage ??
-        validation.fieldErrors.variationIds ??
-        validation.fieldErrors.partyId ??
-        validation.fieldErrors.incomeLedgerId ??
-        'Check the billing details and try again.',
+          validation.fieldErrors.variationIds ??
+          validation.fieldErrors.partyId ??
+          validation.fieldErrors.incomeLedgerId ??
+          'Check the billing details and try again.',
       );
       return;
     }
@@ -442,8 +441,8 @@ function VariationBillingDialog({
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Variations are billed at their change-order amount. Selected
-              variations are locked to the resulting invoice.
+              Variations are billed at their change-order amount. Selected variations are locked to
+              the resulting invoice.
             </Typography>
 
             {incomeLedgers.length === 0 && (

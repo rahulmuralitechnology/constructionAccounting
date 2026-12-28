@@ -15,7 +15,7 @@ LedgerWorks supports three remote-access paths alongside the office LAN:
 4. Configure the Windows Desktop installer / `/server` connection settings with:
    - Office LAN address: `https://ledgerworks.office.local:8443`
    - Tailscale address: `https://ledgerworks.tail1234.ts.net:8443`
-   The desktop app tries the LAN address first and automatically switches to Tailscale when LAN becomes unavailable.
+     The desktop app tries the LAN address first and automatically switches to Tailscale when LAN becomes unavailable.
 
 ## 2. External Auditor Portal via Cloudflare Tunnel + Cloudflare Access (Read-Only)
 

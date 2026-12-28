@@ -269,7 +269,9 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
 
     // Confirm (Post to accounts) directly in one click via stepper button (no PostBillDialog)
     await stepper.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
-    await expect(appPage.getByRole('dialog', { name: `Post bill ${draftBillNumber}` })).toHaveCount(0);
+    await expect(appPage.getByRole('dialog', { name: `Post bill ${draftBillNumber}` })).toHaveCount(
+      0,
+    );
     await expect(appPage.getByText(/^Posted as voucher .+\.$/)).toBeVisible();
 
     await expect(stepper).toContainText('Confirmed (Posted to accounts)');

@@ -42,11 +42,11 @@ pnpm deploy:down
 
 LedgerWorks supports three zero-inbound-port remote-access paths alongside the office LAN:
 
-| Option | Use Case | Access Level | Domain Needed? | Profile / Command |
-| :--- | :--- | :--- | :--- | :--- |
-| **ngrok Static Domain** | Staff remote access with a free permanent random URL | Full read/write | No (1 free static domain on ngrok) | `--profile ngrok` / `pnpm deploy:ngrok:up` |
-| **Tailscale / Headscale** | Staff VPN mesh (`*.ts.net`) with desktop LAN failover | Full read/write | No (MagicDNS) | `--profile tailscale` |
-| **Cloudflare Tunnel + Access** | External CA / statutory auditor portal | Strictly read-only | Yes (on Cloudflare DNS) | `--profile cloudflare-tunnel` |
+| Option                         | Use Case                                              | Access Level       | Domain Needed?                     | Profile / Command                          |
+| :----------------------------- | :---------------------------------------------------- | :----------------- | :--------------------------------- | :----------------------------------------- |
+| **ngrok Static Domain**        | Staff remote access with a free permanent random URL  | Full read/write    | No (1 free static domain on ngrok) | `--profile ngrok` / `pnpm deploy:ngrok:up` |
+| **Tailscale / Headscale**      | Staff VPN mesh (`*.ts.net`) with desktop LAN failover | Full read/write    | No (MagicDNS)                      | `--profile tailscale`                      |
+| **Cloudflare Tunnel + Access** | External CA / statutory auditor portal                | Strictly read-only | Yes (on Cloudflare DNS)            | `--profile cloudflare-tunnel`              |
 
 ### Permanent URL via ngrok (Free Static Domain)
 

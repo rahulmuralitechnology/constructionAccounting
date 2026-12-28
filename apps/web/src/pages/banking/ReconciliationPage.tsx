@@ -74,7 +74,8 @@ export interface ReconciliationData {
 
 type LineFilterTab = 'all' | BankStatementLineStatus;
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const RECONCILIATION_GUIDE_KEY = 'ledgerworks.reconciliationGuide.dismissed';
 
@@ -430,11 +431,7 @@ function ManualMatchDialog({
           <Button onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={saving || eligibleLines.length === 0}
-          >
+          <Button type="submit" variant="contained" disabled={saving || eligibleLines.length === 0}>
             {saving ? 'Matching…' : 'Confirm match'}
           </Button>
         </DialogActions>
@@ -472,10 +469,11 @@ function CreateAdjustmentDialog({
 
   const [contraLedger, setContraLedger] = useState<Ledger | null>(null);
   const [entryDate, setEntryDate] = useState<Dayjs | null>(() => dayjs(line.txnDate));
-  const [narration, setNarration] = useState(() =>
-    [line.description, line.reference ? `Ref ${line.reference}` : '']
-      .filter(Boolean)
-      .join(' · ') || 'Bank statement adjustment',
+  const [narration, setNarration] = useState(
+    () =>
+      [line.description, line.reference ? `Ref ${line.reference}` : '']
+        .filter(Boolean)
+        .join(' · ') || 'Bank statement adjustment',
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -616,8 +614,7 @@ function ReconciliationView({
     base: BankReconciliationView;
     value: BankReconciliationView;
   } | null>(null);
-  const view =
-    viewState?.base === initialReconciliation ? viewState.value : initialReconciliation;
+  const view = viewState?.base === initialReconciliation ? viewState.value : initialReconciliation;
 
   const [statusTab, setStatusTab] = useState<LineFilterTab>('all');
   const [importOpen, setImportOpen] = useState(false);
@@ -663,10 +660,7 @@ function ReconciliationView({
       const next = await matchBankStatementLine(company.id, account.id, line.id, {
         voucherLineId: top.voucherLineId,
       });
-      updateView(
-        next,
-        `Matched line #${line.lineNo} to ${top.voucherNumber ?? 'voucher'}.`,
-      );
+      updateView(next, `Matched line #${line.lineNo} to ${top.voucherNumber ?? 'voucher'}.`);
     } catch (error) {
       setErrorBanner(error instanceof ApiError ? error.message : UNREACHABLE);
     } finally {
@@ -739,11 +733,7 @@ function ReconciliationView({
       width: 115,
       renderCell: ({ row }) => {
         const color =
-          row.status === 'matched'
-            ? 'success'
-            : row.status === 'adjusted'
-              ? 'info'
-              : 'warning';
+          row.status === 'matched' ? 'success' : row.status === 'adjusted' ? 'info' : 'warning';
         return (
           <Chip
             size="small"
@@ -1040,9 +1030,10 @@ function ReconciliationView({
                   How bank reconciliation works
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  1. Download CSV or Excel from your bank and click <strong>Import statement</strong>.{' '}
-                  2. Click <strong>Accept match</strong> on high-confidence lines.{' '}
-                  3. Click <strong>Create adjustment</strong> for bank charges or interest until Difference reaches ₹0.00.
+                  1. Download CSV or Excel from your bank and click{' '}
+                  <strong>Import statement</strong>. 2. Click <strong>Accept match</strong> on
+                  high-confidence lines. 3. Click <strong>Create adjustment</strong> for bank
+                  charges or interest until Difference reaches ₹0.00.
                 </Typography>
               </Stack>
               <IconButton

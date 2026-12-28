@@ -356,35 +356,32 @@ async function evaluateCompanyAlertsInTx(
   const scoped = isProjectScoped(company.role);
 
   const overdueLimit = scoped ? 1000 : 200;
-  const [
-    assignedProjectIds,
-    invoiceInputs,
-    overdueBills,
-    activeFunds,
-    activeBudgetedProjectRows,
-  ] = await Promise.all([
-    scoped ? assignedProjectSet(tx, userId) : Promise.resolve(null),
-    canViewAccounting ? loadOverdueReceivablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
-    canViewAccounting ? loadOverduePayablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
-    canViewAccounting ? listPettyCashFundsInTx(tx, { activeOnly: true }) : Promise.resolve([]),
-    canViewProjects
-      ? tx
-        .select({
-          id: projects.id,
-          code: projects.code,
-          name: projects.name,
-          status: projects.status,
-        })
-        .from(projects)
-        .where(
-          and(
-            eq(projects.status, 'active'),
-            sql`exists (select 1 from project_budgets pb where pb.project_id = ${projects.id} and pb.budget_paise > 0)`,
-          ),
-        )
-        .orderBy(asc(projects.name))
-      : Promise.resolve([]),
-  ]);
+  const [assignedProjectIds, invoiceInputs, overdueBills, activeFunds, activeBudgetedProjectRows] =
+    await Promise.all([
+      scoped ? assignedProjectSet(tx, userId) : Promise.resolve(null),
+      canViewAccounting
+        ? loadOverdueReceivablesInTx(tx, asAtDate, overdueLimit)
+        : Promise.resolve([]),
+      canViewAccounting ? loadOverduePayablesInTx(tx, asAtDate, overdueLimit) : Promise.resolve([]),
+      canViewAccounting ? listPettyCashFundsInTx(tx, { activeOnly: true }) : Promise.resolve([]),
+      canViewProjects
+        ? tx
+            .select({
+              id: projects.id,
+              code: projects.code,
+              name: projects.name,
+              status: projects.status,
+            })
+            .from(projects)
+            .where(
+              and(
+                eq(projects.status, 'active'),
+                sql`exists (select 1 from project_budgets pb where pb.project_id = ${projects.id} and pb.budget_paise > 0)`,
+              ),
+            )
+            .orderBy(asc(projects.name))
+        : Promise.resolve([]),
+    ]);
 
   let billInputs = overdueBills;
   if (scoped && overdueBills.length > 0) {

@@ -33,7 +33,11 @@ async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('option', { name: new RegExp(text) }).click();
 }
 
-async function selectOption(scope: Page | Locator, label: string | RegExp, option: string | RegExp) {
+async function selectOption(
+  scope: Page | Locator,
+  label: string | RegExp,
+  option: string | RegExp,
+) {
   const matcher = typeof label === 'string' ? new RegExp(`^${label}`) : label;
   await scope.getByRole('combobox', { name: matcher }).click();
   await pageOf(scope)
@@ -220,9 +224,7 @@ test.describe('F6.07 GST details', () => {
     await expect(liveInvoiceTotals.getByLabel('SGST')).toHaveText(formatPaise(900_000));
     await expect(liveInvoiceTotals.getByLabel('IGST')).toHaveCount(0);
     await expect(liveInvoiceTotals.getByLabel('Total GST')).toHaveText(formatPaise(1_800_000));
-    await expect(liveInvoiceTotals.getByLabel('Invoice total')).toHaveText(
-      formatPaise(11_800_000),
-    );
+    await expect(liveInvoiceTotals.getByLabel('Invoice total')).toHaveText(formatPaise(11_800_000));
 
     await appPage.getByRole('button', { name: 'Save invoice' }).click();
     await expect(
@@ -280,9 +282,7 @@ test.describe('F6.07 GST details', () => {
     await expect(liveInterTotals.getByLabel('CGST')).toHaveCount(0);
     await expect(liveInterTotals.getByLabel('SGST')).toHaveCount(0);
     await expect(liveInterTotals.getByLabel('Total GST')).toHaveText(formatPaise(1_800_000));
-    await expect(liveInterTotals.getByLabel('Invoice total')).toHaveText(
-      formatPaise(11_800_000),
-    );
+    await expect(liveInterTotals.getByLabel('Invoice total')).toHaveText(formatPaise(11_800_000));
 
     await appPage.getByRole('button', { name: 'Save invoice' }).click();
     await expect(
@@ -363,9 +363,7 @@ test.describe('F6.07 GST details', () => {
 
     const liveBillTotals = appPage.getByRole('region', { name: 'Bill totals' });
     await expect(liveBillTotals.getByLabel('Input tax status')).toHaveText('Ineligible ITC');
-    await expect(liveBillTotals.getByLabel('Amount before GST')).toHaveText(
-      formatPaise(5_000_000),
-    );
+    await expect(liveBillTotals.getByLabel('Amount before GST')).toHaveText(formatPaise(5_000_000));
     await expect(liveBillTotals.getByLabel('IGST')).toHaveText(formatPaise(900_000));
     await expect(liveBillTotals.getByLabel('CGST')).toHaveCount(0);
     await expect(liveBillTotals.getByLabel('Bill total')).toHaveText(formatPaise(5_900_000));
@@ -422,12 +420,12 @@ test.describe('F6.07 GST details', () => {
     ).toBeVisible();
     const eligibleBillId = appPage.url().split('/').at(-1)!;
     await expect(appPage.getByLabel('Input tax eligibility')).toHaveText('Eligible ITC');
-    await expect(appPage.getByRole('region', { name: 'Bill totals' }).getByLabel('CGST')).toHaveText(
-      formatPaise(180_000),
-    );
-    await expect(appPage.getByRole('region', { name: 'Bill totals' }).getByLabel('SGST')).toHaveText(
-      formatPaise(180_000),
-    );
+    await expect(
+      appPage.getByRole('region', { name: 'Bill totals' }).getByLabel('CGST'),
+    ).toHaveText(formatPaise(180_000));
+    await expect(
+      appPage.getByRole('region', { name: 'Bill totals' }).getByLabel('SGST'),
+    ).toHaveText(formatPaise(180_000));
 
     // Edit draft bill and verify toggling ITC eligibility updates state and reverts cleanly.
     await appPage.getByRole('button', { name: 'Edit bill' }).click();
@@ -512,9 +510,7 @@ test.describe('F6.07 GST details', () => {
     );
 
     const blockedExpId = appPage.url().split('/').at(-1)!;
-    const blockedExpRes = await accountantApi.get(
-      `/api/c/${company.id}/expenses/${blockedExpId}`,
-    );
+    const blockedExpRes = await accountantApi.get(`/api/c/${company.id}/expenses/${blockedExpId}`);
     expect(blockedExpRes.ok()).toBe(true);
     const blockedExpJson = (await blockedExpRes.json()) as OfficeExpense;
     expect(blockedExpJson.interState).toBe(false);

@@ -67,13 +67,7 @@ import {
   type TaxSignoffState,
 } from '@ledgerworks/domain';
 import { parseSpreadsheetPaste } from '@ledgerworks/ui';
-import {
-  ApiError,
-  createInvoice,
-  createReceipt,
-  postInvoice,
-  updateInvoice,
-} from '../../api';
+import { ApiError, createInvoice, createReceipt, postInvoice, updateInvoice } from '../../api';
 import {
   // findOutputGstLedger,
   findReceivableLedger,
@@ -145,7 +139,8 @@ const emptyLine = (defaultTaxCodeId = ''): LineDraft => {
   };
 };
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
@@ -208,7 +203,9 @@ export function InvoiceFormPage() {
   );
   const [dueDateEdited, setDueDateEdited] = useState(Boolean(initialSource));
   // const [customerGstin, setCustomerGstin] = useState(initialSource?.customerGstin ?? '');
-  const [placeOfSupply, setPlaceOfSupply] = useState(initialSource?.placeOfSupply ?? companyStateCode ?? '');
+  const [placeOfSupply, setPlaceOfSupply] = useState(
+    initialSource?.placeOfSupply ?? companyStateCode ?? '',
+  );
   const [projectId, setProjectId] = useState(initialSource?.projectId ?? '');
   const [siteId, setSiteId] = useState(initialSource?.siteId ?? '');
   const [clientOverrideOpen, setClientOverrideOpen] = useState(false);
@@ -278,7 +275,10 @@ export function InvoiceFormPage() {
     followTerms(next, invoiceDate);
   }
 
-  function chooseProject(nextProjectId: string, projectsSource: readonly Project[] = projectOptions) {
+  function chooseProject(
+    nextProjectId: string,
+    projectsSource: readonly Project[] = projectOptions,
+  ) {
     setProjectId(nextProjectId);
     const nextProject = projectsSource.find((p) => p.id === nextProjectId) ?? null;
     const validSites = sitesForProject(nextProjectId, sites);
@@ -433,10 +433,7 @@ export function InvoiceFormPage() {
         setErrors({ form: 'Enter a cheque number for the receipt.' });
         return;
       }
-      if (
-        !defaultReceivableLedger ||
-        (totals.retentionPaise > 0 && !defaultRetentionLedger)
-      ) {
+      if (!defaultReceivableLedger || (totals.retentionPaise > 0 && !defaultRetentionLedger)) {
         setErrors({
           form: 'Starter receivable ledgers were not found automatically; save the invoice and post it from the invoice page.',
         });
@@ -523,7 +520,9 @@ export function InvoiceFormPage() {
   const isLockedSource = isLockedBillableCosts || isLockedLineAmounts;
 
   const selectedProject = projectOptions.find((p) => p.id === projectId) ?? null;
-  const clientDerived = Boolean(selectedProject?.clientId && customer?.id === selectedProject.clientId);
+  const clientDerived = Boolean(
+    selectedProject?.clientId && customer?.id === selectedProject.clientId,
+  );
   const showSiteField = shouldShowSiteSelector(projectId, sites, siteId);
   const availableSites = projectId ? sitesForProject(projectId, sites) : [];
 
@@ -543,9 +542,16 @@ export function InvoiceFormPage() {
                   { label: 'Sales', to: `/c/${company.id}/invoices` },
                   { label: 'Client Invoices', to: `/c/${company.id}/invoices` },
                   ...(draft
-                    ? [{ label: `Invoice ${draft.invoiceNumber}`, to: `/c/${company.id}/invoices/${draft.id}` }]
+                    ? [
+                        {
+                          label: `Invoice ${draft.invoiceNumber}`,
+                          to: `/c/${company.id}/invoices/${draft.id}`,
+                        },
+                      ]
                     : []),
-                  { label: draft ? 'Edit' : copyOfInvoice ? 'Corrected copy' : 'New Client Invoice' },
+                  {
+                    label: draft ? 'Edit' : copyOfInvoice ? 'Corrected copy' : 'New Client Invoice',
+                  },
                 ]}
               />
               <Typography variant="overline" color="secondary" component="p">
@@ -619,8 +625,20 @@ export function InvoiceFormPage() {
                 subtitle="Pick a project (auto-fills Client) or select a client directly."
               />
               {/* Project selector first — auto-derives Client & controls Site visibility */}
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 }, alignItems: { sm: 'flex-start' } }}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { md: 'flex-start' } }}
+              >
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{
+                    flexGrow: 1,
+                    minWidth: { xs: 0, sm: 280 },
+                    alignItems: { sm: 'flex-start' },
+                  }}
+                >
                   <TextField
                     select
                     label="Project"
@@ -647,7 +665,11 @@ export function InvoiceFormPage() {
                       startIcon={<AddIcon />}
                       disabled={saving || isOfflineReadOnly}
                       onClick={() => setQuickAddProjectOpen(true)}
-                      sx={{ mt: { sm: 1 }, whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
+                      sx={{
+                        mt: { sm: 1 },
+                        whiteSpace: 'nowrap',
+                        alignSelf: { xs: 'flex-start', sm: 'auto' },
+                      }}
                     >
                       Quick add project
                     </Button>
@@ -677,24 +699,28 @@ export function InvoiceFormPage() {
 
               {/* Derived Client summary or editable Client picker */}
               {clientDerived && !clientOverrideOpen && customer ? (
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                >
                   <Chip
                     color="primary"
                     variant="outlined"
                     label={`Client: ${partyLabel(customer)} (derived from project)`}
                   />
                   {!isLockedSource && (
-                    <Button
-                      type="button"
-                      size="small"
-                      onClick={() => setClientOverrideOpen(true)}
-                    >
+                    <Button type="button" size="small" onClick={() => setClientOverrideOpen(true)}>
                       Change client
                     </Button>
                   )}
                 </Stack>
               ) : (
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'flex-start' } }}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{ alignItems: { sm: 'flex-start' } }}
+                >
                   <Autocomplete
                     options={customerOptions}
                     value={customer}
@@ -702,7 +728,11 @@ export function InvoiceFormPage() {
                     onChange={(_, next) => chooseCustomer(next)}
                     getOptionLabel={(party) => partyLabel(party)}
                     isOptionEqualToValue={(a, b) => a.id === b.id}
-                    sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 }, width: { xs: '100%', sm: 'auto' } }}
+                    sx={{
+                      flexGrow: 1,
+                      minWidth: { xs: 0, sm: 280 },
+                      width: { xs: '100%', sm: 'auto' },
+                    }}
                     renderInput={(params) => (
                       <TextField
                         {...params}
@@ -799,132 +829,136 @@ export function InvoiceFormPage() {
                   <TableRow>
                     <TableCell sx={{ minWidth: 210 }}>Work or item</TableCell>
                     <TableCell sx={{ minWidth: 220 }}>Category &amp; Income account</TableCell>
-                    <TableCell align="right" sx={{ minWidth: 100 }}>Quantity</TableCell>
-                    <TableCell align="right" sx={{ minWidth: 116 }}>Rate (₹)</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>
+                      Quantity
+                    </TableCell>
+                    <TableCell align="right" sx={{ minWidth: 116 }}>
+                      Rate (₹)
+                    </TableCell>
                     {/* Tax code, GST, and GST amount columns hidden — tax features disabled */}
-                    <TableCell align="right" sx={{ minWidth: 100 }}>Amount</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>
+                      Amount
+                    </TableCell>
                     <TableCell aria-label="Actions" sx={{ width: 48 }} />
                   </TableRow>
                 </TableHead>
-              <TableBody>
-                {lines.map((line, index) => {
-                  const n = index + 1;
-                  const error = (field: string) => errors[`lines.${index}.${field}`];
-                  const amount = lineAmount(counted[index]!);
-                  return (
-                    <TableRow key={line.key}>
-                      <TableCell sx={{ verticalAlign: 'top' }}>
-                        <TextField
-                          size="small"
-                          fullWidth
-                          label={`Description for line ${n}`}
-                          placeholder="e.g. Foundation work — Stage 1"
-                          value={line.description}
-                          onChange={(event) =>
-                            update(line.key, { description: event.target.value })
-                          }
-                          error={Boolean(error('description'))}
-                          helperText={error('description')}
-                        />
-                      </TableCell>
-                      <TableCell sx={{ verticalAlign: 'top' }}>
-                        <Stack spacing={1}>
+                <TableBody>
+                  {lines.map((line, index) => {
+                    const n = index + 1;
+                    const error = (field: string) => errors[`lines.${index}.${field}`];
+                    const amount = lineAmount(counted[index]!);
+                    return (
+                      <TableRow key={line.key}>
+                        <TableCell sx={{ verticalAlign: 'top' }}>
                           <TextField
-                            select
                             size="small"
-                            label={`Category for line ${n}`}
-                            value={line.classificationId}
-                            onChange={(event) => applyClassification(line, event.target.value)}
-                          >
-                            <MenuItem value="">
-                              <em>Pick category (optional)</em>
-                            </MenuItem>
-                            {INVOICE_CLASSIFICATIONS.map((opt) => (
-                              <MenuItem key={opt.id} value={opt.id}>
-                                {opt.label}
-                              </MenuItem>
-                            ))}
-                          </TextField>
-                          <Autocomplete
-                            options={ledgers}
-                            value={line.ledger}
-                            onChange={(_, ledger) => update(line.key, { ledger })}
-                            getOptionLabel={(ledger) => ledger.name}
-                            isOptionEqualToValue={(a, b) => a.id === b.id}
-                            renderInput={(params) => (
-                              <TextField
-                                {...params}
-                                size="small"
-                                label={`Income ledger for line ${n}`}
-                                error={Boolean(error('ledgerId'))}
-                                helperText={error('ledgerId')}
-                              />
-                            )}
+                            fullWidth
+                            label={`Description for line ${n}`}
+                            placeholder="e.g. Foundation work — Stage 1"
+                            value={line.description}
+                            onChange={(event) =>
+                              update(line.key, { description: event.target.value })
+                            }
+                            error={Boolean(error('description'))}
+                            helperText={error('description')}
                           />
-                        </Stack>
-                      </TableCell>
-                      <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                        <TextField
-                          size="small"
-                          label={`Quantity for line ${n}`}
-                          value={line.quantity}
-                          disabled={isLockedLineAmounts}
-                          onChange={(event) => update(line.key, { quantity: event.target.value })}
-                          error={Boolean(error('quantity'))}
-                          helperText={error('quantity')}
-                          slotProps={{
-                            htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                          }}
-                          sx={{ width: 105 }}
-                        />
-                      </TableCell>
-                      <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                        <TextField
-                          size="small"
-                          label={`Rate for line ${n}`}
-                          value={line.rate}
-                          disabled={isLockedLineAmounts}
-                          onChange={(event) => update(line.key, { rate: event.target.value })}
-                          error={Boolean(error('rate'))}
-                          helperText={error('rate')}
-                          slotProps={{
-                            htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                          }}
-                          sx={{ width: 125 }}
-                        />
-                      </TableCell>
-                      {/* Tax code, GST, and GST amount cells hidden — tax features disabled */}
-                      <TableCell
-                        align="right"
-                        aria-label={`Amount for line ${n}`}
-                        sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
-                      >
-                        {formatPaise(amount)}
-                      </TableCell>
-                      <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                        <IconButton
-                          aria-label={`Remove line ${n}`}
-                          disabled={isLockedLineAmounts || lines.length <= 1}
-                          onClick={() =>
-                            setLines((current) => current.filter((l) => l.key !== line.key))
-                          }
+                        </TableCell>
+                        <TableCell sx={{ verticalAlign: 'top' }}>
+                          <Stack spacing={1}>
+                            <TextField
+                              select
+                              size="small"
+                              label={`Category for line ${n}`}
+                              value={line.classificationId}
+                              onChange={(event) => applyClassification(line, event.target.value)}
+                            >
+                              <MenuItem value="">
+                                <em>Pick category (optional)</em>
+                              </MenuItem>
+                              {INVOICE_CLASSIFICATIONS.map((opt) => (
+                                <MenuItem key={opt.id} value={opt.id}>
+                                  {opt.label}
+                                </MenuItem>
+                              ))}
+                            </TextField>
+                            <Autocomplete
+                              options={ledgers}
+                              value={line.ledger}
+                              onChange={(_, ledger) => update(line.key, { ledger })}
+                              getOptionLabel={(ledger) => ledger.name}
+                              isOptionEqualToValue={(a, b) => a.id === b.id}
+                              renderInput={(params) => (
+                                <TextField
+                                  {...params}
+                                  size="small"
+                                  label={`Income ledger for line ${n}`}
+                                  error={Boolean(error('ledgerId'))}
+                                  helperText={error('ledgerId')}
+                                />
+                              )}
+                            />
+                          </Stack>
+                        </TableCell>
+                        <TableCell align="right" sx={{ verticalAlign: 'top' }}>
+                          <TextField
+                            size="small"
+                            label={`Quantity for line ${n}`}
+                            value={line.quantity}
+                            disabled={isLockedLineAmounts}
+                            onChange={(event) => update(line.key, { quantity: event.target.value })}
+                            error={Boolean(error('quantity'))}
+                            helperText={error('quantity')}
+                            slotProps={{
+                              htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                            }}
+                            sx={{ width: 105 }}
+                          />
+                        </TableCell>
+                        <TableCell align="right" sx={{ verticalAlign: 'top' }}>
+                          <TextField
+                            size="small"
+                            label={`Rate for line ${n}`}
+                            value={line.rate}
+                            disabled={isLockedLineAmounts}
+                            onChange={(event) => update(line.key, { rate: event.target.value })}
+                            error={Boolean(error('rate'))}
+                            helperText={error('rate')}
+                            slotProps={{
+                              htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                            }}
+                            sx={{ width: 125 }}
+                          />
+                        </TableCell>
+                        {/* Tax code, GST, and GST amount cells hidden — tax features disabled */}
+                        <TableCell
+                          align="right"
+                          aria-label={`Amount for line ${n}`}
+                          sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
                         >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                          {formatPaise(amount)}
+                        </TableCell>
+                        <TableCell align="right" sx={{ verticalAlign: 'top' }}>
+                          <IconButton
+                            aria-label={`Remove line ${n}`}
+                            disabled={isLockedLineAmounts || lines.length <= 1}
+                            onClick={() =>
+                              setLines((current) => current.filter((l) => l.key !== line.key))
+                            }
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             </TableContainer>
             <Box sx={{ p: 2 }}>
               <Button
                 startIcon={<AddIcon />}
                 disabled={saving || isOfflineReadOnly || isLockedLineAmounts}
-                onClick={() =>
-                  setLines((current) => [...current, emptyLine()])
-                }
+                onClick={() => setLines((current) => [...current, emptyLine()])}
               >
                 Add line
               </Button>
@@ -966,10 +1000,7 @@ export function InvoiceFormPage() {
             <AccordionDetails>
               <Stack spacing={2}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                  <HelpTip
-                    label="Held-back retention"
-                    title={PLAIN_HELP.invoiceRetentionSection}
-                  />
+                  <HelpTip label="Held-back retention" title={PLAIN_HELP.invoiceRetentionSection} />
                   <Typography variant="body2" color="text.secondary">
                     Hold back a percentage of work until its release date, separate from current
                     receivable.

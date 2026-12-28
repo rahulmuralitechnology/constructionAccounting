@@ -19,7 +19,11 @@ import {
 } from './project-period-billing';
 
 const item = (
-  overrides: Partial<ProjectPeriodCandidateItem> & { sourceId: string; entryDate: string; baseAmountPaise: number },
+  overrides: Partial<ProjectPeriodCandidateItem> & {
+    sourceId: string;
+    entryDate: string;
+    baseAmountPaise: number;
+  },
 ): ProjectPeriodCandidateItem => ({
   id: `${overrides.sourceType ?? 'work_entry'}:${overrides.sourceId}`,
   sourceType: overrides.sourceType ?? 'work_entry',
@@ -38,7 +42,11 @@ const item = (
 });
 
 const payment = (
-  overrides: Partial<ProjectPeriodClientPaymentCandidate> & { receiptId: string; receiptDate: string; availablePaise: number },
+  overrides: Partial<ProjectPeriodClientPaymentCandidate> & {
+    receiptId: string;
+    receiptDate: string;
+    availablePaise: number;
+  },
 ): ProjectPeriodClientPaymentCandidate => ({
   receiptId: overrides.receiptId,
   receiptDate: overrides.receiptDate as ProjectPeriodClientPaymentCandidate['receiptDate'],
@@ -179,7 +187,12 @@ describe('project-period-billing', () => {
         items: [
           { sourceType: 'work_entry', sourceId: 'w1', action: 'bill', profitRateBp: 1000 }, // 10% => +100,000 = 1,100,000
           { sourceType: 'material_issue', sourceId: 'm1', action: 'bill', profitRateBp: 1250 }, // 12.5% => +250,000 = 2,250,000
-          { sourceType: 'equipment_hire', sourceId: 'e1', action: 'defer', deferralNote: 'Move to Dec' },
+          {
+            sourceType: 'equipment_hire',
+            sourceId: 'e1',
+            action: 'defer',
+            deferralNote: 'Move to Dec',
+          },
         ],
       },
       { clientId: 'client-1', projectId: 'proj-1' },
@@ -203,7 +216,12 @@ describe('project-period-billing', () => {
   it('applies overall total profit % as a dedicated profit line before GST', () => {
     const candidates = [
       item({ sourceId: 'w1', entryDate: '2026-11-05', baseAmountPaise: 5_000_000 }),
-      item({ sourceId: 'm1', sourceType: 'material_issue', entryDate: '2026-11-10', baseAmountPaise: 5_000_000 }),
+      item({
+        sourceId: 'm1',
+        sourceType: 'material_issue',
+        entryDate: '2026-11-10',
+        baseAmountPaise: 5_000_000,
+      }),
     ];
 
     const { invoiceInput, calculation } = buildProjectPeriodInvoiceInput(
@@ -235,8 +253,12 @@ describe('project-period-billing', () => {
   });
 
   it('validates missing billed items, invalid dates, and payment over-application', () => {
-    const candidates = [item({ sourceId: 'w1', entryDate: '2026-11-05', baseAmountPaise: 100_000 })];
-    const payments = [payment({ receiptId: 'r1', receiptDate: '2026-11-10', availablePaise: 50_000 })];
+    const candidates = [
+      item({ sourceId: 'w1', entryDate: '2026-11-05', baseAmountPaise: 100_000 }),
+    ];
+    const payments = [
+      payment({ receiptId: 'r1', receiptDate: '2026-11-10', availablePaise: 50_000 }),
+    ];
 
     const res = validateProjectPeriodBilling(
       candidates,
@@ -337,11 +359,7 @@ describe('project-period-billing', () => {
 
     expect(rows).toHaveLength(5);
     expect(rows.map((r) => r.runningBalancePaise)).toEqual([
-      0,
-      1_000_000,
-      -9_000_000,
-      1_000_000,
-      2_100_000,
+      0, 1_000_000, -9_000_000, 1_000_000, 2_100_000,
     ]);
   });
 
@@ -756,8 +774,12 @@ describe('project-period-billing', () => {
     expect(formatQuantityCompact(330_400)).toBe('330.4');
     expect(formatQuantityCompact(12_345)).toBe('12.345');
 
-    expect(formatCpProfitLabel('total', 'percent', 1000, 1_000_000)).toBe('C/P (10% of ₹10,000.00)');
-    expect(formatCpProfitLabel('total', 'fixed', 0, 1_000_000)).toBe('C/P (Round-off of ₹10,000.00)');
+    expect(formatCpProfitLabel('total', 'percent', 1000, 1_000_000)).toBe(
+      'C/P (10% of ₹10,000.00)',
+    );
+    expect(formatCpProfitLabel('total', 'fixed', 0, 1_000_000)).toBe(
+      'C/P (Round-off of ₹10,000.00)',
+    );
     expect(formatCpProfitLabel('none', 'percent', 0, 1_000_000)).toBe('C/P (None)');
 
     const pbFixture: InvoicePeriodBillingSummary = {
@@ -866,19 +888,15 @@ describe('project-period-billing', () => {
       ],
     };
 
-    const storedRows = buildStoredPeriodChronologicalRows(
-      pbFixture,
-      { taxPaise: 0 },
-      [
-        {
-          id: 'cn-1',
-          creditNoteNumber: 'CN-1',
-          noteDate: '2026-12-25',
-          reason: 'Material return',
-          totalPaise: 100_000,
-        },
-      ],
-    );
+    const storedRows = buildStoredPeriodChronologicalRows(pbFixture, { taxPaise: 0 }, [
+      {
+        id: 'cn-1',
+        creditNoteNumber: 'CN-1',
+        noteDate: '2026-12-25',
+        reason: 'Material return',
+        totalPaise: 100_000,
+      },
+    ]);
 
     const itemized = storedRows.filter((r) => r.slNo !== null);
     expect(itemized.map((r) => r.slNo)).toEqual([1, 2, 3, 4, 5]);
@@ -891,19 +909,15 @@ describe('project-period-billing', () => {
     // Closing running balance = 300k + 1000k - 500k + 500k - 100k + 150k = 1,350,000 paise
     expect(storedRows.at(-1)!.runningBalancePaise).toBe(1_350_000);
 
-    const totals = computePeriodStatementColumnTotals(
-      pbFixture,
-      { taxPaise: 0 },
-      [
-        {
-          id: 'cn-1',
-          creditNoteNumber: 'CN-1',
-          noteDate: '2026-12-25',
-          reason: 'Material return',
-          totalPaise: 100_000,
-        },
-      ],
-    );
+    const totals = computePeriodStatementColumnTotals(pbFixture, { taxPaise: 0 }, [
+      {
+        id: 'cn-1',
+        creditNoteNumber: 'CN-1',
+        noteDate: '2026-12-25',
+        reason: 'Material return',
+        totalPaise: 100_000,
+      },
+    ]);
     expect(totals.totalDebitPaise).toBe(1_950_000);
     expect(totals.totalCreditPaise).toBe(600_000);
     expect(totals.creditNotesPaise).toBe(100_000);
@@ -979,10 +993,9 @@ describe('project-period-billing', () => {
       nettings: [],
     };
 
-    const shareText = formatPeriodStatementShareText(
-      invoiceFixture,
-      { legalName: 'SK Constructions' },
-    );
+    const shareText = formatPeriodStatementShareText(invoiceFixture, {
+      legalName: 'SK Constructions',
+    });
 
     expect(shareText).toContain('BILL NO. 27');
     expect(shareText).toContain('Pokkiparamba');

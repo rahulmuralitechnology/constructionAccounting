@@ -42,7 +42,11 @@ export function BrandLogo({ variant = 'compact', compactLabelOnMobile = false }:
   }
 
   return (
-    <Stack direction="row" spacing={compactLabelOnMobile ? { xs: 0.75, sm: 1.25 } : 1.25} sx={{ alignItems: 'center' }}>
+    <Stack
+      direction="row"
+      spacing={compactLabelOnMobile ? { xs: 0.75, sm: 1.25 } : 1.25}
+      sx={{ alignItems: 'center' }}
+    >
       <Box
         component="img"
         src={saamsMarkUrl}
@@ -64,7 +68,9 @@ export function BrandLogo({ variant = 'compact', compactLabelOnMobile = false }:
         sx={{
           fontWeight: 800,
           letterSpacing: '-0.025em',
-          fontSize: compactLabelOnMobile ? { xs: '0.95rem', sm: '1.15rem' } : { xs: '1rem', sm: '1.15rem' },
+          fontSize: compactLabelOnMobile
+            ? { xs: '0.95rem', sm: '1.15rem' }
+            : { xs: '1rem', sm: '1.15rem' },
           lineHeight: 1.1,
         }}
       >
@@ -72,7 +78,8 @@ export function BrandLogo({ variant = 'compact', compactLabelOnMobile = false }:
           <>
             SAAMS
             <Box component="span" sx={{ display: { xs: 'none', md: 'inline' } }}>
-              {' '}Accountings
+              {' '}
+              Accountings
             </Box>
           </>
         ) : (

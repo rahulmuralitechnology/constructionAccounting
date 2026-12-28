@@ -52,10 +52,7 @@ import {
 import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
-import {
-  findBankOrCashLedger,
-  resolveCashOrBankLedger,
-} from '../../components/defaultLedgers';
+import { findBankOrCashLedger, resolveCashOrBankLedger } from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 

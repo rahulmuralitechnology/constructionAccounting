@@ -30,8 +30,7 @@ export type ProjectPeriodSourceType = (typeof PROJECT_PERIOD_SOURCE_TYPES)[numbe
 
 export function isProjectPeriodSourceType(value: unknown): value is ProjectPeriodSourceType {
   return (
-    typeof value === 'string' &&
-    (PROJECT_PERIOD_SOURCE_TYPES as readonly string[]).includes(value)
+    typeof value === 'string' && (PROJECT_PERIOD_SOURCE_TYPES as readonly string[]).includes(value)
   );
 }
 
@@ -752,11 +751,7 @@ export function buildStoredPeriodChronologicalRows(
       key: 'profit:total',
       date: periodBilling.periodTo,
       kind: 'profit',
-      label: formatPeriodProfitLabel(
-        'total',
-        totalProfitType,
-        periodBilling.effectiveProfitRateBp,
-      ),
+      label: formatPeriodProfitLabel('total', totalProfitType, periodBilling.effectiveProfitRateBp),
       quantityLabel: '',
       categoryOrRef: totalProfitType === 'fixed' ? 'Round-off profit' : 'End-of-month profit',
       debitPaise: periodBilling.profitPaise,
@@ -804,7 +799,8 @@ export function computePeriodStatementColumnTotals(
     periodBilling.amountBilledTotalPaise ??
     periodBilling.baseBilledPaise + periodBilling.profitPaise + (totals?.taxPaise ?? 0);
   const totalDebitPaise = openingDebit + periodBillTotal;
-  const totalCreditPaise = openingCredit + (periodBilling.advanceAdjustedPaise ?? 0) + creditNotesPaise;
+  const totalCreditPaise =
+    openingCredit + (periodBilling.advanceAdjustedPaise ?? 0) + creditNotesPaise;
   const closingBalancePaise = totalDebitPaise - totalCreditPaise;
   return {
     totalDebitPaise,
@@ -881,7 +877,11 @@ export function formatPeriodStatementShareText(
     );
   }
 
-  if (options.includeUnbilledAttendance !== false && pb.unbilledAttendance && pb.unbilledAttendance.length > 0) {
+  if (
+    options.includeUnbilledAttendance !== false &&
+    pb.unbilledAttendance &&
+    pb.unbilledAttendance.length > 0
+  ) {
     lines.push(
       `Unbilled Site Work Logged: ${pb.unbilledAttendance.length} ${pb.unbilledAttendance.length === 1 ? 'entry' : 'entries'}`,
     );
@@ -969,7 +969,11 @@ export function validateProjectPeriodBilling(
   if (!isIsoDate(input.periodTo)) {
     fieldErrors.periodTo = 'Choose a valid period end date.';
   }
-  if (isIsoDate(input.periodFrom) && isIsoDate(input.periodTo) && input.periodTo < input.periodFrom) {
+  if (
+    isIsoDate(input.periodFrom) &&
+    isIsoDate(input.periodTo) &&
+    input.periodTo < input.periodFrom
+  ) {
     fieldErrors.periodTo = 'Period end date cannot be before start date.';
   }
 

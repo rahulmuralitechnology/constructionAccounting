@@ -1,10 +1,4 @@
-import {
-  billNetPayable,
-  formatTdsRate,
-  MAX_TDS_RATE_BP,
-  TDS_SECTIONS,
-  tdsAmount,
-} from './bill';
+import { billNetPayable, formatTdsRate, MAX_TDS_RATE_BP, TDS_SECTIONS, tdsAmount } from './bill';
 import type { IsoDate } from './financial-year';
 import { formatPaise } from './money';
 import { partyLabel } from './party';
@@ -95,9 +89,7 @@ export function normalizeTdsSectionConfigInput(
   };
 }
 
-export function validateTdsSectionConfig(
-  input: TdsSectionConfigInput,
-): Record<string, string> {
+export function validateTdsSectionConfig(input: TdsSectionConfigInput): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!input.section) {
     errors.section = 'Enter the TDS section code (e.g. 194C).';
@@ -109,11 +101,7 @@ export function validateTdsSectionConfig(
   } else if (input.description.length > 200) {
     errors.description = 'Use at most 200 characters.';
   }
-  if (
-    !Number.isSafeInteger(input.rateBp) ||
-    input.rateBp < 0 ||
-    input.rateBp > MAX_TDS_RATE_BP
-  ) {
+  if (!Number.isSafeInteger(input.rateBp) || input.rateBp < 0 || input.rateBp > MAX_TDS_RATE_BP) {
     errors.rateBp = 'Enter a TDS rate from 0% to 30%.';
   }
   if (!Number.isSafeInteger(input.singleBillThresholdPaise) || input.singleBillThresholdPaise < 0) {
@@ -143,7 +131,12 @@ export const TDS_SECTION_AUDIT_FIELDS = {
 export function tdsSectionAuditView(
   config: Pick<
     TdsSectionConfig,
-    'section' | 'description' | 'rateBp' | 'singleBillThresholdPaise' | 'annualThresholdPaise' | 'active'
+    | 'section'
+    | 'description'
+    | 'rateBp'
+    | 'singleBillThresholdPaise'
+    | 'annualThresholdPaise'
+    | 'active'
   >,
 ) {
   return {
@@ -235,8 +228,7 @@ export function evaluateTdsThreshold({
     config.singleBillThresholdPaise === 0 && config.annualThresholdPaise === 0;
   const exceedsSingle = noThresholdConfigured
     ? currentSubtotalPaise > 0
-    : config.singleBillThresholdPaise > 0 &&
-      currentSubtotalPaise > config.singleBillThresholdPaise;
+    : config.singleBillThresholdPaise > 0 && currentSubtotalPaise > config.singleBillThresholdPaise;
   const exceedsAnnual =
     config.annualThresholdPaise > 0 && cumulativeGrossPaise > config.annualThresholdPaise;
 
@@ -533,10 +525,7 @@ export function buildPartyTdsSummary({
       ...row,
       effectiveRateBp: effectiveRate(row.totalTdsPaise, row.totalGrossSubtotalPaise),
     }))
-    .sort(
-      (a, b) =>
-        a.partyLabel.localeCompare(b.partyLabel) || a.section.localeCompare(b.section),
-    );
+    .sort((a, b) => a.partyLabel.localeCompare(b.partyLabel) || a.section.localeCompare(b.section));
 
   billRows.sort(
     (a, b) =>

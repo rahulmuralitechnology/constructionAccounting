@@ -61,9 +61,7 @@ const projectContext: BulkImportProjectContext = {
     { id: 'p-sup', code: 'SUP-01', name: 'Cement Co', type: 'supplier', active: true },
     { id: 'p-inact', code: 'CUS-INACT', name: 'Old Client', type: 'customer', active: false },
   ],
-  companyPeople: [
-    { userId: 'u-pm', email: 'pm@builder.example', displayName: 'Project Manager' },
-  ],
+  companyPeople: [{ userId: 'u-pm', email: 'pm@builder.example', displayName: 'Project Manager' }],
 };
 
 describe('bulk import templates', () => {
@@ -117,7 +115,10 @@ describe('bulk import validation', () => {
 
     const missingHeaders = parseAndValidateBulkImport(
       'parties',
-      [['wrong_col', 'name'], ['P1', 'Test']],
+      [
+        ['wrong_col', 'name'],
+        ['P1', 'Test'],
+      ],
       partyContext,
     );
     expect(missingHeaders.valid).toBe(false);

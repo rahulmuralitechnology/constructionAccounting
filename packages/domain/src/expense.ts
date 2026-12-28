@@ -457,8 +457,7 @@ export function validateOfficeExpense(input: OfficeExpenseInput): Record<string,
 
   if (!errors.amountPaise && !errors.taxRate) {
     const resolvedBp = input.taxCodeId
-      ? (input.taxRateBp ??
-        (Number.isFinite(input.taxRate) ? Math.round(input.taxRate * 100) : 0))
+      ? (input.taxRateBp ?? (Number.isFinite(input.taxRate) ? Math.round(input.taxRate * 100) : 0))
       : undefined;
     const totals = expenseTotals(input.amountPaise, input.taxRate, resolvedBp);
     if (totals.totalPaise > MAX_LINE_PAISE) {

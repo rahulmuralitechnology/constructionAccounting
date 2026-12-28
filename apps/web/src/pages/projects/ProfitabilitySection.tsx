@@ -212,7 +212,12 @@ export function ProfitabilitySection({
     if (!editingOverhead) return;
     const allocationDate = isoOf(editDate);
     const amountPaise = rupeesToPaise(editAmount);
-    if (!allocationDate || !editDesc.trim() || !Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+    if (
+      !allocationDate ||
+      !editDesc.trim() ||
+      !Number.isSafeInteger(amountPaise) ||
+      amountPaise <= 0
+    ) {
       setEditError('Enter a valid date, description, and positive amount.');
       return;
     }
@@ -423,8 +428,7 @@ export function ProfitabilitySection({
             Project profitability
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Billed revenue net of credit notes against direct project costs and allocated
-            overheads.
+            Billed revenue net of credit notes against direct project costs and allocated overheads.
           </Typography>
         </Box>
         {allowAllocate && (

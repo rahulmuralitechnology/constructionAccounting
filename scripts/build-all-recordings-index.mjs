@@ -40,7 +40,8 @@ const userGuides = rawGuides.map((g) => {
     title: g.title,
     category: g.category,
     role: g.role || 'Owner & Accountant',
-    companyName: g.companyName || guideManifest.companyName || 'Kaveri InfraBuild Projects Pvt. Ltd.',
+    companyName:
+      g.companyName || guideManifest.companyName || 'Kaveri InfraBuild Projects Pvt. Ltd.',
     routes: g.routes || [],
     durationSec: Number(g.durationSec || 0),
     videoFile: `user-guide/${g.videoFile}`,

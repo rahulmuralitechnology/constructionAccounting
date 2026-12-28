@@ -132,7 +132,8 @@ const makeBatchRow = (defaultCategoryId = ''): BatchExpenseRow => ({
   projectId: '',
 });
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
@@ -499,9 +500,7 @@ export function OfficeExpenseFormPage() {
 
     if (Object.keys(nextRowErrors).length > 0) {
       setBatchErrors(nextRowErrors);
-      setBatchErrorBanner(
-        'Fix the highlighted rows before saving — nothing has been saved yet.',
-      );
+      setBatchErrorBanner('Fix the highlighted rows before saving — nothing has been saved yet.');
       return;
     }
 
@@ -585,7 +584,9 @@ export function OfficeExpenseFormPage() {
             value={row.expenseDate}
             onChange={(event) => {
               const val = event.target.value;
-              setBatchRows((cur) => cur.map((r, i) => (i === rowIndex ? { ...r, expenseDate: val } : r)));
+              setBatchRows((cur) =>
+                cur.map((r, i) => (i === rowIndex ? { ...r, expenseDate: val } : r)),
+              );
             }}
             onKeyDown={ctx.onKeyDown}
             error={Boolean(ctx.fieldErrors.expenseDate)}
@@ -607,7 +608,9 @@ export function OfficeExpenseFormPage() {
             value={row.categoryId}
             onChange={(event) => {
               const val = event.target.value;
-              setBatchRows((cur) => cur.map((r, i) => (i === rowIndex ? { ...r, categoryId: val } : r)));
+              setBatchRows((cur) =>
+                cur.map((r, i) => (i === rowIndex ? { ...r, categoryId: val } : r)),
+              );
             }}
             onKeyDown={ctx.onKeyDown}
             error={Boolean(ctx.fieldErrors.categoryId)}
@@ -637,7 +640,9 @@ export function OfficeExpenseFormPage() {
             value={row.description}
             onChange={(event) => {
               const val = event.target.value;
-              setBatchRows((cur) => cur.map((r, i) => (i === rowIndex ? { ...r, description: val } : r)));
+              setBatchRows((cur) =>
+                cur.map((r, i) => (i === rowIndex ? { ...r, description: val } : r)),
+              );
             }}
             onKeyDown={ctx.onKeyDown}
             error={Boolean(ctx.fieldErrors.description)}
@@ -659,7 +664,9 @@ export function OfficeExpenseFormPage() {
             value={row.amount}
             onChange={(event) => {
               const val = event.target.value;
-              setBatchRows((cur) => cur.map((r, i) => (i === rowIndex ? { ...r, amount: val } : r)));
+              setBatchRows((cur) =>
+                cur.map((r, i) => (i === rowIndex ? { ...r, amount: val } : r)),
+              );
             }}
             onKeyDown={ctx.onKeyDown}
             error={Boolean(ctx.fieldErrors.amount)}
@@ -681,7 +688,11 @@ export function OfficeExpenseFormPage() {
               key: 'projectId',
               label: 'Project',
               minWidth: 165,
-              renderCell: (row: BatchExpenseRow, rowIndex: number, ctx: { onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void }) => (
+              renderCell: (
+                row: BatchExpenseRow,
+                rowIndex: number,
+                ctx: { onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void },
+              ) => (
                 <TextField
                   select
                   size="small"
@@ -689,7 +700,9 @@ export function OfficeExpenseFormPage() {
                   value={row.projectId}
                   onChange={(event) => {
                     const val = event.target.value;
-                    setBatchRows((cur) => cur.map((r, i) => (i === rowIndex ? { ...r, projectId: val } : r)));
+                    setBatchRows((cur) =>
+                      cur.map((r, i) => (i === rowIndex ? { ...r, projectId: val } : r)),
+                    );
                   }}
                   onKeyDown={ctx.onKeyDown}
                   slotProps={{
@@ -794,9 +807,7 @@ export function OfficeExpenseFormPage() {
                 pasteHint="Supports Ctrl+V paste from Excel or Google Sheets."
                 onPasteMatrix={handleBatchPaste}
                 onAddRow={() => setBatchRows((cur) => [...cur, makeBatchRow(defaultBatchCategory)])}
-                onRemoveRow={(idx) =>
-                  setBatchRows((cur) => cur.filter((_, i) => i !== idx))
-                }
+                onRemoveRow={(idx) => setBatchRows((cur) => cur.filter((_, i) => i !== idx))}
                 footer={
                   <Typography variant="subtitle2">
                     Batch total: <strong>{formatPaise(batchTotalPaise)}</strong>
@@ -805,8 +816,7 @@ export function OfficeExpenseFormPage() {
               />
               {totals.totalPaise > 0 && (
                 <PlainMoneySummary hint="Saving keeps a draft so you can confirm it into accounts on the next screen.">
-                  Recording{' '}
-                  <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
+                  Recording <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
                   {category ? `under ${category.name} ` : ''}
                   {vendorName.trim() || party?.name
                     ? `paid to ${vendorName.trim() || party?.name}`
@@ -1127,7 +1137,11 @@ export function OfficeExpenseFormPage() {
                 onChange={(_, expanded) => setBillableExpanded(expanded)}
               >
                 <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                  >
                     <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                       Billable to Client (Costs to Bill Client)
                     </Typography>
@@ -1297,7 +1311,10 @@ export function OfficeExpenseFormPage() {
                           <Typography variant="caption" color="text.secondary">
                             ({formatFileSize(file.size)})
                           </Typography>
-                          {isPreviewableDocument({ fileName: file.name, contentType: file.type }) && (
+                          {isPreviewableDocument({
+                            fileName: file.name,
+                            contentType: file.type,
+                          }) && (
                             <IconButton
                               size="small"
                               aria-label={`View ${file.name}`}
@@ -1325,7 +1342,15 @@ export function OfficeExpenseFormPage() {
 
               {livePolicy.flags.length > 0 && <PolicyFlagsAlert flags={livePolicy.flags} />}
 
-              <Paper variant="outlined" sx={{ p: 2.5, alignSelf: { xs: 'stretch', sm: 'flex-end' }, width: { xs: '100%', sm: 'auto' }, minWidth: { xs: 0, sm: 300 } }}>
+              <Paper
+                variant="outlined"
+                sx={{
+                  p: 2.5,
+                  alignSelf: { xs: 'stretch', sm: 'flex-end' },
+                  width: { xs: '100%', sm: 'auto' },
+                  minWidth: { xs: 0, sm: 300 },
+                }}
+              >
                 <Stack spacing={1}>
                   {/* GST & ITC breakdown hidden — tax features disabled */}
                   <Stack direction="row" sx={{ justifyContent: 'space-between' }} spacing={4}>
@@ -1339,8 +1364,7 @@ export function OfficeExpenseFormPage() {
 
               {totals.totalPaise > 0 && (
                 <PlainMoneySummary hint="Saving keeps a draft so you can confirm it into accounts on the next screen.">
-                  Recording{' '}
-                  <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
+                  Recording <strong>{formatPaise(totals.totalPaise)}</strong>{' '}
                   {category ? `under ${category.name} ` : ''}
                   {vendorName.trim() || party?.name
                     ? `paid to ${vendorName.trim() || party?.name}`
@@ -1400,7 +1424,9 @@ export function OfficeExpenseFormPage() {
                       disabled={saving}
                       onClick={() =>
                         navigate(
-                          draft ? `/c/${company.id}/expenses/${draft.id}` : `/c/${company.id}/expenses`,
+                          draft
+                            ? `/c/${company.id}/expenses/${draft.id}`
+                            : `/c/${company.id}/expenses`,
                         )
                       }
                     >

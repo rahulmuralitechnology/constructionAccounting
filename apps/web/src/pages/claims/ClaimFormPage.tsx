@@ -123,7 +123,8 @@ interface EditableClaimLine {
   pendingFile: File | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
@@ -675,7 +676,9 @@ export function ClaimFormPage() {
               sx={{ alignItems: 'center', flexWrap: 'wrap' }}
             >
               <Typography variant="h4" component="h1">
-                {draft ? `Edit Travel & Site Claim ${draft.claimNumber}` : 'New Travel & Site Claim'}
+                {draft
+                  ? `Edit Travel & Site Claim ${draft.claimNumber}`
+                  : 'New Travel & Site Claim'}
               </Typography>
               {!draft && lastClaim && (
                 <Button
@@ -1475,7 +1478,9 @@ export function ClaimFormPage() {
             <PlainMoneySummary hint="Once saved, this claim can be confirmed into accounts, adjusted against an advance, or paid as a reimbursement.">
               Claim total for <strong>{employee?.name || 'this employee'}</strong>:{' '}
               <strong>{formatPaise(effectiveTotalPaise)}</strong> (
-              {method === 'rate' ? 'fixed daily / km allowance' : `${lines.length} actual expense line(s)`}
+              {method === 'rate'
+                ? 'fixed daily / km allowance'
+                : `${lines.length} actual expense line(s)`}
               ).
             </PlainMoneySummary>
           )}
@@ -1528,7 +1533,9 @@ export function ClaimFormPage() {
                 <Button
                   type="button"
                   onClick={() =>
-                    navigate(draft ? `/c/${company.id}/claims/${draft.id}` : `/c/${company.id}/claims`)
+                    navigate(
+                      draft ? `/c/${company.id}/claims/${draft.id}` : `/c/${company.id}/claims`,
+                    )
                   }
                   disabled={saving}
                 >

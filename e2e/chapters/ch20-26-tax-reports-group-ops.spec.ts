@@ -24,7 +24,12 @@ import { createCompanyViaApi } from '../support/companies';
 import { DEPLOY_URL } from '../support/deployment';
 import { openCompanyCard, signInUi, signOutUi } from '../support/ui';
 import { startChapterRecording } from './recorder';
-import { createAndPostBillViaApi, createAndPostInvoiceViaApi, openRoute, seedCompanyFixtures } from './seed';
+import {
+  createAndPostBillViaApi,
+  createAndPostInvoiceViaApi,
+  openRoute,
+  seedCompanyFixtures,
+} from './seed';
 
 test.describe('Chapters 20-26: Tax, Period Close, Import, Reports, Group, Ops & Desktop/Offline', () => {
   test.skip(({ target }) => target !== 'web', 'Recorded in headed web project.');
@@ -234,7 +239,10 @@ test.describe('Chapters 20-26: Tax, Period Close, Import, Reports, Group, Ops & 
           await openRoute(page, `/c/${fx.company.id}/import`);
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           await expect(page.getByRole('button', { name: 'Download CSV template' })).toBeVisible();
-          await page.getByRole('tablist', { name: 'Import type' }).getByRole('tab', { name: 'Ledgers' }).click();
+          await page
+            .getByRole('tablist', { name: 'Import type' })
+            .getByRole('tab', { name: 'Ledgers' })
+            .click();
 
           await openRoute(page, `/c/${fx.company.id}/migration`);
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -285,8 +293,16 @@ test.describe('Chapters 20-26: Tax, Period Close, Import, Reports, Group, Ops & 
 
   test('Chapter 23: Core Financial & Operational Reports', async ({ playwright }) => {
     const fx = await seedCompanyFixtures(playwright, 'Ch23Reports');
-    await createAndPostBillViaApi(fx, { ratePaise: 100_000, taxRate: 18, projectId: fx.project.id });
-    await createAndPostInvoiceViaApi(fx, { ratePaise: 250_000, taxRate: 18, projectId: fx.project.id });
+    await createAndPostBillViaApi(fx, {
+      ratePaise: 100_000,
+      taxRate: 18,
+      projectId: fx.project.id,
+    });
+    await createAndPostInvoiceViaApi(fx, {
+      ratePaise: 250_000,
+      taxRate: 18,
+      projectId: fx.project.id,
+    });
 
     const emptyCompany = await createCompanyViaApi(fx.ownerApi, 'Ch23EmptyCo');
 
@@ -337,9 +353,7 @@ test.describe('Chapters 20-26: Tax, Period Close, Import, Reports, Group, Ops & 
         'Attempting to fetch another company report directly from an unassigned company returns 403 or 404.',
         async () => {
           const otherCo = await createCompanyViaApi(fx.ownerApi, 'IsolatedCo');
-          const unauthRes = await fx.acctApi.get(
-            `/api/c/${otherCo.id}/reports/trial-balance`,
-          );
+          const unauthRes = await fx.acctApi.get(`/api/c/${otherCo.id}/reports/trial-balance`);
           expect([403, 404]).toContain(unauthRes.status());
         },
       );
@@ -486,7 +500,11 @@ test.describe('Chapters 20-26: Tax, Period Close, Import, Reports, Group, Ops & 
           expect(mcpRes.ok()).toBe(true);
 
           await openRoute(page, `/search`);
-          await page.getByRole('main').getByRole('textbox').first().fill(bill.supplierInvoiceNumber);
+          await page
+            .getByRole('main')
+            .getByRole('textbox')
+            .first()
+            .fill(bill.supplierInvoiceNumber);
           await expect(page.getByRole('main')).toContainText(bill.supplierInvoiceNumber);
 
           await openRoute(page, `/c/${fx.company.id}/notifications`);
@@ -583,12 +601,20 @@ test.describe('Chapters 20-26: Tax, Period Close, Import, Reports, Group, Ops & 
         async () => {
           const syncedAt = '2026-04-01T08:00:00.000Z';
           expect(
-            evaluateOfflineLimitState(syncedAt, '2026-04-04T09:00:00.000Z', true, DEFAULT_OFFLINE_LIMITS)
-              .stage,
+            evaluateOfflineLimitState(
+              syncedAt,
+              '2026-04-04T09:00:00.000Z',
+              true,
+              DEFAULT_OFFLINE_LIMITS,
+            ).stage,
           ).toBe('reminder');
           expect(
-            evaluateOfflineLimitState(syncedAt, '2026-04-16T09:00:00.000Z', true, DEFAULT_OFFLINE_LIMITS)
-              .stage,
+            evaluateOfflineLimitState(
+              syncedAt,
+              '2026-04-16T09:00:00.000Z',
+              true,
+              DEFAULT_OFFLINE_LIMITS,
+            ).stage,
           ).toBe('read_only');
         },
       );

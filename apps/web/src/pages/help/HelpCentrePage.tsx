@@ -82,10 +82,7 @@ export function HelpCentrePage() {
   const deepLinkedGuide = useMemo(() => findHelpGuide(guideParam), [guideParam]);
 
   const roleGuides = useMemo(() => guidesForRole(selectedRole), [selectedRole]);
-  const filteredGuides = useMemo(
-    () => searchHelpGuides(roleGuides, query),
-    [roleGuides, query],
-  );
+  const filteredGuides = useMemo(() => searchHelpGuides(roleGuides, query), [roleGuides, query]);
 
   // If a contextual link points to a guide that wasn't in the primary role filter (e.g. Auditor opening Claims guide),
   // surface that contextual guide first so contextual help never lands on an empty result.
@@ -127,7 +124,12 @@ export function HelpCentrePage() {
               Role-based operational guides and step-by-step workflows for SAAMS Accountings teams.
             </Typography>
           </Box>
-          <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
             <Button
               variant="outlined"
               size="small"
@@ -186,9 +188,10 @@ export function HelpCentrePage() {
           <Stack spacing={2.5} aria-label="Role guide set">
             {displayedGuides.map((guide) => {
               const isHighlighted = deepLinkedGuide?.id === guide.id;
-              const openPath = guide.companyRouteSegment && activeCompany
-                ? `/c/${activeCompany.id}/${guide.companyRouteSegment}`
-                : guide.groupRoutePath;
+              const openPath =
+                guide.companyRouteSegment && activeCompany
+                  ? `/c/${activeCompany.id}/${guide.companyRouteSegment}`
+                  : guide.groupRoutePath;
               return (
                 <Card
                   key={guide.id}

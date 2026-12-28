@@ -63,9 +63,7 @@ const columns: GridColDef<VoucherSummary>[] = [
     minWidth: 130,
     renderCell: ({ value }) => {
       const status = value as VoucherStatus;
-      return (
-        <DocumentStatusChip status={status} label={VOUCHER_STATUS_LABELS[status]} />
-      );
+      return <DocumentStatusChip status={status} label={VOUCHER_STATUS_LABELS[status]} />;
     },
   },
 ];
@@ -110,7 +108,11 @@ export function VouchersPage() {
                   title="No vouchers in this company yet."
                   description="Use guided Money In / Out for direct bank or cash entries, or full Journals for accounting adjustments."
                   example="e.g. a direct bank payment, receipt, transfer, or CA adjustment journal"
-                  actionLabel={can(company.role, 'accounting', 'create') ? 'Record your first entry' : undefined}
+                  actionLabel={
+                    can(company.role, 'accounting', 'create')
+                      ? 'Record your first entry'
+                      : undefined
+                  }
                   actionDisabled={isOfflineReadOnly}
                   onAction={() => navigate(`/c/${company.id}/vouchers/new`)}
                   helpTo={`/help?companyId=${company.id}&guide=accountant-vouchers-ledgers`}

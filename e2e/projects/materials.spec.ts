@@ -166,7 +166,12 @@ test.describe('F5.06 — Material tracking', () => {
         await section.getByLabel('Receipt qty row 1').fill(qty);
         await section.getByLabel('Receipt rate row 1').fill(rate);
         await section.getByLabel('GRN reference row 1').fill(grn);
-        await chooseOption(page, section, 'Supplier row 1', `${s.supplier.code} · ${s.supplier.name}`);
+        await chooseOption(
+          page,
+          section,
+          'Supplier row 1',
+          `${s.supplier.code} · ${s.supplier.name}`,
+        );
         await section.getByRole('button', { name: 'Save receipts' }).click();
         await expect(page.getByText('Recorded 1 material receipt.', { exact: true })).toBeVisible();
       };
@@ -196,7 +201,9 @@ test.describe('F5.06 — Material tracking', () => {
       await expect(section).toContainText('Only 150 in stock');
       await section.getByLabel('Issue qty row 1').fill('60');
       await section.getByRole('button', { name: 'Save issues' }).click();
-      await expect(page.getByText('Issued 1 material entry to project.', { exact: true })).toBeVisible();
+      await expect(
+        page.getByText('Issued 1 material entry to project.', { exact: true }),
+      ).toBeVisible();
 
       await expectStockRow(stockGrid, 'CEM-OPC', ['150', '60', '90', rupees(35_100)]);
       await expect(section.getByLabel('Site stock value')).toHaveText(rupees(35_100));

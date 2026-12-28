@@ -223,7 +223,6 @@ export function BankAccountDialog({
                     )}
                   />
                 )}
-
               </>
             )}
 
@@ -252,9 +251,7 @@ export function BankAccountDialog({
                 error={Boolean(errors.openingBalanceType)}
                 helperText={
                   errors.openingBalanceType ??
-                  (openingBalanceType === 'debit'
-                    ? 'Positive balance (Dr)'
-                    : 'Overdraft / OD (Cr)')
+                  (openingBalanceType === 'debit' ? 'Positive balance (Dr)' : 'Overdraft / OD (Cr)')
                 }
               >
                 {OPENING_BALANCE_TYPES.map((option) => (

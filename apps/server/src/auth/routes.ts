@@ -149,11 +149,7 @@ export function registerAuthRoutes(app: FastifyInstance, options: AuthOptions) {
   const lockoutMinutes = Math.round(throttlePolicy.lockoutMs / 60_000);
   const resetMinutes = Math.round(resetPolicy.ttlMs / 60_000);
 
-  function toSessionInfo(
-    user: AuthUser,
-    expiresAt: Date,
-    request?: FastifyRequest,
-  ): SessionInfo {
+  function toSessionInfo(user: AuthUser, expiresAt: Date, request?: FastifyRequest): SessionInfo {
     const channel = request ? requestAccessChannel(request, remoteAccess) : 'lan';
     return {
       user,

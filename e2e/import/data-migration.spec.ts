@@ -80,14 +80,18 @@ test.describe('F8.03 Data migration', () => {
       buffer: sampleBytes,
     });
 
-    await expect(appPage.getByText(/Validated .*5 new ledgers, 2 new parties, 1 new projects/)).toBeVisible();
+    await expect(
+      appPage.getByText(/Validated .*5 new ledgers, 2 new parties, 1 new projects/),
+    ).toBeVisible();
     await expect(appPage.getByText(/Dr .*13,00,000\.00/)).toBeVisible();
     await expect(appPage.getByText(/Dr .*14,25,000\.00/)).toBeVisible();
 
     await appPage.getByRole('button', { name: 'Commit migration & reconcile' }).click();
 
     await expect(
-      appPage.getByText(/Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./),
+      appPage.getByText(
+        /Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./,
+      ),
     ).toBeVisible({ timeout: 15_000 });
 
     const recDlPromise = appPage.waitForEvent('download');
@@ -112,9 +116,13 @@ test.describe('F8.03 Data migration', () => {
     await signInUi(appPage, auditor);
     await openCompanySection(appPage, excelCompany, 'Data migration');
     await expect(
-      appPage.getByText(/Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./),
+      appPage.getByText(
+        /Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./,
+      ),
     ).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Commit migration & reconcile' })).toHaveCount(0);
+    await expect(appPage.getByRole('button', { name: 'Commit migration & reconcile' })).toHaveCount(
+      0,
+    );
   });
 
   test('validates broken XML and imports sample Tally XML with zero Trial Balance variance', async ({
@@ -135,7 +143,9 @@ test.describe('F8.03 Data migration', () => {
     });
 
     await expect(appPage.getByText(/Opening balances are out of balance/)).toBeVisible();
-    await expect(appPage.getByRole('button', { name: 'Commit migration & reconcile' })).toBeDisabled();
+    await expect(
+      appPage.getByRole('button', { name: 'Commit migration & reconcile' }),
+    ).toBeDisabled();
 
     const dlPromise = appPage.waitForEvent('download');
     await appPage.getByRole('button', { name: /Download Tally XML sample/i }).click();
@@ -148,11 +158,15 @@ test.describe('F8.03 Data migration', () => {
       buffer: xmlBytes,
     });
 
-    await expect(appPage.getByText(/Validated .*5 new ledgers, 2 new parties, 0 new projects/)).toBeVisible();
+    await expect(
+      appPage.getByText(/Validated .*5 new ledgers, 2 new parties, 0 new projects/),
+    ).toBeVisible();
     await appPage.getByRole('button', { name: 'Commit migration & reconcile' }).click();
 
     await expect(
-      appPage.getByText(/Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./),
+      appPage.getByText(
+        /Reconciled: Trial balance equals source totals .* \(0 variance across 5 ledgers\)\./,
+      ),
     ).toBeVisible({ timeout: 15_000 });
 
     const csvDlPromise = appPage.waitForEvent('download');

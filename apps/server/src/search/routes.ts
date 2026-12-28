@@ -666,18 +666,14 @@ export function registerSearchRoutes(app: FastifyInstance, options: SearchRouteO
           })
         : Promise.resolve([]),
       rowScoped.length > 0
-        ? mapCompaniesWithConcurrency(
-            db,
-            rowScoped,
-            Math.min(4, rowScoped.length),
-            (tx, company) =>
-              searchCompanyInTx(tx, {
-                company,
-                userId: user.id,
-                query: trimmedQuery,
-                typeFilter,
-                limit,
-              }),
+        ? mapCompaniesWithConcurrency(db, rowScoped, Math.min(4, rowScoped.length), (tx, company) =>
+            searchCompanyInTx(tx, {
+              company,
+              userId: user.id,
+              query: trimmedQuery,
+              typeFilter,
+              limit,
+            }),
           )
         : Promise.resolve([]),
     ]);

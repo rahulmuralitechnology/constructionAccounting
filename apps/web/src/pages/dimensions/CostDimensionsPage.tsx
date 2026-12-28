@@ -81,7 +81,12 @@ export function CostDimensionsPage() {
           Optional tracking tags stay hidden on ordinary transaction forms unless you enable them
           below. Projects always appear cleanly without extra setup.
         </Typography>
-        <Paper variant="outlined" sx={{ p: 2.5 }} component="section" aria-label="Optional tracking tags on forms">
+        <Paper
+          variant="outlined"
+          sx={{ p: 2.5 }}
+          component="section"
+          aria-label="Optional tracking tags on forms"
+        >
           <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
             Optional tracking tags on forms
           </Typography>
@@ -176,9 +181,7 @@ export function CostDimensionsPage() {
           onClose={() => setAdding(null)}
           onAdded={async (value) => {
             setAdding(null);
-            if (
-              kindValueIsOptional(adding.value)
-            ) {
+            if (kindValueIsOptional(adding.value)) {
               setTrackingTagEnabled(company.id, adding.value, true);
               setTagFlags((current) => ({ ...current, [adding.value]: true }));
             }

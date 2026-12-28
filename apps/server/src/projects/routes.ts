@@ -1785,7 +1785,9 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
       const material = await withCompany(db, company.id, (tx) =>
         updateMaterialInTx(tx, company, request.auth!.user, params.data.materialId, request.body),
       );
-      return material ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Material not found.' });
+      return (
+        material ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Material not found.' })
+      );
     } catch (error) {
       if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
       throw error;
@@ -1810,7 +1812,8 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
           return reply.code(201).send(detail);
         } catch (error) {
           if (error instanceof MaterialError) return reply.code(error.status).send(error.body);
-        if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
+          if (error instanceof PeriodBillLockError)
+            return reply.code(error.status).send(error.body);
           throw error;
         }
       },

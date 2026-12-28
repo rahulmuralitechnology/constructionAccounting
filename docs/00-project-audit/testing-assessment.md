@@ -4,16 +4,16 @@
 
 ## Baseline Unit Test Execution (`pnpm test`, 2026-12-28)
 
-| Package | Test Files | Tests | Status |
-| --- | --- | --- | --- |
-| `@ledgerworks/domain` | 80 passed (80) | 561 passed (561) | PASS |
-| `@ledgerworks/core` | 1 passed (1) | 3 passed (3) | PASS |
-| `@ledgerworks/server` | 23 passed (23) | 84 passed (84) | PASS |
-| `@ledgerworks/db` | 1 passed (1) | 3 passed (3) | PASS |
-| `@ledgerworks/web` | 1 passed (1) | 27 passed (27) | PASS |
-| `@ledgerworks/desktop` | 3 passed (3) | 29 passed (29) | PASS |
-| `@ledgerworks/ui` | 0 (`--passWithNoTests`) | 0 | PASS |
-| **Total** | **109 passed (109)** | **707 passed (707)** | **PASS** |
+| Package                | Test Files              | Tests                | Status   |
+| ---------------------- | ----------------------- | -------------------- | -------- |
+| `@ledgerworks/domain`  | 80 passed (80)          | 561 passed (561)     | PASS     |
+| `@ledgerworks/core`    | 1 passed (1)            | 3 passed (3)         | PASS     |
+| `@ledgerworks/server`  | 23 passed (23)          | 84 passed (84)       | PASS     |
+| `@ledgerworks/db`      | 1 passed (1)            | 3 passed (3)         | PASS     |
+| `@ledgerworks/web`     | 1 passed (1)            | 27 passed (27)       | PASS     |
+| `@ledgerworks/desktop` | 3 passed (3)            | 29 passed (29)       | PASS     |
+| `@ledgerworks/ui`      | 0 (`--passWithNoTests`) | 0                    | PASS     |
+| **Total**              | **109 passed (109)**    | **707 passed (707)** | **PASS** |
 
 ## Gaps
 

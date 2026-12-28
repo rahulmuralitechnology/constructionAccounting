@@ -190,7 +190,11 @@ export function ProjectsPage() {
                     }
                     description="Projects group your site attendance, materials, bills, budgets, and client billing in one place."
                     example="e.g. Skyline Tower Phase 1 or Highway Culvert Work"
-                    actionLabel={can(company.role, 'projects', 'create') ? 'Create your first project' : undefined}
+                    actionLabel={
+                      can(company.role, 'projects', 'create')
+                        ? 'Create your first project'
+                        : undefined
+                    }
                     onAction={() => setCreating(true)}
                     helpTo={`/help?companyId=${company.id}&guide=pm-projects-costs`}
                   />

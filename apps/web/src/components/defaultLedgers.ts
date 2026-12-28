@@ -443,12 +443,12 @@ export function resolveGuidedAccountSuggestions({
 
   const labourPayable =
     ledgers.find(
-      (l) => l.nature === 'liability' && /labour.*payable|wages.*payable|worker.*payable/i.test(l.name),
+      (l) =>
+        l.nature === 'liability' && /labour.*payable|wages.*payable|worker.*payable/i.test(l.name),
     ) ?? null;
   const subcontractorPayable =
     ledgers.find(
-      (l) =>
-        l.nature === 'liability' && /subcontract.*payable|contractor.*payable/i.test(l.name),
+      (l) => l.nature === 'liability' && /subcontract.*payable|contractor.*payable/i.test(l.name),
     ) ?? null;
   const supplierPayable =
     ledgers.find(
@@ -528,7 +528,11 @@ export function resolveGuidedAccountSuggestions({
           payableLedger ??
           sundryCreditors.find((l) => l.nature === 'liability') ??
           labourExpenses[0] ??
-          ledgers.find((l) => !isCashOrBankLedger(l, ledgerGroups) && (l.nature === 'liability' || l.nature === 'expense')) ??
+          ledgers.find(
+            (l) =>
+              !isCashOrBankLedger(l, ledgerGroups) &&
+              (l.nature === 'liability' || l.nature === 'expense'),
+          ) ??
           null;
         defaultReason = 'Payable';
         defaultLedgerGroupName = 'Sundry Creditors';
@@ -626,8 +630,7 @@ export function resolveGuidedAccountSuggestions({
           ...generalExpenses,
           ...advanceLedgers,
         ]);
-        defaultLedger =
-          partyNamedLiability ?? payableLedger ?? generalExpenses[0] ?? null;
+        defaultLedger = partyNamedLiability ?? payableLedger ?? generalExpenses[0] ?? null;
         defaultReason = 'Payable';
         defaultLedgerGroupName = 'Sundry Creditors';
         break;
@@ -647,11 +650,7 @@ export function resolveGuidedAccountSuggestions({
           ...orderedIncome,
         ]);
         defaultLedger =
-          partyNamedAsset ??
-          receivableLedger ??
-          clientAdvanceLiability ??
-          orderedIncome[0] ??
-          null;
+          partyNamedAsset ?? receivableLedger ?? clientAdvanceLiability ?? orderedIncome[0] ?? null;
         defaultReason = 'Receivable';
         defaultLedgerGroupName = 'Sundry Debtors';
         break;
@@ -707,8 +706,7 @@ export function resolveGuidedAccountSuggestions({
           advanceLedger,
           payableLedger,
         ]);
-        defaultLedger =
-          partyNamedAsset ?? receivableLedger ?? otherIncomeFirst[0] ?? null;
+        defaultLedger = partyNamedAsset ?? receivableLedger ?? otherIncomeFirst[0] ?? null;
         defaultReason = 'Receivable';
         defaultLedgerGroupName = 'Sundry Debtors';
         break;

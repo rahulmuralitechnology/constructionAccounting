@@ -368,9 +368,7 @@ export function formatSiteSearchResult(
     status?: ProjectStatus;
   },
 ): GlobalSearchResult {
-  const projectText = site.projectId
-    ? (site.projectName ?? 'Project site')
-    : 'Company-wide site';
+  const projectText = site.projectId ? (site.projectName ?? 'Project site') : 'Company-wide site';
   return {
     id: site.id,
     entityType: 'site',
@@ -395,7 +393,9 @@ interface RankedSearchCandidate {
 }
 
 function singleLineProjectId(lines: readonly { projectId?: string | null }[]): string | null {
-  const projectIds = new Set(lines.map((line) => line.projectId).filter((id): id is string => Boolean(id)));
+  const projectIds = new Set(
+    lines.map((line) => line.projectId).filter((id): id is string => Boolean(id)),
+  );
   if (projectIds.size === 1) {
     return [...projectIds][0] ?? null;
   }
@@ -538,10 +538,7 @@ export function searchCompanyRecords(
   if (canViewProjects && wants('project')) {
     for (const project of input.projects ?? []) {
       if (scoped && !assigned!.has(project.id)) continue;
-      const score = matchSearchQuery(trimmedQuery, [
-        project.name,
-        project.location,
-      ]);
+      const score = matchSearchQuery(trimmedQuery, [project.name, project.location]);
       if (score > 0) {
         ranked.push({
           result: formatProjectSearchResult(company, project),

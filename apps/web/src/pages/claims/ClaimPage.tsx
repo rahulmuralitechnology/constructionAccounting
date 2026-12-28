@@ -90,10 +90,7 @@ import {
   type StoredDocument,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import {
-  isCashOrBankLedger,
-  resolveCashOrBankLedger,
-} from '../../components/defaultLedgers';
+import { isCashOrBankLedger, resolveCashOrBankLedger } from '../../components/defaultLedgers';
 import {
   ApiError,
   ensureDefaultLedgers,

@@ -368,12 +368,8 @@ test.describe('F5.13 — Fixed / lump-sum and milestone billing (Ex 10)', () => 
     ).toBeDisabled();
 
     // 7. Generate draft invoice for Milestone 2 (30% = ₹3,60,000), delete draft -> unlocks back to Unbilled!
-    await gridAfterPost
-      .getByRole('checkbox', { name: 'Select Superstructure Completion' })
-      .check();
-    await sectionAfterPost
-      .getByRole('button', { name: 'Bill selected milestones' })
-      .click();
+    await gridAfterPost.getByRole('checkbox', { name: 'Select Superstructure Completion' }).check();
+    await sectionAfterPost.getByRole('button', { name: 'Bill selected milestones' }).click();
     const secondDialog = appPage.getByRole('dialog', { name: 'Create milestone invoice' });
     await expect(secondDialog.getByLabel('Pre-tax milestone value')).toHaveText(
       formatPaise(rupees(360_000)),

@@ -142,9 +142,7 @@ export function buildApp({
       status: healthy ? 'ok' : 'degraded',
       services: Object.fromEntries(entries),
     };
-    const response = reply
-      .code(healthy ? 200 : 503)
-      .header('cache-control', 'no-store');
+    const response = reply.code(healthy ? 200 : 503).header('cache-control', 'no-store');
     if (deploySlot) {
       response.header('x-ledgerworks-slot', deploySlot);
     }

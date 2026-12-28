@@ -38,8 +38,7 @@ export const MIGRATION_SOURCE_FORMATS = ['excel_workbook', 'tally_xml'] as const
 export type MigrationSourceFormat = (typeof MIGRATION_SOURCE_FORMATS)[number];
 
 export const isMigrationSourceFormat = (value: unknown): value is MigrationSourceFormat =>
-  typeof value === 'string' &&
-  (MIGRATION_SOURCE_FORMATS as readonly string[]).includes(value);
+  typeof value === 'string' && (MIGRATION_SOURCE_FORMATS as readonly string[]).includes(value);
 
 export const MIGRATION_SOURCE_FORMAT_LABELS: Record<MigrationSourceFormat, string> = {
   excel_workbook: 'Excel / CSV workbook (.xlsx)',
@@ -148,13 +147,7 @@ export interface MigrationSourceSummary {
 
 export interface MigrationIssue {
   section:
-    | 'ledger'
-    | 'party'
-    | 'project'
-    | 'opening_balance'
-    | 'voucher'
-    | 'source_totals'
-    | 'general';
+    'ledger' | 'party' | 'project' | 'opening_balance' | 'voucher' | 'source_totals' | 'general';
   rowRef: string;
   message: string;
 }
@@ -396,7 +389,9 @@ function parseTallySignedAmount(
   if (crSuffix) return { debitPaise: 0, creditPaise: absPaise };
   if (deemedPositiveText) {
     const isDebit = /^yes$/i.test(deemedPositiveText.trim());
-    return isDebit ? { debitPaise: absPaise, creditPaise: 0 } : { debitPaise: 0, creditPaise: absPaise };
+    return isDebit
+      ? { debitPaise: absPaise, creditPaise: 0 }
+      : { debitPaise: 0, creditPaise: absPaise };
   }
   // Tally convention: negative numbers indicate debit, positive numbers indicate credit.
   return parsed < 0
@@ -418,11 +413,7 @@ function inferNatureFromGroupName(groupName: string): LedgerNature {
   ) {
     return 'asset';
   }
-  if (
-    lower.includes('capital') ||
-    lower.includes('equity') ||
-    lower.includes('reserve')
-  ) {
+  if (lower.includes('capital') || lower.includes('equity') || lower.includes('reserve')) {
     return 'equity';
   }
   if (lower.includes('revenue') || lower.includes('income') || lower.includes('sales')) {
@@ -444,7 +435,10 @@ function inferNatureFromGroupName(groupName: string): LedgerNature {
 }
 
 function mapVoucherType(raw: string): VoucherType | null {
-  const lower = raw.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const lower = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
   if (isVoucherType(lower)) return lower;
   if (lower.includes('journal') || lower === 'jv') return 'journal';
   if (lower.includes('payment')) return 'payment';
@@ -524,7 +518,12 @@ export function parseTallyXmlMigration(xmlInput: string | Uint8Array): ParsedMig
   const costCentres = xmlAllBlocks(xml, 'COSTCENTRE');
   costCentres.forEach((cc, idx) => {
     const name = xmlAttr(cc.attrs, 'NAME') ?? xmlTagText(cc.body, 'NAME') ?? '';
-    const code = xmlTagText(cc.body, 'CODE') ?? name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 20);
+    const code =
+      xmlTagText(cc.body, 'CODE') ??
+      name
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '-')
+        .slice(0, 20);
     if (!name.trim()) return;
     parsed.projects.push({
       rowRef: `COSTCENTRE#${idx + 1}`,
@@ -567,8 +566,7 @@ export function parseTallyXmlMigration(xmlInput: string | Uint8Array): ParsedMig
     const isCreditor = normKey(groupName) === 'sundry creditors';
     if (partyCode || gstin || pan || isDebtor || isCreditor) {
       const code =
-        partyCode?.trim() ||
-        `${isCreditor ? 'SUP' : 'CUS'}-${String(idx + 1).padStart(3, '0')}`;
+        partyCode?.trim() || `${isCreditor ? 'SUP' : 'CUS'}-${String(idx + 1).padStart(3, '0')}`;
       parsed.parties.push({
         rowRef: `LEDGER_PARTY#${idx + 1}`,
         cells: {
@@ -627,7 +625,8 @@ export function parseTallyXmlMigration(xmlInput: string | Uint8Array): ParsedMig
       const ledgerName = (xmlTagText(entry.body, 'LEDGERNAME') ?? '').trim();
       const deemedPositive = xmlTagText(entry.body, 'ISDEEMEDPOSITIVE');
       const amount = parseTallySignedAmount(xmlTagText(entry.body, 'AMOUNT'), deemedPositive);
-      const ccAlloc = xmlTagText(entry.body, 'COSTCENTRE') ??
+      const ccAlloc =
+        xmlTagText(entry.body, 'COSTCENTRE') ??
         xmlTagText(xmlAllBlocks(entry.body, 'COSTCENTREALLOCATIONS.LIST')[0]?.body ?? '', 'NAME') ??
         '';
       return {
@@ -652,7 +651,11 @@ export function parseTallyXmlMigration(xmlInput: string | Uint8Array): ParsedMig
 
   const tbBlocks = xmlAllBlocks(xml, 'TB_LEDGER');
   tbBlocks.forEach((tb, idx) => {
-    const ledgerName = (xmlAttr(tb.attrs, 'NAME') ?? xmlTagText(tb.body, 'LEDGERNAME') ?? '').trim();
+    const ledgerName = (
+      xmlAttr(tb.attrs, 'NAME') ??
+      xmlTagText(tb.body, 'LEDGERNAME') ??
+      ''
+    ).trim();
     if (!ledgerName) return;
     parsed.expectedSourceTotals.push({
       rowRef: `TB_LEDGER#${idx + 1}`,
@@ -667,7 +670,12 @@ export function parseTallyXmlMigration(xmlInput: string | Uint8Array): ParsedMig
 
 function sheetToRowMaps(rows: readonly (readonly string[])[]): Record<string, string>[] {
   if (rows.length < 2) return [];
-  const headers = rows[0]!.map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
+  const headers = rows[0]!.map((h) =>
+    h
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_'),
+  );
   const result: Record<string, string>[] = [];
   for (let i = 1; i < rows.length; i += 1) {
     const row = rows[i]!;
@@ -696,7 +704,10 @@ export function parseExcelWorkbookMigration(
   };
 
   for (const sheet of workbook.sheets) {
-    const key = sheet.name.trim().toLowerCase().replace(/[\s_-]+/g, '');
+    const key = sheet.name
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, '');
     const maps = sheetToRowMaps(sheet.rows);
 
     if (key === 'ledgers' || key === 'coa' || key === 'chartofaccounts') {
@@ -742,7 +753,12 @@ export function parseExcelWorkbookMigration(
     } else if (key === 'historicalvouchers' || key === 'vouchers' || key === 'transactions') {
       const grouped = new Map<string, ParsedMigrationRaw['vouchers'][number]>();
       maps.forEach((row, idx) => {
-        const voucherRef = (row.voucher_ref ?? row.voucher_number ?? row.ref ?? `ROW-${idx + 2}`).trim();
+        const voucherRef = (
+          row.voucher_ref ??
+          row.voucher_number ??
+          row.ref ??
+          `ROW-${idx + 2}`
+        ).trim();
         const typeText = (row.type ?? row.voucher_type ?? 'journal').trim();
         const dateText = (row.date ?? row.voucher_date ?? '').trim();
         const narration = (row.narration ?? `Migrated ${voucherRef}`).trim();
@@ -926,7 +942,9 @@ export function parseAndValidateDataMigration(input: {
   }
 
   // 2. Parties
-  const existingPartyByCode = new Map(context.existingParties.map((p) => [p.code.toUpperCase(), p]));
+  const existingPartyByCode = new Map(
+    context.existingParties.map((p) => [p.code.toUpperCase(), p]),
+  );
   const normalizedParties: MigrationNormalizedParty[] = [];
   const partyCodeLookup = new Map<string, string | null>(
     context.existingParties.map((p) => [p.code.toUpperCase(), p.id]),
@@ -1004,7 +1022,9 @@ export function parseAndValidateDataMigration(input: {
   }
 
   // 3. Projects
-  const existingProjectByCode = new Map(context.existingProjects.map((p) => [p.code.toUpperCase(), p]));
+  const existingProjectByCode = new Map(
+    context.existingProjects.map((p) => [p.code.toUpperCase(), p]),
+  );
   const projectCodeLookup = new Map<string, string | null>(
     context.existingProjects.map((p) => [p.code.toUpperCase(), p.id]),
   );
@@ -1447,7 +1467,8 @@ export function parseAndValidateDataMigration(input: {
     issues.push({
       section: 'general',
       rowRef: '-',
-      message: 'Migration file did not contain any Ledgers, Parties, Projects, Opening Balances, or Vouchers.',
+      message:
+        'Migration file did not contain any Ledgers, Parties, Projects, Opening Balances, or Vouchers.',
     });
   }
 
@@ -1465,7 +1486,8 @@ export function parseAndValidateDataMigration(input: {
       newPartiesCount: normalizedParties.filter((p) => !p.existingPartyId).length,
       existingPartiesMatched: normalizedParties.filter((p) => Boolean(p.existingPartyId)).length,
       newProjectsCount: normalizedProjects.filter((p) => !p.existingProjectId).length,
-      existingProjectsMatched: normalizedProjects.filter((p) => Boolean(p.existingProjectId)).length,
+      existingProjectsMatched: normalizedProjects.filter((p) => Boolean(p.existingProjectId))
+        .length,
       openingRowsCount: openingRows.length,
       vouchersCount: normalizedVouchers.length,
       openingDebitPaise: openingDebitTotal,
@@ -1511,9 +1533,7 @@ export function buildMigrationReconciliation(params: {
   const sourceByKey = new Map(
     sourceSummary.ledgerTotals.map((row) => [normKey(row.ledgerName), row]),
   );
-  const targetByKey = new Map(
-    trialBalance.rows.map((row) => [normKey(row.ledgerName), row]),
-  );
+  const targetByKey = new Map(trialBalance.rows.map((row) => [normKey(row.ledgerName), row]));
   const allKeys = new Set([...sourceByKey.keys(), ...targetByKey.keys()]);
 
   const rows: MigrationReconciliationRow[] = [];
@@ -1629,7 +1649,9 @@ export function buildMigrationTemplate(
   format: MigrationSourceFormat,
   options: { companyCode?: string; voucherDate?: string; includeProjects?: boolean } = {},
 ): ExportFilePayload {
-  const companyCode = (options.companyCode ?? 'COMPANY').replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase();
+  const companyCode = (options.companyCode ?? 'COMPANY')
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .toLowerCase();
   const voucherDate = options.voucherDate ?? '2025-04-15';
   const tallyDate = voucherDate.replaceAll('-', '');
   const includeProjects = options.includeProjects ?? true;
@@ -1791,10 +1813,42 @@ ${projectXml}        <TALLYMESSAGE>
       name: 'HistoricalVouchers',
       rows: [
         ['voucher_ref', 'date', 'type', 'narration', 'ledger_name', 'debit', 'credit'],
-        ['XLS-JV-01', voucherDate, 'journal', 'Earthworks subcontract bill from legacy workbook', 'Site Earthworks Cost', '125000', '0'],
-        ['XLS-JV-01', voucherDate, 'journal', 'Earthworks subcontract bill from legacy workbook', 'Deccan Steel Creditors', '0', '125000'],
-        ['XLS-RC-01', voucherDate, 'receipt', 'Mobilisation receipt from legacy workbook', 'Legacy Axis Bank', '150000', '0'],
-        ['XLS-RC-01', voucherDate, 'receipt', 'Mobilisation receipt from legacy workbook', 'Metro Civil Debtors', '0', '150000'],
+        [
+          'XLS-JV-01',
+          voucherDate,
+          'journal',
+          'Earthworks subcontract bill from legacy workbook',
+          'Site Earthworks Cost',
+          '125000',
+          '0',
+        ],
+        [
+          'XLS-JV-01',
+          voucherDate,
+          'journal',
+          'Earthworks subcontract bill from legacy workbook',
+          'Deccan Steel Creditors',
+          '0',
+          '125000',
+        ],
+        [
+          'XLS-RC-01',
+          voucherDate,
+          'receipt',
+          'Mobilisation receipt from legacy workbook',
+          'Legacy Axis Bank',
+          '150000',
+          '0',
+        ],
+        [
+          'XLS-RC-01',
+          voucherDate,
+          'receipt',
+          'Mobilisation receipt from legacy workbook',
+          'Metro Civil Debtors',
+          '0',
+          '150000',
+        ],
       ],
     },
     {

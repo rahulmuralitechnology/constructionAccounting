@@ -55,7 +55,13 @@ import {
   type VoucherInput,
   type VoucherType,
 } from '@ledgerworks/domain';
-import { ApiError, createVoucher, ensureDefaultLedgers, postVoucher, updateVoucher } from '../../api';
+import {
+  ApiError,
+  createVoucher,
+  ensureDefaultLedgers,
+  postVoucher,
+  updateVoucher,
+} from '../../api';
 import { HelpTip } from '../../components/HelpTip';
 import { PLAIN_HELP } from '../../help/plainHelp';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
@@ -177,9 +183,7 @@ export function VoucherFormPage() {
       addedLedgers.length === 0
         ? initialLedgers
         : [
-            ...initialLedgers.filter(
-              (item) => !addedLedgers.some((added) => added.id === item.id),
-            ),
+            ...initialLedgers.filter((item) => !addedLedgers.some((added) => added.id === item.id)),
             ...addedLedgers,
           ].sort((a, b) => a.name.localeCompare(b.name)),
     [initialLedgers, addedLedgers],
@@ -192,9 +196,7 @@ export function VoucherFormPage() {
         ? initialParties
         : [
             ...addedParties,
-            ...initialParties.filter(
-              (item) => !addedParties.some((added) => added.id === item.id),
-            ),
+            ...initialParties.filter((item) => !addedParties.some((added) => added.id === item.id)),
           ],
     [initialParties, addedParties],
   );
@@ -351,8 +353,7 @@ export function VoucherFormPage() {
     const creditLine =
       lines.find(
         (l) =>
-          l !== debitLine &&
-          (Number(l.credit) > 0 || (l.credit.trim() !== '' && !l.debit.trim())),
+          l !== debitLine && (Number(l.credit) > 0 || (l.credit.trim() !== '' && !l.debit.trim())),
       ) ?? lines.find((l) => l !== debitLine);
     const partyId =
       type === 'payment'
@@ -371,9 +372,7 @@ export function VoucherFormPage() {
 
   const guidedCounterpartyOptions = useMemo<GuidedCounterpartyOption[]>(
     () =>
-      guidedSuggestions
-        ? guidedSuggestions.options.map((opt) => ({ kind: 'ledger', ...opt }))
-        : [],
+      guidedSuggestions ? guidedSuggestions.options.map((opt) => ({ kind: 'ledger', ...opt })) : [],
     [guidedSuggestions],
   );
   const defaultGuidedGroupId = guidedSuggestions
@@ -549,7 +548,8 @@ export function VoucherFormPage() {
         return;
       }
 
-      let resolvedCounterparty = explicitCounterpartyLedger ?? guidedSuggestions?.defaultLedger ?? null;
+      let resolvedCounterparty =
+        explicitCounterpartyLedger ?? guidedSuggestions?.defaultLedger ?? null;
       if (!resolvedCounterparty && !offline && !isOfflineReadOnly) {
         setSaving(true);
         setErrors({});
@@ -625,7 +625,12 @@ export function VoucherFormPage() {
         : await createVoucher(company.id, input);
       voucherId = saved.id;
       if (post && !isPostedEdit) saved = await postVoucher(company.id, saved.id);
-      primeSavedVoucherNavigation({ company, voucher: saved, ledgers: activeLedgers, ledgerGroups });
+      primeSavedVoucherNavigation({
+        company,
+        voucher: saved,
+        ledgers: activeLedgers,
+        ledgerGroups,
+      });
       navigate(`/c/${company.id}/vouchers/${saved.id}`, { replace: true });
     } catch (error) {
       const message = error instanceof ApiError ? error.message : UNREACHABLE;
@@ -791,351 +796,371 @@ export function VoucherFormPage() {
                 </Stack>
 
                 <Grid container spacing={2}>
-                  {(guidedKind === 'payment' || guidedKind === 'receipt') && (() => {
-                    const isPayment = guidedKind === 'payment';
-                    const bankLedger = isPayment ? guidedCreditLine.ledger : guidedDebitLine.ledger;
-                    const counterpartyLabel = isPayment
-                      ? 'Paid for (Expense or Contact account, optional)'
-                      : 'Received from (Client or Income account, optional)';
-                    const isAutoSuggested =
-                      Boolean(selectedGuidedParty) &&
-                      Boolean(explicitCounterpartyLedger) &&
-                      explicitCounterpartyLedger?.id === guidedSuggestions?.defaultLedger?.id &&
-                      !userEditedCounterpartyLedger;
-                    const counterpartyHelperText = errors.guidedCounterpartyLedger
-                      ? errors.guidedCounterpartyLedger
-                      : selectedGuidedParty && isAutoSuggested
-                        ? `Auto-selected ${guidedSuggestions?.defaultReason ?? 'account'} for ${partyTypeLabel(selectedGuidedParty.type)} — optional to change, clear, or create new.`
-                        : selectedGuidedParty && !explicitCounterpartyLedger && guidedSuggestions?.defaultLedger
-                          ? `Optional — will automatically post to ${guidedSuggestions.defaultLedger.name} (${guidedSuggestions.defaultReason ?? 'default'}) when saved.`
-                          : selectedGuidedParty && explicitCounterpartyLedger
-                            ? `Using ${explicitCounterpartyLedger.name} for ${partyTypeLabel(selectedGuidedParty.type)} (optional — clear to use default).`
-                            : 'Optional — select a contact first to see recommended accounts, or pick/create any account.';
+                  {(guidedKind === 'payment' || guidedKind === 'receipt') &&
+                    (() => {
+                      const isPayment = guidedKind === 'payment';
+                      const bankLedger = isPayment
+                        ? guidedCreditLine.ledger
+                        : guidedDebitLine.ledger;
+                      const counterpartyLabel = isPayment
+                        ? 'Paid for (Expense or Contact account, optional)'
+                        : 'Received from (Client or Income account, optional)';
+                      const isAutoSuggested =
+                        Boolean(selectedGuidedParty) &&
+                        Boolean(explicitCounterpartyLedger) &&
+                        explicitCounterpartyLedger?.id === guidedSuggestions?.defaultLedger?.id &&
+                        !userEditedCounterpartyLedger;
+                      const counterpartyHelperText = errors.guidedCounterpartyLedger
+                        ? errors.guidedCounterpartyLedger
+                        : selectedGuidedParty && isAutoSuggested
+                          ? `Auto-selected ${guidedSuggestions?.defaultReason ?? 'account'} for ${partyTypeLabel(selectedGuidedParty.type)} — optional to change, clear, or create new.`
+                          : selectedGuidedParty &&
+                              !explicitCounterpartyLedger &&
+                              guidedSuggestions?.defaultLedger
+                            ? `Optional — will automatically post to ${guidedSuggestions.defaultLedger.name} (${guidedSuggestions.defaultReason ?? 'default'}) when saved.`
+                            : selectedGuidedParty && explicitCounterpartyLedger
+                              ? `Using ${explicitCounterpartyLedger.name} for ${partyTypeLabel(selectedGuidedParty.type)} (optional — clear to use default).`
+                              : 'Optional — select a contact first to see recommended accounts, or pick/create any account.';
 
-                    return (
-                      <>
-                        <Grid size={{ xs: 12, md: 6 }}>
-                          <Autocomplete
-                            options={bankCashOptions}
-                            noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
-                            value={bankLedger}
-                            onChange={(_, ledger) => {
-                              clearFieldErrors('guidedBankLedger', 'form');
-                              setGuidedFields(
-                                isPayment ? { creditLedger: ledger } : { debitLedger: ledger },
-                              );
-                            }}
-                            getOptionLabel={(ledger) => ledger.name}
-                            isOptionEqualToValue={(a, b) => a.id === b.id}
-                            renderInput={(params) => (
-                              <TextField
-                                {...params}
-                                required
-                                label={
-                                  isPayment
-                                    ? 'Paid from (Bank / Cash account)'
-                                    : 'Received into (Bank / Cash account)'
-                                }
-                                error={Boolean(errors.guidedBankLedger)}
-                                helperText={errors.guidedBankLedger}
-                              />
-                            )}
-                          />
-                        </Grid>
-
-                        <Grid size={{ xs: 12, md: 6 }}>
-                          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
-                            <Autocomplete<GuidedContactOption, false, false, false>
-                              options={guidedContactOptions}
-                              value={selectedGuidedContactOption}
-                              onChange={(_, option) => {
-                                if (!option) {
-                                  handleGuidedPartyChange(null);
-                                  return;
-                                }
-                                if (option.kind === 'create') {
-                                  setQuickAddContact({
-                                    open: true,
-                                    initialName: option.inputValue,
-                                  });
-                                  return;
-                                }
-                                handleGuidedPartyChange(option.party);
-                              }}
-                              filterOptions={(opts, params) => {
-                                const query = params.inputValue.trim().toLowerCase();
-                                const filtered = opts.filter((opt) => {
-                                  if (opt.kind === 'create') return false;
-                                  if (!query) return true;
-                                  return (
-                                    opt.label.toLowerCase().includes(query) ||
-                                    partyTypeLabel(opt.party.type).toLowerCase().includes(query)
-                                  );
-                                });
-                                if (!saving && !isOfflineReadOnly) {
-                                  const trimmed = params.inputValue.trim();
-                                  filtered.push({
-                                    kind: 'create',
-                                    inputValue: trimmed,
-                                    label: trimmed
-                                      ? `+ Create contact "${trimmed}"`
-                                      : '+ Create new contact',
-                                  });
-                                }
-                                return filtered;
-                              }}
-                              getOptionKey={(opt) =>
-                                opt.kind === 'create' ? '__create_contact__' : opt.party.id
-                              }
-                              getOptionLabel={(opt) => opt.label}
-                              isOptionEqualToValue={(a, b) =>
-                                a.kind === b.kind &&
-                                (a.kind === 'party' && b.kind === 'party'
-                                  ? a.party.id === b.party.id
-                                  : true)
-                              }
-                              renderOption={(props, option) => {
-                                const { key, ...rest } = props;
-                                if (option.kind === 'create') {
-                                  return (
-                                    <Box
-                                      component="li"
-                                      key={key}
-                                      {...rest}
-                                      sx={{ color: 'primary.main', fontWeight: 500 }}
-                                    >
-                                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                        <AddIcon fontSize="small" />
-                                        <span>{option.label}</span>
-                                      </Stack>
-                                    </Box>
-                                  );
-                                }
-                                return (
-                                  <Box component="li" key={key} {...rest}>
-                                    <Stack
-                                      direction="row"
-                                      spacing={1}
-                                      sx={{
-                                        width: '100%',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                      }}
-                                    >
-                                      <span>{option.label}</span>
-                                      <Chip
-                                        size="small"
-                                        variant="outlined"
-                                        label={partyTypeLabel(option.party.type)}
-                                      />
-                                    </Stack>
-                                  </Box>
+                      return (
+                        <>
+                          <Grid size={{ xs: 12, md: 6 }}>
+                            <Autocomplete
+                              options={bankCashOptions}
+                              noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
+                              value={bankLedger}
+                              onChange={(_, ledger) => {
+                                clearFieldErrors('guidedBankLedger', 'form');
+                                setGuidedFields(
+                                  isPayment ? { creditLedger: ledger } : { debitLedger: ledger },
                                 );
                               }}
-                              sx={{ flex: 1 }}
+                              getOptionLabel={(ledger) => ledger.name}
+                              isOptionEqualToValue={(a, b) => a.id === b.id}
                               renderInput={(params) => (
                                 <TextField
                                   {...params}
                                   required
-                                  label="Contact"
-                                  placeholder="Search contact or type to create"
-                                  error={Boolean(errors.guidedPartyId)}
-                                  helperText={
-                                    errors.guidedPartyId ??
-                                    (selectedGuidedParty
-                                      ? `Type: ${partyTypeLabel(selectedGuidedParty.type)}`
-                                      : 'Required — select an existing contact or create a new one.')
+                                  label={
+                                    isPayment
+                                      ? 'Paid from (Bank / Cash account)'
+                                      : 'Received into (Bank / Cash account)'
                                   }
+                                  error={Boolean(errors.guidedBankLedger)}
+                                  helperText={errors.guidedBankLedger}
                                 />
                               )}
                             />
-                            <Button
-                              type="button"
-                              size="small"
-                              variant="outlined"
-                              startIcon={<AddIcon />}
-                              disabled={saving || isOfflineReadOnly}
-                              onClick={() => setQuickAddContact({ open: true })}
-                              sx={{ mt: 1, whiteSpace: 'nowrap' }}
-                            >
-                              Quick add contact
-                            </Button>
-                          </Stack>
-                        </Grid>
+                          </Grid>
 
-                        <Grid size={{ xs: 12, sm: 4 }}>
-                          <TextField
-                            required
-                            fullWidth
-                            label="Amount (₹)"
-                            value={guidedAmount}
-                            onChange={(event) => {
-                              clearFieldErrors('guidedAmount', 'lines.0.amount', 'lines.1.amount', 'form');
-                              setGuidedFields({ amount: event.target.value });
-                            }}
-                            error={Boolean(errors.guidedAmount)}
-                            helperText={errors.guidedAmount}
-                            slotProps={{
-                              htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                            }}
-                          />
-                        </Grid>
-
-                        <Grid size={{ xs: 12, sm: 8 }}>
-                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start' }}>
-                            <Autocomplete<GuidedCounterpartyOption, false, false, false>
-                              options={guidedCounterpartyOptions}
-                              value={selectedCounterpartyOption}
-                              onInputChange={(_, value, reason) => {
-                                if (reason === 'input' || reason === 'clear') {
-                                  guidedCounterpartySearchRef.current = value;
-                                }
-                              }}
-                              onChange={(_, option) => {
-                                clearFieldErrors('guidedCounterpartyLedger', 'form');
-                                if (option?.kind === 'create') {
-                                  guidedCounterpartySearchRef.current = '';
-                                  setQuickAddLedger({
-                                    target: { kind: isPayment ? 'guidedDebit' : 'guidedCredit' },
-                                    initialName: option.inputValue,
-                                    initialGroupId: defaultGuidedGroupId,
+                          <Grid size={{ xs: 12, md: 6 }}>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+                              <Autocomplete<GuidedContactOption, false, false, false>
+                                options={guidedContactOptions}
+                                value={selectedGuidedContactOption}
+                                onChange={(_, option) => {
+                                  if (!option) {
+                                    handleGuidedPartyChange(null);
+                                    return;
+                                  }
+                                  if (option.kind === 'create') {
+                                    setQuickAddContact({
+                                      open: true,
+                                      initialName: option.inputValue,
+                                    });
+                                    return;
+                                  }
+                                  handleGuidedPartyChange(option.party);
+                                }}
+                                filterOptions={(opts, params) => {
+                                  const query = params.inputValue.trim().toLowerCase();
+                                  const filtered = opts.filter((opt) => {
+                                    if (opt.kind === 'create') return false;
+                                    if (!query) return true;
+                                    return (
+                                      opt.label.toLowerCase().includes(query) ||
+                                      partyTypeLabel(opt.party.type).toLowerCase().includes(query)
+                                    );
                                   });
-                                  return;
+                                  if (!saving && !isOfflineReadOnly) {
+                                    const trimmed = params.inputValue.trim();
+                                    filtered.push({
+                                      kind: 'create',
+                                      inputValue: trimmed,
+                                      label: trimmed
+                                        ? `+ Create contact "${trimmed}"`
+                                        : '+ Create new contact',
+                                    });
+                                  }
+                                  return filtered;
+                                }}
+                                getOptionKey={(opt) =>
+                                  opt.kind === 'create' ? '__create_contact__' : opt.party.id
                                 }
-                                setUserEditedCounterpartyLedger(true);
-                                const nextLedger = option ? option.ledger : null;
-                                setGuidedFields(
-                                  isPayment
-                                    ? { debitLedger: nextLedger }
-                                    : { creditLedger: nextLedger },
-                                );
-                              }}
-                              filterOptions={(opts, params) => {
-                                const query = params.inputValue.trim().toLowerCase();
-                                const filtered = opts.filter((opt) => {
-                                  if (opt.kind === 'create') return false;
-                                  if (!query) return true;
-                                  return (
-                                    opt.ledger.name.toLowerCase().includes(query) ||
-                                    opt.badge.toLowerCase().includes(query) ||
-                                    opt.group.toLowerCase().includes(query)
-                                  );
-                                });
-                                if (canQuickAddLedger && !quickAddLedgerDisabled) {
-                                  const trimmed = params.inputValue.trim();
-                                  filtered.push({
-                                    kind: 'create',
-                                    inputValue: trimmed,
-                                    label: trimmed
-                                      ? `+ Create account "${trimmed}"`
-                                      : '+ Create new account',
-                                    group: 'Create new',
-                                  });
+                                getOptionLabel={(opt) => opt.label}
+                                isOptionEqualToValue={(a, b) =>
+                                  a.kind === b.kind &&
+                                  (a.kind === 'party' && b.kind === 'party'
+                                    ? a.party.id === b.party.id
+                                    : true)
                                 }
-                                return filtered;
-                              }}
-                              groupBy={(opt) => opt.group}
-                              getOptionKey={(opt) =>
-                                opt.kind === 'create' ? '__create_ledger__' : opt.ledger.id
-                              }
-                              getOptionLabel={(opt) =>
-                                opt.kind === 'create' ? opt.label : opt.ledger.name
-                              }
-                              isOptionEqualToValue={(a, b) =>
-                                a.kind === b.kind &&
-                                (a.kind === 'ledger' && b.kind === 'ledger'
-                                  ? a.ledger.id === b.ledger.id
-                                  : true)
-                              }
-                              renderOption={(props, option) => {
-                                const { key, ...rest } = props;
-                                if (option.kind === 'create') {
+                                renderOption={(props, option) => {
+                                  const { key, ...rest } = props;
+                                  if (option.kind === 'create') {
+                                    return (
+                                      <Box
+                                        component="li"
+                                        key={key}
+                                        {...rest}
+                                        sx={{ color: 'primary.main', fontWeight: 500 }}
+                                      >
+                                        <Stack
+                                          direction="row"
+                                          spacing={1}
+                                          sx={{ alignItems: 'center' }}
+                                        >
+                                          <AddIcon fontSize="small" />
+                                          <span>{option.label}</span>
+                                        </Stack>
+                                      </Box>
+                                    );
+                                  }
                                   return (
-                                    <Box
-                                      component="li"
-                                      key={key}
-                                      {...rest}
-                                      sx={{ color: 'primary.main', fontWeight: 500 }}
-                                    >
-                                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                                        <AddIcon fontSize="small" />
+                                    <Box component="li" key={key} {...rest}>
+                                      <Stack
+                                        direction="row"
+                                        spacing={1}
+                                        sx={{
+                                          width: '100%',
+                                          justifyContent: 'space-between',
+                                          alignItems: 'center',
+                                        }}
+                                      >
                                         <span>{option.label}</span>
-                                      </Stack>
-                                    </Box>
-                                  );
-                                }
-                                return (
-                                  <Box component="li" key={key} {...rest}>
-                                    <Stack
-                                      direction="row"
-                                      spacing={1}
-                                      sx={{
-                                        width: '100%',
-                                        justifyContent: 'space-between',
-                                        alignItems: 'center',
-                                      }}
-                                    >
-                                      <span>{option.ledger.name}</span>
-                                      {option.badge && (
                                         <Chip
                                           size="small"
                                           variant="outlined"
-                                          color={
-                                            option.badge === 'Payable' ||
-                                            option.badge === 'Receivable'
-                                              ? 'primary'
-                                              : 'default'
-                                          }
-                                          label={option.badge}
+                                          label={partyTypeLabel(option.party.type)}
                                         />
-                                      )}
-                                    </Stack>
-                                  </Box>
-                                );
-                              }}
-                              sx={{ flex: 1 }}
-                              renderInput={(params) => (
-                                <TextField
-                                  {...params}
-                                  label={counterpartyLabel}
-                                  placeholder={
-                                    guidedSuggestions?.defaultLedger
-                                      ? `Optional — defaults to ${guidedSuggestions.defaultLedger.name}`
-                                      : 'Optional — select or create account'
-                                  }
-                                  error={Boolean(errors.guidedCounterpartyLedger)}
-                                  helperText={counterpartyHelperText}
-                                />
-                              )}
-                            />
-                            {canQuickAddLedger && (
-                              <Tooltip title="Quick add ledger">
-                                <span>
-                                  <IconButton
-                                    size="small"
-                                    type="button"
-                                    aria-label="Quick add ledger"
-                                    disabled={quickAddLedgerDisabled}
-                                    onClick={() =>
-                                      setQuickAddLedger({
-                                        target: { kind: isPayment ? 'guidedDebit' : 'guidedCredit' },
-                                        initialName:
-                                          guidedCounterpartySearchRef.current.trim() || undefined,
-                                        initialGroupId: defaultGuidedGroupId,
-                                      })
+                                      </Stack>
+                                    </Box>
+                                  );
+                                }}
+                                sx={{ flex: 1 }}
+                                renderInput={(params) => (
+                                  <TextField
+                                    {...params}
+                                    required
+                                    label="Contact"
+                                    placeholder="Search contact or type to create"
+                                    error={Boolean(errors.guidedPartyId)}
+                                    helperText={
+                                      errors.guidedPartyId ??
+                                      (selectedGuidedParty
+                                        ? `Type: ${partyTypeLabel(selectedGuidedParty.type)}`
+                                        : 'Required — select an existing contact or create a new one.')
                                     }
-                                    sx={{ mt: 1 }}
-                                  >
-                                    <AddIcon fontSize="small" />
-                                  </IconButton>
-                                </span>
-                              </Tooltip>
-                            )}
-                          </Stack>
-                        </Grid>
-                      </>
-                    );
-                  })()}
+                                  />
+                                )}
+                              />
+                              <Button
+                                type="button"
+                                size="small"
+                                variant="outlined"
+                                startIcon={<AddIcon />}
+                                disabled={saving || isOfflineReadOnly}
+                                onClick={() => setQuickAddContact({ open: true })}
+                                sx={{ mt: 1, whiteSpace: 'nowrap' }}
+                              >
+                                Quick add contact
+                              </Button>
+                            </Stack>
+                          </Grid>
+
+                          <Grid size={{ xs: 12, sm: 4 }}>
+                            <TextField
+                              required
+                              fullWidth
+                              label="Amount (₹)"
+                              value={guidedAmount}
+                              onChange={(event) => {
+                                clearFieldErrors(
+                                  'guidedAmount',
+                                  'lines.0.amount',
+                                  'lines.1.amount',
+                                  'form',
+                                );
+                                setGuidedFields({ amount: event.target.value });
+                              }}
+                              error={Boolean(errors.guidedAmount)}
+                              helperText={errors.guidedAmount}
+                              slotProps={{
+                                htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                              }}
+                            />
+                          </Grid>
+
+                          <Grid size={{ xs: 12, sm: 8 }}>
+                            <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start' }}>
+                              <Autocomplete<GuidedCounterpartyOption, false, false, false>
+                                options={guidedCounterpartyOptions}
+                                value={selectedCounterpartyOption}
+                                onInputChange={(_, value, reason) => {
+                                  if (reason === 'input' || reason === 'clear') {
+                                    guidedCounterpartySearchRef.current = value;
+                                  }
+                                }}
+                                onChange={(_, option) => {
+                                  clearFieldErrors('guidedCounterpartyLedger', 'form');
+                                  if (option?.kind === 'create') {
+                                    guidedCounterpartySearchRef.current = '';
+                                    setQuickAddLedger({
+                                      target: { kind: isPayment ? 'guidedDebit' : 'guidedCredit' },
+                                      initialName: option.inputValue,
+                                      initialGroupId: defaultGuidedGroupId,
+                                    });
+                                    return;
+                                  }
+                                  setUserEditedCounterpartyLedger(true);
+                                  const nextLedger = option ? option.ledger : null;
+                                  setGuidedFields(
+                                    isPayment
+                                      ? { debitLedger: nextLedger }
+                                      : { creditLedger: nextLedger },
+                                  );
+                                }}
+                                filterOptions={(opts, params) => {
+                                  const query = params.inputValue.trim().toLowerCase();
+                                  const filtered = opts.filter((opt) => {
+                                    if (opt.kind === 'create') return false;
+                                    if (!query) return true;
+                                    return (
+                                      opt.ledger.name.toLowerCase().includes(query) ||
+                                      opt.badge.toLowerCase().includes(query) ||
+                                      opt.group.toLowerCase().includes(query)
+                                    );
+                                  });
+                                  if (canQuickAddLedger && !quickAddLedgerDisabled) {
+                                    const trimmed = params.inputValue.trim();
+                                    filtered.push({
+                                      kind: 'create',
+                                      inputValue: trimmed,
+                                      label: trimmed
+                                        ? `+ Create account "${trimmed}"`
+                                        : '+ Create new account',
+                                      group: 'Create new',
+                                    });
+                                  }
+                                  return filtered;
+                                }}
+                                groupBy={(opt) => opt.group}
+                                getOptionKey={(opt) =>
+                                  opt.kind === 'create' ? '__create_ledger__' : opt.ledger.id
+                                }
+                                getOptionLabel={(opt) =>
+                                  opt.kind === 'create' ? opt.label : opt.ledger.name
+                                }
+                                isOptionEqualToValue={(a, b) =>
+                                  a.kind === b.kind &&
+                                  (a.kind === 'ledger' && b.kind === 'ledger'
+                                    ? a.ledger.id === b.ledger.id
+                                    : true)
+                                }
+                                renderOption={(props, option) => {
+                                  const { key, ...rest } = props;
+                                  if (option.kind === 'create') {
+                                    return (
+                                      <Box
+                                        component="li"
+                                        key={key}
+                                        {...rest}
+                                        sx={{ color: 'primary.main', fontWeight: 500 }}
+                                      >
+                                        <Stack
+                                          direction="row"
+                                          spacing={1}
+                                          sx={{ alignItems: 'center' }}
+                                        >
+                                          <AddIcon fontSize="small" />
+                                          <span>{option.label}</span>
+                                        </Stack>
+                                      </Box>
+                                    );
+                                  }
+                                  return (
+                                    <Box component="li" key={key} {...rest}>
+                                      <Stack
+                                        direction="row"
+                                        spacing={1}
+                                        sx={{
+                                          width: '100%',
+                                          justifyContent: 'space-between',
+                                          alignItems: 'center',
+                                        }}
+                                      >
+                                        <span>{option.ledger.name}</span>
+                                        {option.badge && (
+                                          <Chip
+                                            size="small"
+                                            variant="outlined"
+                                            color={
+                                              option.badge === 'Payable' ||
+                                              option.badge === 'Receivable'
+                                                ? 'primary'
+                                                : 'default'
+                                            }
+                                            label={option.badge}
+                                          />
+                                        )}
+                                      </Stack>
+                                    </Box>
+                                  );
+                                }}
+                                sx={{ flex: 1 }}
+                                renderInput={(params) => (
+                                  <TextField
+                                    {...params}
+                                    label={counterpartyLabel}
+                                    placeholder={
+                                      guidedSuggestions?.defaultLedger
+                                        ? `Optional — defaults to ${guidedSuggestions.defaultLedger.name}`
+                                        : 'Optional — select or create account'
+                                    }
+                                    error={Boolean(errors.guidedCounterpartyLedger)}
+                                    helperText={counterpartyHelperText}
+                                  />
+                                )}
+                              />
+                              {canQuickAddLedger && (
+                                <Tooltip title="Quick add ledger">
+                                  <span>
+                                    <IconButton
+                                      size="small"
+                                      type="button"
+                                      aria-label="Quick add ledger"
+                                      disabled={quickAddLedgerDisabled}
+                                      onClick={() =>
+                                        setQuickAddLedger({
+                                          target: {
+                                            kind: isPayment ? 'guidedDebit' : 'guidedCredit',
+                                          },
+                                          initialName:
+                                            guidedCounterpartySearchRef.current.trim() || undefined,
+                                          initialGroupId: defaultGuidedGroupId,
+                                        })
+                                      }
+                                      sx={{ mt: 1 }}
+                                    >
+                                      <AddIcon fontSize="small" />
+                                    </IconButton>
+                                  </span>
+                                </Tooltip>
+                              )}
+                            </Stack>
+                          </Grid>
+                        </>
+                      );
+                    })()}
 
                   {guidedKind === 'transfer' && (
                     <>

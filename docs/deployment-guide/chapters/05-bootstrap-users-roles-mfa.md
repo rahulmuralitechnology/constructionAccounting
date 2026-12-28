@@ -28,6 +28,7 @@ EOF
 While day-to-day staff onboarding should use the web UI (`/users` → **Invite user**, which emails an accept-invite token), administrators can also script user creation and role grants via CLI:
 
 ### Create a Standard Non-Owner User
+
 ```sh
 docker compose -f deploy/docker-compose.yml exec -i api \
   node dist/cli.js create-user \
@@ -39,7 +40,9 @@ EOF
 ```
 
 ### Grant Company Access & Role
+
 LedgerWorks currently uses a streamlined **two-role model** (`0084_two_roles_and_edit_requests.sql`):
+
 - **Owner** (`--owner` on `create-user`): automatically accesses every company and group administration screen.
 - **Accountant** (`--role accountant` — default): full day-to-day accounting access within granted companies.
 
@@ -52,6 +55,7 @@ docker compose -f deploy/docker-compose.yml exec -T api \
 ```
 
 ### Maintenance & Backfill Commands
+
 ```sh
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js record-backup --json-stdin
 docker compose -f deploy/docker-compose.yml exec -T api node dist/cli.js backfill-equipment-hire-bills
@@ -84,4 +88,4 @@ docker compose -f deploy/docker-compose.yml exec -T api \
 Once the Owner signs in via browser and creates the initial companies under **Companies** (`/companies`), ongoing user invitations, project assignments for Project Managers, approval limit updates, and user deactivation can all be managed directly in the web UI under **Users** (`/users`):
 
 ![Users administration list at /users](../screenshots/08-users-admin-list.png)
-*Figure 2: Web UI `/users` administration screen used by Owners and Company Administrators to invite colleagues and manage company roles.*
+_Figure 2: Web UI `/users` administration screen used by Owners and Company Administrators to invite colleagues and manage company roles._

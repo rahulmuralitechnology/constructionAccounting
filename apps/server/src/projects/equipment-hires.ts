@@ -43,11 +43,7 @@ import { withCompany, type Transaction } from '../companies/context';
 import { recordAudit } from '../audit/audit';
 import { BillError, createDraftBillInTx, postBillInTx } from '../bills/routes';
 import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
-import {
-  insertLines,
-  PostingError,
-  validatePeriodAndYearForPosting,
-} from '../vouchers/routes';
+import { insertLines, PostingError, validatePeriodAndYearForPosting } from '../vouchers/routes';
 import {
   assertLinkedVoucherDeletableInTx,
   deleteLinkedVoucherInTx,
@@ -233,11 +229,7 @@ async function findLinkedBillBlockReasonInTx(
       .from(paymentAllocations)
       .where(eq(paymentAllocations.billId, billId))
       .limit(1),
-    tx
-      .select({ id: debitNotes.id })
-      .from(debitNotes)
-      .where(eq(debitNotes.billId, billId))
-      .limit(1),
+    tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, billId)).limit(1),
     tx
       .select({ id: partyNettings.id })
       .from(partyNettings)
@@ -358,10 +350,7 @@ async function syncLinkedEquipmentHireBillInTx(
       bill.id,
     ),
   ]);
-  const dueDate = dueDateFor(
-    params.startDate as IsoDate,
-    params.supplier.paymentTermsDays ?? null,
-  );
+  const dueDate = dueDateFor(params.startDate as IsoDate, params.supplier.paymentTermsDays ?? null);
   const { description, narration } = buildEquipmentHireBillText(params);
   const now = new Date();
 
@@ -585,8 +574,7 @@ export async function listBillableEquipmentHireItemsInTx(
     const item = equipmentHireToBillableCostItem(hire, {
       name: r.projectName,
       clientId: r.clientId,
-      clientName:
-        r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
+      clientName: r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
     });
     if (item) items.push(item);
   }
@@ -632,8 +620,7 @@ export async function recordEquipmentHireInTx(
     endDate: typeof body.endDate === 'string' && body.endDate ? body.endDate : null,
     rateBasis: String(body.rateBasis ?? ''),
     ratePaise: Number(body.ratePaise),
-    durationMilli:
-      derivedDuration !== null ? derivedDuration : Number(body.durationMilli),
+    durationMilli: derivedDuration !== null ? derivedDuration : Number(body.durationMilli),
     startReadingMilli: rawStartReading,
     endReadingMilli: rawEndReading,
     reference: String(body.reference ?? '').trim(),
@@ -642,7 +629,8 @@ export async function recordEquipmentHireInTx(
   };
   const fieldErrors = validateEquipmentHire(input, resolvedSite.sites);
   if (input.isBillable && !project.clientId) {
-    fieldErrors.isBillable = 'Link a client to this project before marking equipment hire billable.';
+    fieldErrors.isBillable =
+      'Link a client to this project before marking equipment hire billable.';
   }
 
   let supplier: SupplierRef | null = null;
@@ -798,13 +786,13 @@ export async function updateEquipmentHireInTx(
       ? body.startReadingMilli === null
         ? null
         : Number(body.startReadingMilli)
-      : row.startReadingMilli ?? null;
+      : (row.startReadingMilli ?? null);
   const nextEndReading =
     body.endReadingMilli !== undefined
       ? body.endReadingMilli === null
         ? null
         : Number(body.endReadingMilli)
-      : row.endReadingMilli ?? null;
+      : (row.endReadingMilli ?? null);
   const derivedDuration = equipmentReadingDurationMilli(nextStartReading, nextEndReading);
   const input: EquipmentHireInput = {
     siteId: resolvedSite.siteId,
@@ -840,7 +828,8 @@ export async function updateEquipmentHireInTx(
   };
   const fieldErrors = validateEquipmentHire(input, resolvedSite.sites);
   if (input.isBillable && !project.clientId) {
-    fieldErrors.isBillable = 'Link a client to this project before marking equipment hire billable.';
+    fieldErrors.isBillable =
+      'Link a client to this project before marking equipment hire billable.';
   }
   if (Object.keys(fieldErrors).length > 0) {
     throw new EquipmentHireError(400, {

@@ -214,13 +214,7 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
             id: 'expenses',
             label: 'Expenses',
             path: 'expenses',
-            matchPaths: [
-              'expenses',
-              'claims',
-              'employee-advances',
-              'reimbursements',
-              'petty-cash',
-            ],
+            matchPaths: ['expenses', 'claims', 'employee-advances', 'reimbursements', 'petty-cash'],
             keywords: [
               'office expenses',
               'travel & site claims',
@@ -392,7 +386,10 @@ export function getCompanyNavGroups(company: CompanySummary): CompanyNavGroup[] 
           {
             id: 'import-migration',
             label: 'Import & Migration',
-            path: can(role, 'accounting', 'create') || can(role, 'projects', 'create') ? 'import' : 'migration',
+            path:
+              can(role, 'accounting', 'create') || can(role, 'projects', 'create')
+                ? 'import'
+                : 'migration',
             matchPaths: ['import', 'migration'],
             keywords: ['bulk import', 'data migration', 'tally', 'excel'],
             iconKey: 'import' as const,

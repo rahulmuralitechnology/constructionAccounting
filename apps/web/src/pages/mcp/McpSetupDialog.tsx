@@ -13,10 +13,7 @@ import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import {
-  buildMcpClientConfigs,
-  type CreatedMcpTokenResponse,
-} from '@ledgerworks/domain';
+import { buildMcpClientConfigs, type CreatedMcpTokenResponse } from '@ledgerworks/domain';
 
 export interface McpSetupDialogProps {
   created: CreatedMcpTokenResponse | null;
@@ -80,11 +77,15 @@ export function McpSetupDialog({
         {created && configs && (
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <Alert severity="warning">
-              Copy your MCP access token now. For security, SAAMS Accountings stores only a cryptographic
-              hash and will not show this token again after you close this dialog.
+              Copy your MCP access token now. For security, SAAMS Accountings stores only a
+              cryptographic hash and will not show this token again after you close this dialog.
             </Alert>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{ alignItems: 'flex-start' }}
+            >
               <TextField
                 label="MCP access token"
                 value={created.token}
@@ -101,7 +102,11 @@ export function McpSetupDialog({
               </Button>
             </Stack>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              sx={{ alignItems: 'flex-start' }}
+            >
               <TextField
                 label="MCP Streamable HTTP endpoint"
                 value={effectiveEndpoint}

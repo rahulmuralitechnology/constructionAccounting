@@ -127,12 +127,9 @@ test.describe('F2.14 Client invoice creation', () => {
     const withSite1 = (await siteResponse.json()) as { sites: DimensionValue[] };
     site = withSite1.sites.find((s) => s.code === 'BAN')!;
     expect(site).toBeTruthy();
-    const site2Response = await ownerApi.post(
-      `/api/c/${company.id}/projects/${project.id}/sites`,
-      {
-        data: { code: 'BAN-S', name: 'Baner South' },
-      },
-    );
+    const site2Response = await ownerApi.post(`/api/c/${company.id}/projects/${project.id}/sites`, {
+      data: { code: 'BAN-S', name: 'Baner South' },
+    });
     expect(site2Response.status()).toBe(201);
 
     const party = async (

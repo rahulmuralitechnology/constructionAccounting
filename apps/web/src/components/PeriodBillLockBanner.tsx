@@ -270,7 +270,12 @@ export function PeriodBillLockBanner({
         }
       >
         <Stack spacing={0.5}>
-          <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
             <PeriodLockStatusChip status={status} />
             <Typography variant="body2" fontWeight={600} component="span">
               {isCompact ? (

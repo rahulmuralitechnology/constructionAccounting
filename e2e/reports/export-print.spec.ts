@@ -222,13 +222,16 @@ test.describe('F7.06 Export and print', () => {
     });
     expect(invoiceRes.status()).toBe(201);
     const draftInvoice = (await invoiceRes.json()) as Invoice;
-    const postInvRes = await ownerApi.post(`/api/c/${company.id}/invoices/${draftInvoice.id}/post`, {
-      data: {
-        receivableLedgerId: receivableLedger.id,
-        taxLedgerId: outputGstLedger.id,
-        retentionLedgerId: null,
+    const postInvRes = await ownerApi.post(
+      `/api/c/${company.id}/invoices/${draftInvoice.id}/post`,
+      {
+        data: {
+          receivableLedgerId: receivableLedger.id,
+          taxLedgerId: outputGstLedger.id,
+          retentionLedgerId: null,
+        },
       },
-    });
+    );
     expect(postInvRes.ok(), await postInvRes.text()).toBe(true);
     invoice = (await postInvRes.json()) as Invoice;
 
@@ -482,9 +485,7 @@ test.describe('F7.06 Export and print', () => {
       ),
     ).toBe(true);
     expect(
-      exportAuditEntries.some(
-        (entry) => entry.entityType === 'bill' && entry.entityId === bill.id,
-      ),
+      exportAuditEntries.some((entry) => entry.entityType === 'bill' && entry.entityId === bill.id),
     ).toBe(true);
     expect(
       exportAuditEntries.some(

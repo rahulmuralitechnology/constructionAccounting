@@ -129,13 +129,9 @@ export function createDesktopAutoUpdater(options: AutoUpdaterOptions) {
   const initialRecord = readInstalledRecord(options.userDataDir);
   // Packaged builds must always report the real running binary version so a failed/cancelled
   // installer can never trick the app into claiming it is already up to date.
-  const currentVersion = options.packaged
-    ? baseVersion
-    : (initialRecord?.version ?? baseVersion);
+  const currentVersion = options.packaged ? baseVersion : (initialRecord?.version ?? baseVersion);
   const recordMatchesCurrent = !options.packaged || initialRecord?.version === currentVersion;
-  const updatedFromVersion = recordMatchesCurrent
-    ? (initialRecord?.previousVersion ?? null)
-    : null;
+  const updatedFromVersion = recordMatchesCurrent ? (initialRecord?.previousVersion ?? null) : null;
   const updatedAt = recordMatchesCurrent ? (initialRecord?.updatedAt ?? null) : null;
 
   let status: DesktopUpdateStatus = {

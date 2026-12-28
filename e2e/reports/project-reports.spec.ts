@@ -206,11 +206,7 @@ test.describe('F5.16 — Project reports', () => {
       'Ramesh Labour Gang',
       'labour_contractor',
     );
-    const subcontractor = await createParty(
-      'SUB-APX',
-      'Apex Foundations LLP',
-      'subcontractor',
-    );
+    const subcontractor = await createParty('SUB-APX', 'Apex Foundations LLP', 'subcontractor');
     const employee = await createParty('EMP-ENG', 'Vikram Joshi', 'employee', grade.id);
 
     // Primary sample project PRJ-ALPHA (unassigned to pm so PM scoping test isolates PRJ-BETA)
@@ -286,16 +282,13 @@ test.describe('F5.16 — Project reports', () => {
     };
 
     const postInvoice = async (invoice: Invoice, taxRate: number) => {
-      const postRes = await accountantApi.post(
-        `/api/c/${company.id}/invoices/${invoice.id}/post`,
-        {
-          data: {
-            receivableLedgerId: receivableLedger.id,
-            taxLedgerId: taxRate > 0 ? outputGstLedger.id : null,
-            retentionLedgerId: null,
-          },
+      const postRes = await accountantApi.post(`/api/c/${company.id}/invoices/${invoice.id}/post`, {
+        data: {
+          receivableLedgerId: receivableLedger.id,
+          taxLedgerId: taxRate > 0 ? outputGstLedger.id : null,
+          retentionLedgerId: null,
         },
-      );
+      });
       expect(postRes.ok(), await postRes.text()).toBe(true);
       return (await postRes.json()) as Invoice;
     };
@@ -430,17 +423,12 @@ test.describe('F5.16 — Project reports', () => {
       },
     });
     expect(lcBillDraftRes.status(), await lcBillDraftRes.text()).toBe(201);
-    const lcBill = await postBill(
-      (await lcBillDraftRes.json()) as Bill,
-      0,
-      true,
-      {
-        advanceLedgerId: advanceLedger.id,
-        retentionLedgerId: retentionPayableLedger.id,
-        recoveryLedgerId: recoveryLedger.id,
-        otherDeductionLedgerId: otherDeductionLedger.id,
-      },
-    );
+    const lcBill = await postBill((await lcBillDraftRes.json()) as Bill, 0, true, {
+      advanceLedgerId: advanceLedger.id,
+      retentionLedgerId: retentionPayableLedger.id,
+      recoveryLedgerId: recoveryLedger.id,
+      otherDeductionLedgerId: otherDeductionLedger.id,
+    });
 
     // Pay ₹40,000 against Labour Contractor Bill
     const payRes = await accountantApi.post(`/api/c/${company.id}/payments`, {
@@ -756,15 +744,13 @@ test.describe('F5.16 — Project reports', () => {
     await appPage.getByRole('link', { name: 'Open in Project reports' }).click();
 
     await expect(appPage).toHaveURL(new RegExp(`project-reports\\?projectId=${projectAlpha.id}`));
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Project Reports' }),
-    ).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Project Reports' })).toBeVisible();
     await expect(sideNav(appPage).getByRole('link', { name: 'Project Reports' })).toBeVisible();
 
     // Verify top KPI summary cards for PRJ-ALPHA
-    await expect(
-      appPage.getByRole('region', { name: 'Effective contract value' }),
-    ).toContainText(money(1_150_000));
+    await expect(appPage.getByRole('region', { name: 'Effective contract value' })).toContainText(
+      money(1_150_000),
+    );
     await expect(appPage.getByRole('region', { name: 'Net billed revenue' })).toContainText(
       money(totalNetBilledRupees),
     );
@@ -774,9 +760,9 @@ test.describe('F5.16 — Project reports', () => {
     await expect(appPage.getByRole('region', { name: 'Net margin' })).toContainText(
       formatPaise(rupees(netMarginRupees)),
     );
-    await expect(
-      appPage.getByRole('region', { name: 'Contractor balance due' }),
-    ).toContainText(money(170_200));
+    await expect(appPage.getByRole('region', { name: 'Contractor balance due' })).toContainText(
+      money(170_200),
+    );
     await expect(appPage.getByRole('region', { name: 'Unbilled backlog' })).toContainText(
       money(337_000),
     );
@@ -820,10 +806,12 @@ test.describe('F5.16 — Project reports', () => {
     await expect(eqVarianceRow).toContainText(money(50_000));
     await expect(eqVarianceRow).toContainText('25% overspend');
 
-    await expect(varianceTable.getByRole('row', { name: /^Total\b/ })).toContainText(money(376_000));
-    await expect(
-      appPage.getByRole('grid', { name: 'Committed unposted bills' }),
-    ).toContainText('BM/DRAFT/202');
+    await expect(varianceTable.getByRole('row', { name: /^Total\b/ })).toContainText(
+      money(376_000),
+    );
+    await expect(appPage.getByRole('grid', { name: 'Committed unposted bills' })).toContainText(
+      'BM/DRAFT/202',
+    );
 
     // Tab 3: Client billing
     await appPage.getByRole('tab', { name: 'Client billing' }).click();
@@ -833,20 +821,20 @@ test.describe('F5.16 — Project reports', () => {
     await expect(appPage.getByRole('region', { name: 'Less: Credit notes' })).toContainText(
       money(20_000),
     );
-    await expect(
-      appPage.getByRole('region', { name: 'Unposted drafts & pending' }),
-    ).toContainText(money(50_000));
+    await expect(appPage.getByRole('region', { name: 'Unposted drafts & pending' })).toContainText(
+      money(50_000),
+    );
 
     const backlogTable = appPage.getByRole('table', { name: 'Unbilled backlog summary' });
-    await expect(backlogTable.getByRole('row', { name: /Billable costs ready to bill/ })).toContainText(
-      money(12_000),
+    await expect(
+      backlogTable.getByRole('row', { name: /Billable costs ready to bill/ }),
+    ).toContainText(money(12_000));
+    await expect(backlogTable.getByRole('row', { name: /Agreed-rate work entries/ })).toContainText(
+      money(25_000),
     );
-    await expect(
-      backlogTable.getByRole('row', { name: /Agreed-rate work entries/ }),
-    ).toContainText(money(25_000));
-    await expect(
-      backlogTable.getByRole('row', { name: /Contract milestones/ }),
-    ).toContainText(money(150_000));
+    await expect(backlogTable.getByRole('row', { name: /Contract milestones/ })).toContainText(
+      money(150_000),
+    );
     await expect(backlogTable.getByRole('row', { name: /Variations/ })).toContainText(
       money(150_000),
     );
@@ -862,15 +850,15 @@ test.describe('F5.16 — Project reports', () => {
 
     // Tab 4: Contractor costs
     await appPage.getByRole('tab', { name: 'Contractor costs' }).click();
-    await expect(
-      appPage.getByRole('region', { name: 'Contractor gross billed' }),
-    ).toContainText(money(241_600));
-    await expect(
-      appPage.getByRole('region', { name: 'Contractor net payable' }),
-    ).toContainText(money(206_200));
-    await expect(
-      appPage.getByRole('region', { name: 'Payable retention balance' }),
-    ).toContainText(money(18_000));
+    await expect(appPage.getByRole('region', { name: 'Contractor gross billed' })).toContainText(
+      money(241_600),
+    );
+    await expect(appPage.getByRole('region', { name: 'Contractor net payable' })).toContainText(
+      money(206_200),
+    );
+    await expect(appPage.getByRole('region', { name: 'Payable retention balance' })).toContainText(
+      money(18_000),
+    );
 
     const contractorTable = appPage.getByRole('table', { name: 'Contractor summary' });
     await expect(contractorTable.getByRole('row', { name: /Ramesh Labour Gang/ })).toContainText(
@@ -879,9 +867,9 @@ test.describe('F5.16 — Project reports', () => {
     await expect(contractorTable.getByRole('row', { name: /Ramesh Labour Gang/ })).toContainText(
       money(6_000),
     );
-    await expect(
-      contractorTable.getByRole('row', { name: /Apex Foundations LLP/ }),
-    ).toContainText(money(127_200));
+    await expect(contractorTable.getByRole('row', { name: /Apex Foundations LLP/ })).toContainText(
+      money(127_200),
+    );
     await expect(
       contractorTable.getByRole('row', { name: /Total contractor costs/ }),
     ).toContainText(money(170_200));
@@ -892,9 +880,7 @@ test.describe('F5.16 — Project reports', () => {
     await expect(profTable.getByRole('row', { name: /^Base contract value/ })).toContainText(
       money(1_000_000),
     );
-    await expect(profTable.getByRole('row', { name: /^Variations/ })).toContainText(
-      money(150_000),
-    );
+    await expect(profTable.getByRole('row', { name: /^Variations/ })).toContainText(money(150_000));
     await expect(profTable.getByRole('row', { name: /^Effective contract value/ })).toContainText(
       money(1_150_000),
     );
@@ -919,9 +905,9 @@ test.describe('F5.16 — Project reports', () => {
     await expect(profTable.getByRole('row', { name: /^Net project margin/ })).toContainText(
       formatPaise(rupees(netMarginRupees)),
     );
-    await expect(
-      appPage.getByRole('grid', { name: 'Allocated project overheads' }),
-    ).toContainText('HO Project Management Share');
+    await expect(appPage.getByRole('grid', { name: 'Allocated project overheads' })).toContainText(
+      'HO Project Management Share',
+    );
 
     // Site filter: Site North (costs = ₹1,24,000; committed remains ₹35,000)
     await appPage.getByRole('tab', { name: 'Project & site costs' }).click();
@@ -947,9 +933,9 @@ test.describe('F5.16 — Project reports', () => {
       money(376_000),
     );
     await selectOption(appPage, appPage, 'Project', `${projectBeta.code} · ${projectBeta.name}`);
-    await expect(
-      appPage.getByRole('region', { name: 'Effective contract value' }),
-    ).toContainText(money(500_000));
+    await expect(appPage.getByRole('region', { name: 'Effective contract value' })).toContainText(
+      money(500_000),
+    );
     await expect(catTable.getByRole('row', { name: /Total direct costs/ })).toContainText(money(0));
 
     // Project Manager scoping: PM sees only PRJ-BETA and gets 403 for PRJ-ALPHA
@@ -965,9 +951,7 @@ test.describe('F5.16 — Project reports', () => {
       'PRJ-BETA · Kalyan Station Footbridge',
     );
     await appPage.getByRole('combobox', { name: /^Project/ }).click();
-    await expect(
-      appPage.getByRole('option', { name: /PRJ-BETA/ }),
-    ).toBeVisible();
+    await expect(appPage.getByRole('option', { name: /PRJ-BETA/ })).toBeVisible();
     await expect(appPage.getByRole('option', { name: /PRJ-ALPHA/ })).toHaveCount(0);
     await appPage.keyboard.press('Escape');
   });

@@ -22,7 +22,9 @@ export class TradeTransactionsPage {
       this.page.getByRole('combobox', { name: /^Supplier/ }),
       new RegExp(opts.supplierName),
     );
-    await this.page.getByRole('textbox', { name: /^Supplier invoice number/ }).fill(opts.invoiceNumber);
+    await this.page
+      .getByRole('textbox', { name: /^Supplier invoice number/ })
+      .fill(opts.invoiceNumber);
     if (opts.projectName) {
       await selectMuiOption(
         this.page,
@@ -30,7 +32,9 @@ export class TradeTransactionsPage {
         new RegExp(opts.projectName),
       );
     }
-    await this.page.getByRole('textbox', { name: /^Description for line 1/ }).fill(opts.description);
+    await this.page
+      .getByRole('textbox', { name: /^Description for line 1/ })
+      .fill(opts.description);
     await this.page.getByRole('textbox', { name: /^Quantity for line 1/ }).fill(opts.quantity);
     await this.page.getByRole('textbox', { name: /^Rate for line 1/ }).fill(opts.rate);
 
@@ -78,10 +82,14 @@ export class TradeTransactionsPage {
       new RegExp(opts.projectName),
     );
     await expect(
-      this.page.getByText(new RegExp(`Client:.*${opts.expectedClientName}.*\\(derived from project\\)`)),
+      this.page.getByText(
+        new RegExp(`Client:.*${opts.expectedClientName}.*\\(derived from project\\)`),
+      ),
     ).toBeVisible();
 
-    await this.page.getByRole('textbox', { name: /^Description for line 1/ }).fill(opts.description);
+    await this.page
+      .getByRole('textbox', { name: /^Description for line 1/ })
+      .fill(opts.description);
     await selectMuiOption(
       this.page,
       this.page.getByRole('combobox', { name: /^Income ledger for line 1/ }),
@@ -133,7 +141,9 @@ export class TradeTransactionsPage {
   async editDraftBill(opts: { description?: string; rate?: string }): Promise<void> {
     await this.page.getByRole('button', { name: 'Edit bill' }).click();
     if (opts.description !== undefined) {
-      await this.page.getByRole('textbox', { name: /^Description for line 1/ }).fill(opts.description);
+      await this.page
+        .getByRole('textbox', { name: /^Description for line 1/ })
+        .fill(opts.description);
     }
     if (opts.rate !== undefined) {
       await this.page.getByRole('textbox', { name: /^Rate for line 1/ }).fill(opts.rate);
@@ -153,7 +163,9 @@ export class TradeTransactionsPage {
   async editDraftInvoice(opts: { description?: string; rate?: string }): Promise<void> {
     await this.page.getByRole('button', { name: 'Edit invoice' }).click();
     if (opts.description !== undefined) {
-      await this.page.getByRole('textbox', { name: /^Description for line 1/ }).fill(opts.description);
+      await this.page
+        .getByRole('textbox', { name: /^Description for line 1/ })
+        .fill(opts.description);
     }
     if (opts.rate !== undefined) {
       await this.page.getByRole('textbox', { name: /^Rate for line 1/ }).fill(opts.rate);

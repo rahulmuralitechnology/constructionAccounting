@@ -96,10 +96,7 @@ describe('truncateMcpResult', () => {
       returnedCount: 2,
     });
 
-    const nested = truncateMcpResult({ rows: [1, 2, 3], meta: 'ok' }, 2) as Record<
-      string,
-      unknown
-    >;
+    const nested = truncateMcpResult({ rows: [1, 2, 3], meta: 'ok' }, 2) as Record<string, unknown>;
     expect(nested.rows).toEqual([1, 2]);
     expect(nested.meta).toBe('ok');
     expect(nested._truncatedFields).toEqual({ rows: { totalCount: 3, returnedCount: 2 } });

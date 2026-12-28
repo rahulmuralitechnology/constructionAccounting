@@ -48,11 +48,7 @@ async function selectCompanies(page: Page, companies: Company[]) {
   }
 }
 
-async function expectGridRowAmounts(
-  grid: Locator,
-  linePattern: RegExp,
-  amounts: number[],
-) {
+async function expectGridRowAmounts(grid: Locator, linePattern: RegExp, amounts: number[]) {
   const row = grid.getByRole('row', { name: linePattern });
   await expect(row).toBeVisible();
   const cells = row.getByRole('gridcell');
@@ -61,11 +57,7 @@ async function expectGridRowAmounts(
   }
 }
 
-async function expectSummaryRowAmounts(
-  table: Locator,
-  labelPattern: RegExp,
-  amounts: number[],
-) {
+async function expectSummaryRowAmounts(table: Locator, labelPattern: RegExp, amounts: number[]) {
   const row = table.getByRole('row', { name: labelPattern });
   await expect(row).toBeVisible();
   const cells = row.getByRole('cell');
@@ -75,10 +67,7 @@ async function expectSummaryRowAmounts(
 }
 
 test.describe('F7.03 Consolidated reporting with eliminations', () => {
-  test.skip(
-    ({ target }) => target !== 'web',
-    'Consolidated reporting is verified in the web app.',
-  );
+  test.skip(({ target }) => target !== 'web', 'Consolidated reporting is verified in the web app.');
   test.describe.configure({ mode: 'serial' });
 
   const today = todayInIndia();
@@ -231,7 +220,9 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
   }) => {
     await signInUi(appPage, accountant);
     await expect(
-      appPage.getByRole('navigation', { name: 'Side navigation' }).getByRole('link', { name: 'Consolidated reports' }),
+      appPage
+        .getByRole('navigation', { name: 'Side navigation' })
+        .getByRole('link', { name: 'Consolidated reports' }),
     ).toHaveCount(0);
 
     const apiRes = await accountantApi.get(
@@ -271,8 +262,7 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
     );
     expect(mappingRes.ok()).toBe(true);
     const mappingState = (await mappingRes.json()) as GroupAccountMappingsResponse;
-    const lineId = (code: string) =>
-      mappingState.groupLines.find((line) => line.code === code)!.id;
+    const lineId = (code: string) => mappingState.groupLines.find((line) => line.code === code)!.id;
 
     const explicitUpdates = [
       { companyId: companyA.id, ledgerId: bankA.id, groupLineId: lineId('GRP-AST-CASH') },
@@ -346,9 +336,9 @@ test.describe('F7.03 Consolidated reporting with eliminations', () => {
     );
 
     // Verify zero mismatches banner initially.
-    await expect(appPage.getByRole('alert', { name: 'Inter-company mismatch warning' })).toHaveCount(
-      0,
-    );
+    await expect(
+      appPage.getByRole('alert', { name: 'Inter-company mismatch warning' }),
+    ).toHaveCount(0);
 
     // Determine exact company column order (companies are sorted alphabetically by legalName).
     const sorted = [companyA, companyB].sort((a, b) =>

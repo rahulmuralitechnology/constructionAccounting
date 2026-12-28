@@ -44,7 +44,8 @@ export interface NettingFormData {
   draft: Netting | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toIso = (date: Dayjs | null) => (date?.isValid() ? date.format('YYYY-MM-DD') : '');
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
@@ -234,8 +235,8 @@ export function NettingFormPage() {
           >
             <Typography variant="body2">
               <strong>What is netting?</strong> If the same contact is both your supplier and your
-              client, cancel out what you owe them against what they owe you — no cash or bank
-              money changes hands.
+              client, cancel out what you owe them against what they owe you — no cash or bank money
+              changes hands.
             </Typography>
           </Paper>
 

@@ -35,12 +35,7 @@ import { buildXlsx, encodeUtf8, serializeCsv, type SpreadsheetCell } from './spr
 import { normalizeTdsSectionCode } from './tds';
 import { MAX_LINE_PAISE } from './voucher';
 
-export const BULK_IMPORT_KINDS = [
-  'parties',
-  'ledgers',
-  'opening_balances',
-  'projects',
-] as const;
+export const BULK_IMPORT_KINDS = ['parties', 'ledgers', 'opening_balances', 'projects'] as const;
 
 export type BulkImportKind = (typeof BULK_IMPORT_KINDS)[number];
 
@@ -213,38 +208,128 @@ const TEMPLATE_INSTRUCTIONS: Record<BulkImportKind, readonly (readonly string[])
     ['phone', 'No', 'Phone number (e.g. +91 9822012345)', ''],
     ['email', 'No', 'Valid email address', ''],
     ['address', 'No', 'Text (max 500 chars)', ''],
-    ['state_code', 'No', '2-digit Indian GST state code (e.g. 27)', 'Must match the first 2 digits of GSTIN if both are provided.'],
+    [
+      'state_code',
+      'No',
+      '2-digit Indian GST state code (e.g. 27)',
+      'Must match the first 2 digits of GSTIN if both are provided.',
+    ],
     ['pincode', 'No', '6-digit Indian PIN code', ''],
-    ['pan', 'No', '10-character PAN (e.g. AAPFU0939F)', 'Must match characters 3-12 of GSTIN if both are provided.'],
-    ['gstin', 'No', '15-character GSTIN with valid checksum', 'Checked for format, state code, and check digit.'],
+    [
+      'pan',
+      'No',
+      '10-character PAN (e.g. AAPFU0939F)',
+      'Must match characters 3-12 of GSTIN if both are provided.',
+    ],
+    [
+      'gstin',
+      'No',
+      '15-character GSTIN with valid checksum',
+      'Checked for format, state code, and check digit.',
+    ],
     ['payment_terms_days', 'No', 'Whole integer 0 to 365', 'Leave blank if not agreed.'],
-    ['credit_limit', 'No', 'INR amount in rupees (e.g. 500000.00)', 'Non-negative; leave blank for no limit.'],
-    ['default_tax_code', 'No', 'Active tax code in this company', 'Must already exist and be active.'],
-    ['default_tds_section', 'No', 'TDS section code (e.g. 194C, 194J)', 'Must be an active company or statutory TDS section.'],
-    ['active', 'No', 'TRUE or FALSE (defaults to TRUE)', 'Controls whether the party starts active.'],
+    [
+      'credit_limit',
+      'No',
+      'INR amount in rupees (e.g. 500000.00)',
+      'Non-negative; leave blank for no limit.',
+    ],
+    [
+      'default_tax_code',
+      'No',
+      'Active tax code in this company',
+      'Must already exist and be active.',
+    ],
+    [
+      'default_tds_section',
+      'No',
+      'TDS section code (e.g. 194C, 194J)',
+      'Must be an active company or statutory TDS section.',
+    ],
+    [
+      'active',
+      'No',
+      'TRUE or FALSE (defaults to TRUE)',
+      'Controls whether the party starts active.',
+    ],
   ],
   ledgers: [
     ['Field', 'Required', 'Format / Allowed values', 'Notes'],
-    ['name', 'Yes', 'Text (max 120 chars)', 'Must be unique (case-insensitive) in the company and file.'],
-    ['group_name', 'Recommended', 'Exact ledger group name in this company', 'Case-insensitive match; if blank, falls back to primary group for nature.'],
-    ['nature', 'If group_name blank', 'asset, liability, equity, income, expense', 'Must match the resolved group nature when both are supplied.'],
-    ['required_dimensions', 'No', 'Comma-separated: project, site, department, cost_code, cost_centre', 'Dimensions required on every voucher line using this ledger.'],
-    ['cost_category', 'No', PROJECT_COST_CATEGORIES.map((c) => c.value).join(', '), 'Allowed only on expense ledgers.'],
-    ['default_tax_code', 'No', 'Active tax code in this company', 'Must already exist and be active.'],
+    [
+      'name',
+      'Yes',
+      'Text (max 120 chars)',
+      'Must be unique (case-insensitive) in the company and file.',
+    ],
+    [
+      'group_name',
+      'Recommended',
+      'Exact ledger group name in this company',
+      'Case-insensitive match; if blank, falls back to primary group for nature.',
+    ],
+    [
+      'nature',
+      'If group_name blank',
+      'asset, liability, equity, income, expense',
+      'Must match the resolved group nature when both are supplied.',
+    ],
+    [
+      'required_dimensions',
+      'No',
+      'Comma-separated: project, site, department, cost_code, cost_centre',
+      'Dimensions required on every voucher line using this ledger.',
+    ],
+    [
+      'cost_category',
+      'No',
+      PROJECT_COST_CATEGORIES.map((c) => c.value).join(', '),
+      'Allowed only on expense ledgers.',
+    ],
+    [
+      'default_tax_code',
+      'No',
+      'Active tax code in this company',
+      'Must already exist and be active.',
+    ],
   ],
   opening_balances: [
     ['Field', 'Required', 'Format / Allowed values', 'Notes'],
     ['ledger_name', 'Yes', 'Existing ledger name in this company', 'Case-insensitive match.'],
-    ['project', 'Conditional', 'Existing project name in this company', 'Required when the ledger mandates the project dimension.'],
-    ['debit', 'Yes (or 0.00)', 'INR rupees >= 0 (e.g. 100000.00)', 'Each row must have either debit > 0 or credit > 0 (not both).'],
-    ['credit', 'Yes (or 0.00)', 'INR rupees >= 0 (e.g. 0.00)', 'Total debits across all rows must equal total credits.'],
+    [
+      'project',
+      'Conditional',
+      'Existing project name in this company',
+      'Required when the ledger mandates the project dimension.',
+    ],
+    [
+      'debit',
+      'Yes (or 0.00)',
+      'INR rupees >= 0 (e.g. 100000.00)',
+      'Each row must have either debit > 0 or credit > 0 (not both).',
+    ],
+    [
+      'credit',
+      'Yes (or 0.00)',
+      'INR rupees >= 0 (e.g. 0.00)',
+      'Total debits across all rows must equal total credits.',
+    ],
   ],
   projects: [
     ['Field', 'Required', 'Format / Allowed values', 'Notes'],
     ['name', 'Yes', 'Text (max 200 chars)', 'Project title.'],
-    ['client_code', 'No', 'Active customer party code', 'Must be an active customer or other invoiceable party.'],
+    [
+      'client_code',
+      'No',
+      'Active customer party code',
+      'Must be an active customer or other invoiceable party.',
+    ],
     ['location', 'No', 'Text (max 200 chars)', 'Site city or address.'],
-    ['manager_email', 'No', 'Email of an active company user', 'Automatically adds the manager to the project team.'],
+    [
+      'manager_email',
+      'No',
+      'Email of an active company user',
+      'Automatically adds the manager to the project team.',
+    ],
     ['contract_value', 'No', 'INR rupees >= 0 (e.g. 25000000.00)', 'Defaults to 0.00.'],
     ['start_date', 'No', 'YYYY-MM-DD', ''],
     ['end_date', 'No', 'YYYY-MM-DD', 'Must be on or after start_date.'],
@@ -454,11 +539,7 @@ function parseNonNegativeRupees(raw: string): { paise: number; error: string | n
   return { paise: parsed, error: null };
 }
 
-function addError(
-  errors: BulkImportCellError[],
-  column: string,
-  message: string,
-): void {
+function addError(errors: BulkImportCellError[], column: string, message: string): void {
   if (!errors.some((e) => e.column === column && e.message === message)) {
     errors.push({ column, message });
   }
@@ -512,12 +593,7 @@ export function buildBulkImportErrorReportCsv(
   const outRows: SpreadsheetCell[][] = [header];
 
   for (const summaryError of summaryErrors) {
-    outRows.push([
-      'Batch',
-      'error',
-      summaryError,
-      ...templateHeaders.map(() => ''),
-    ]);
+    outRows.push(['Batch', 'error', summaryError, ...templateHeaders.map(() => '')]);
   }
 
   for (const row of rows) {
@@ -777,7 +853,10 @@ function validatePartyRows(
         if (field === 'creditLimitPaise' && errors.some((e) => e.column === 'credit_limit')) {
           continue;
         }
-        if (field === 'defaultTdsSection' && errors.some((e) => e.column === 'default_tds_section')) {
+        if (
+          field === 'defaultTdsSection' &&
+          errors.some((e) => e.column === 'default_tds_section')
+        ) {
           continue;
         }
         const col = PARTY_FIELD_TO_COLUMN[field as keyof PartyInput] ?? field;
@@ -835,9 +914,7 @@ function validateLedgerRows(
   context: BulkImportLedgerContext,
 ): BulkImportPreviewResult<BulkImportNormalizedLedger> {
   const existingNames = new Set(context.existingLedgerNames.map((n) => n.trim().toLowerCase()));
-  const groupsByName = new Map(
-    context.ledgerGroups.map((g) => [g.name.trim().toLowerCase(), g]),
-  );
+  const groupsByName = new Map(context.ledgerGroups.map((g) => [g.name.trim().toLowerCase(), g]));
   const primaryByNature = new Map(
     context.ledgerGroups.filter((g) => g.isPrimary).map((g) => [g.nature, g]),
   );
@@ -889,7 +966,12 @@ function validateLedgerRows(
       if (rawDims) {
         const tokens = rawDims
           .split(/[,;]+/)
-          .map((t) => t.trim().toLowerCase().replace(/[\s-]+/g, '_'))
+          .map((t) =>
+            t
+              .trim()
+              .toLowerCase()
+              .replace(/[\s-]+/g, '_'),
+          )
           .filter(Boolean);
         for (const token of tokens) {
           if (isDimensionKey(token)) {
@@ -964,7 +1046,11 @@ function validateLedgerRows(
         } else {
           const firstRow = seenInFile.get(key);
           if (firstRow !== undefined) {
-            addError(errors, 'name', `Duplicate ledger name "${name}" (already on row ${firstRow}).`);
+            addError(
+              errors,
+              'name',
+              `Duplicate ledger name "${name}" (already on row ${firstRow}).`,
+            );
           } else {
             seenInFile.set(key, rowNumber);
           }
@@ -1047,11 +1133,7 @@ function validateOpeningBalanceRows(
       if (rawProject && !project) {
         addError(errors, 'project', `There is no project named "${rawProject}".`);
       } else if (ledger && ledger.requiredDimensions.includes('project') && !project) {
-        addError(
-          errors,
-          'project',
-          `Ledger "${ledger.name}" requires a project.`,
-        );
+        addError(errors, 'project', `Ledger "${ledger.name}" requires a project.`);
       }
 
       const debit = parseNonNegativeRupees(raw.debit ?? '');

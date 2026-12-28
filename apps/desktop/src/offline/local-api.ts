@@ -748,12 +748,9 @@ export class LocalOfflineApi {
       const companiesOutcome = this.resolveNotificationCompanyData(user, query, rawBody);
       if ('status' in companiesOutcome) return companiesOutcome;
 
-      const updatedPrefs = this.store.updateUserAlertPreferences(
-        user.id,
-        updates,
-        this.nowIso(),
-        { pendingSync: true },
-      );
+      const updatedPrefs = this.store.updateUserAlertPreferences(user.id, updates, this.nowIso(), {
+        pendingSync: true,
+      });
       return ok(
         buildOfflineAlerts(
           companiesOutcome.companyDataList,
@@ -1836,7 +1833,9 @@ export class LocalOfflineApi {
     const entityTypeFilter = query.get('entityType');
     const entityIdFilter = query.get('entityId');
     const limitRaw = Number(query.get('limit') ?? 100);
-    const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 500) : 100;
+    const limit = Number.isFinite(limitRaw)
+      ? Math.min(Math.max(Math.trunc(limitRaw), 1), 500)
+      : 100;
 
     return data.auditEntries
       .filter(
@@ -2120,11 +2119,7 @@ export class LocalOfflineApi {
 
     const typeParam = query.get('type');
     const id = query.get('id');
-    if (
-      !typeParam ||
-      !id ||
-      !(PRINTABLE_DOCUMENT_TYPES as readonly string[]).includes(typeParam)
-    ) {
+    if (!typeParam || !id || !(PRINTABLE_DOCUMENT_TYPES as readonly string[]).includes(typeParam)) {
       return err(400, {
         code: 'VALIDATION_FAILED',
         message: 'Specify document type (invoice, bill, voucher) and document ID.',
@@ -2887,9 +2882,7 @@ export class LocalOfflineApi {
       ...(typeof raw.supplierGstin === 'string'
         ? { supplierGstin: normalizeGstin(raw.supplierGstin) }
         : {}),
-      ...(typeof raw.placeOfSupply === 'string'
-        ? { placeOfSupply: raw.placeOfSupply.trim() }
-        : {}),
+      ...(typeof raw.placeOfSupply === 'string' ? { placeOfSupply: raw.placeOfSupply.trim() } : {}),
       inputTaxEligible: typeof raw.inputTaxEligible === 'boolean' ? raw.inputTaxEligible : true,
       inputTaxIneligibleReason:
         typeof raw.inputTaxEligible === 'boolean' && !raw.inputTaxEligible
@@ -4397,9 +4390,7 @@ export class LocalOfflineApi {
       ...(typeof raw.vendorGstin === 'string'
         ? { vendorGstin: normalizeGstin(raw.vendorGstin) }
         : {}),
-      ...(typeof raw.placeOfSupply === 'string'
-        ? { placeOfSupply: raw.placeOfSupply.trim() }
-        : {}),
+      ...(typeof raw.placeOfSupply === 'string' ? { placeOfSupply: raw.placeOfSupply.trim() } : {}),
       inputTaxEligible: typeof raw.inputTaxEligible === 'boolean' ? raw.inputTaxEligible : true,
       inputTaxIneligibleReason:
         typeof raw.inputTaxEligible === 'boolean' && !raw.inputTaxEligible

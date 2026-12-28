@@ -6,12 +6,12 @@ LedgerWorks applies defense-in-depth across network proxies, PostgreSQL Row-Leve
 
 ## 11.1 Network, Proxy & Firewall Isolation
 
-| Layer | Security Control Implemented | Developer Verification |
-| :--- | :--- | :--- |
-| **Host Firewall (`ufw` / `firewalld`)** | Only ports `80` and `443` should accept LAN connections; SSH (`22`) restricted to IT admin IPs. | Confirm `postgres:5432`, `storage:8333`, and `api:3000` have no `ports:` mappings in `deploy/docker-compose.yml`. |
-| **Caddy Security Headers** | `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`. | Inspect `curl -skI https://<HOST>/` headers. |
-| **Proxy Spoofing Protection** | Caddy deletes incoming `X-LedgerWorks-Tunnel` and `X-LedgerWorks-Auditor-Host` headers on LAN and Tailscale hosts (`deploy/Caddyfile`). | External auditor read-only headers cannot be bypassed or forged on staff hosts. |
-| **Cloudflare Access (`audit.*`)** | Setting `CLOUDFLARE_ACCESS_REQUIRED=true` enforces Cloudflare Access identity/JWT verification alongside `auditor`-only login & `403 TUNNEL_READ_ONLY` write blocking. | Confirm non-auditor login returns `403 TUNNEL_ACCESS_DENIED` on the auditor hostname. |
+| Layer                                   | Security Control Implemented                                                                                                                                           | Developer Verification                                                                                            |
+| :-------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| **Host Firewall (`ufw` / `firewalld`)** | Only ports `80` and `443` should accept LAN connections; SSH (`22`) restricted to IT admin IPs.                                                                        | Confirm `postgres:5432`, `storage:8333`, and `api:3000` have no `ports:` mappings in `deploy/docker-compose.yml`. |
+| **Caddy Security Headers**              | `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`.                                          | Inspect `curl -skI https://<HOST>/` headers.                                                                      |
+| **Proxy Spoofing Protection**           | Caddy deletes incoming `X-LedgerWorks-Tunnel` and `X-LedgerWorks-Auditor-Host` headers on LAN and Tailscale hosts (`deploy/Caddyfile`).                                | External auditor read-only headers cannot be bypassed or forged on staff hosts.                                   |
+| **Cloudflare Access (`audit.*`)**       | Setting `CLOUDFLARE_ACCESS_REQUIRED=true` enforces Cloudflare Access identity/JWT verification alongside `auditor`-only login & `403 TUNNEL_READ_ONLY` write blocking. | Confirm non-auditor login returns `403 TUNNEL_ACCESS_DENIED` on the auditor hostname.                             |
 
 ---
 
@@ -25,16 +25,16 @@ LedgerWorks applies defense-in-depth across network proxies, PostgreSQL Row-Leve
 
 ## 11.3 Authentication, Sessions & Secret Custody
 
-| Policy Setting (`apps/server/src/config.ts`) | Default | Purpose |
-| :--- | :--- | :--- |
-| Password Minimum Length | `12 characters` | Enforced on invite acceptance, password reset, and `cli.js create-user`. |
-| `SESSION_IDLE_TIMEOUT_MINUTES` | `30` | Expires inactive sessions automatically. |
-| `SESSION_ABSOLUTE_TIMEOUT_HOURS` | `12` | Forces re-authentication after a full workday shift. |
-| `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` | `5` / `15` | Locks out brute-force password guessing per account (+ IP cap `50`). |
-| `MFA_ENCRYPTION_KEY` | Auto 48-hex | Encrypts TOTP secrets at rest; back up offline alongside `deploy/.env`. |
-| Mandatory MFA Rollout | CLI `require-mfa` | Enforce Two-Step Verification for **Owner** and **Accountant** accounts before go-live. |
-| AI & MCP Access (`/mcp`) | Hashed Bearer Token | Strictly **read-only** `POST /api/mcp` queries scoped by user RBAC and PostgreSQL RLS (`ledgerworks_app`); revocable instantly on `/mcp`. |
-| Offsite Git Backups (`v2`) | `LWENC1` AES-256-GCM + `LWPACK1` | DB dump, roles, `server/.env`, `deploy/.env`, configs, and S3 attachments are encrypted before push — zero plaintext secrets ever reach GitHub. |
+| Policy Setting (`apps/server/src/config.ts`)   | Default                          | Purpose                                                                                                                                         |
+| :--------------------------------------------- | :------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Password Minimum Length                        | `12 characters`                  | Enforced on invite acceptance, password reset, and `cli.js create-user`.                                                                        |
+| `SESSION_IDLE_TIMEOUT_MINUTES`                 | `30`                             | Expires inactive sessions automatically.                                                                                                        |
+| `SESSION_ABSOLUTE_TIMEOUT_HOURS`               | `12`                             | Forces re-authentication after a full workday shift.                                                                                            |
+| `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` | `5` / `15`                       | Locks out brute-force password guessing per account (+ IP cap `50`).                                                                            |
+| `MFA_ENCRYPTION_KEY`                           | Auto 48-hex                      | Encrypts TOTP secrets at rest; back up offline alongside `deploy/.env`.                                                                         |
+| Mandatory MFA Rollout                          | CLI `require-mfa`                | Enforce Two-Step Verification for **Owner** and **Accountant** accounts before go-live.                                                         |
+| AI & MCP Access (`/mcp`)                       | Hashed Bearer Token              | Strictly **read-only** `POST /api/mcp` queries scoped by user RBAC and PostgreSQL RLS (`ledgerworks_app`); revocable instantly on `/mcp`.       |
+| Offsite Git Backups (`v2`)                     | `LWENC1` AES-256-GCM + `LWPACK1` | DB dump, roles, `server/.env`, `deploy/.env`, configs, and S3 attachments are encrypted before push — zero plaintext secrets ever reach GitHub. |
 
 ---
 

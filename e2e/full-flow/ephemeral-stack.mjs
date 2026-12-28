@@ -9,7 +9,12 @@ import path from 'node:path';
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 export const RESULTS_JSON_PATH = path.join(REPO_ROOT, 'test-results', 'full-flow-results.json');
-export const HTML_REPORT_PATH = path.join(REPO_ROOT, 'playwright-report', 'full-flow', 'index.html');
+export const HTML_REPORT_PATH = path.join(
+  REPO_ROOT,
+  'playwright-report',
+  'full-flow',
+  'index.html',
+);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -170,7 +175,10 @@ function generateSelfSignedCert() {
 
   const signature = crypto.createSign('RSA-SHA256').update(tbs).sign(privateKey);
   const certDer = derSeq(tbs, sha256WithRsa, derBitString(signature));
-  const b64 = certDer.toString('base64').match(/.{1,64}/g).join('\n');
+  const b64 = certDer
+    .toString('base64')
+    .match(/.{1,64}/g)
+    .join('\n');
   const certPem = `-----BEGIN CERTIFICATE-----\n${b64}\n-----END CERTIFICATE-----\n`;
 
   return { keyPem, certPem };
@@ -179,8 +187,7 @@ function generateSelfSignedCert() {
 function startS3Server() {
   const buckets = new Map();
 
-  const escapeXml = (str) =>
-    str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const escapeXml = (str) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');

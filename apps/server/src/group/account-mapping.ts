@@ -194,31 +194,36 @@ export async function loadGroupMappingState(params: {
   const groupLines = groupLineRows.map(toGroupReportLine);
   const lineById = new Map(groupLines.map((line) => [line.id, line]));
 
-  const ledgerEntries = await mapCompaniesWithConcurrency(db, selectedCompanies, 4, async (tx, company) => {
-    const ledgerRows = await tx
-      .select({
-        id: ledgers.id,
-        name: ledgers.name,
-        groupId: ledgers.groupId,
-        groupName: ledgerGroups.name,
-        nature: ledgers.nature,
-      })
-      .from(ledgers)
-      .innerJoin(ledgerGroups, eq(ledgerGroups.id, ledgers.groupId))
-      .orderBy(asc(ledgers.name));
-    const balances = includeBalances ? await ledgerBalances(tx) : null;
-    return [
-      company.id,
-      ledgerRows.map((row): GroupLedgerInfo => ({
-        id: row.id,
-        name: row.name,
-        nature: row.nature,
-        groupId: row.groupId,
-        groupName: row.groupName,
-        balancePaise: balances ? (balances.get(row.id) ?? 0) : 0,
-      })),
-    ] as const;
-  });
+  const ledgerEntries = await mapCompaniesWithConcurrency(
+    db,
+    selectedCompanies,
+    4,
+    async (tx, company) => {
+      const ledgerRows = await tx
+        .select({
+          id: ledgers.id,
+          name: ledgers.name,
+          groupId: ledgers.groupId,
+          groupName: ledgerGroups.name,
+          nature: ledgers.nature,
+        })
+        .from(ledgers)
+        .innerJoin(ledgerGroups, eq(ledgerGroups.id, ledgers.groupId))
+        .orderBy(asc(ledgers.name));
+      const balances = includeBalances ? await ledgerBalances(tx) : null;
+      return [
+        company.id,
+        ledgerRows.map((row): GroupLedgerInfo => ({
+          id: row.id,
+          name: row.name,
+          nature: row.nature,
+          groupId: row.groupId,
+          groupName: row.groupName,
+          balancePaise: balances ? (balances.get(row.id) ?? 0) : 0,
+        })),
+      ] as const;
+    },
+  );
   const ledgersByCompany = new Map<string, GroupLedgerInfo[]>(ledgerEntries);
 
   const mappingRows =
@@ -433,18 +438,23 @@ export function registerGroupAccountMappingRoutes(
         }
       }
 
-      const ledgerEntries = await mapWithConcurrency(updateCompanyIds, 8, async (companyId) => [
-        companyId,
-        await withCompany(db, companyId, async (tx) =>
-          tx
-            .select({
-              id: ledgers.id,
-              name: ledgers.name,
-              nature: ledgers.nature,
-            })
-            .from(ledgers),
-        ),
-      ] as const);
+      const ledgerEntries = await mapWithConcurrency(
+        updateCompanyIds,
+        8,
+        async (companyId) =>
+          [
+            companyId,
+            await withCompany(db, companyId, async (tx) =>
+              tx
+                .select({
+                  id: ledgers.id,
+                  name: ledgers.name,
+                  nature: ledgers.nature,
+                })
+                .from(ledgers),
+            ),
+          ] as const,
+      );
       const ledgersByCompany = new Map<string, GroupLedgerInfo[]>(ledgerEntries);
 
       const validation = validateLedgerMappings({

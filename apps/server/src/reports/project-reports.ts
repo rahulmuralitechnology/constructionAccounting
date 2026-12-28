@@ -142,10 +142,7 @@ export async function loadProjectReportInTx(
   } else if (assigned && assigned.size === 0) {
     project = undefined;
   } else {
-    const loaded = await loadProjectDetailsInTx(
-      tx,
-      assigned ? [...assigned] : undefined,
-    );
+    const loaded = await loadProjectDetailsInTx(tx, assigned ? [...assigned] : undefined);
     project = loaded[0];
   }
 

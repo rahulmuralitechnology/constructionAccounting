@@ -7,15 +7,16 @@
 ## 1. System Role Matrix Overview
 
 > **Current Production Model (Migrations `0084`, `0091`, `0092`):** LedgerWorks operates with a streamlined **two-role model**:
+>
 > - **Owner (`isOwner = true`):** Full group oversight across all companies, Users, Devices, Backups & one-click Git restore, Consolidated Reports, Period Bill Unlock approvals, Year-end Hard Close, and Desktop Updates.
 > - **Accountant (`accountant`):** Day-to-day company accounting, vouchers, contacts, bills, invoices, receipts, payments, projects, banking, GST/TDS reports, migration, and direct posting (`draft` → `posted` with audited edit/delete for standalone posted entries).
 >
-> *Historical Note:* Earlier releases included granular `company_admin`, `project_manager`, `approver`, `cashier`, and `auditor` roles alongside multi-step pre-posting approval queues. Those accounts were migrated cleanly to `accountant` (`0084_two_roles_and_edit_requests.sql`), and pre-posting/device approval gates were removed (`0091`, `0092`). The curriculum modules below retain workflow groupings so teams can still train by job responsibility.
+> _Historical Note:_ Earlier releases included granular `company_admin`, `project_manager`, `approver`, `cashier`, and `auditor` roles alongside multi-step pre-posting approval queues. Those accounts were migrated cleanly to `accountant` (`0084_two_roles_and_edit_requests.sql`), and pre-posting/device approval gates were removed (`0091`, `0092`). The curriculum modules below retain workflow groupings so teams can still train by job responsibility.
 
-| Role | Scope | Key Operational Focus |
-| --- | --- | --- |
-| **Owner** (`isOwner`) | All companies & group | Group KPIs, consolidated reports, period bill unlock approval, year-end hard close, users, devices, backups & one-click Git restore, AI & MCP |
-| **Accountant** (`accountant`) | Assigned companies | Contacts, opening balances (Dr/Cr), direct posting, audited voucher edits, supplier bills, project period billing, labour/equipment/materials, banking, GST/TDS, reports |
+| Role                          | Scope                 | Key Operational Focus                                                                                                                                                    |
+| ----------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Owner** (`isOwner`)         | All companies & group | Group KPIs, consolidated reports, period bill unlock approval, year-end hard close, users, devices, backups & one-click Git restore, AI & MCP                            |
+| **Accountant** (`accountant`) | Assigned companies    | Contacts, opening balances (Dr/Cr), direct posting, audited voucher edits, supplier bills, project period billing, labour/equipment/materials, banking, GST/TDS, reports |
 
 ---
 

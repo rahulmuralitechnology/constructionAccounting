@@ -102,7 +102,10 @@ export class BankingReportsAdminPage {
     ifsc?: string;
   }): Promise<void> {
     await this.page.goto(`/c/${opts.companyId}/banking`);
-    await this.page.getByRole('button', { name: /New account|Add account/i }).first().click();
+    await this.page
+      .getByRole('button', { name: /New account|Add account/i })
+      .first()
+      .click();
     const dlg = this.page.getByRole('dialog', { name: 'New cash or bank account' });
     await expect(dlg).toBeVisible();
     if (opts.accountTypeLabel) {

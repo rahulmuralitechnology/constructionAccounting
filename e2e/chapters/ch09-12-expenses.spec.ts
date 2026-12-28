@@ -230,7 +230,12 @@ test.describe('Chapters 09-12: Expenses, Petty Cash, TA/DA Claims, Advances & Re
       number: 11,
       title: 'Travel & Site Claims (TA/DA Grades & Claims)',
       category: 'Expenses & Staff',
-      routes: ['/c/:id/tada-grades', '/c/:id/claims', '/c/:id/claims/new', '/c/:id/claims/:claimId'],
+      routes: [
+        '/c/:id/tada-grades',
+        '/c/:id/claims',
+        '/c/:id/claims/new',
+        '/c/:id/claims/:claimId',
+      ],
     });
     const { page } = rec;
 
@@ -261,7 +266,9 @@ test.describe('Chapters 09-12: Expenses, Petty Cash, TA/DA Claims, Advances & Re
 
           await signInUi(page, fx.owner);
           await openRoute(page, `/c/${fx.company.id}/tada-grades`);
-          await expect(page.getByRole('grid', { name: 'TA/DA grades' })).toContainText('Site Engineer');
+          await expect(page.getByRole('grid', { name: 'TA/DA grades' })).toContainText(
+            'Site Engineer',
+          );
 
           await openRoute(page, `/c/${fx.company.id}/claims/new`);
           await page.getByRole('combobox', { name: /^Employee/ }).click();

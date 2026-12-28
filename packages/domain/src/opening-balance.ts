@@ -93,7 +93,11 @@ export function readOpeningCsv(text: string): { rows: OpeningImportRow[]; error:
   const [header, ...body] = parseCsv(text);
   const expected = OPENING_TEMPLATE_HEADER.join(',');
   const legacyExpected = 'Ledger,Project code,Debit,Credit';
-  const normalizedHeader = header?.map((cell) => cell.trim()).join(',').toLowerCase() ?? '';
+  const normalizedHeader =
+    header
+      ?.map((cell) => cell.trim())
+      .join(',')
+      .toLowerCase() ?? '';
   if (
     !header ||
     (normalizedHeader !== expected.toLowerCase() &&

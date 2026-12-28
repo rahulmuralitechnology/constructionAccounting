@@ -106,7 +106,9 @@ function KpiCard({
   );
 }
 
-function buildColumns(companies: readonly GroupCompanySummary[]): GridColDef<ConsolidatedReportLineRow>[] {
+function buildColumns(
+  companies: readonly GroupCompanySummary[],
+): GridColDef<ConsolidatedReportLineRow>[] {
   return [
     {
       field: 'name',
@@ -123,25 +125,21 @@ function buildColumns(companies: readonly GroupCompanySummary[]): GridColDef<Con
               {row.code}
             </Typography>
           </Box>
-          {row.isIntercompany && (
-            <Chip size="small" label="IC" color="info" variant="outlined" />
-          )}
+          {row.isIntercompany && <Chip size="small" label="IC" color="info" variant="outlined" />}
         </Stack>
       ),
     },
-    ...companies.map(
-      (company): GridColDef<ConsolidatedReportLineRow> => ({
-        field: `company_${company.id}`,
-        headerName: `${company.code} · ${company.legalName}`,
-        type: 'number',
-        flex: 1,
-        minWidth: 165,
-        align: 'right',
-        headerAlign: 'right',
-        valueGetter: (_value, row) => row.companyAmounts[company.id] ?? 0,
-        valueFormatter: (value: number) => formatSigned(value ?? 0),
-      }),
-    ),
+    ...companies.map((company): GridColDef<ConsolidatedReportLineRow> => ({
+      field: `company_${company.id}`,
+      headerName: `${company.code} · ${company.legalName}`,
+      type: 'number',
+      flex: 1,
+      minWidth: 165,
+      align: 'right',
+      headerAlign: 'right',
+      valueGetter: (_value, row) => row.companyAmounts[company.id] ?? 0,
+      valueFormatter: (value: number) => formatSigned(value ?? 0),
+    })),
     {
       field: 'eliminationPaise',
       headerName: 'Eliminations',
@@ -522,10 +520,7 @@ export function ConsolidatedReportsPage() {
   }
 
   const report = loaderData.report;
-  const columns = useMemo(
-    () => (report ? buildColumns(report.header.companies) : []),
-    [report],
-  );
+  const columns = useMemo(() => (report ? buildColumns(report.header.companies) : []), [report]);
 
   const txCheckColumns = useMemo<GridColDef<IntercompanyTransactionMismatchRow>[]>(
     () => [
@@ -630,11 +625,7 @@ export function ConsolidatedReportsPage() {
                 automatic inter-company eliminations and mismatch diagnostics.
               </Typography>
             </Box>
-            <Button
-              variant="outlined"
-              startIcon={<AccountTreeIcon />}
-              onClick={openAccountMapping}
-            >
+            <Button variant="outlined" startIcon={<AccountTreeIcon />} onClick={openAccountMapping}>
               Group account mapping
             </Button>
           </Stack>
@@ -898,10 +889,7 @@ export function ConsolidatedReportsPage() {
                     { label: 'Total income', totals: report.pnl.totalIncome },
                     { label: 'Total expenses', totals: report.pnl.totalExpenses },
                     {
-                      label:
-                        report.pnl.netProfit.groupTotalPaise < 0
-                          ? 'Net loss'
-                          : 'Net profit',
+                      label: report.pnl.netProfit.groupTotalPaise < 0 ? 'Net loss' : 'Net profit',
                       totals: report.pnl.netProfit,
                       bold: true,
                       highlightNet: true,
@@ -1072,7 +1060,8 @@ export function ConsolidatedReportsPage() {
                     disableRowSelectionOnClick
                     hideFooter={report.mismatches.transactionChecks.length <= 100}
                     localeText={{
-                      noRowsLabel: 'No posted inter-company transactions between selected companies up to this date.',
+                      noRowsLabel:
+                        'No posted inter-company transactions between selected companies up to this date.',
                     }}
                     sx={{ border: 0 }}
                   />

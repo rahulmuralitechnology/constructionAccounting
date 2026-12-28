@@ -20,12 +20,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openCompanySection,
-  openSideNavItem,
-  signInUi,
-  waitForSignedIn,
-} from '../support/ui';
+import { openCompanySection, openSideNavItem, signInUi, waitForSignedIn } from '../support/ui';
 
 const sideNav = (page: Page) => page.getByRole('navigation', { name: 'Side navigation' });
 

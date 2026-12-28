@@ -209,7 +209,13 @@ describe('voucher party balance summary helpers', () => {
     // Missing postedAt falls back before timestamped vouchers and compares voucherDate/number/id
     expect(
       isVoucherBefore(
-        { id: 'v-nopost', status: 'posted', voucherDate: '2026-12-12', postedAt: null, number: 'INV-0' },
+        {
+          id: 'v-nopost',
+          status: 'posted',
+          voucherDate: '2026-12-12',
+          postedAt: null,
+          number: 'INV-0',
+        },
         target,
       ),
     ).toBe(true);
@@ -228,7 +234,13 @@ describe('voucher party balance summary helpers', () => {
     ).toBe(false);
     expect(
       isVoucherBefore(
-        { id: 'v-later', status: 'posted', voucherDate: '2026-12-13', postedAt: '2026-12-13T08:00:00.000Z', number: 'RV/26-27/0013' },
+        {
+          id: 'v-later',
+          status: 'posted',
+          voucherDate: '2026-12-13',
+          postedAt: '2026-12-13T08:00:00.000Z',
+          number: 'RV/26-27/0013',
+        },
         target,
       ),
     ).toBe(false);
@@ -242,13 +254,25 @@ describe('voucher party balance summary helpers', () => {
     };
     expect(
       isVoucherBefore(
-        { id: 'v-same-day', status: 'posted', voucherDate: '2026-12-12', postedAt: '2026-12-12T12:00:00.000Z', number: 'INV-3' },
+        {
+          id: 'v-same-day',
+          status: 'posted',
+          voucherDate: '2026-12-12',
+          postedAt: '2026-12-12T12:00:00.000Z',
+          number: 'INV-3',
+        },
         draftTarget,
       ),
     ).toBe(true);
     expect(
       isVoucherBefore(
-        { id: 'v-month-end', status: 'posted', voucherDate: '2026-12-31', postedAt: '2026-12-04T10:51:12.155Z', number: 'JV/26-27/0534' },
+        {
+          id: 'v-month-end',
+          status: 'posted',
+          voucherDate: '2026-12-31',
+          postedAt: '2026-12-04T10:51:12.155Z',
+          number: 'JV/26-27/0534',
+        },
         draftTarget,
       ),
     ).toBe(true);

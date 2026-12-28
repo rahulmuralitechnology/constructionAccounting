@@ -24,14 +24,14 @@ Use this checklist before handing over a client installation to the organization
 
 ---
 
-## C.3 Remote Access *(If Enabled)*
+## C.3 Remote Access _(If Enabled)_
 
 - [ ] **Tailscale / Headscale:** `LEDGERWORKS_TAILSCALE_HOST` configured, `--profile tailscale` (or host `setup-tailscale.sh`) connected, and LAN → Tailscale failover tested off-LAN.
 - [ ] **External Auditor Portal:** `CLOUDFLARE_AUDITOR_HOST`, `CLOUDFLARE_ACCESS_REQUIRED=true`, `CLOUDFLARE_ACCESS_TEAM_DOMAIN`, `CLOUDFLARE_ACCESS_AUD`, and `CLOUDFLARED_TUNNEL_TOKEN` configured; confirmed external auditor signs in read-only and staff accounts receive `403 TUNNEL_ACCESS_DENIED`.
 
 ---
 
-## C.4 Windows Desktop Rollout *(If Used)*
+## C.4 Windows Desktop Rollout _(If Used)_
 
 - [ ] Windows NSIS installer packaged & signed (`LedgerWorks-Setup-<ver>.exe`), and optionally uploaded to `/updates` via `POST /api/admin/desktop-updates`.
 - [ ] Workstation installs connected over Office LAN / Tailscale, registered under `/devices` with unique voucher prefixes, and confirmed `Offline ready`.
@@ -49,8 +49,8 @@ Use this checklist before handing over a client installation to the organization
 - [ ] **AI & MCP (if enabled):** Verified `/mcp` token creation and read-only query response against `/api/mcp`.
 - [ ] Client IT Administrator received copies of `deploy/.env` keys (stored **outside** Git), `ledgerworks-ca.crt`, [Backup & Recovery Guide](../backup-and-recovery.md), and the [Customer User Manual](../user-manual/README.md).
 
-| Sign-Off Role | Name | Signature | Date |
-| :--- | :--- | :--- | :--- |
-| **Deployment Engineer** | | | |
-| **Client IT Administrator** | | | |
-| **Business Owner** | | | |
+| Sign-Off Role               | Name | Signature | Date |
+| :-------------------------- | :--- | :-------- | :--- |
+| **Deployment Engineer**     |      |           |      |
+| **Client IT Administrator** |      |           |      |
+| **Business Owner**          |      |           |      |

@@ -109,22 +109,18 @@ export function registerDesktopUpdateAdminRoutes(
 ) {
   const { updatesDir, requireSession } = options;
 
-  app.get(
-    '/admin/desktop-updates',
-    { preHandler: requireSession },
-    async (request, reply) => {
-      if (!request.auth!.user.isOwner) {
-        return reply.code(403).send({
-          code: 'FORBIDDEN',
-          message: 'Only the group owner can manage desktop update releases.',
-        } satisfies ApiErrorBody);
-      }
-      return {
-        updatesDir,
-        current: readCurrentManifest(updatesDir),
-      };
-    },
-  );
+  app.get('/admin/desktop-updates', { preHandler: requireSession }, async (request, reply) => {
+    if (!request.auth!.user.isOwner) {
+      return reply.code(403).send({
+        code: 'FORBIDDEN',
+        message: 'Only the group owner can manage desktop update releases.',
+      } satisfies ApiErrorBody);
+    }
+    return {
+      updatesDir,
+      current: readCurrentManifest(updatesDir),
+    };
+  });
 
   app.post(
     '/admin/desktop-updates',
@@ -169,7 +165,9 @@ export function registerDesktopUpdateAdminRoutes(
         sha512,
         size: bytes.byteLength,
         releaseDate: new Date().toISOString(),
-        ...(parsed.data.releaseNotes?.trim() ? { releaseNotes: parsed.data.releaseNotes.trim() } : {}),
+        ...(parsed.data.releaseNotes?.trim()
+          ? { releaseNotes: parsed.data.releaseNotes.trim() }
+          : {}),
         files: [
           {
             url: parsed.data.fileName,

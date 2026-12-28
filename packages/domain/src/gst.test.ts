@@ -86,12 +86,16 @@ describe('CGST / SGST / IGST split & input-tax eligibility (F6.07)', () => {
   });
 
   it('resolves stored splits safely and falls back when unpopulated', () => {
-    expect(resolveStoredGstSplit(18_000, false, { cgstPaise: 9_000, sgstPaise: 9_000, igstPaise: 0 })).toEqual({
+    expect(
+      resolveStoredGstSplit(18_000, false, { cgstPaise: 9_000, sgstPaise: 9_000, igstPaise: 0 }),
+    ).toEqual({
       cgstPaise: 9_000,
       sgstPaise: 9_000,
       igstPaise: 0,
     });
-    expect(resolveStoredGstSplit(18_000, true, { cgstPaise: 0, sgstPaise: 0, igstPaise: 0 })).toEqual({
+    expect(
+      resolveStoredGstSplit(18_000, true, { cgstPaise: 0, sgstPaise: 0, igstPaise: 0 }),
+    ).toEqual({
       cgstPaise: 0,
       sgstPaise: 0,
       igstPaise: 18_000,
@@ -260,7 +264,9 @@ describe('Document GST validation and totals (F6.07)', () => {
       ineligibleInputTaxPaise: 900_000,
     });
 
-    expect(expenseTotals(1_000_000, 18, null, { interState: false, inputTaxEligible: false })).toEqual({
+    expect(
+      expenseTotals(1_000_000, 18, null, { interState: false, inputTaxEligible: false }),
+    ).toEqual({
       amountPaise: 1_000_000,
       taxPaise: 180_000,
       totalPaise: 1_180_000,

@@ -306,7 +306,8 @@ export function MaterialsSection({
       !dateIso ||
       !Number.isSafeInteger(quantityMilli) ||
       quantityMilli <= 0 ||
-      (editingMovement.kind === 'receipt' && (!Number.isSafeInteger(ratePaise) || (ratePaise ?? 0) <= 0))
+      (editingMovement.kind === 'receipt' &&
+        (!Number.isSafeInteger(ratePaise) || (ratePaise ?? 0) <= 0))
     ) {
       setEditMovError('Enter a valid date, positive quantity, and positive rate.');
       return;
@@ -317,7 +318,9 @@ export function MaterialsSection({
       await updateProjectMaterialMovement(companyId, project.id, editingMovement.id, {
         movementDate: dateIso,
         quantityMilli,
-        ...(editingMovement.kind === 'receipt' ? { ratePaise, supplierId: editMovSupplierId || null, reference: editMovRef.trim() } : { activity: editMovActivity.trim() }),
+        ...(editingMovement.kind === 'receipt'
+          ? { ratePaise, supplierId: editMovSupplierId || null, reference: editMovRef.trim() }
+          : { activity: editMovActivity.trim() }),
         notes: editMovNotes.trim(),
       });
       setEditingMovement(null);
@@ -542,7 +545,11 @@ export function MaterialsSection({
                 onChange={(e) => updateReceiptRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Receipt site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: {
+                    SelectDisplayProps: { 'aria-label': `Receipt site row ${rowIndex + 1}` },
+                  },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -569,7 +576,9 @@ export function MaterialsSection({
           onChange={(e) => updateReceiptRow(rowIndex, { materialId: e.target.value })}
           error={Boolean(ctx.fieldErrors.materialId)}
           helperText={ctx.fieldErrors.materialId}
-          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Material row ${rowIndex + 1}` } } }}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Material row ${rowIndex + 1}` } },
+          }}
         >
           {materials.map((m) => (
             <MenuItem key={m.id} value={m.id}>
@@ -679,7 +688,9 @@ export function MaterialsSection({
           value={row.supplierId}
           disabled={savingReceipts}
           onChange={(e) => updateReceiptRow(rowIndex, { supplierId: e.target.value })}
-          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Supplier row ${rowIndex + 1}` } } }}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Supplier row ${rowIndex + 1}` } },
+          }}
         >
           <MenuItem value="">Optional</MenuItem>
           {suppliers.map((p) => (
@@ -710,7 +721,11 @@ export function MaterialsSection({
                 onChange={(e) => updateIssueRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Issue site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: {
+                    SelectDisplayProps: { 'aria-label': `Issue site row ${rowIndex + 1}` },
+                  },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -1287,7 +1302,9 @@ export function MaterialsSection({
                     onChange={(e) => setEditMovRate(e.target.value)}
                     required
                     fullWidth
-                    slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                    slotProps={{
+                      htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                    }}
                   />
                 )}
               </Stack>

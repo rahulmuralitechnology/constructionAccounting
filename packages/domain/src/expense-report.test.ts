@@ -716,12 +716,7 @@ describe('expense-report domain builder', () => {
     const inputs = makeSampleInputs();
     const baseline = buildExpenseReport(inputs);
 
-    const activeStatuses: ExpenseReportStatus[] = [
-      'draft',
-      'posted',
-      'settled',
-      'outstanding',
-    ];
+    const activeStatuses: ExpenseReportStatus[] = ['draft', 'posted', 'settled', 'outstanding'];
     for (const s of EXPENSE_REPORT_STATUSES) {
       expect(isExpenseReportStatus(s)).toBe(true);
     }

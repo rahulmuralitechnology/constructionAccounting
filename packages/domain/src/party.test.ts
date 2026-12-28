@@ -25,11 +25,11 @@ describe('validateParty', () => {
     expect(validateParty(EMPTY_PARTY)).toEqual({
       name: 'Enter the party name.',
     });
-    expect(validateParty({ ...EMPTY_PARTY, code: 'BAD CODE!', name: 'Shree Cement' })).toMatchObject(
-      {
-        code: 'Use up to 20 letters, digits or hyphens.',
-      },
-    );
+    expect(
+      validateParty({ ...EMPTY_PARTY, code: 'BAD CODE!', name: 'Shree Cement' }),
+    ).toMatchObject({
+      code: 'Use up to 20 letters, digits or hyphens.',
+    });
   });
 
   it('checks the GSTIN against the PAN and state', () => {

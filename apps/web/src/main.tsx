@@ -398,29 +398,21 @@ async function billFormData(
   billId: string | null,
   copyOfId: string | null = null,
 ): Promise<BillFormData> {
-  const [
-    company,
-    parties,
-    ledgers,
-    dimensionValues,
-    defaults,
-    draft,
-    copyOfBill,
-    lastBill,
-  ] = await Promise.all([
-    getCompanySummary(companyId),
-    listParties(companyId),
-    listLedgers(companyId),
-    listDimensionValues(companyId),
-    getBillDefaults(companyId).catch(() => ({ companyStateCode: '', companyGstin: '' })),
-    billId ? getBill(companyId, billId) : null,
-    !billId && copyOfId ? getBill(companyId, copyOfId).catch(() => null) : Promise.resolve(null),
-    !billId
-      ? listBills(companyId, { limit: 1 })
-          .then((rows) => (rows[0] ? getBill(companyId, rows[0].id) : null))
-          .catch(() => null)
-      : Promise.resolve(null),
-  ]);
+  const [company, parties, ledgers, dimensionValues, defaults, draft, copyOfBill, lastBill] =
+    await Promise.all([
+      getCompanySummary(companyId),
+      listParties(companyId),
+      listLedgers(companyId),
+      listDimensionValues(companyId),
+      getBillDefaults(companyId).catch(() => ({ companyStateCode: '', companyGstin: '' })),
+      billId ? getBill(companyId, billId) : null,
+      !billId && copyOfId ? getBill(companyId, copyOfId).catch(() => null) : Promise.resolve(null),
+      !billId
+        ? listBills(companyId, { limit: 1 })
+            .then((rows) => (rows[0] ? getBill(companyId, rows[0].id) : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
   const [projects, materials, bankAccounts] = await Promise.all([
     projectsFor(company),
     can(company.role, 'projects', 'view') ? listMaterials(companyId).catch(() => []) : [],
@@ -464,31 +456,23 @@ async function invoiceFormData(
   invoiceId: string | null,
   copyOfId: string | null = null,
 ): Promise<InvoiceFormData> {
-  const [
-    company,
-    parties,
-    ledgers,
-    dimensionValues,
-    defaults,
-    draft,
-    copyOfInvoice,
-    lastInvoice,
-  ] = await Promise.all([
-    getCompanySummary(companyId),
-    listParties(companyId),
-    listLedgers(companyId),
-    listDimensionValues(companyId),
-    getInvoiceDefaults(companyId),
-    invoiceId ? getInvoice(companyId, invoiceId) : null,
-    !invoiceId && copyOfId
-      ? getInvoice(companyId, copyOfId).catch(() => null)
-      : Promise.resolve(null),
-    !invoiceId
-      ? listInvoices(companyId, { limit: 1 })
-          .then((rows) => (rows[0] ? getInvoice(companyId, rows[0].id) : null))
-          .catch(() => null)
-      : Promise.resolve(null),
-  ]);
+  const [company, parties, ledgers, dimensionValues, defaults, draft, copyOfInvoice, lastInvoice] =
+    await Promise.all([
+      getCompanySummary(companyId),
+      listParties(companyId),
+      listLedgers(companyId),
+      listDimensionValues(companyId),
+      getInvoiceDefaults(companyId),
+      invoiceId ? getInvoice(companyId, invoiceId) : null,
+      !invoiceId && copyOfId
+        ? getInvoice(companyId, copyOfId).catch(() => null)
+        : Promise.resolve(null),
+      !invoiceId
+        ? listInvoices(companyId, { limit: 1 })
+            .then((rows) => (rows[0] ? getInvoice(companyId, rows[0].id) : null))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
   const [projects, bankAccounts] = await Promise.all([
     projectsFor(company),
     !invoiceId && company.role === null
@@ -1271,23 +1255,16 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<VoucherFormData> => {
               await requireSession();
               const copyOfId = new URL(request.url).searchParams.get('copyOf');
-              const [
-                company,
-                ledgers,
-                ledgerGroups,
-                dimensionValues,
-                parties,
-                copyOf,
-                syncStatus,
-              ] = await Promise.all([
-                getCompanySummary(params.companyId!),
-                listLedgers(params.companyId!, { includeBalances: false }),
-                listLedgerGroups(params.companyId!),
-                listDimensionValues(params.companyId!),
-                listParties(params.companyId!),
-                copyOfId ? getVoucher(params.companyId!, copyOfId) : null,
-                window.ledgerworks ? getSyncStatus().catch(() => null) : null,
-              ]);
+              const [company, ledgers, ledgerGroups, dimensionValues, parties, copyOf, syncStatus] =
+                await Promise.all([
+                  getCompanySummary(params.companyId!),
+                  listLedgers(params.companyId!, { includeBalances: false }),
+                  listLedgerGroups(params.companyId!),
+                  listDimensionValues(params.companyId!),
+                  listParties(params.companyId!),
+                  copyOfId ? getVoucher(params.companyId!, copyOfId) : null,
+                  window.ledgerworks ? getSyncStatus().catch(() => null) : null,
+                ]);
               if (!can(company.role, 'accounting', 'create')) {
                 throw redirect(`/c/${company.id}/vouchers`);
               }
@@ -1310,23 +1287,16 @@ const routes: RouteObject[] = [
             element: <VoucherFormPage />,
             loader: async ({ params }): Promise<VoucherFormData> => {
               await requireSession();
-              const [
-                company,
-                ledgers,
-                ledgerGroups,
-                dimensionValues,
-                parties,
-                draft,
-                syncStatus,
-              ] = await Promise.all([
-                getCompanySummary(params.companyId!),
-                listLedgers(params.companyId!, { includeBalances: false }),
-                listLedgerGroups(params.companyId!),
-                listDimensionValues(params.companyId!),
-                listParties(params.companyId!),
-                getVoucher(params.companyId!, params.voucherId!),
-                window.ledgerworks ? getSyncStatus().catch(() => null) : null,
-              ]);
+              const [company, ledgers, ledgerGroups, dimensionValues, parties, draft, syncStatus] =
+                await Promise.all([
+                  getCompanySummary(params.companyId!),
+                  listLedgers(params.companyId!, { includeBalances: false }),
+                  listLedgerGroups(params.companyId!),
+                  listDimensionValues(params.companyId!),
+                  listParties(params.companyId!),
+                  getVoucher(params.companyId!, params.voucherId!),
+                  window.ledgerworks ? getSyncStatus().catch(() => null) : null,
+                ]);
               if (!can(company.role, 'accounting', 'edit')) {
                 throw redirect(`/c/${company.id}/vouchers/${draft.id}`);
               }
@@ -1985,10 +1955,7 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<BillFormData> => {
               await requireSession();
               const data = await billFormData(params.companyId!, params.billId!);
-              if (
-                !data.draft ||
-                !can(data.company.role, 'accounting', 'edit')
-              ) {
+              if (!data.draft || !can(data.company.role, 'accounting', 'edit')) {
                 throw redirect(`/c/${data.company.id}/bills/${params.billId}`);
               }
               return data;
@@ -2072,10 +2039,7 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<InvoiceFormData> => {
               await requireSession();
               const data = await invoiceFormData(params.companyId!, params.invoiceId!);
-              if (
-                !data.draft ||
-                !can(data.company.role, 'accounting', 'edit')
-              ) {
+              if (!data.draft || !can(data.company.role, 'accounting', 'edit')) {
                 throw redirect(`/c/${data.company.id}/invoices/${params.invoiceId}`);
               }
               return data;
@@ -2249,10 +2213,7 @@ const routes: RouteObject[] = [
                 listParties(id),
                 getNetting(id, params.nettingId!),
               ]);
-              if (
-                !draft ||
-                !can(company.role, 'accounting', 'edit')
-              ) {
+              if (!draft || !can(company.role, 'accounting', 'edit')) {
                 throw redirect(`/c/${company.id}/netting/${params.nettingId}`);
               }
               const initialOpenItems = await listNettingOpenItems(id, draft.partyId);
@@ -2285,14 +2246,13 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<OfficeExpensesData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, expenses, categories, ledgers, dimensionValues] =
-                await Promise.all([
-                  getCompanySummary(id),
-                  listOfficeExpenses(id, { limit: 200 }),
-                  listExpenseCategories(id),
-                  listLedgers(id),
-                  listDimensionValues(id),
-                ]);
+              const [company, expenses, categories, ledgers, dimensionValues] = await Promise.all([
+                getCompanySummary(id),
+                listOfficeExpenses(id, { limit: 200 }),
+                listExpenseCategories(id),
+                listLedgers(id),
+                listDimensionValues(id),
+              ]);
               const projects = await projectsFor(company);
               return {
                 company,
@@ -2368,10 +2328,7 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<OfficeExpenseFormData> => {
               await requireSession();
               const data = await officeExpenseFormData(params.companyId!, params.expenseId!);
-              if (
-                !data.draft ||
-                !can(data.company.role, 'accounting', 'edit')
-              ) {
+              if (!data.draft || !can(data.company.role, 'accounting', 'edit')) {
                 throw redirect(`/c/${data.company.id}/expenses/${params.expenseId}`);
               }
               return data;
@@ -2833,17 +2790,16 @@ const routes: RouteObject[] = [
             loader: async ({ params }): Promise<PartyData> => {
               await requireSession();
               const company = await getCompanySummary(params.companyId!);
-              const [party, history, ledger, nettings, documents, grades] =
-                await Promise.all([
-                  getParty(company.id, params.partyId!),
-                  getPartyHistory(company.id, params.partyId!),
-                  getPartyLedger(company.id, params.partyId!),
-                  listNettings(company.id, params.partyId!),
-                  can(company.role, 'documents', 'view')
-                    ? listPartyDocuments(company.id, params.partyId!)
-                    : null,
-                  listEmployeeGrades(company.id),
-                ]);
+              const [party, history, ledger, nettings, documents, grades] = await Promise.all([
+                getParty(company.id, params.partyId!),
+                getPartyHistory(company.id, params.partyId!),
+                getPartyLedger(company.id, params.partyId!),
+                listNettings(company.id, params.partyId!),
+                can(company.role, 'documents', 'view')
+                  ? listPartyDocuments(company.id, params.partyId!)
+                  : null,
+                listEmployeeGrades(company.id),
+              ]);
               const [advances, payableClaims, reimbursements] =
                 party.type === 'employee'
                   ? await Promise.all([

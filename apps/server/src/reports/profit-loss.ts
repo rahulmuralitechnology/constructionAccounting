@@ -38,7 +38,9 @@ async function loadProfitLossMovements(
       })
       .from(voucherLines)
       .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
-      .where(and(eq(vouchers.status, 'posted'), between(vouchers.voucherDate, range.from, range.to)))
+      .where(
+        and(eq(vouchers.status, 'posted'), between(vouchers.voucherDate, range.from, range.to)),
+      )
       .groupBy(voucherLines.ledgerId);
     return {
       current: new Map(

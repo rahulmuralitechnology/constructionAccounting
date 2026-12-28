@@ -23,10 +23,7 @@ const query = z.object({
 });
 
 /** Loads the Balance Sheet as at a given date inside an RLS-scoped transaction. */
-export async function loadBalanceSheetInTx(
-  tx: Transaction,
-  asAt: string,
-): Promise<BalanceSheet> {
+export async function loadBalanceSheetInTx(tx: Transaction, asAt: string): Promise<BalanceSheet> {
   const years = await listFinancialYears(tx);
   const year = years.find((option) => option.startDate <= asAt && asAt <= option.endDate);
 

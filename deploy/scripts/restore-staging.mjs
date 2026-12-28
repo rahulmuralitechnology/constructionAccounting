@@ -1,12 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import {
-  loadDeployEnv,
-  recordBackupRun,
-  repoRoot,
-  resolveComposeFiles,
-} from './backup-lib.mjs';
+import { loadDeployEnv, recordBackupRun, repoRoot, resolveComposeFiles } from './backup-lib.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -29,11 +24,10 @@ if (!encryptionKey || encryptionKey === 'change-me') {
   process.exit(1);
 }
 
-const pgContainerId = execFileSync(
-  'docker',
-  ['compose', ...composeFiles, 'ps', '-q', 'postgres'],
-  { cwd: repoRoot, encoding: 'utf8' },
-).trim();
+const pgContainerId = execFileSync('docker', ['compose', ...composeFiles, 'ps', '-q', 'postgres'], {
+  cwd: repoRoot,
+  encoding: 'utf8',
+}).trim();
 if (!pgContainerId) {
   console.error('Postgres service container is not running.');
   process.exit(1);
@@ -141,7 +135,13 @@ CONF
   ]);
 
   const infoRaw = stagingExec(
-    ['pgbackrest', '--config=/tmp/pgbackrest-staging.conf', '--stanza=ledgerworks', 'info', '--output=json'],
+    [
+      'pgbackrest',
+      '--config=/tmp/pgbackrest-staging.conf',
+      '--stanza=ledgerworks',
+      'info',
+      '--output=json',
+    ],
     'postgres',
   );
   const backups = JSON.parse(infoRaw)?.[0]?.backup ?? [];

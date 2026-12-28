@@ -181,8 +181,7 @@ test.describe('F9.02 Actionable landing screen and zero-friction company setup',
     expect(ledgersRes.ok(), await ledgersRes.text()).toBe(true);
     const ledgers = (await ledgersRes.json()) as Ledger[];
     const capitalContra =
-      ledgers.find((l) => l.name === 'Other Income') ??
-      ledgers.find((l) => l.nature === 'income')!;
+      ledgers.find((l) => l.name === 'Other Income') ?? ledgers.find((l) => l.nature === 'income')!;
 
     const bankRes = await api.post(`${DEPLOY_URL}/api/c/${companyId}/bank-accounts`, {
       data: {
@@ -217,8 +216,12 @@ test.describe('F9.02 Actionable landing screen and zero-friction company setup',
     await expect(appPage.getByRole('link', { name: /Cash & Bank/ })).toContainText('₹2,50,000.00');
     await expect(appPage.getByRole('link', { name: /To Collect/ })).toBeVisible();
     await expect(appPage.getByRole('link', { name: /To Pay/ })).toBeVisible();
-    await expect(appPage.getByRole('link', { name: /Active Projects/ })).toContainText('1 total project');
-    await expect(appPage.getByRole('list', { name: 'Active projects' })).toContainText(project.name);
+    await expect(appPage.getByRole('link', { name: /Active Projects/ })).toContainText(
+      '1 total project',
+    );
+    await expect(appPage.getByRole('list', { name: 'Active projects' })).toContainText(
+      project.name,
+    );
 
     // Pending items shows the draft bill and links straight to it.
     const pendingList = appPage.getByRole('list', { name: 'Pending items' });

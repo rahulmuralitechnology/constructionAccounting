@@ -150,8 +150,7 @@ export function isTunnelMutationAllowed(method: string, rawUrl: string): boolean
 }
 
 export type AuditorTunnelDecision =
-  | { allowed: true }
-  | { allowed: false; code: 'TUNNEL_ACCESS_DENIED'; message: string };
+  { allowed: true } | { allowed: false; code: 'TUNNEL_ACCESS_DENIED'; message: string };
 
 /**
  * External read-only tunnel access is permitted for assigned company users (`accountant` with

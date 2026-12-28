@@ -26,7 +26,10 @@ const signoffSection = (page: Page) =>
   page.getByRole('region', { name: 'Tax configuration sign-off' });
 
 test.describe('F6.10 Tax configuration sign-off', () => {
-  test.skip(({ target }) => target !== 'web', 'Tax configuration sign-off is verified in the web app.');
+  test.skip(
+    ({ target }) => target !== 'web',
+    'Tax configuration sign-off is verified in the web app.',
+  );
   test.describe.configure({ mode: 'serial' });
 
   let ownerApi: APIRequestContext;

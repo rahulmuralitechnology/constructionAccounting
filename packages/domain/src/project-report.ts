@@ -1,11 +1,6 @@
 import { allocateProportionally } from './ageing';
 import { isWorkEntryEligibleForBilling } from './agreed-rate';
-import {
-  billNetPayable,
-  NO_DEDUCTIONS,
-  type BillDeductions,
-  type BillStatus,
-} from './bill';
+import { billNetPayable, NO_DEDUCTIONS, type BillDeductions, type BillStatus } from './bill';
 import type { BillableCostItem } from './billable';
 import { buildBudgetVsActual, type BudgetVsActualReport } from './budget-vs-actual';
 import { billOutstanding } from './debit-note';
@@ -914,10 +909,7 @@ export function buildProjectReportPack(
     variationsCount: readyVariations.length,
     variationsPaise,
     totalCount:
-      readyCosts.length +
-      readyWorkEntries.length +
-      readyMilestones.length +
-      readyVariations.length,
+      readyCosts.length + readyWorkEntries.length + readyMilestones.length + readyVariations.length,
     totalPaise: billableCostsPaise + agreedRatePaise + milestonesPaise + variationsPaise,
   };
 
@@ -1063,7 +1055,9 @@ export function buildProjectReportPack(
 
     const partyDisplay = party ? party.name : bill.partyName;
     const siteLabels = [
-      ...new Set(matchingLines.map((item) => item.siteLabel).filter((l): l is string => Boolean(l))),
+      ...new Set(
+        matchingLines.map((item) => item.siteLabel).filter((l): l is string => Boolean(l)),
+      ),
     ].sort();
 
     const row: ProjectReportContractorBillRow = {

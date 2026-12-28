@@ -43,17 +43,19 @@ openssl x509 -in ./ledgerworks-ca.crt -noout -subject -issuer -dates
 ## 4.3 Installing Trust on Client Machines
 
 ### Windows 10 / 11 Workstations (PowerShell — Administrator)
+
 Copy `ledgerworks-ca.crt` to the workstation and install it into the **Trusted Root Certification Authorities** store for the local computer:
 
 ```powershell
 Import-Certificate -FilePath "C:\Temp\ledgerworks-ca.crt" -CertStoreLocation "Cert:\LocalMachine\Root"
 ```
 
-*(GUI alternative: Double-click `ledgerworks-ca.crt` → **Install Certificate...** → **Local Machine** → **Place all certificates in the following store** → **Trusted Root Certification Authorities**.)*
+_(GUI alternative: Double-click `ledgerworks-ca.crt` → **Install Certificate...** → **Local Machine** → **Place all certificates in the following store** → **Trusted Root Certification Authorities**.)_
 
 For organizations using Active Directory, push `ledgerworks-ca.crt` across all domain-joined Windows PCs via **Group Policy (`Computer Configuration → Policies → Windows Settings → Security Settings → Public Key Policies → Trusted Root Certification Authorities`)**.
 
 ### Windows Desktop App Explicit CA Path (`LEDGERWORKS_CA_CERT`)
+
 Electron Desktop builds also support passing the CA certificate directly via `LEDGERWORKS_CA_CERT` (useful during automated rollout or standalone testing where OS root store trust hasn't been pushed yet):
 
 ```powershell
@@ -62,25 +64,29 @@ $env:LEDGERWORKS_CA_CERT = "C:\ProgramData\LedgerWorks\ledgerworks-ca.crt"
 ```
 
 ### macOS Workstations
+
 ```sh
 sudo security add-trusted-cert -d -r trustRoot \
   -k /Library/Keychains/System.keychain ./ledgerworks-ca.crt
 ```
 
 ### Ubuntu / Debian Linux Clients
+
 ```sh
 sudo cp ./ledgerworks-ca.crt /usr/local/share/ca-certificates/ledgerworks-ca.crt
 sudo update-ca-certificates
 ```
 
 ### Mobile Devices (iOS / Android — Field Site Claims)
+
 - **iOS:** AirDrop or download `ledgerworks-ca.crt`, install under **Settings → General → VPN & Device Management**, then **Settings → General → About → Certificate Trust Settings → Enable full trust**.
 - **Android:** **Settings → Security → Encryption & credentials → Install a certificate → CA certificate**.
 
 ---
 
-## 4.4 Using a Public or Enterprise-Issued TLS Certificate *(Optional)*
+## 4.4 Using a Public or Enterprise-Issued TLS Certificate _(Optional)_
 
 If the client already owns an internal enterprise PKI or public DNS + Let's Encrypt wildcard/domain certificate:
+
 1. Mount the `.crt` and `.key` files into the `web` container and replace `tls internal` in `deploy/Caddyfile` with `tls /etc/caddy/certs/server.crt /etc/caddy/certs/server.key` (or remove `tls internal` completely when using a publicly reachable domain so Caddy acquires ACME/Let's Encrypt certificates automatically).
 2. Restart `web`: `docker compose -f deploy/docker-compose.yml up -d web`.

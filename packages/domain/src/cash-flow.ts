@@ -8,11 +8,7 @@ import {
 import type { LedgerNature } from './ledger';
 
 export type CashFlowBucket =
-  | 'cash'
-  | 'pnl'
-  | 'investing'
-  | 'financing'
-  | 'operating_working_capital';
+  'cash' | 'pnl' | 'investing' | 'financing' | 'operating_working_capital';
 
 export type CashFlowSectionKey = 'operating' | 'investing' | 'financing';
 
@@ -178,7 +174,8 @@ export interface BuildConsolidatedCashFlowInput {
 }
 
 const CASH_GROUP_PATTERN = /^(bank accounts?|cash-in-hand|cash in hand|petty cash)$/i;
-const INVESTING_GROUP_PATTERN = /^(fixed assets?|capital work-in-progress|capital wip|investments?)$/i;
+const INVESTING_GROUP_PATTERN =
+  /^(fixed assets?|capital work-in-progress|capital wip|investments?)$/i;
 const WORKING_CAPITAL_ASSET_GROUP_PATTERN =
   /^(sundry debtors|trade receivables?|retention receivable|deposits and advances|advances|gst input credit|tds receivable|stock-in-hand|unbilled work|prepayments?)$/i;
 const CASH_NAME_PATTERN = /\b(bank|cash|petty cash)\b/i;
@@ -218,8 +215,7 @@ export function resolveCashFlowDateRange(
   } else if (options.from && !options.to) {
     fromDate = options.from;
     const fy = findFyFor(fromDate) ?? activeFy;
-    toDate =
-      fy && fy.endDate >= fromDate ? fy.endDate : today >= fromDate ? today : fromDate;
+    toDate = fy && fy.endDate >= fromDate ? fy.endDate : today >= fromDate ? today : fromDate;
   } else if (!options.from && options.to) {
     toDate = options.to;
     const fy = findFyFor(toDate) ?? activeFy;
@@ -276,10 +272,7 @@ export function classifyCashFlowBucket(ledger: CashFlowLedgerClassificationInput
     return 'financing';
   }
 
-  const groupNames = [
-    ...(ledger.groupPathNames ?? []),
-    ledger.groupName,
-  ]
+  const groupNames = [...(ledger.groupPathNames ?? []), ledger.groupName]
     .map((name) => name.trim())
     .filter(Boolean);
 
@@ -629,7 +622,12 @@ function buildConsolidatedSection(
         totalPaise: row.totalPaise,
       };
     })
-    .filter((line) => line.kind === 'net_profit' || line.totalPaise !== 0 || Object.values(line.companyAmounts).some((v) => v !== 0))
+    .filter(
+      (line) =>
+        line.kind === 'net_profit' ||
+        line.totalPaise !== 0 ||
+        Object.values(line.companyAmounts).some((v) => v !== 0),
+    )
     .sort((a, b) => {
       if (a.kind === 'net_profit' && b.kind !== 'net_profit') return -1;
       if (b.kind === 'net_profit' && a.kind !== 'net_profit') return 1;
@@ -673,9 +671,21 @@ export function buildConsolidatedCashFlow(
 
   const orderedIds = orderedFlows.map((flow) => flow.company.id);
 
-  const operatingTotals = sumAmountsForFlows(orderedFlows, orderedIds, (f) => f.operatingCashFlowPaise);
-  const investingTotals = sumAmountsForFlows(orderedFlows, orderedIds, (f) => f.investingCashFlowPaise);
-  const financingTotals = sumAmountsForFlows(orderedFlows, orderedIds, (f) => f.financingCashFlowPaise);
+  const operatingTotals = sumAmountsForFlows(
+    orderedFlows,
+    orderedIds,
+    (f) => f.operatingCashFlowPaise,
+  );
+  const investingTotals = sumAmountsForFlows(
+    orderedFlows,
+    orderedIds,
+    (f) => f.investingCashFlowPaise,
+  );
+  const financingTotals = sumAmountsForFlows(
+    orderedFlows,
+    orderedIds,
+    (f) => f.financingCashFlowPaise,
+  );
   const netCashMovementTotals = sumAmountsForFlows(
     orderedFlows,
     orderedIds,

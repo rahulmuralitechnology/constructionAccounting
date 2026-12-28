@@ -329,10 +329,7 @@ function NewPettyCashFundDialog({
   onClose: () => void;
   onCreated: (fundId: string) => void;
 }) {
-  const availableLedgers = useMemo(
-    () => filterCashAndBankLedgers(assetLedgers),
-    [assetLedgers],
-  );
+  const availableLedgers = useMemo(() => filterCashAndBankLedgers(assetLedgers), [assetLedgers]);
 
   const [name, setName] = useState('');
   const [custodian, setCustodian] = useState<Party | null>(null);

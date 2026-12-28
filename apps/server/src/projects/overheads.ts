@@ -146,7 +146,8 @@ export async function updateProjectOverheadInTx(
   }
   const body = (rawBody ?? {}) as Partial<ProjectOverheadInput>;
   const rawInput: ProjectOverheadInput = {
-    allocationDate: typeof body.allocationDate === 'string' ? body.allocationDate : existing.allocationDate,
+    allocationDate:
+      typeof body.allocationDate === 'string' ? body.allocationDate : existing.allocationDate,
     description: typeof body.description === 'string' ? body.description : existing.description,
     amountPaise: typeof body.amountPaise === 'number' ? body.amountPaise : existing.amountPaise,
     notes: typeof body.notes === 'string' ? body.notes : existing.notes,

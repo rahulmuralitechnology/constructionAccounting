@@ -21,7 +21,11 @@ async function chooseFrom(page: Page, label: string, text: string) {
 
 const pageOf = (scope: Page | Locator): Page => ('page' in scope ? scope.page() : scope);
 
-async function selectOption(scope: Page | Locator, label: string | RegExp, option: string | RegExp) {
+async function selectOption(
+  scope: Page | Locator,
+  label: string | RegExp,
+  option: string | RegExp,
+) {
   const matcher = typeof label === 'string' ? new RegExp(`^${label}`) : label;
   await scope.getByRole('combobox', { name: matcher }).click();
   await pageOf(scope)
@@ -37,7 +41,10 @@ async function fillDate(scope: Page | Locator, label: RegExp, iso: string) {
 }
 
 test.describe('F6.06 Configurable tax codes', () => {
-  test.skip(({ target }) => target !== 'web', 'Configurable tax codes are verified in the web app.');
+  test.skip(
+    ({ target }) => target !== 'web',
+    'Configurable tax codes are verified in the web app.',
+  );
   test.describe.configure({ mode: 'serial' });
 
   // Use dates inside the 2026-27 open financial year (created automatically by createCompanyViaApi).
@@ -157,7 +164,9 @@ test.describe('F6.06 Configurable tax codes', () => {
     await createDialog.getByLabel('Description').fill('Standard materials GST slab');
     await createDialog.getByRole('button', { name: 'Create tax code' }).click();
 
-    await expect(appPage.getByRole('heading', { level: 2, name: /GST-MAT · Materials GST/ })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 2, name: /GST-MAT · Materials GST/ }),
+    ).toBeVisible();
     const schedule = appPage.getByRole('table', { name: 'Rate schedule for GST-MAT' });
     await expect(schedule.getByRole('row', { name: /12%/ })).toContainText(
       formatIsoDate(initialEffectiveDate),
@@ -229,7 +238,9 @@ test.describe('F6.06 Configurable tax codes', () => {
     // Assign GST-EXC (28%) as default on Customer via PartyFormPage UI.
     await openCompanySection(appPage, company, 'Contacts');
     await appPage.getByRole('row', { name: new RegExp(customerWithDefault.code) }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: customerWithDefault.name })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: customerWithDefault.name }),
+    ).toBeVisible();
     await selectOption(appPage, 'Default tax code', /GST-EXC/);
     await appPage.getByRole('button', { name: 'Save changes' }).click();
     await expect(appPage.getByText('Party details saved.')).toBeVisible();
@@ -237,7 +248,9 @@ test.describe('F6.06 Configurable tax codes', () => {
     // Assign GST-MAT as default on the Concrete Supply Revenue ledger via LedgerPage UI.
     await openCompanySection(appPage, company, 'Ledgers');
     await appPage.getByRole('row', { name: new RegExp(incomeLedgerDefault.name) }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: incomeLedgerDefault.name })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: incomeLedgerDefault.name }),
+    ).toBeVisible();
     await appPage.getByRole('button', { name: 'Edit ledger' }).click();
     const editLedgerDialog = appPage.getByRole('dialog');
     await selectOption(editLedgerDialog, 'Default tax code', /GST-MAT/);
@@ -248,13 +261,16 @@ test.describe('F6.06 Configurable tax codes', () => {
 
     // Assign Supplier = GST-SERV (5%), Expense Ledger = GST-EXC (28%), Material = GST-MAT
     // to verify item -> ledger -> party precedence on Supplier Bill form.
-    const supUpdate = await accountantApi.put(`/api/c/${company.id}/parties/${supplierWithDefault.id}`, {
-      data: {
-        ...supplierWithDefault,
-        defaultTaxCodeId: gstServ.id,
-        allowDuplicate: true,
+    const supUpdate = await accountantApi.put(
+      `/api/c/${company.id}/parties/${supplierWithDefault.id}`,
+      {
+        data: {
+          ...supplierWithDefault,
+          defaultTaxCodeId: gstServ.id,
+          allowDuplicate: true,
+        },
       },
-    });
+    );
     expect(supUpdate.ok()).toBe(true);
 
     const expLedgerUpdate = await ownerApi.put(
@@ -270,20 +286,19 @@ test.describe('F6.06 Configurable tax codes', () => {
     );
     expect(expLedgerUpdate.ok()).toBe(true);
 
-    const matUpdate = await ownerApi.put(
-      `/api/c/${company.id}/materials/${cementMaterial.id}`,
-      {
-        data: {
-          defaultTaxCodeId: gstMat.id,
-        },
+    const matUpdate = await ownerApi.put(`/api/c/${company.id}/materials/${cementMaterial.id}`, {
+      data: {
+        defaultTaxCodeId: gstMat.id,
       },
-    );
+    });
     expect(matUpdate.ok()).toBe(true);
 
     // Open New supplier bill and confirm default precedence: party -> ledger -> material.
     await openCompanySection(appPage, company, 'Purchase Bills');
     await appPage.getByRole('button', { name: 'New purchase bill' }).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: 'New supplier bill' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: 'New supplier bill' }),
+    ).toBeVisible();
 
     await chooseFrom(appPage, 'Supplier', supplierWithDefault.code);
     await expect(appPage.getByRole('combobox', { name: 'Tax code for line 1' })).toContainText(

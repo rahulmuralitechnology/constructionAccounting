@@ -271,7 +271,11 @@ export function GlobalSearchDialog({
           />
           {matchingPages.length > 0 && (
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mb: 0.5 }}
+              >
                 Jump to page
               </Typography>
               <List disablePadding aria-label="Jump to page">
@@ -286,10 +290,7 @@ export function GlobalSearchDialog({
                       navigate(page.to);
                     }}
                   >
-                    <ListItemText
-                      primary={page.label}
-                      secondary={page.section}
-                    />
+                    <ListItemText primary={page.label} secondary={page.section} />
                     <Chip size="small" variant="outlined" label={page.section} />
                   </ListItemButton>
                 ))}

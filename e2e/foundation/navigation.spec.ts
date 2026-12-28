@@ -3,12 +3,7 @@ import type { Company } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openCompanyCard,
-  openHome,
-  openSideNavItem,
-  signInUi as signIn,
-} from '../support/ui';
+import { openCompanyCard, openHome, openSideNavItem, signInUi as signIn } from '../support/ui';
 
 async function openCompanyLedgers(
   page: Page,
@@ -125,11 +120,9 @@ test.describe('F0.13 App navigation and company switcher', () => {
     }
 
     await openCompanyCard(appPage, alpha);
-    await expect(sideNav(appPage).getByRole('list', { name: 'Workspace' }).getByRole('link')).toHaveText([
-      'Overview',
-      'Projects',
-      'Contacts',
-    ]);
+    await expect(
+      sideNav(appPage).getByRole('list', { name: 'Workspace' }).getByRole('link'),
+    ).toHaveText(['Overview', 'Projects', 'Contacts']);
     await expect(
       sideNav(appPage).getByRole('list', { name: 'Daily Operations' }).getByRole('link'),
     ).toHaveText([

@@ -2190,10 +2190,7 @@ export class OfflineStore {
         companyHash,
         COLLECTIONS.reimbursementPayments,
       ),
-      pettyCashFunds: this.readCollection<PettyCashFund>(
-        companyHash,
-        COLLECTIONS.pettyCashFunds,
-      ),
+      pettyCashFunds: this.readCollection<PettyCashFund>(companyHash, COLLECTIONS.pettyCashFunds),
       pettyCashAttachments: this.mergeCompanyAttachments(
         companyId,
         'petty_cash',

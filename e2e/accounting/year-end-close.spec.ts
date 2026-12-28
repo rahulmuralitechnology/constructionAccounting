@@ -248,9 +248,7 @@ test.describe('F1.13 Year-end hard close', () => {
       message: lockedPeriodMessage(previous.periods[5]!.label, formatIsoDate(lateDate)),
     });
     expect(() =>
-      sql(
-        `update vouchers set status = 'posted' where id = '${lateVoucher.id}'`,
-      ),
+      sql(`update vouchers set status = 'posted' where id = '${lateVoucher.id}'`),
     ).toThrow(/locked by the year-end close/);
     const monthReopen = await ownerApi.post(
       `/api/c/${company.id}/periods/${previous.periods[5]!.id}/reopen`,

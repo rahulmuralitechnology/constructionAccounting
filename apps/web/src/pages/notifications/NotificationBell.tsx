@@ -81,11 +81,7 @@ export function NotificationBell({
           aria-expanded={open ? 'true' : undefined}
           onClick={handleOpen}
         >
-          <Badge
-            badgeContent={activeCount}
-            color={hasCritical ? 'error' : 'warning'}
-            max={99}
-          >
+          <Badge badgeContent={activeCount} color={hasCritical ? 'error' : 'warning'} max={99}>
             {allMuted ? <NotificationsOffOutlinedIcon /> : <NotificationsIcon />}
           </Badge>
         </IconButton>

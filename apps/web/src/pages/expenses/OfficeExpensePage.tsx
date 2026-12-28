@@ -318,7 +318,8 @@ export function OfficeExpensePage() {
                 : 'Confirmed (Posted to accounts) and recorded in the ledgers.'
           }
           nextAction={
-            reversedBy ? undefined : expense.status === 'draft' && can(company.role, 'accounting', 'post') ? (
+            reversedBy ? undefined : expense.status === 'draft' &&
+              can(company.role, 'accounting', 'post') ? (
               <Button
                 variant="contained"
                 size="small"
@@ -492,7 +493,11 @@ export function OfficeExpensePage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : expense.status === 'posted' ? 'Delete expense' : 'Delete draft'}
+            {deleting
+              ? 'Deleting…'
+              : expense.status === 'posted'
+                ? 'Delete expense'
+                : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

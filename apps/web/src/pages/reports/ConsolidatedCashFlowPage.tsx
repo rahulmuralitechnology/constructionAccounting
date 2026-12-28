@@ -190,11 +190,7 @@ export function ConsolidatedCashFlowPage() {
   }) {
     const params = new URLSearchParams();
     const nextCompanyIds =
-      overrides?.companyIds !== undefined
-        ? overrides.companyIds
-        : isFiltered
-          ? selectedIds
-          : null;
+      overrides?.companyIds !== undefined ? overrides.companyIds : isFiltered ? selectedIds : null;
 
     if (nextCompanyIds !== null) {
       params.set('companyIds', nextCompanyIds.join(','));
@@ -311,22 +307,19 @@ export function ConsolidatedCashFlowPage() {
           );
         },
       },
-      ...report.companies.map(
-        (company): GridColDef<ConsolidatedStatementRow> => ({
-          field: `company_${company.companyId}`,
-          headerName: `${company.companyCode} · ${company.legalName}`,
-          type: 'number',
-          flex: 1,
-          minWidth: 170,
-          align: 'right',
-          headerAlign: 'right',
-          sortable: false,
-          valueGetter: (_value, row) =>
-            row.companyAmounts === null ? null : (row.companyAmounts[company.companyId] ?? 0),
-          valueFormatter: (value: number | null) =>
-            value === null ? '' : formatCashAmount(value),
-        }),
-      ),
+      ...report.companies.map((company): GridColDef<ConsolidatedStatementRow> => ({
+        field: `company_${company.companyId}`,
+        headerName: `${company.companyCode} · ${company.legalName}`,
+        type: 'number',
+        flex: 1,
+        minWidth: 170,
+        align: 'right',
+        headerAlign: 'right',
+        sortable: false,
+        valueGetter: (_value, row) =>
+          row.companyAmounts === null ? null : (row.companyAmounts[company.companyId] ?? 0),
+        valueFormatter: (value: number | null) => (value === null ? '' : formatCashAmount(value)),
+      })),
       {
         field: 'totalPaise',
         headerName: 'Consolidated total',
@@ -337,8 +330,7 @@ export function ConsolidatedCashFlowPage() {
         headerAlign: 'right',
         sortable: false,
         valueGetter: (_value, row) => row.totalPaise,
-        valueFormatter: (value: number | null) =>
-          value === null ? '' : formatCashAmount(value),
+        valueFormatter: (value: number | null) => (value === null ? '' : formatCashAmount(value)),
       },
     ],
     [report.companies],
@@ -665,8 +657,8 @@ export function ConsolidatedCashFlowPage() {
                   By company
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Summary cash flow reconciliation and drill-down into each company&apos;s cash
-                  flow statement.
+                  Summary cash flow reconciliation and drill-down into each company&apos;s cash flow
+                  statement.
                 </Typography>
               </Box>
               <DataGrid

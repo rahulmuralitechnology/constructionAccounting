@@ -24,13 +24,16 @@ LedgerWorks implements an automated **three-tier backup architecture** inside `d
 > **Production Note:** Pass `--mode prod` (or run when `mail` dev container is not running) so scripts target `deploy/docker-compose.yml` cleanly.
 
 ### Run a Full / Differential / Incremental Backup
+
 ```sh
 pnpm backup:run -- --type full --mode prod
 # Also supported: --type diff  |  --type incr
 ```
+
 The script runs `pgbackrest stanza-create`, executes `pgbackrest backup`, switches WAL (`pg_switch_wal()`), verifies `pgbackrest check`, syncs S3 via `rclone`, commits & verifies a `restic` snapshot, and records run telemetry via `node dist/cli.js record-backup --json-stdin`.
 
 ### Run an Isolated Staging Restore Verification Drill
+
 ```sh
 # Restore latest backup into a temporary PostgreSQL container (port 5433) and verify SQL
 pnpm backup:restore-staging -- --mode prod
@@ -40,6 +43,7 @@ pnpm backup:restore-staging -- --mode prod \
   --target-time "2026-11-24 14:30:00+05:30" \
   --verify-sql "SELECT count(*) FROM companies;"
 ```
+
 `restore-staging.mjs` spawns a completely isolated read-only-mount staging container (`ledgerworks-staging-*`), restores `pgbackrest`, tests decrypting `restic` latest snapshot, boots PostgreSQL on isolated port `5433` with `archive_mode=off`, runs `--verify-sql`, destroys the staging container, and logs the drill result.
 
 ---
@@ -47,19 +51,23 @@ pnpm backup:restore-staging -- --mode prod \
 ## 9.3 Installing Automated Nightly Cron Jobs
 
 Preview the generated cron schedule first:
+
 ```sh
 ./deploy/scripts/install-backup-cron.sh --print
 ```
 
 Install into the host user's `crontab`:
+
 ```sh
 ./deploy/scripts/install-backup-cron.sh
 ```
+
 This schedules:
+
 - **Nightly `02:00`:** `backup-run.sh --type full` → `/var/log/ledgerworks/backup-nightly.log`
 - **Weekly Sunday `03:00`:** `restore-staging.sh` → `/var/log/ledgerworks/restore-verify.log`
 
-*(Ensure `/var/log/ledgerworks` is writable or override `LEDGERWORKS_BACKUP_LOG_DIR`.)*
+_(Ensure `/var/log/ledgerworks` is writable or override `LEDGERWORKS_BACKUP_LOG_DIR`.)_
 
 ---
 
@@ -68,7 +76,7 @@ This schedules:
 Business Owners can verify backup status, PITR recovery windows, recent staging restore verifications, and click **Verify storage & archiver** directly on `/backups`:
 
 ![Backups and recovery status dashboard at /backups](../screenshots/07-backups-recovery-dashboard.png)
-*Figure 8: Owner `/backups` UI displaying automated backup telemetry, PITR timestamps, and live storage/archiver checks.*
+_Figure 8: Owner `/backups` UI displaying automated backup telemetry, PITR timestamps, and live storage/archiver checks._
 
 ---
 

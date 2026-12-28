@@ -517,10 +517,7 @@ export function equipmentHireToBillableCostItem(
 }
 
 export type NonBillableProjectItemKind =
-  | 'work_entry'
-  | 'attendance'
-  | 'material_issue'
-  | 'equipment_hire';
+  'work_entry' | 'attendance' | 'material_issue' | 'equipment_hire';
 
 export interface NonBillableProjectItem {
   id: string;
@@ -624,9 +621,7 @@ export function collectNonBillableProjectItems(input: {
     });
   }
 
-  return items.sort(
-    (a, b) => b.itemDate.localeCompare(a.itemDate) || a.id.localeCompare(b.id),
-  );
+  return items.sort((a, b) => b.itemDate.localeCompare(a.itemDate) || a.id.localeCompare(b.id));
 }
 
 export interface BillableCostFilter {

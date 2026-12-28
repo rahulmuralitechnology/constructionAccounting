@@ -124,7 +124,9 @@ function sqlDeterministicUuid(seedExpr: ReturnType<typeof sql>) {
   )::uuid`;
 }
 
-async function seedUsers(db: Database): Promise<{ ownerId: string; userIds: string[]; totalPerfUsers: number }> {
+async function seedUsers(
+  db: Database,
+): Promise<{ ownerId: string; userIds: string[]; totalPerfUsers: number }> {
   const existingUsers = await db
     .select({ id: users.id, email: users.email })
     .from(users)
@@ -286,7 +288,12 @@ async function ensureCompanyMastersInTx(
   ownerId: string,
 ) {
   const existingGroups = await tx
-    .select({ id: ledgerGroups.id, name: ledgerGroups.name, nature: ledgerGroups.nature, isPrimary: ledgerGroups.isPrimary })
+    .select({
+      id: ledgerGroups.id,
+      name: ledgerGroups.name,
+      nature: ledgerGroups.nature,
+      isPrimary: ledgerGroups.isPrimary,
+    })
     .from(ledgerGroups);
   if (existingGroups.length === 0) {
     await seedChartOfAccounts(tx, companyId);
@@ -333,10 +340,7 @@ async function ensureCompanyMastersInTx(
     .from(ledgers);
   const ledgerByName = new Map(allCompanyLedgers.map((l) => [l.name, l.id]));
 
-  const [catRow] = await tx
-    .select({ id: expenseCategories.id })
-    .from(expenseCategories)
-    .limit(1);
+  const [catRow] = await tx.select({ id: expenseCategories.id }).from(expenseCategories).limit(1);
 
   const isPrimaryCompany = slice.index === 1;
   const partyCount = isPrimaryCompany ? 50 : 10;
@@ -504,9 +508,7 @@ async function seedCompanyTransactionsInTx(
   masters: Awaited<ReturnType<typeof ensureCompanyMastersInTx>>,
 ) {
   const [counts] = await Promise.all([
-    tx
-      .select({ count: sql<number>`count(*)::int`.mapWith(Number) })
-      .from(vouchers),
+    tx.select({ count: sql<number>`count(*)::int`.mapWith(Number) }).from(vouchers),
   ]);
   const [claimCountRow] = await tx
     .select({ count: sql<number>`count(*)::int`.mapWith(Number) })
@@ -669,7 +671,9 @@ async function seedCompanyTransactionsInTx(
     // 4. Seed supplier bills + bill_lines linked to bill vouchers.
     if (nBills > 0) {
       const bIdExpr = sqlDeterministicUuid(sql`${companyId} || ':bill:' || gs::text`);
-      const bVchExpr = sqlDeterministicUuid(sql`${companyId} || ':voucher:' || (${nStandalone} + gs)::text`);
+      const bVchExpr = sqlDeterministicUuid(
+        sql`${companyId} || ':voucher:' || (${nStandalone} + gs)::text`,
+      );
       const bDateExpr = sql`(
         ${startDate}::date
         + (
@@ -734,7 +738,9 @@ async function seedCompanyTransactionsInTx(
     // 5. Seed client invoices + invoice_lines linked to invoice vouchers.
     if (nInvoices > 0) {
       const iIdExpr = sqlDeterministicUuid(sql`${companyId} || ':inv:' || gs::text`);
-      const iVchExpr = sqlDeterministicUuid(sql`${companyId} || ':voucher:' || (${billEnd} + gs)::text`);
+      const iVchExpr = sqlDeterministicUuid(
+        sql`${companyId} || ':voucher:' || (${billEnd} + gs)::text`,
+      );
       const iDateExpr = sql`(
         ${startDate}::date
         + (
@@ -799,7 +805,9 @@ async function seedCompanyTransactionsInTx(
     const nExpenses = expEnd - expStart + 1;
     if (nExpenses > 0) {
       const eIdExpr = sqlDeterministicUuid(sql`${companyId} || ':exp:' || gs::text`);
-      const eVchExpr = sqlDeterministicUuid(sql`${companyId} || ':voucher:' || (${invEnd} + gs)::text`);
+      const eVchExpr = sqlDeterministicUuid(
+        sql`${companyId} || ':voucher:' || (${invEnd} + gs)::text`,
+      );
       const eDateExpr = sql`(
         ${startDate}::date
         + (
@@ -878,7 +886,11 @@ async function seedCompanyTransactionsInTx(
  */
 export async function seedScaleDataset(
   services: Services,
-  options: { companyCount?: number; totalTransactions?: number; primaryCompanyTransactions?: number } = {},
+  options: {
+    companyCount?: number;
+    totalTransactions?: number;
+    primaryCompanyTransactions?: number;
+  } = {},
 ): Promise<ScaleSeedSummary> {
   const started = performance.now();
   const { db } = services;
@@ -922,9 +934,7 @@ export async function seedScaleDataset(
       const [vRow] = await tx
         .select({ count: sql<number>`count(*)::int`.mapWith(Number) })
         .from(vouchers);
-      const [lRows] = await Promise.all([
-        tx.select({ id: ledgers.id }).from(ledgers),
-      ]);
+      const [lRows] = await Promise.all([tx.select({ id: ledgers.id }).from(ledgers)]);
       const mappedSet = mappedLedgersByCompany.get(companyId) ?? new Set<string>();
       const allMapped = lRows.length > 0 && lRows.every((l) => mappedSet.has(l.id));
       return {
@@ -994,7 +1004,9 @@ export async function seedScaleDataset(
   const finalStats = await mapWithConcurrency(plan, 8, async (slice) => {
     const companyId = companyIdByCode.get(slice.companyCode)!;
     return withCompany(db, companyId, async (tx) => {
-      const [row] = await tx.execute(sql`
+      const [row] = await tx
+        .execute(
+          sql`
         select
           (select count(*)::int from vouchers) as vouchers,
           (select count(*)::int from voucher_lines) as voucher_lines,
@@ -1002,7 +1014,9 @@ export async function seedScaleDataset(
           (select count(*)::int from invoices) as invoices,
           (select count(*)::int from office_expenses) as office_expenses,
           (select count(*)::int from expense_claims) as claims
-      `).then((r) => r.rows as Array<Record<string, number>>);
+      `,
+        )
+        .then((r) => r.rows as Array<Record<string, number>>);
       return {
         index: slice.index,
         vouchers: Number(row?.vouchers ?? 0),

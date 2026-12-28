@@ -116,22 +116,20 @@ export interface BuildDocumentPdfInput {
 
 /** Standard Adobe AFM character widths (1/1000 em) for Type1 Helvetica (ASCII 32..126). */
 const HELVETICA_WIDTHS: readonly number[] = [
-  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
-  556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
-  1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
-  667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
-  333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
-  556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+  278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+  556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667,
+  611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+  667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
+  222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
 ];
 
 /** Standard Adobe AFM character widths (1/1000 em) for Type1 Helvetica-Bold (ASCII 32..126). */
 const HELVETICA_BOLD_WIDTHS: readonly number[] = [
-  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278,
-  556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611,
-  975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778,
-  667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556,
-  333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611,
-  611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
+  278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556,
+  556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667,
+  611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667,
+  667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556,
+  278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
 /**
@@ -314,13 +312,7 @@ class PdfDocumentBuilder {
     );
   }
 
-  strokeRect(
-    x: number,
-    bottomY: number,
-    width: number,
-    height: number,
-    lineWidth = 0.6,
-  ): void {
+  strokeRect(x: number, bottomY: number, width: number, height: number, lineWidth = 0.6): void {
     this.activeCommands.push(
       `${lineWidth.toFixed(2)} w ${x.toFixed(2)} ${bottomY.toFixed(2)} ${width.toFixed(2)} ${height.toFixed(2)} re S`,
     );
@@ -772,8 +764,7 @@ function decodePngToPdfImage(
     reconRow = tmp;
   }
 
-  const width =
-    template?.logoWidth && template.logoWidth > 0 ? template.logoWidth : ihdr.width;
+  const width = template?.logoWidth && template.logoWidth > 0 ? template.logoWidth : ihdr.width;
   const height =
     template?.logoHeight && template.logoHeight > 0 ? template.logoHeight : ihdr.height;
 
@@ -822,10 +813,7 @@ function resolvePdfLogoImage(template?: DocumentPdfTemplate): PdfImageData | nul
   return null;
 }
 
-function assemblePdf(
-  doc: PdfDocumentBuilder,
-  image?: PdfImageData | null,
-): Uint8Array {
+function assemblePdf(doc: PdfDocumentBuilder, image?: PdfImageData | null): Uint8Array {
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];
   let cursor = 0;
@@ -960,8 +948,7 @@ export function buildReportPdf(input: BuildReportPdfInput): Uint8Array {
 
   const maxColumns = Math.max(0, ...sections.map((section) => section.columns.length));
   const useLandscape =
-    input.orientation === 'landscape' ||
-    (input.orientation !== 'portrait' && maxColumns >= 6);
+    input.orientation === 'landscape' || (input.orientation !== 'portrait' && maxColumns >= 6);
 
   // A4 dimensions in points (72 dpi).
   const pageWidth = useLandscape ? 841.89 : 595.28;
@@ -1197,9 +1184,7 @@ export function buildDocumentPdf(input: BuildDocumentPdfInput): Uint8Array {
   // Party and metadata two-column box
   const hasParty = Boolean(input.party);
   const filteredMeta: DocumentPdfMetadataItem[] = [
-    ...(showProject && input.projectLabel
-      ? [{ label: 'Project', value: input.projectLabel }]
-      : []),
+    ...(showProject && input.projectLabel ? [{ label: 'Project', value: input.projectLabel }] : []),
     ...(showSite && input.siteLabel ? [{ label: 'Site', value: input.siteLabel }] : []),
     ...(showPlaceOfSupply && input.placeOfSupplyLabel
       ? [{ label: 'Place of supply', value: input.placeOfSupplyLabel }]

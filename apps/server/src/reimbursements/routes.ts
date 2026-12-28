@@ -833,7 +833,11 @@ export function registerReimbursementRoutes(
 
           if (payable.status === 'draft') {
             const fullClaim = (await loadExpenseClaim(tx, payable.claimId))!;
-            const policyEval = evaluateClaimPolicy(fullClaim, fullClaim.employeeGradeId, policyRules);
+            const policyEval = evaluateClaimPolicy(
+              fullClaim,
+              fullClaim.employeeGradeId,
+              policyRules,
+            );
             if (!policyEval.canPost) {
               throw new ReimbursementError(400, {
                 code: 'POLICY_VIOLATION',
@@ -1124,10 +1128,22 @@ export function registerReimbursementRoutes(
               .orderBy(asc(voucherLines.lineNo));
             const newLines = existingLines.map((l) =>
               l.creditPaise > 0 && l.ledgerId === current.paidFromLedgerId
-                ? { ledgerId: nextPaidFrom, debitPaise: 0, creditPaise: l.creditPaise, partyId: l.partyId }
-                : { ledgerId: l.ledgerId, debitPaise: l.debitPaise, creditPaise: l.creditPaise, partyId: l.partyId },
+                ? {
+                    ledgerId: nextPaidFrom,
+                    debitPaise: 0,
+                    creditPaise: l.creditPaise,
+                    partyId: l.partyId,
+                  }
+                : {
+                    ledgerId: l.ledgerId,
+                    debitPaise: l.debitPaise,
+                    creditPaise: l.creditPaise,
+                    partyId: l.partyId,
+                  },
             );
-            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx.execute(
+              sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+            );
             await tx
               .update(vouchers)
               .set({

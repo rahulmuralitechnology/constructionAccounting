@@ -25,18 +25,18 @@ flowchart LR
   Sup -. manages .-> MCP["ChatGPT OAuth + MCP Bridge (127.0.0.1:8090)"]
 ```
 
-| Component | Path / Port | Purpose |
-| --- | --- | --- |
-| **Caddy Reverse Proxy** | `bin\caddy.exe` · `:8080` (admin `127.0.0.1:2019`) | Serves active slot static SPA with `no-cache` HTML headers, proxies `/api/*` and `/updates/*`, supports atomic zero-downtime `caddy reload --force`. |
-| **Blue Slot** | `slots\blue\web\`, `slots\blue\api\` · `127.0.0.1:3001` | Dedicated Web + API runtime slot (`X-LedgerWorks-Slot: blue`, `X-LedgerWorks-Web-Slot: blue`). |
-| **Green Slot** | `slots\green\web\`, `slots\green\api\` · `127.0.0.1:3002` | Dedicated Web + API runtime slot (`X-LedgerWorks-Slot: green`, `X-LedgerWorks-Web-Slot: green`). |
-| **Supervisor Control Plane** | `run-server.mjs` + `blue-green-lib.mjs` · `127.0.0.1:48081` | Single-instance process manager keeping PostgreSQL, SeaweedFS, active slot, Caddy, ngrok (if configured), and MCP Bridge running. |
-| **PostgreSQL 17** | `pgdata\` · `127.0.0.1:5432` | Primary relational database (protected across deploys). |
-| **SeaweedFS S3** | `storage\` · `127.0.0.1:8333` | Attachment and backup object storage (protected across deploys). |
-| **Desktop Auto-Updates** | `updates\` | Hosts `latest.yml`, `LedgerWorks-Setup-*.exe`, and `.blockmap` served at `/updates/*`. |
-| **ChatGPT MCP Bridge** | `mcp-chatgpt-bridge.mjs` · `127.0.0.1:8090` | OAuth 2.1 + MCP bridge managed by the supervisor ([docs/ai-mcp-integration.md](./ai-mcp-integration.md)). |
-| **Active API Mirror** | `api\` | Mirrored from the active slot after each cutover so CLI tools (`backup-run.mjs`, `restore-verify.mjs`, `create-owner.ps1`) always match production. |
-| **Slot State** | `active-slot.json` | Tracks `active`, `previous`, `ports`, `updatedAt`, and per-slot release metadata. |
+| Component                    | Path / Port                                                 | Purpose                                                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Caddy Reverse Proxy**      | `bin\caddy.exe` · `:8080` (admin `127.0.0.1:2019`)          | Serves active slot static SPA with `no-cache` HTML headers, proxies `/api/*` and `/updates/*`, supports atomic zero-downtime `caddy reload --force`. |
+| **Blue Slot**                | `slots\blue\web\`, `slots\blue\api\` · `127.0.0.1:3001`     | Dedicated Web + API runtime slot (`X-LedgerWorks-Slot: blue`, `X-LedgerWorks-Web-Slot: blue`).                                                       |
+| **Green Slot**               | `slots\green\web\`, `slots\green\api\` · `127.0.0.1:3002`   | Dedicated Web + API runtime slot (`X-LedgerWorks-Slot: green`, `X-LedgerWorks-Web-Slot: green`).                                                     |
+| **Supervisor Control Plane** | `run-server.mjs` + `blue-green-lib.mjs` · `127.0.0.1:48081` | Single-instance process manager keeping PostgreSQL, SeaweedFS, active slot, Caddy, ngrok (if configured), and MCP Bridge running.                    |
+| **PostgreSQL 17**            | `pgdata\` · `127.0.0.1:5432`                                | Primary relational database (protected across deploys).                                                                                              |
+| **SeaweedFS S3**             | `storage\` · `127.0.0.1:8333`                               | Attachment and backup object storage (protected across deploys).                                                                                     |
+| **Desktop Auto-Updates**     | `updates\`                                                  | Hosts `latest.yml`, `LedgerWorks-Setup-*.exe`, and `.blockmap` served at `/updates/*`.                                                               |
+| **ChatGPT MCP Bridge**       | `mcp-chatgpt-bridge.mjs` · `127.0.0.1:8090`                 | OAuth 2.1 + MCP bridge managed by the supervisor ([docs/ai-mcp-integration.md](./ai-mcp-integration.md)).                                            |
+| **Active API Mirror**        | `api\`                                                      | Mirrored from the active slot after each cutover so CLI tools (`backup-run.mjs`, `restore-verify.mjs`, `create-owner.ps1`) always match production.  |
+| **Slot State**               | `active-slot.json`                                          | Tracks `active`, `previous`, `ports`, `updatedAt`, and per-slot release metadata.                                                                    |
 
 ---
 
@@ -75,15 +75,15 @@ deploy-live -Rollback < /dev/null
 
 ### Optional `deploy-live.ps1` Flags
 
-| Flag | Purpose |
-| --- | --- |
-| `-Targets <list>` | `all`, `web`, `api`, `server`, or `desktop` (comma-separated). Default: `all`. |
-| `-SkipTests` | Runs `typecheck` and `build` only (used during automated rollback redeploys). |
-| `-Backup` | Forces `backup-now.cmd` even if `packages/db/migrations/` did not change. |
-| `-NoBump` | Skips auto-incrementing the patch version in `apps/desktop/package.json`. |
-| `-KeepStandby` | Leaves the previous slot running after cutover instead of stopping it. |
+| Flag                | Purpose                                                                         |
+| ------------------- | ------------------------------------------------------------------------------- |
+| `-Targets <list>`   | `all`, `web`, `api`, `server`, or `desktop` (comma-separated). Default: `all`.  |
+| `-SkipTests`        | Runs `typecheck` and `build` only (used during automated rollback redeploys).   |
+| `-Backup`           | Forces `backup-now.cmd` even if `packages/db/migrations/` did not change.       |
+| `-NoBump`           | Skips auto-incrementing the patch version in `apps/desktop/package.json`.       |
+| `-KeepStandby`      | Leaves the previous slot running after cutover instead of stopping it.          |
 | `-DrainSeconds <N>` | Seconds to wait before stopping the previous slot after cutover (default: `5`). |
-| `-Slot blue\|green` | Explicitly targets the inactive slot. |
+| `-Slot blue\|green` | Explicitly targets the inactive slot.                                           |
 
 ### What `deploy-live.ps1` Executes Automatically
 
@@ -104,26 +104,26 @@ deploy-live -Rollback < /dev/null
 
 Loopback-only HTTP API hosted by `run-server.mjs`:
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/status` | Active/previous slot state, health, PIDs, ports, Caddy admin/proxy status, release metadata. |
-| `POST` | `/slots/:slot/start` | Starts `blue` or `green` API process and waits up to 30s for `/health`. |
-| `POST` | `/slots/:slot/stop` | Stops inactive slot (refuses active slot with `409` unless `{ "force": true }`). |
-| `POST` | `/switch` | Validates & reloads Caddy to target slot, updates `active-slot.json`, drains old slot. |
-| `POST` | `/backups/trigger-if-due` | Starts `backup-run.mjs --if-due` if local or Git daily backup is pending. |
-| `GET` | `/backups/git-branches` | Lists remote `backup/*` branches plus `lastGitBackup`, `restoreState`, and `restoreInFlight`. |
-| `GET` | `/backups/restore-status` | Returns current Git restore progress from `last-git-restore.json`. |
-| `POST` | `/backups/restore-git` | Starts `restore-from-git.mjs --branch <branch> --mode <db\|full> --yes` (`202` started, `409` busy). |
+| Method | Path                      | Description                                                                                          |
+| ------ | ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `GET`  | `/status`                 | Active/previous slot state, health, PIDs, ports, Caddy admin/proxy status, release metadata.         |
+| `POST` | `/slots/:slot/start`      | Starts `blue` or `green` API process and waits up to 30s for `/health`.                              |
+| `POST` | `/slots/:slot/stop`       | Stops inactive slot (refuses active slot with `409` unless `{ "force": true }`).                     |
+| `POST` | `/switch`                 | Validates & reloads Caddy to target slot, updates `active-slot.json`, drains old slot.               |
+| `POST` | `/backups/trigger-if-due` | Starts `backup-run.mjs --if-due` if local or Git daily backup is pending.                            |
+| `GET`  | `/backups/git-branches`   | Lists remote `backup/*` branches plus `lastGitBackup`, `restoreState`, and `restoreInFlight`.        |
+| `GET`  | `/backups/restore-status` | Returns current Git restore progress from `last-git-restore.json`.                                   |
+| `POST` | `/backups/restore-git`    | Starts `restore-from-git.mjs --branch <branch> --mode <db\|full> --yes` (`202` started, `409` busy). |
 
 ---
 
 ## 5. Windows Scheduled Tasks
 
-| Task Name | Script | Purpose |
-| --- | --- | --- |
-| `LedgerWorks-Server` | `install-autostart.ps1` | Starts `run-server.mjs` at Windows boot (S4U before login), at logon, and checks every 5 minutes. |
-| `LedgerWorks-DailyBackup` | `deploy/windows/install-daily-backup-task.ps1` | Runs `backup-run.mjs --if-due` at logon and every **15 minutes** (supports internet catch-up). |
-| `Ledgerworks-WSL-SSH` | Windows Task Scheduler | Keeps the Ubuntu WSL distro alive for SSH access and WSL Git backup/restore operations. |
+| Task Name                 | Script                                         | Purpose                                                                                           |
+| ------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `LedgerWorks-Server`      | `install-autostart.ps1`                        | Starts `run-server.mjs` at Windows boot (S4U before login), at logon, and checks every 5 minutes. |
+| `LedgerWorks-DailyBackup` | `deploy/windows/install-daily-backup-task.ps1` | Runs `backup-run.mjs --if-due` at logon and every **15 minutes** (supports internet catch-up).    |
+| `Ledgerworks-WSL-SSH`     | Windows Task Scheduler                         | Keeps the Ubuntu WSL distro alive for SSH access and WSL Git backup/restore operations.           |
 
 To bootstrap or forcefully restart the supervisor cleanly:
 

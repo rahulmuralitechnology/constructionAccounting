@@ -20,7 +20,10 @@ function runScript(scriptRelPath: string, args: string[]): string {
 }
 
 test.describe('F8.02 Backup and recovery', () => {
-  test.skip(({ target }) => target !== 'web', 'Backup and recovery is verified on the server/web stack.');
+  test.skip(
+    ({ target }) => target !== 'web',
+    'Backup and recovery is verified on the server/web stack.',
+  );
   test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
   let owner: TestUser;
@@ -79,9 +82,7 @@ test.describe('F8.02 Backup and recovery', () => {
     });
     expect(createVoucherRes.status(), await createVoucherRes.text()).toBe(201);
     const created = (await createVoucherRes.json()) as { id: string };
-    const postRes = await ownerApi.post(
-      `/api/c/${canaryCompany.id}/vouchers/${created.id}/post`,
-    );
+    const postRes = await ownerApi.post(`/api/c/${canaryCompany.id}/vouchers/${created.id}/post`);
     expect(postRes.ok(), await postRes.text()).toBe(true);
 
     // Run real pgBackRest + S3 copy + restic encrypted offsite backup.
@@ -175,7 +176,9 @@ test.describe('F8.02 Backup and recovery', () => {
     await expect(appPage.getByText('Staging restore').first()).toBeVisible({ timeout: 10_000 });
     await expect(appPage.getByText(`${canaryNarration}|posted`).first()).toBeVisible();
 
-    const apiStatus = await (await ownerApi.get('/api/admin/backups')).json() as BackupStatusResponse;
+    const apiStatus = (await (
+      await ownerApi.get('/api/admin/backups')
+    ).json()) as BackupStatusResponse;
     expect(apiStatus.overallStatus).toBe('healthy');
     expect(apiStatus.lastSuccessfulBackup?.pgbackrestLabel).toBe(expectedLabel);
     expect(apiStatus.lastStagingRestore?.stagingRestored).toBe(true);

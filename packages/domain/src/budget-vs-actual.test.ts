@@ -23,7 +23,11 @@ describe('buildBudgetVsActual', () => {
       transactionCount: 2,
     });
     const labour = report.rows.find((row) => row.category === 'labour')!;
-    expect(labour).toMatchObject({ variancePaise: -5_000_000, variancePercent: -25, status: 'under' });
+    expect(labour).toMatchObject({
+      variancePaise: -5_000_000,
+      variancePercent: -25,
+      status: 'under',
+    });
     expect(report.total).toMatchObject({
       budgetPaise: 70_000_000,
       actualPaise: 71_000_000,

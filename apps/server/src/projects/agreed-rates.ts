@@ -170,10 +170,7 @@ export async function loadWorkEntriesByProjectInTx(
       billedInvoiceNumber: invoices.invoiceNumber,
     })
     .from(projectWorkEntries)
-    .innerJoin(
-      projectRateSchedules,
-      eq(projectRateSchedules.id, projectWorkEntries.rateScheduleId),
-    )
+    .innerJoin(projectRateSchedules, eq(projectRateSchedules.id, projectWorkEntries.rateScheduleId))
     .leftJoin(dimensionValues, eq(dimensionValues.id, projectWorkEntries.siteId))
     .leftJoin(invoices, eq(invoices.id, projectWorkEntries.billedInvoiceId))
     .where(inArray(projectWorkEntries.projectId, [...projectIds]))
@@ -652,10 +649,7 @@ export async function createAgreedRateInvoiceInTx(
     .select({ id: projectWorkEntries.id })
     .from(projectWorkEntries)
     .where(
-      and(
-        eq(projectWorkEntries.projectId, project.id),
-        inArray(projectWorkEntries.id, uniqueIds),
-      ),
+      and(eq(projectWorkEntries.projectId, project.id), inArray(projectWorkEntries.id, uniqueIds)),
     )
     .for('update');
 

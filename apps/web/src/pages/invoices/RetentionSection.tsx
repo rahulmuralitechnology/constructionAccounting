@@ -38,7 +38,8 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, deleteRetentionRelease, releaseInvoiceRetention } from '../../api';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (

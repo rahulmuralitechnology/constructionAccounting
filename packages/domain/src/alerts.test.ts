@@ -326,12 +326,15 @@ describe('alerts evaluators', () => {
 
 describe('digest, preferences, muting and email alerts', () => {
   it('validates preference updates and filters muted alerts while preserving summary counts', () => {
-    expect(validateAlertPreferenceUpdate({ alertType: 'low_petty_cash', lowPettyCashPercent: 0 }))
-      .toHaveProperty('lowPettyCashPercent');
-    expect(validateAlertPreferenceUpdate({ alertType: 'low_petty_cash', lowPettyCashPercent: 91 }))
-      .toHaveProperty('lowPettyCashPercent');
-    expect(validateAlertPreferenceUpdate({ alertType: 'low_petty_cash', lowPettyCashPercent: 15 }))
-      .toEqual({});
+    expect(
+      validateAlertPreferenceUpdate({ alertType: 'low_petty_cash', lowPettyCashPercent: 0 }),
+    ).toHaveProperty('lowPettyCashPercent');
+    expect(
+      validateAlertPreferenceUpdate({ alertType: 'low_petty_cash', lowPettyCashPercent: 91 }),
+    ).toHaveProperty('lowPettyCashPercent');
+    expect(
+      validateAlertPreferenceUpdate({ alertType: 'low_petty_cash', lowPettyCashPercent: 15 }),
+    ).toEqual({});
 
     const rawAlerts = [
       ...evaluateLowPettyCashAlerts({

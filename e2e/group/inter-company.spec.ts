@@ -275,9 +275,7 @@ test.describe('F7.01 Inter-company transactions', () => {
       .getByRole('grid', { name: 'Inter-company transactions' })
       .getByRole('row', { name: new RegExp(docNumber) });
     await expect(row).toContainText('Posted');
-    await row
-      .getByRole('link', { name: `${companyB.code}: ${targetVoucherNumber}` })
-      .click();
+    await row.getByRole('link', { name: `${companyB.code}: ${targetVoucherNumber}` }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: targetVoucherNumber }),
     ).toBeVisible();

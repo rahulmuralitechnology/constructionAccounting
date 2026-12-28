@@ -55,15 +55,7 @@ export async function createCompanyViaApi(
 
 /** Grants a user Accountant access to a company. */
 export function grantCompany(email: string, companyCode: string, role: CompanyRole = 'accountant') {
-  const cliArgs = [
-    'grant-company',
-    '--email',
-    email,
-    '--company',
-    companyCode,
-    '--role',
-    role,
-  ];
+  const cliArgs = ['grant-company', '--email', email, '--company', companyCode, '--role', role];
   if (isNativeE2e()) {
     runServerCli(cliArgs);
   } else {

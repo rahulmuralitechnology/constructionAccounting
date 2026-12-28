@@ -88,9 +88,7 @@ describe('performance domain targets', () => {
     expect(pass.results[0]?.thresholdMs).toBe(SLA_THRESHOLDS_MS.screenOpen);
     expect(pass.results[0]?.headroomMs).toBe(1180);
 
-    const fail = evaluateSlaMetrics([
-      { metric: 'save', label: 'Slow save', durationMs: 500 },
-    ]);
+    const fail = evaluateSlaMetrics([{ metric: 'save', label: 'Slow save', durationMs: 500 }]);
     expect(fail.passed).toBe(false);
   });
 

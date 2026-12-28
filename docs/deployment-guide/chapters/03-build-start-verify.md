@@ -24,6 +24,7 @@ docker compose -f deploy/docker-compose.yml up -d --wait
 ```
 
 ### What Happens Automatically During Startup
+
 1. **`postgres`** boots with custom entrypoint `deploy/scripts/lw-postgres-entrypoint.sh`, writes `/etc/pgbackrest/pgbackrest.conf`, enables `wal_level=replica` + `archive_mode=on`, and passes `pg_isready`.
 2. **`storage`** (SeaweedFS S3) starts on internal port `8333` with `/tmp/s3.json` credentials from `deploy/.env` and passes `/healthz`.
 3. **`setup`** waits for both `postgres` and `storage` to become healthy, then executes `node dist/seed.js` (`apps/server/src/seed.ts`), which safely:
@@ -39,6 +40,7 @@ docker compose -f deploy/docker-compose.yml up -d --wait
 ## 3.3 Verifying Container & Service Health
 
 ### Step 1: Check Container Status
+
 Verify every long-running service reports `Up (healthy)` and `setup` shows `Exited (0)`:
 
 ```sh
@@ -46,10 +48,13 @@ docker compose -f deploy/docker-compose.yml ps -a
 ```
 
 ### Step 2: Check Setup Logs (Confirm Clean Bootstrap)
+
 ```sh
 docker compose -f deploy/docker-compose.yml logs setup
 ```
+
 You should see:
+
 - `Database migrations applied`
 - `Application database role ready`
 - `Storage bucket "ledgerworks-attachments" ready`
@@ -57,20 +62,30 @@ You should see:
 - `Installation recorded (version ...)`
 
 ### Step 3: Probe the API Health Endpoint via HTTPS
+
 Run from the server (using `-k` until Caddy's internal root CA is trusted on the host):
 
 ```sh
 curl -sk https://localhost:${HTTPS_PORT:-443}/api/health
 ```
+
 Expected HTTP `200` JSON response:
+
 ```json
-{"status":"ok","services":{"database":{"status":"healthy","latencyMs":9},"storage":{"status":"healthy","latencyMs":14}}}
+{
+  "status": "ok",
+  "services": {
+    "database": { "status": "healthy", "latencyMs": 9 },
+    "storage": { "status": "healthy", "latencyMs": 14 }
+  }
+}
 ```
 
 ### Step 4: Check the Web System Status Page (`/status`)
+
 Open `https://<LEDGERWORKS_HOST>/status` in a browser to visually confirm both **Database** and **File storage** report healthy status and check live latency metrics.
 
 ![System Status and Health page at /status](../screenshots/01-system-status-health.png)
-*Figure 1: Live LedgerWorks `/status` system health diagnostic screen verifying PostgreSQL and SeaweedFS S3 connectivity.*
+_Figure 1: Live LedgerWorks `/status` system health diagnostic screen verifying PostgreSQL and SeaweedFS S3 connectivity._
 
 > **Important:** After confirming health on the server, run an initial full backup right away (or after bootstrapping the Owner user and companies) as covered in [Chapter 9](09-backups-cron-disaster-recovery.md) so the `pgbackrest` stanza (`ledgerworks`) is initialized and WAL archiving stays green.

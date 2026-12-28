@@ -354,7 +354,12 @@ describe('report-export serializers', () => {
       incomePaise: 50_000_000,
       expensesPaise: 30_000_000,
       netProfitPaise: 20_000_000,
-      operating: { key: 'operating', title: 'Operating activities', lines: [], totalPaise: 20_000_000 },
+      operating: {
+        key: 'operating',
+        title: 'Operating activities',
+        lines: [],
+        totalPaise: 20_000_000,
+      },
       investing: { key: 'investing', title: 'Investing activities', lines: [], totalPaise: 0 },
       financing: { key: 'financing', title: 'Financing activities', lines: [], totalPaise: 0 },
       operatingCashFlowPaise: 20_000_000,
@@ -1314,9 +1319,7 @@ describe('report-export serializers', () => {
     expect(billModel.rows[0]!.kind).toBe('opening');
     expect(billModel.rows[0]!.debitPaise).toBe(2_000_000);
     expect(billModel.rows.map((r) => r.runningBalancePaise)).toEqual([
-      2_000_000,
-      12_000_000,
-      8_000_000,
+      2_000_000, 12_000_000, 8_000_000,
     ]);
     expect(billModel.cpRow).toEqual({
       label: 'C/P 10% OF',

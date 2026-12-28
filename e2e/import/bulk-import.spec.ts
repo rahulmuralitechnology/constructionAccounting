@@ -201,7 +201,10 @@ test.describe('F7.10 Bulk import', () => {
       },
     });
     expect(rejectedCommit.status()).toBe(400);
-    const rejectedBody = (await rejectedCommit.json()) as { code: string; preview: { valid: boolean } };
+    const rejectedBody = (await rejectedCommit.json()) as {
+      code: string;
+      preview: { valid: boolean };
+    };
     expect(rejectedBody.code).toBe('VALIDATION_FAILED');
     expect(rejectedBody.preview.valid).toBe(false);
 
@@ -334,17 +337,18 @@ test.describe('F7.10 Bulk import', () => {
 
     await expect(appPage.getByText('Valid: 1')).toBeVisible();
     await expect(appPage.getByText('Errors: 1')).toBeVisible();
-    await expect(
-      appPage.getByRole('grid', { name: 'Validation preview' }),
-    ).toContainText('Unknown ledger group "Nonexistent Group".');
+    await expect(appPage.getByRole('grid', { name: 'Validation preview' })).toContainText(
+      'Unknown ledger group "Nonexistent Group".',
+    );
     await expect(appPage.getByRole('button', { name: 'Import valid rows' })).toBeDisabled();
 
     const badCommit = await accountantApi.post(`/api/c/${company.id}/import/ledgers/commit`, {
       data: { fileName: 'ledgers-error.csv', format: 'csv', csvText: badLedgersCsv },
     });
     expect(badCommit.status()).toBe(400);
-    expect((await (await accountantApi.get(`/api/c/${company.id}/ledgers`)).json()) as Ledger[])
-      .toHaveLength(baselineLedgers.length);
+    expect(
+      (await (await accountantApi.get(`/api/c/${company.id}/ledgers`)).json()) as Ledger[],
+    ).toHaveLength(baselineLedgers.length);
 
     const cleanLedgersCsv = [
       BULK_IMPORT_TEMPLATE_HEADERS.ledgers.join(','),
@@ -388,7 +392,8 @@ test.describe('F7.10 Bulk import', () => {
       {
         data: {
           fileName: 'ob.csv',
-          csvText: 'ledger_name,project_code,debit,credit\nImport Site Cash,,100,0\nImport Share Capital,,0,100',
+          csvText:
+            'ledger_name,project_code,debit,credit\nImport Site Cash,,100,0\nImport Share Capital,,0,100',
         },
       },
     );
@@ -470,8 +475,9 @@ test.describe('F7.10 Bulk import', () => {
       },
     });
     expect(errRes.status()).toBe(400);
-    expect((await (await ownerApi.get(`/api/c/${company.id}/projects`)).json()) as Project[])
-      .toHaveLength(0);
+    expect(
+      (await (await ownerApi.get(`/api/c/${company.id}/projects`)).json()) as Project[],
+    ).toHaveLength(0);
 
     const cleanProjectsXlsx = buildXlsx([
       [...BULK_IMPORT_TEMPLATE_HEADERS.projects],

@@ -174,10 +174,7 @@ export function PartyLedgerSection({
     }
   }
 
-  const projectOptions = useMemo(
-    () => partyLedgerProjectNames(ledger.entries),
-    [ledger.entries],
-  );
+  const projectOptions = useMemo(() => partyLedgerProjectNames(ledger.entries), [ledger.entries]);
   const hasUnassigned = useMemo(
     () => partyLedgerHasUnassignedProject(ledger.entries),
     [ledger.entries],
@@ -326,9 +323,7 @@ export function PartyLedgerSection({
                         sx={{ alignItems: 'center', height: '100%' }}
                       >
                         {showEdit && editTarget && (
-                          <Tooltip
-                            title={source ? `Edit ${source.label}` : 'Edit journal entry'}
-                          >
+                          <Tooltip title={source ? `Edit ${source.label}` : 'Edit journal entry'}>
                             <IconButton
                               size="small"
                               aria-label={`Edit entry ${row.narration}`}
@@ -399,15 +394,14 @@ export function PartyLedgerSection({
             <DialogContentText>
               {deletingEntry?.sourceDocument ? (
                 <>
-                  This will permanently remove{' '}
-                  <strong>{deletingEntry.sourceDocument.label}</strong> dated{' '}
-                  {deletingEntry ? formatIsoDate(deletingEntry.voucherDate) : ''} and its posted
-                  accounting entry
+                  This will permanently remove <strong>{deletingEntry.sourceDocument.label}</strong>{' '}
+                  dated {deletingEntry ? formatIsoDate(deletingEntry.voucherDate) : ''} and its
+                  posted accounting entry
                   {deletingEntry.isReversed || deletingEntry.isReversal
                     ? ' (along with its reversal entry)'
                     : ''}{' '}
-                  from ledgers and reports. Entries with payments/settlements, in closed periods,
-                  or matched in bank reconciliation are protected and cannot be deleted.
+                  from ledgers and reports. Entries with payments/settlements, in closed periods, or
+                  matched in bank reconciliation are protected and cannot be deleted.
                 </>
               ) : (
                 <>

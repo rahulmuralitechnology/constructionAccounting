@@ -57,11 +57,20 @@ export function EmptyStateCard({
             size="small"
             variant="outlined"
             label={`Example: ${example}`}
-            sx={{ maxWidth: '100%', height: 'auto', '& .MuiChip-label': { whiteSpace: 'normal', py: 0.4 } }}
+            sx={{
+              maxWidth: '100%',
+              height: 'auto',
+              '& .MuiChip-label': { whiteSpace: 'normal', py: 0.4 },
+            }}
           />
         )}
         {(actionLabel || helpTo) && (
-          <Stack direction="row" spacing={1} useFlexGap sx={{ pt: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ pt: 0.5, flexWrap: 'wrap', justifyContent: 'center' }}
+          >
             {actionLabel && onAction && (
               <Button
                 variant="contained"

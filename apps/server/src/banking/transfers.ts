@@ -432,7 +432,8 @@ export function registerAccountTransferRoutes(
         const toAcc = accounts.find((a) => a.id === input.toAccountId);
         const fieldErrors = validateAccountTransfer(input);
         if (accounts.length < 2) {
-          fieldErrors.fromAccountId = fieldErrors.fromAccountId ?? 'Choose valid bank or cash accounts.';
+          fieldErrors.fromAccountId =
+            fieldErrors.fromAccountId ?? 'Choose valid bank or cash accounts.';
         }
         if (Object.keys(fieldErrors).length > 0) {
           throw sendError(400, 'VALIDATION_FAILED', 'Check the highlighted fields.', fieldErrors);
@@ -461,7 +462,9 @@ export function registerAccountTransferRoutes(
             { ...voucher, voucherDate: input.transferDate },
             { system: true },
           );
-          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
           await tx
             .update(vouchers)
             .set({
@@ -487,7 +490,10 @@ export function registerAccountTransferRoutes(
               amountPaise: input.amountPaise,
             }),
           );
-          await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: input.transferDate });
+          await validateLinesAndDimensionsForPosting(tx, {
+            ...voucher,
+            voucherDate: input.transferDate,
+          });
         }
         await recordAudit(tx, {
           companyId,
@@ -525,7 +531,9 @@ export function registerAccountTransferRoutes(
   app.delete(`${base}/:transferId`, allowed('edit'), async (request, reply) => {
     const { transferId } = request.params as { transferId: string };
     if (!z.uuid().safeParse(transferId).success) {
-      return reply.code(404).send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
+      return reply
+        .code(404)
+        .send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
     }
     const companyId = request.company!.id;
     const actor = request.auth!.user;
@@ -533,7 +541,12 @@ export function registerAccountTransferRoutes(
       const deleted = await withCompany(db, companyId, (tx) =>
         deleteAccountTransferInTx(tx, companyId, transferId, actor),
       );
-      return deleted ?? reply.code(404).send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody);
+      return (
+        deleted ??
+        reply
+          .code(404)
+          .send({ code: 'NOT_FOUND', message: 'Transfer not found.' } satisfies ApiErrorBody)
+      );
     } catch (error) {
       if (error instanceof LinkedVoucherDeleteError) {
         return reply.code(error.status).send({

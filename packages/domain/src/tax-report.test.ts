@@ -568,7 +568,9 @@ describe('taxReportToCsv & taxReportToXlsx', () => {
       officeExpenses: sampleExpenses,
     });
 
-    expect(taxReportExportFilename(report, 'csv')).toBe('tax-report-MHCON-2026-10-01-to-2026-10-31.csv');
+    expect(taxReportExportFilename(report, 'csv')).toBe(
+      'tax-report-MHCON-2026-10-01-to-2026-10-31.csv',
+    );
     expect(taxReportExportFilename(report, 'xlsx')).toBe(
       'tax-report-MHCON-2026-10-01-to-2026-10-31.xlsx',
     );
@@ -577,10 +579,16 @@ describe('taxReportToCsv & taxReportToXlsx', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     const parsedCsv = parseCsv(csv);
     const csvFlat = parsedCsv.map((r) => r.join('|')).join('\n');
-    expect(csvFlat).toContain('Output GST (Invoices - Credit Notes)|3|130000.00|7200.00|7200.00|9000.00|23400.00');
+    expect(csvFlat).toContain(
+      'Output GST (Invoices - Credit Notes)|3|130000.00|7200.00|7200.00|9000.00|23400.00',
+    );
     expect(csvFlat).toContain('Input GST — Eligible ITC|3|80000.00|6900.00|6900.00|0.00|13800.00');
-    expect(csvFlat).toContain('Input GST — Ineligible ITC (Blocked)|1|30000.00|0.00|0.00|5400.00|5400.00');
-    expect(csvFlat).toContain('Net GST Payable (Output - Eligible Input)|||300.00|300.00|9000.00|9600.00');
+    expect(csvFlat).toContain(
+      'Input GST — Ineligible ITC (Blocked)|1|30000.00|0.00|0.00|5400.00|5400.00',
+    );
+    expect(csvFlat).toContain(
+      'Net GST Payable (Output - Eligible Input)|||300.00|300.00|9000.00|9600.00',
+    );
     expect(csvFlat).toContain('Total TDS Deducted|1|1|80000.00|14400.00|94400.00|1600.00|92800.00');
 
     const xlsxBytes = taxReportToXlsx(report);

@@ -343,12 +343,18 @@ describe('F5.14 Non-billable work', () => {
 
     const ready = buildBillableCostsResponse(candidates, { view: 'ready_to_bill' });
     expect(ready.items.map((i) => i.id)).toEqual(
-      expect.arrayContaining(['expense:exp-b', 'material_issue:mat-iss-b', 'equipment_hire:hire-b']),
+      expect.arrayContaining([
+        'expense:exp-b',
+        'material_issue:mat-iss-b',
+        'equipment_hire:hire-b',
+      ]),
     );
     expect(ready.items).toHaveLength(3);
 
     const byKey = new Map(
-      candidates.filter((c): c is NonNullable<typeof c> => Boolean(c)).map((c) => [billableCostKey(c), c]),
+      candidates
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map((c) => [billableCostKey(c), c]),
     );
 
     for (const ref of [

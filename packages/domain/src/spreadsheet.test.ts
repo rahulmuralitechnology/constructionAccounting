@@ -107,7 +107,13 @@ describe('spreadsheet utility', () => {
       const rows = parseCsv(csv);
       expect(rows).toEqual([
         ['Date', 'Narration', 'Reference', 'Withdrawal', 'Balance'],
-        ['2026-10-15', 'Payment to "UltraTech"\nCement Depot', 'CHQ-7001', '24,000.00', '76,000.00'],
+        [
+          '2026-10-15',
+          'Payment to "UltraTech"\nCement Depot',
+          'CHQ-7001',
+          '24,000.00',
+          '76,000.00',
+        ],
         ['2026-10-18', 'Bank Charges ₹590', '', '590.00', '75,410.00'],
       ]);
     });

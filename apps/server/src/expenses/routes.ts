@@ -1261,7 +1261,8 @@ export async function updateExpenseInTx(
     );
     throw new ExpenseError(409, {
       code: 'CONFLICT',
-      message: 'This office expense has already been billed on a client invoice and cannot be edited.',
+      message:
+        'This office expense has already been billed on a client invoice and cannot be edited.',
     });
   }
   if (current.status === 'posted' && current.voucherId) {
@@ -1315,10 +1316,7 @@ export async function updateExpenseInTx(
   let updated = (await loadOfficeExpense(tx, current.id))!;
 
   if (current.status === 'posted' && current.voucherId && current.paidFromLedgerId) {
-    const [voucher] = await tx
-      .select()
-      .from(vouchers)
-      .where(eq(vouchers.id, current.voucherId));
+    const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, current.voucherId));
     const [settlement] = await tx
       .select({ id: ledgers.id, nature: ledgers.nature })
       .from(ledgers)

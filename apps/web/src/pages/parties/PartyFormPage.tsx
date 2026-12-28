@@ -76,7 +76,8 @@ import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export interface PartyData {
   company: CompanySummary;
@@ -261,7 +262,9 @@ function PartyForm({
         : openingBalanceType === 'credit'
           ? -openingBalancePaise
           : openingBalancePaise;
-    const openingChanged = isNew ? openingBalancePaise > 0 : nextOpeningSigned !== currentOpeningSigned;
+    const openingChanged = isNew
+      ? openingBalancePaise > 0
+      : nextOpeningSigned !== currentOpeningSigned;
     const problems: PartyCreateFieldErrors = {
       ...validateParty(input),
       ...(isNew || openingChanged
@@ -372,7 +375,6 @@ function PartyForm({
     }
   }
 
-
   return (
     <Container component="main" maxWidth={party ? 'xl' : 'md'} sx={{ py: 4 }}>
       <Stack component="form" spacing={3} onSubmit={handleSubmit} noValidate>
@@ -423,7 +425,8 @@ function PartyForm({
               )
             }
           >
-            This contact is inactive. Its records are kept, but it cannot be chosen on new documents.
+            This contact is inactive. Its records are kept, but it cannot be chosen on new
+            documents.
           </Alert>
         )}
         {formError && <Alert severity="error">{formError}</Alert>}
@@ -550,9 +553,7 @@ function PartyForm({
               error={Boolean(errors.openingBalanceType)}
               helperText={
                 errors.openingBalanceType ??
-                (openingBalanceType === 'debit'
-                  ? 'Contact owes you (Dr)'
-                  : 'You owe contact (Cr)')
+                (openingBalanceType === 'debit' ? 'Contact owes you (Dr)' : 'You owe contact (Cr)')
               }
             >
               {OPENING_BALANCE_TYPES.map((option) => (

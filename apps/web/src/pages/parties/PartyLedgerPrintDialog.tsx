@@ -79,10 +79,12 @@ export function PartyLedgerPrintDialog({
       ? `${formatIsoDate(ledger.entries[0]!.voucherDate)} to ${formatIsoDate(ledger.entries[ledger.entries.length - 1]!.voucherDate)}`
       : 'No posted entries';
 
-  const partyState = party.stateCode ? stateName(party.stateCode) ?? party.stateCode : null;
+  const partyState = party.stateCode ? (stateName(party.stateCode) ?? party.stateCode) : null;
   const addressParts = [
     party.address?.trim(),
-    partyState ? `${partyState}${party.pincode?.trim() ? ` - ${party.pincode.trim()}` : ''}` : party.pincode?.trim(),
+    partyState
+      ? `${partyState}${party.pincode?.trim() ? ` - ${party.pincode.trim()}` : ''}`
+      : party.pincode?.trim(),
   ].filter(Boolean);
 
   async function handleDownloadPdf() {
@@ -107,7 +109,12 @@ export function PartyLedgerPrintDialog({
 
   return (
     <>
-      <Button variant="outlined" size="small" startIcon={<PrintIcon />} onClick={() => setOpen(true)}>
+      <Button
+        variant="outlined"
+        size="small"
+        startIcon={<PrintIcon />}
+        onClick={() => setOpen(true)}
+      >
         Print / PDF
       </Button>
 
@@ -211,7 +218,11 @@ export function PartyLedgerPrintDialog({
                     <Typography variant="caption" color="text.secondary" display="block">
                       Party
                     </Typography>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                    >
                       <Typography variant="subtitle2">{party.name}</Typography>
                       <Chip
                         size="small"
@@ -223,7 +234,11 @@ export function PartyLedgerPrintDialog({
                       Type: {partyTypeLabel(party.type)}
                     </Typography>
                     {addressParts.length > 0 && (
-                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
+                      <Typography
+                        variant="body2"
+                        color="text.secondary"
+                        sx={{ whiteSpace: 'pre-line' }}
+                      >
                         {addressParts.join(', ')}
                       </Typography>
                     )}
@@ -272,7 +287,11 @@ export function PartyLedgerPrintDialog({
                     <TableBody>
                       {ledger.entries.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={9} align="center" sx={{ py: 3, color: 'text.secondary' }}>
+                          <TableCell
+                            colSpan={9}
+                            align="center"
+                            sx={{ py: 3, color: 'text.secondary' }}
+                          >
                             No posted entries with this party yet.
                           </TableCell>
                         </TableRow>
@@ -301,8 +320,8 @@ export function PartyLedgerPrintDialog({
                     <TableFooter>
                       <TableRow sx={{ bgcolor: 'action.hover' }}>
                         <TableCell colSpan={7} sx={{ fontWeight: 700, color: 'text.primary' }}>
-                          Total ({totals.entryCount}{' '}
-                          {totals.entryCount === 1 ? 'entry' : 'entries'})
+                          Total ({totals.entryCount} {totals.entryCount === 1 ? 'entry' : 'entries'}
+                          )
                         </TableCell>
                         <TableCell
                           align="right"

@@ -63,7 +63,10 @@ export function parseBackupBranch(branchName) {
  * branches are never included. Returned list is sorted oldest-first.
  */
 export function selectBranchesToPrune(branchNames, keepDays = 7) {
-  const normalizedKeep = Math.max(1, Number.isFinite(Number(keepDays)) ? Math.floor(Number(keepDays)) : 7);
+  const normalizedKeep = Math.max(
+    1,
+    Number.isFinite(Number(keepDays)) ? Math.floor(Number(keepDays)) : 7,
+  );
   const parsed = [];
   const uniqueDates = new Set();
 
@@ -208,7 +211,9 @@ export function unpackEncryptedBufferToEntries(encryptedBuf, keyStr) {
     const data = Buffer.from(String(item.dataBase64 || ''), 'base64');
     const actualSha = sha256HexLocal(data);
     if (item.sha256 && actualSha !== item.sha256) {
-      throw new Error(`Bundle entry SHA-256 mismatch for "${item.key}" (expected ${item.sha256}, got ${actualSha}).`);
+      throw new Error(
+        `Bundle entry SHA-256 mismatch for "${item.key}" (expected ${item.sha256}, got ${actualSha}).`,
+      );
     }
     return {
       key: String(item.key),
@@ -230,7 +235,11 @@ export function unpackEncryptedBufferToEntries(encryptedBuf, keyStr) {
  * into `${basePath}.part001`, `${basePath}.part002`, ... so every blob stays under
  * GitHub's size limits. Returns the ordered list of written file paths.
  */
-export function writeChunkedEncryptedFile(basePath, encryptedBuf, maxChunkBytes = MAX_GIT_CHUNK_BYTES) {
+export function writeChunkedEncryptedFile(
+  basePath,
+  encryptedBuf,
+  maxChunkBytes = MAX_GIT_CHUNK_BYTES,
+) {
   const buf = Buffer.isBuffer(encryptedBuf) ? encryptedBuf : Buffer.from(encryptedBuf);
   mkdirSync(path.dirname(path.resolve(basePath)), { recursive: true });
   if (buf.length <= maxChunkBytes) {
@@ -258,7 +267,10 @@ export function readChunkedEncryptedFiles(paths) {
 }
 
 function awsEncodeSegment(value) {
-  return encodeURIComponent(String(value)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return encodeURIComponent(String(value)).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
 }
 
 function unescapeXml(value) {
@@ -286,7 +298,14 @@ export function createS3Client({
   const transport = isHttps ? https : http;
   const hostHeader = base.port ? `${base.hostname}:${base.port}` : base.hostname;
 
-  function request(method, bucket, key = '', queryParams = {}, body = Buffer.alloc(0), contentType = null) {
+  function request(
+    method,
+    bucket,
+    key = '',
+    queryParams = {},
+    body = Buffer.alloc(0),
+    contentType = null,
+  ) {
     return new Promise((resolve, reject) => {
       const now = new Date();
       const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
@@ -294,9 +313,7 @@ export function createS3Client({
       const payloadBuf = Buffer.isBuffer(body) ? body : Buffer.from(body);
       const payloadHash = sha256HexLocal(payloadBuf);
 
-      const encodedKey = key
-        ? `/${key.split('/').map(awsEncodeSegment).join('/')}`
-        : '';
+      const encodedKey = key ? `/${key.split('/').map(awsEncodeSegment).join('/')}` : '';
       const canonicalUri = `/${awsEncodeSegment(bucket)}${encodedKey}`;
       const canonicalQuery = Object.entries(queryParams)
         .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -316,7 +333,12 @@ export function createS3Client({
       ].join('\n');
 
       const scope = `${dateStamp}/${region}/s3/aws4_request`;
-      const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256HexLocal(canonicalRequest)].join('\n');
+      const stringToSign = [
+        'AWS4-HMAC-SHA256',
+        amzDate,
+        scope,
+        sha256HexLocal(canonicalRequest),
+      ].join('\n');
       const kDate = hmacBuf(`AWS4${secretKey}`, dateStamp);
       const kRegion = hmacBuf(kDate, region);
       const kService = hmacBuf(kRegion, 's3');
@@ -393,7 +415,9 @@ export function createS3Client({
           }
         }
         const isTruncated = /<IsTruncated>true<\/IsTruncated>/i.test(resp.text);
-        const tokenMatch = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(resp.text);
+        const tokenMatch = /<NextContinuationToken>([\s\S]*?)<\/NextContinuationToken>/.exec(
+          resp.text,
+        );
         if (!isTruncated || !tokenMatch) break;
         continuationToken = unescapeXml(tokenMatch[1]);
       }
@@ -459,7 +483,11 @@ export function parseGitRemoteHostPort(remoteUrl) {
 }
 
 /** Checks TCP connectivity to the Git remote host/port within timeoutMs. */
-export function checkInternetForGitRemote({ host = 'github.com', port = 22, timeoutMs = 5000 } = {}) {
+export function checkInternetForGitRemote({
+  host = 'github.com',
+  port = 22,
+  timeoutMs = 5000,
+} = {}) {
   return new Promise((resolve) => {
     let settled = false;
     const finish = (ok) => {
@@ -493,11 +521,7 @@ function canExecuteGit(candidate) {
 
 /** Detects whether to invoke git natively or via wsl.exe on Windows. */
 export function detectGitRunner({ wslDistro = 'Ubuntu', gitExe } = {}) {
-  const candidates = [
-    gitExe,
-    'git',
-    'C:\\Program Files\\Git\\cmd\\git.exe',
-  ].filter(Boolean);
+  const candidates = [gitExe, 'git', 'C:\\Program Files\\Git\\cmd\\git.exe'].filter(Boolean);
 
   for (const candidate of candidates) {
     if (canExecuteGit(candidate)) {
@@ -531,7 +555,17 @@ export function runGitCommand(runner, repoDir, gitArgs, options = {}) {
 
   if (runner?.mode === 'wsl') {
     const wslRepoDir = toWslPath(repoDir);
-    const args = ['-d', runner.distro || 'Ubuntu', '--', 'git', '-c', 'safe.directory=*', '-C', wslRepoDir, ...gitArgs];
+    const args = [
+      '-d',
+      runner.distro || 'Ubuntu',
+      '--',
+      'git',
+      '-c',
+      'safe.directory=*',
+      '-C',
+      wslRepoDir,
+      ...gitArgs,
+    ];
     return execFileSync(runner.exe || 'C:\\Windows\\System32\\wsl.exe', args, execOpts);
   }
 
@@ -647,7 +681,7 @@ export function pushDbAndCodeBackupToGit({
   }
 
   const runner = detectGitRunner({ wslDistro, gitExe });
-  let commit = '';
+  let commit;
 
   if (runner.mode === 'wsl') {
     const tmpIndex = `/tmp/lw-git-backup-index-${process.pid}-${Date.now()}`;
@@ -657,7 +691,7 @@ export function pushDbAndCodeBackupToGit({
     for (const extra of extraBackupFiles) {
       extraArgs.push(toWslPath(extra.localPath), extra.repoRelPath);
     }
-    let stdout = '';
+    let stdout;
     try {
       stdout = execFileSync(
         runner.exe,
@@ -722,12 +756,9 @@ export function pushDbAndCodeBackupToGit({
         { env: gitEnv },
       );
 
-      const envFilesOut = runGitCommand(
-        runner,
-        repoDir,
-        ['ls-files', '--', '.env.*', '*/.env.*'],
-        { env: gitEnv },
-      );
+      const envFilesOut = runGitCommand(runner, repoDir, ['ls-files', '--', '.env.*', '*/.env.*'], {
+        env: gitEnv,
+      });
       const extraEnvFiles = envFilesOut
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -748,14 +779,25 @@ export function pushDbAndCodeBackupToGit({
         { env: gitEnv },
       );
 
-      const dumpOid = runGitCommand(runner, repoDir, ['hash-object', '-w', dumpEncPath], { env: gitEnv }).trim();
-      const rolesOid = runGitCommand(runner, repoDir, ['hash-object', '-w', rolesEncPath], { env: gitEnv }).trim();
-      const manifestOid = runGitCommand(runner, repoDir, ['hash-object', '-w', manifestPath], { env: gitEnv }).trim();
+      const dumpOid = runGitCommand(runner, repoDir, ['hash-object', '-w', dumpEncPath], {
+        env: gitEnv,
+      }).trim();
+      const rolesOid = runGitCommand(runner, repoDir, ['hash-object', '-w', rolesEncPath], {
+        env: gitEnv,
+      }).trim();
+      const manifestOid = runGitCommand(runner, repoDir, ['hash-object', '-w', manifestPath], {
+        env: gitEnv,
+      }).trim();
 
       runGitCommand(
         runner,
         repoDir,
-        ['update-index', '--add', '--cacheinfo', `100644,${dumpOid},backups/db/ledgerworks.dump.enc`],
+        [
+          'update-index',
+          '--add',
+          '--cacheinfo',
+          `100644,${dumpOid},backups/db/ledgerworks.dump.enc`,
+        ],
         { env: gitEnv },
       );
       runGitCommand(
@@ -772,7 +814,9 @@ export function pushDbAndCodeBackupToGit({
       );
 
       for (const extra of extraBackupFiles) {
-        const extraOid = runGitCommand(runner, repoDir, ['hash-object', '-w', extra.localPath], { env: gitEnv }).trim();
+        const extraOid = runGitCommand(runner, repoDir, ['hash-object', '-w', extra.localPath], {
+          env: gitEnv,
+        }).trim();
         runGitCommand(
           runner,
           repoDir,
@@ -786,7 +830,14 @@ export function pushDbAndCodeBackupToGit({
       commit = runGitCommand(
         runner,
         repoDir,
-        ['commit-tree', tree, '-p', headSha, '-m', `backup(daily): full DB + config + attachments + codebase snapshot ${branchName}`],
+        [
+          'commit-tree',
+          tree,
+          '-p',
+          headSha,
+          '-m',
+          `backup(daily): full DB + config + attachments + codebase snapshot ${branchName}`,
+        ],
         { env: commitEnv },
       ).trim();
 
@@ -799,7 +850,12 @@ export function pushDbAndCodeBackupToGit({
   }
 
   // Prune remote backup/* branches older than retentionDays distinct calendar dates
-  const lsRemoteOut = runGitCommand(runner, repoDir, ['ls-remote', '--heads', remote, 'refs/heads/backup/*']);
+  const lsRemoteOut = runGitCommand(runner, repoDir, [
+    'ls-remote',
+    '--heads',
+    remote,
+    'refs/heads/backup/*',
+  ]);
   const branches = parseRemoteBackupBranches(lsRemoteOut);
   const prunedBranches = selectBranchesToPrune(branches, retentionDays);
   if (prunedBranches.length > 0) {
@@ -906,7 +962,7 @@ export function fetchAndExtractGitBackupFiles({
   const manifestPath = path.join(outputDir, 'manifest.json');
 
   const runner = detectGitRunner({ wslDistro, gitExe });
-  let fetchHeadSha = '';
+  let fetchHeadSha;
 
   if (runner.mode === 'wsl') {
     const tmpScript = path.join(os.tmpdir(), `lw-git-extract-${process.pid}-${Date.now()}.sh`);
@@ -952,7 +1008,11 @@ export function fetchAndExtractGitBackupFiles({
       timeout: 300_000,
     });
     fetchHeadSha = runGitCommand(runner, repoDir, ['rev-parse', 'FETCH_HEAD']).trim();
-    const listOut = runGitCommand(runner, repoDir, ['ls-tree', '--name-only', 'FETCH_HEAD:backups/db/']);
+    const listOut = runGitCommand(runner, repoDir, [
+      'ls-tree',
+      '--name-only',
+      'FETCH_HEAD:backups/db/',
+    ]);
     const showBinary = (relPath) =>
       execFileSync(
         runner.exe || 'git',
@@ -965,7 +1025,10 @@ export function fetchAndExtractGitBackupFiles({
           timeout: 180_000,
         },
       );
-    for (const fname of listOut.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    for (const fname of listOut
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)) {
       writeFileSync(path.join(outputDir, fname), showBinary(`backups/db/${fname}`));
     }
   }
@@ -998,7 +1061,9 @@ export function fetchAndExtractGitBackupFiles({
       : serverConfigMeta.path
         ? [serverConfigMeta.path]
         : [];
-    serverConfigPaths = relPaths.map((p) => path.join(outputDir, path.basename(p))).filter((p) => existsSync(p));
+    serverConfigPaths = relPaths
+      .map((p) => path.join(outputDir, path.basename(p)))
+      .filter((p) => existsSync(p));
     if (serverConfigMeta.encryptedSha256 && serverConfigPaths.length > 0) {
       const actualCfgSha = sha256HexLocal(readChunkedEncryptedFiles(serverConfigPaths));
       if (actualCfgSha !== serverConfigMeta.encryptedSha256) {
@@ -1017,7 +1082,9 @@ export function fetchAndExtractGitBackupFiles({
       : attachMeta.path
         ? [attachMeta.path]
         : [];
-    attachmentPaths = relPaths.map((p) => path.join(outputDir, path.basename(p))).filter((p) => existsSync(p));
+    attachmentPaths = relPaths
+      .map((p) => path.join(outputDir, path.basename(p)))
+      .filter((p) => existsSync(p));
     if (attachMeta.encryptedSha256 && attachmentPaths.length > 0) {
       const actualAttSha = sha256HexLocal(readChunkedEncryptedFiles(attachmentPaths));
       if (actualAttSha !== attachMeta.encryptedSha256) {
@@ -1122,11 +1189,12 @@ export function checkoutRestoredCodeBranch({
           maxBuffer: 16 * 1024 * 1024,
         },
       );
-      const last = stdout
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .at(-1) || '';
+      const last =
+        stdout
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .at(-1) || '';
       const [preRestoreBranch, restoredBranch] = last.split('|');
       return { preRestoreBranch, restoredBranch };
     } catch (err) {
@@ -1166,7 +1234,14 @@ export function checkoutRestoredCodeBranch({
       const preCommit = runGitCommand(
         runner,
         repoDir,
-        ['commit-tree', tree, '-p', headSha, '-m', `chore(restore): snapshot uncommitted state before restoring ${branchName}`],
+        [
+          'commit-tree',
+          tree,
+          '-p',
+          headSha,
+          '-m',
+          `chore(restore): snapshot uncommitted state before restoring ${branchName}`,
+        ],
         { env: commitEnv },
       ).trim();
       runGitCommand(runner, repoDir, ['branch', preRestoreBranch, preCommit]);

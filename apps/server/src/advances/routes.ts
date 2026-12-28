@@ -868,150 +868,148 @@ export function registerAdvanceRoutes(app: FastifyInstance, options: AdvanceRout
     },
   );
 
-  app.put(
-    '/c/:companyId/employee-advances/:advanceId',
-    allowed('edit'),
-    async (request, reply) => {
-      const params = advanceParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
-      const parsed = editAdvanceBody.safeParse(request.body);
-      if (!parsed.success) {
-        return reply.code(400).send({
-          code: 'VALIDATION_FAILED',
-          message: 'Check the advance fields.',
-        } satisfies ApiErrorBody);
-      }
-      const companyId = request.company!.id;
-      const actor = request.auth!.user;
-      try {
-        const updated = await withCompany(db, companyId, async (tx) => {
-          const [current] = await tx
-            .select()
-            .from(employeeAdvances)
-            .where(eq(employeeAdvances.id, params.data.advanceId))
-            .for('update');
-          if (!current) return null;
-          const loaded = await loadEmployeeAdvance(tx, current.id);
-          const nextDate = parsed.data.advanceDate?.trim() || current.advanceDate;
-          const nextPurpose =
-            parsed.data.purpose !== undefined ? parsed.data.purpose.trim() : current.purpose;
-          const nextMode = parsed.data.mode?.trim() || current.mode;
-          const nextRef =
-            parsed.data.reference !== undefined ? parsed.data.reference.trim() : current.reference;
-          const nextPaidFrom = parsed.data.paidFromLedgerId?.trim() || current.paidFromLedgerId;
-          const nextNarration =
-            parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
-          const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
+  app.put('/c/:companyId/employee-advances/:advanceId', allowed('edit'), async (request, reply) => {
+    const params = advanceParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const parsed = editAdvanceBody.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        code: 'VALIDATION_FAILED',
+        message: 'Check the advance fields.',
+      } satisfies ApiErrorBody);
+    }
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const updated = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(employeeAdvances)
+          .where(eq(employeeAdvances.id, params.data.advanceId))
+          .for('update');
+        if (!current) return null;
+        const loaded = await loadEmployeeAdvance(tx, current.id);
+        const nextDate = parsed.data.advanceDate?.trim() || current.advanceDate;
+        const nextPurpose =
+          parsed.data.purpose !== undefined ? parsed.data.purpose.trim() : current.purpose;
+        const nextMode = parsed.data.mode?.trim() || current.mode;
+        const nextRef =
+          parsed.data.reference !== undefined ? parsed.data.reference.trim() : current.reference;
+        const nextPaidFrom = parsed.data.paidFromLedgerId?.trim() || current.paidFromLedgerId;
+        const nextNarration =
+          parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
+        const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
 
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
-            throw new AdvanceError(400, {
-              code: 'VALIDATION_FAILED',
-              message: 'Enter a valid advance date.',
-              fieldErrors: { advanceDate: 'Enter a valid advance date.' },
-            });
-          }
-          if (
-            loaded &&
-            nextAmount !== current.amountPaise &&
-            (loaded.settledPaise > 0 || loaded.returns.length > 0)
-          ) {
-            throw new AdvanceError(409, {
-              code: 'CONFLICT',
-              message:
-                'Cannot change the amount of an advance that already has settlements or returns.',
-            });
-          }
-          await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
-
-          const [paidFromLedger] = await tx
-            .select({ id: ledgers.id, nature: ledgers.nature })
-            .from(ledgers)
-            .where(eq(ledgers.id, nextPaidFrom));
-          if (!paidFromLedger || paidFromLedger.nature !== 'asset') {
-            throw new AdvanceError(400, {
-              code: 'VALIDATION_FAILED',
-              message: 'Choose an asset (cash/bank) ledger for Paid from.',
-              fieldErrors: { paidFromLedgerId: 'Choose an asset ledger.' },
-            });
-          }
-
-          await tx
-            .update(employeeAdvances)
-            .set({
-              advanceDate: nextDate,
-              purpose: nextPurpose,
-              amountPaise: nextAmount,
-              mode: nextMode as typeof current.mode,
-              reference: nextRef,
-              paidFromLedgerId: nextPaidFrom,
-              narration: nextNarration,
-            })
-            .where(eq(employeeAdvances.id, current.id));
-
-          const refreshed = (await loadEmployeeAdvance(tx, current.id))!;
-          const [voucher] = await tx
-            .select()
-            .from(vouchers)
-            .where(eq(vouchers.id, current.voucherId));
-          if (voucher) {
-            await validatePeriodAndYearForPosting(
-              tx,
-              { ...voucher, voucherDate: nextDate },
-              { system: true },
-            );
-            const lines = advancePostingLines({
-              employeeId: refreshed.employeeId,
-              advanceDate: refreshed.advanceDate,
-              purpose: refreshed.purpose,
-              amountPaise: refreshed.amountPaise,
-              mode: refreshed.mode,
-              reference: refreshed.reference,
-              advanceLedgerId: refreshed.advanceLedgerId,
-              paidFromLedgerId: refreshed.paidFromLedgerId,
-              departmentId: refreshed.departmentId,
-              projectId: refreshed.projectId,
-              siteId: refreshed.siteId,
-            });
-            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
-            await tx
-              .update(vouchers)
-              .set({
-                voucherDate: nextDate,
-                narration: advanceVoucherNarration(refreshed),
-                updatedAt: new Date(),
-              })
-              .where(eq(vouchers.id, voucher.id));
-            const { voucherLines: vlTable } = await import('@ledgerworks/db');
-            await tx.delete(vlTable).where(eq(vlTable.voucherId, voucher.id));
-            await insertLines(tx, companyId, voucher.id, lines);
-            await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: nextDate });
-          }
-          await recordAudit(tx, {
-            companyId,
-            entityType: 'employee_advance',
-            entityId: current.id,
-            action: 'edit',
-            actor,
-            summary: `Edited employee advance ${current.advanceNumber} (${formatPaise(nextAmount)})`,
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+          throw new AdvanceError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Enter a valid advance date.',
+            fieldErrors: { advanceDate: 'Enter a valid advance date.' },
           });
-          return refreshed;
+        }
+        if (
+          loaded &&
+          nextAmount !== current.amountPaise &&
+          (loaded.settledPaise > 0 || loaded.returns.length > 0)
+        ) {
+          throw new AdvanceError(409, {
+            code: 'CONFLICT',
+            message:
+              'Cannot change the amount of an advance that already has settlements or returns.',
+          });
+        }
+        await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
+
+        const [paidFromLedger] = await tx
+          .select({ id: ledgers.id, nature: ledgers.nature })
+          .from(ledgers)
+          .where(eq(ledgers.id, nextPaidFrom));
+        if (!paidFromLedger || paidFromLedger.nature !== 'asset') {
+          throw new AdvanceError(400, {
+            code: 'VALIDATION_FAILED',
+            message: 'Choose an asset (cash/bank) ledger for Paid from.',
+            fieldErrors: { paidFromLedgerId: 'Choose an asset ledger.' },
+          });
+        }
+
+        await tx
+          .update(employeeAdvances)
+          .set({
+            advanceDate: nextDate,
+            purpose: nextPurpose,
+            amountPaise: nextAmount,
+            mode: nextMode as typeof current.mode,
+            reference: nextRef,
+            paidFromLedgerId: nextPaidFrom,
+            narration: nextNarration,
+          })
+          .where(eq(employeeAdvances.id, current.id));
+
+        const refreshed = (await loadEmployeeAdvance(tx, current.id))!;
+        const [voucher] = await tx
+          .select()
+          .from(vouchers)
+          .where(eq(vouchers.id, current.voucherId));
+        if (voucher) {
+          await validatePeriodAndYearForPosting(
+            tx,
+            { ...voucher, voucherDate: nextDate },
+            { system: true },
+          );
+          const lines = advancePostingLines({
+            employeeId: refreshed.employeeId,
+            advanceDate: refreshed.advanceDate,
+            purpose: refreshed.purpose,
+            amountPaise: refreshed.amountPaise,
+            mode: refreshed.mode,
+            reference: refreshed.reference,
+            advanceLedgerId: refreshed.advanceLedgerId,
+            paidFromLedgerId: refreshed.paidFromLedgerId,
+            departmentId: refreshed.departmentId,
+            projectId: refreshed.projectId,
+            siteId: refreshed.siteId,
+          });
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
+          await tx
+            .update(vouchers)
+            .set({
+              voucherDate: nextDate,
+              narration: advanceVoucherNarration(refreshed),
+              updatedAt: new Date(),
+            })
+            .where(eq(vouchers.id, voucher.id));
+          const { voucherLines: vlTable } = await import('@ledgerworks/db');
+          await tx.delete(vlTable).where(eq(vlTable.voucherId, voucher.id));
+          await insertLines(tx, companyId, voucher.id, lines);
+          await validateLinesAndDimensionsForPosting(tx, { ...voucher, voucherDate: nextDate });
+        }
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'employee_advance',
+          entityId: current.id,
+          action: 'edit',
+          actor,
+          summary: `Edited employee advance ${current.advanceNumber} (${formatPaise(nextAmount)})`,
         });
-        return updated ?? reply.code(404).send(NOT_FOUND);
-      } catch (error) {
-        if (error instanceof LinkedVoucherDeleteError) {
-          return reply
-            .code(error.status)
-            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
-        }
-        if (error instanceof PostingError) {
-          return reply
-            .code(error.status)
-            .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
-        }
-        return fail(reply, error);
+        return refreshed;
+      });
+      return updated ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      if (error instanceof LinkedVoucherDeleteError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
       }
-    },
-  );
+      if (error instanceof PostingError) {
+        return reply
+          .code(error.status)
+          .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+      }
+      return fail(reply, error);
+    }
+  });
 
   app.delete(
     '/c/:companyId/employee-advances/:advanceId/settlements/:settlementId',

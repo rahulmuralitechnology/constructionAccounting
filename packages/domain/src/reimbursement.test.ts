@@ -189,9 +189,7 @@ describe('reimbursement domain', () => {
         mode: 'bank_transfer',
         reference: 'UTR-77',
       }),
-    ).toBe(
-      'Employee reimbursement RMB-00001 to Priya Nair (CLM-00001) — Bank transfer UTR-77',
-    );
+    ).toBe('Employee reimbursement RMB-00001 to Priya Nair (CLM-00001) — Bank transfer UTR-77');
 
     expect(
       isReimbursementInProjectScope(

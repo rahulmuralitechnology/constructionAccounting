@@ -17,8 +17,7 @@ const defaultLines: GroupReportLine[] = DEFAULT_GROUP_REPORT_LINES.map((spec, in
   active: true,
 }));
 
-const lineIdByCode = (code: string) =>
-  defaultLines.find((line) => line.code === code)!.id;
+const lineIdByCode = (code: string) => defaultLines.find((line) => line.code === code)!.id;
 
 const compA: GroupCompanySummary = {
   id: 'comp-a',

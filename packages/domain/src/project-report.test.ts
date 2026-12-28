@@ -323,19 +323,59 @@ describe('buildProjectReportPack', () => {
     });
 
     const ledgers = [
-      { id: 'led-mat', name: 'Site Material', nature: 'expense' as const, costCategory: 'material' as const },
-      { id: 'led-lab', name: 'Direct Labour', nature: 'expense' as const, costCategory: 'labour' as const },
-      { id: 'led-sub', name: 'Subcontract Works', nature: 'expense' as const, costCategory: 'subcontractor' as const },
-      { id: 'led-eq', name: 'Equipment Hire', nature: 'expense' as const, costCategory: 'equipment' as const },
-      { id: 'led-trv', name: 'Site Travel', nature: 'expense' as const, costCategory: 'travel' as const },
-      { id: 'led-oth', name: 'Site Misc', nature: 'expense' as const, costCategory: 'other' as const },
+      {
+        id: 'led-mat',
+        name: 'Site Material',
+        nature: 'expense' as const,
+        costCategory: 'material' as const,
+      },
+      {
+        id: 'led-lab',
+        name: 'Direct Labour',
+        nature: 'expense' as const,
+        costCategory: 'labour' as const,
+      },
+      {
+        id: 'led-sub',
+        name: 'Subcontract Works',
+        nature: 'expense' as const,
+        costCategory: 'subcontractor' as const,
+      },
+      {
+        id: 'led-eq',
+        name: 'Equipment Hire',
+        nature: 'expense' as const,
+        costCategory: 'equipment' as const,
+      },
+      {
+        id: 'led-trv',
+        name: 'Site Travel',
+        nature: 'expense' as const,
+        costCategory: 'travel' as const,
+      },
+      {
+        id: 'led-oth',
+        name: 'Site Misc',
+        nature: 'expense' as const,
+        costCategory: 'other' as const,
+      },
     ];
 
     const parties = [
       { id: 'party-client', code: 'CUST-1', name: 'Metro Rail Corp', type: 'customer' as const },
       { id: 'party-mat', code: 'SUP-1', name: 'BuildMart', type: 'supplier' as const },
-      { id: 'party-lab', code: 'LC-1', name: 'Ramesh Labour Gang', type: 'labour_contractor' as const },
-      { id: 'party-sub', code: 'SC-1', name: 'Apex Civil Contractors', type: 'subcontractor' as const },
+      {
+        id: 'party-lab',
+        code: 'LC-1',
+        name: 'Ramesh Labour Gang',
+        type: 'labour_contractor' as const,
+      },
+      {
+        id: 'party-sub',
+        code: 'SC-1',
+        name: 'Apex Civil Contractors',
+        type: 'subcontractor' as const,
+      },
     ];
 
     const bills: ProjectReportBillInput[] = [

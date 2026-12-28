@@ -9,7 +9,12 @@ import { expect, test } from '../fixtures';
 import { randomDigits } from '../support/companies';
 import { openCompanyCard, signInUi, signOutUi } from '../support/ui';
 import { startChapterRecording } from './recorder';
-import { createAndPostBillViaApi, createAndPostInvoiceViaApi, openRoute, seedCompanyFixtures } from './seed';
+import {
+  createAndPostBillViaApi,
+  createAndPostInvoiceViaApi,
+  openRoute,
+  seedCompanyFixtures,
+} from './seed';
 
 test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receipts & Netting', () => {
   test.skip(({ target }) => target !== 'web', 'Recorded in headed web project.');
@@ -24,7 +29,12 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
       number: 5,
       title: 'Purchase Bills, GST/TDS, Debit Notes & 1-Step Pay',
       category: 'Payables & Purchases',
-      routes: ['/c/:id/bills', '/c/:id/bills/new', '/c/:id/bills/:billId', '/c/:id/retention-payable'],
+      routes: [
+        '/c/:id/bills',
+        '/c/:id/bills/new',
+        '/c/:id/bills/:billId',
+        '/c/:id/retention-payable',
+      ],
     });
     const { page } = rec;
     let firstBillId = '';
@@ -52,7 +62,9 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           await page.getByRole('combobox', { name: /^Supplier/ }).click();
           await page.getByRole('option', { name: new RegExp(fx.supplier.name) }).click();
           await page.getByRole('textbox', { name: /^Supplier invoice number/ }).fill(billNo);
-          await page.getByRole('textbox', { name: /^Description for line 1/ }).fill('OPC 53 Cement');
+          await page
+            .getByRole('textbox', { name: /^Description for line 1/ })
+            .fill('OPC 53 Cement');
           await page.getByRole('combobox', { name: /^Ledger for line 1/ }).click();
           await page.getByRole('option', { name: /Material Purchases/ }).click();
           await page.getByRole('textbox', { name: /^Quantity for line 1/ }).fill('10');
@@ -111,8 +123,12 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           await openRoute(page, `/c/${fx.company.id}/bills/new`);
           await page.getByRole('combobox', { name: /^Supplier/ }).click();
           await page.getByRole('option', { name: new RegExp(fx.supplier.name) }).click();
-          await page.getByRole('textbox', { name: /^Supplier invoice number/ }).fill(`PB-1S-${randomDigits(4)}`);
-          await page.getByRole('textbox', { name: /^Description for line 1/ }).fill('Instant Steel');
+          await page
+            .getByRole('textbox', { name: /^Supplier invoice number/ })
+            .fill(`PB-1S-${randomDigits(4)}`);
+          await page
+            .getByRole('textbox', { name: /^Description for line 1/ })
+            .fill('Instant Steel');
           await page.getByRole('combobox', { name: /^Ledger for line 1/ }).click();
           await page.getByRole('option', { name: /Material Purchases/ }).click();
           await page.getByRole('textbox', { name: /^Quantity for line 1/ }).fill('2');
@@ -120,7 +136,9 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           await page.getByRole('combobox', { name: /^Tax code for line 1/ }).click();
           await page.getByRole('option', { name: /GST18/ }).click();
           await page
-            .getByRole('switch', { name: 'Already paid this bill today? (Record payment in 1 step)' })
+            .getByRole('switch', {
+              name: 'Already paid this bill today? (Record payment in 1 step)',
+            })
             .click();
           await page.getByRole('button', { name: 'Save, confirm & record payment' }).click();
           await expect(page.getByLabel('Bill status')).toHaveText('Confirmed');
@@ -134,7 +152,9 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           await expect(fixDlg).toBeVisible();
           await fixDlg.getByLabel(/^Reason for cancelling/).fill('Wrong unit rate entered');
           await fixDlg.getByRole('button', { name: 'Cancel & Fix Entry' }).click();
-          await expect(page).toHaveURL(new RegExp(`/c/${fx.company.id}/bills/new\\?copyOf=${unpaidBill.id}`));
+          await expect(page).toHaveURL(
+            new RegExp(`/c/${fx.company.id}/bills/new\\?copyOf=${unpaidBill.id}`),
+          );
         },
       );
     } finally {
@@ -180,7 +200,10 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           await dlg.getByRole('combobox', { name: /^Supplier/ }).click();
           await page.getByRole('option', { name: new RegExp(fx.supplier.name) }).click();
           await dlg.getByRole('combobox', { name: /^Expense ledger/ }).click();
-          await page.getByRole('option', { name: /Material Purchases/ }).first().click();
+          await page
+            .getByRole('option', { name: /Material Purchases/ })
+            .first()
+            .click();
           await dlg.getByLabel(/^Description/).fill('Monthly site office lease');
           await dlg.getByLabel(/^Amount before GST/).fill('25000');
           await dlg.getByRole('button', { name: 'Create recurring bill' }).click();
@@ -321,7 +344,9 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
         async () => {
           await page.getByRole('combobox', { name: /^Client/ }).click();
           await page.getByRole('option', { name: new RegExp(fx.client.name) }).click();
-          await page.getByRole('textbox', { name: /^Description for line 1/ }).fill('Foundation Stage Billing');
+          await page
+            .getByRole('textbox', { name: /^Description for line 1/ })
+            .fill('Foundation Stage Billing');
           await page.getByRole('combobox', { name: /^Income ledger for line 1/ }).click();
           await page.getByRole('option', { name: /Contract Billing/ }).click();
           await page.getByRole('textbox', { name: /^Quantity for line 1/ }).fill('1');
@@ -363,7 +388,10 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
           const cnGstCombo = cnDlg.getByRole('combobox', { name: /^Output GST ledger/ });
           if (await cnGstCombo.isVisible()) {
             await cnGstCombo.click();
-            await page.getByRole('option', { name: fx.outputGst.name, exact: true }).first().click();
+            await page
+              .getByRole('option', { name: fx.outputGst.name, exact: true })
+              .first()
+              .click();
           }
           await cnDlg.getByRole('button', { name: 'Raise credit note' }).click();
           await expect(cnDlg).toHaveCount(0);
@@ -376,9 +404,7 @@ test.describe('Chapters 05-08: Purchase Bills, Payments, Client Invoices, Receip
     }
   });
 
-  test('Chapter 08: Customer Receipts, Unallocated Advances & Netting', async ({
-    playwright,
-  }) => {
+  test('Chapter 08: Customer Receipts, Unallocated Advances & Netting', async ({ playwright }) => {
     const fx = await seedCompanyFixtures(playwright, 'Ch08ReceiptsNetting');
     const dualPartyRes = await fx.ownerApi.post(`/api/c/${fx.company.id}/parties`, {
       data: {

@@ -42,10 +42,7 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, createEmployeeReimbursement, ensureDefaultLedgers } from '../../api';
 import { claimStatusChipProps } from '../claims/claimStatusChip';
-import {
-  findTravelExpenseLedger,
-  resolveCashOrBankLedger,
-} from '../../components/defaultLedgers';
+import { findTravelExpenseLedger, resolveCashOrBankLedger } from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PageHelpLine } from '../../components/PageHelpLine';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';

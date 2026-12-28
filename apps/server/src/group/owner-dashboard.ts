@@ -528,38 +528,37 @@ export function registerOwnerDashboardRoutes(
         targetCompanies,
         8,
         async (tx, company) => {
-          const [accounts, ageingTotals, pnlRows, projectRows] =
-            await Promise.all([
-              listBankAccountsInTx(tx, { asAtDate }),
-              loadOwnerDashboardAgeingTotalsInTx(tx, asAtDate),
-              tx
-                .select({
-                  nature: ledgers.nature,
-                  debit: sql<string>`coalesce(sum(${voucherLines.debitPaise}), 0)`,
-                  credit: sql<string>`coalesce(sum(${voucherLines.creditPaise}), 0)`,
-                })
-                .from(voucherLines)
-                .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
-                .innerJoin(ledgers, eq(ledgers.id, voucherLines.ledgerId))
-                .where(
-                  and(
-                    eq(vouchers.status, 'posted'),
-                    between(vouchers.voucherDate, fromDate, toDate),
-                    inArray(ledgers.nature, ['income', 'expense']),
-                  ),
-                )
-                .groupBy(ledgers.nature),
-              tx
-                .select({
-                  id: projects.id,
-                  code: projects.code,
-                  name: projects.name,
-                  status: projects.status,
-                  contractValuePaise: projects.contractValuePaise,
-                })
-                .from(projects)
-                .orderBy(asc(projects.name)),
-            ]);
+          const [accounts, ageingTotals, pnlRows, projectRows] = await Promise.all([
+            listBankAccountsInTx(tx, { asAtDate }),
+            loadOwnerDashboardAgeingTotalsInTx(tx, asAtDate),
+            tx
+              .select({
+                nature: ledgers.nature,
+                debit: sql<string>`coalesce(sum(${voucherLines.debitPaise}), 0)`,
+                credit: sql<string>`coalesce(sum(${voucherLines.creditPaise}), 0)`,
+              })
+              .from(voucherLines)
+              .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+              .innerJoin(ledgers, eq(ledgers.id, voucherLines.ledgerId))
+              .where(
+                and(
+                  eq(vouchers.status, 'posted'),
+                  between(vouchers.voucherDate, fromDate, toDate),
+                  inArray(ledgers.nature, ['income', 'expense']),
+                ),
+              )
+              .groupBy(ledgers.nature),
+            tx
+              .select({
+                id: projects.id,
+                code: projects.code,
+                name: projects.name,
+                status: projects.status,
+                contractValuePaise: projects.contractValuePaise,
+              })
+              .from(projects)
+              .orderBy(asc(projects.name)),
+          ]);
 
           const cashPosition = buildCompanyCashPosition({ company, accounts, asAtDate });
 

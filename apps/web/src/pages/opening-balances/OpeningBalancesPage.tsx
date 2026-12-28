@@ -80,7 +80,8 @@ const HiddenFileInput = styled('input')({
   width: 1,
 });
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function OpeningBalancesPage() {
   const { company, balances, ledgers, projects, history } = useLoaderData() as OpeningBalancesData;

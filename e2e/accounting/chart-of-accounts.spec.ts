@@ -3,11 +3,7 @@ import type { Company, Ledger, LedgerGroup } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
-import {
-  openCompanySection,
-  openWorkspaceTab,
-  signInUi as signIn,
-} from '../support/ui';
+import { openCompanySection, openWorkspaceTab, signInUi as signIn } from '../support/ui';
 
 async function openChart(page: Page, company: Company) {
   await openCompanySection(page, company, 'Accounts');
@@ -171,9 +167,7 @@ test.describe('F1.01 Chart of accounts', () => {
     await appPage.getByRole('button', { name: 'Delete ledger' }).click();
     const confirm = appPage.getByRole('dialog', { name: `Delete ${unused.name}?` });
     await confirm.getByRole('button', { name: 'Delete ledger' }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Accounts' }),
-    ).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Accounts' })).toBeVisible();
     await expect(appPage.getByText(unused.name)).toHaveCount(0);
 
     // Used: blocked, with the reason, and still in the chart.

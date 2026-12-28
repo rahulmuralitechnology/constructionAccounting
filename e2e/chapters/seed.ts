@@ -66,7 +66,11 @@ export async function seedCompanyFixtures(
   playwright: PlaywrightWorkerArgs['playwright'],
   label: string,
 ): Promise<SeededCompanyFixtures> {
-  const tag = label.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'ch';
+  const tag =
+    label
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 10) || 'ch';
   const owner = createUser(`${tag}-own`, { owner: true });
   const accountant = createUser(`${tag}-act`);
 

@@ -243,9 +243,7 @@ test.describe('F4.12 Expense policy controls', () => {
     ).toBeVisible();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
-    await appPage
-      .getByRole('option', { name: `${employeeG1.code} · ${employeeG1.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${employeeG1.code} · ${employeeG1.name}` }).click();
 
     await fillDate(appPage, appPage, /^From date/, day1);
     await fillDate(appPage, appPage, /^To date/, day2);

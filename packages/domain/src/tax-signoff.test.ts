@@ -143,7 +143,9 @@ describe('validateTaxSignoffInput & normalizeTaxSignoffInput', () => {
   });
 
   it('rejects missing, too-short, or oversized CA names', () => {
-    expect(validateTaxSignoffInput({ caName: '   ', reviewDate: '2026-10-20' }).caName).toBeTruthy();
+    expect(
+      validateTaxSignoffInput({ caName: '   ', reviewDate: '2026-10-20' }).caName,
+    ).toBeTruthy();
     expect(validateTaxSignoffInput({ caName: 'A', reviewDate: '2026-10-20' }).caName).toMatch(
       /at least 2 characters/i,
     );
@@ -153,9 +155,7 @@ describe('validateTaxSignoffInput & normalizeTaxSignoffInput', () => {
   });
 
   it('rejects invalid review dates and oversized optional fields', () => {
-    expect(
-      validateTaxSignoffInput({ caName: 'CA Meera', reviewDate: '' }).reviewDate,
-    ).toBeTruthy();
+    expect(validateTaxSignoffInput({ caName: 'CA Meera', reviewDate: '' }).reviewDate).toBeTruthy();
     expect(
       validateTaxSignoffInput({ caName: 'CA Meera', reviewDate: '20-10-2026' }).reviewDate,
     ).toBeTruthy();

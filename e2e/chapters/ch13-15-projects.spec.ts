@@ -158,9 +158,9 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
           await attSection.getByLabel('Workers row 1').fill('8');
           await attSection.getByLabel('Hours row 1').fill('64');
           await attSection.getByRole('button', { name: 'Save attendance' }).click();
-          await expect(attSection.getByRole('table', { name: 'Attendance register' })).toContainText(
-            'Footing concreting',
-          );
+          await expect(
+            attSection.getByRole('table', { name: 'Attendance register' }),
+          ).toContainText('Footing concreting');
 
           const matSection = page.getByRole('region', { name: 'Materials' });
           await matSection.getByRole('button', { name: '+ Quick add material' }).click();
@@ -264,7 +264,9 @@ test.describe('Chapters 13-15: Projects, Site Operations & Project Billing', () 
           await mDlg.getByLabel('Description').fill('Plinth beam completion');
           await mDlg.getByRole('button', { name: 'Add milestone' }).click();
           await expect(mDlg).toBeHidden();
-          await expect(mSec.getByRole('grid', { name: 'Milestones' })).toContainText('Plinth Level');
+          await expect(mSec.getByRole('grid', { name: 'Milestones' })).toContainText(
+            'Plinth Level',
+          );
 
           const vSec = page.getByRole('region', { name: 'Variations & change orders' });
           await vSec.getByRole('button', { name: 'Add variation' }).click();

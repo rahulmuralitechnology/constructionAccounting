@@ -192,7 +192,7 @@ export function ReceivablePayablePage() {
     ? selectedClientId
     : null;
   const activeClient = activeClientId
-    ? filteredClients.find((c) => c.partyId === activeClientId) ?? null
+    ? (filteredClients.find((c) => c.partyId === activeClientId) ?? null)
     : null;
 
   const visibleInvoices = useMemo(() => {
@@ -215,7 +215,7 @@ export function ReceivablePayablePage() {
     ? selectedPayablePartyId
     : null;
   const activePayableParty = activePayablePartyId
-    ? filteredPayables.find((p) => p.partyId === activePayablePartyId) ?? null
+    ? (filteredPayables.find((p) => p.partyId === activePayablePartyId) ?? null)
     : null;
 
   const visiblePayableItems = useMemo(() => {
@@ -764,9 +764,7 @@ export function ReceivablePayablePage() {
                     select
                     label="Show"
                     value={receivableMode}
-                    onChange={(event) =>
-                      setReceivableMode(event.target.value as BalanceFilterMode)
-                    }
+                    onChange={(event) => setReceivableMode(event.target.value as BalanceFilterMode)}
                     sx={{ minWidth: { xs: 0, sm: 200 } }}
                   >
                     <MenuItem value="with_balance">Clients with dues</MenuItem>
@@ -819,9 +817,7 @@ export function ReceivablePayablePage() {
                   disableRowSelectionOnClick
                   hideFooter={filteredClients.length <= 25}
                   onRowClick={({ row }) =>
-                    setSelectedClientId((current) =>
-                      current === row.partyId ? null : row.partyId,
-                    )
+                    setSelectedClientId((current) => (current === row.partyId ? null : row.partyId))
                   }
                   localeText={{
                     noRowsLabel: 'No client receivables match these filters.',
