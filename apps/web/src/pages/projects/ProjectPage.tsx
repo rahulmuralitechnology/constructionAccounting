@@ -124,7 +124,7 @@ export interface ProjectData {
   contractors: Party[];
   /** Company material master (F5.06). */
   materials?: Material[];
-  /** Active suppliers for goods receipts. */
+  /** Active payable parties (suppliers, labour contractors, subcontractors, other). */
   suppliers?: Party[];
   /** Supplier bills a goods receipt can be linked to (empty without accounting access). */
   bills?: BillSummary[];

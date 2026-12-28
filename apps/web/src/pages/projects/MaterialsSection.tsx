@@ -89,13 +89,21 @@ interface ReceiptGridRow {
 
 interface SourceOption {
   key: string;
-  group: 'Suppliers' | 'Petty Cash' | 'Cash Accounts' | 'Bank Accounts';
+  group: 'Suppliers' | 'Contractors & Payables' | 'Petty Cash' | 'Cash Accounts' | 'Bank Accounts';
   kind: 'supplier' | 'petty_cash_fund' | 'account';
   supplierId?: string;
   pettyCashFundId?: string;
   ledgerId?: string;
   label: string;
 }
+
+const SOURCE_GROUP_ORDER: Record<SourceOption['group'], number> = {
+  Suppliers: 0,
+  'Contractors & Payables': 1,
+  'Petty Cash': 2,
+  'Cash Accounts': 3,
+  'Bank Accounts': 4,
+};
 
 type MaterialOption =
   | { kind: 'existing'; material: Material; label: string }
@@ -282,23 +290,31 @@ export function MaterialsSection({
   );
 
   const sourceOptions = useMemo<SourceOption[]>(() => {
-    const list: SourceOption[] = [];
+    const supplierOpts: SourceOption[] = [];
+    const contractorOpts: SourceOption[] = [];
     for (const p of suppliers) {
       if (!p.active) continue;
-      list.push({
+      const option: SourceOption = {
         key: `sup:${p.id}`,
-        group: 'Suppliers',
+        group: p.type === 'supplier' ? 'Suppliers' : 'Contractors & Payables',
         kind: 'supplier',
         supplierId: p.id,
         label: p.name,
-      });
+      };
+      if (p.type === 'supplier') supplierOpts.push(option);
+      else contractorOpts.push(option);
     }
+    supplierOpts.sort((a, b) => a.label.localeCompare(b.label));
+    contractorOpts.sort((a, b) => a.label.localeCompare(b.label));
 
+    const pettyOpts: SourceOption[] = [];
+    const cashOpts: SourceOption[] = [];
+    const bankOpts: SourceOption[] = [];
     const pettyLedgerIds = new Set<string>();
     for (const fund of pettyCashFunds) {
       if (!fund.active) continue;
       pettyLedgerIds.add(fund.ledgerId);
-      list.push({
+      pettyOpts.push({
         key: `pcf:${fund.id}`,
         group: 'Petty Cash',
         kind: 'petty_cash_fund',
@@ -316,21 +332,34 @@ export function MaterialsSection({
     })) {
       if (addedLedgerIds.has(opt.ledgerId)) continue;
       addedLedgerIds.add(opt.ledgerId);
-      list.push({
-        key: `led:${opt.ledgerId}`,
-        group:
-          opt.category === 'petty_cash'
-            ? 'Petty Cash'
-            : opt.category === 'cash'
-              ? 'Cash Accounts'
-              : 'Bank Accounts',
-        kind: 'account',
-        ledgerId: opt.ledgerId,
-        label: opt.label,
-      });
+      if (opt.category === 'petty_cash') {
+        pettyOpts.push({
+          key: `led:${opt.ledgerId}`,
+          group: 'Petty Cash',
+          kind: 'account',
+          ledgerId: opt.ledgerId,
+          label: opt.label,
+        });
+      } else if (opt.category === 'cash') {
+        cashOpts.push({
+          key: `led:${opt.ledgerId}`,
+          group: 'Cash Accounts',
+          kind: 'account',
+          ledgerId: opt.ledgerId,
+          label: opt.label,
+        });
+      } else {
+        bankOpts.push({
+          key: `led:${opt.ledgerId}`,
+          group: 'Bank Accounts',
+          kind: 'account',
+          ledgerId: opt.ledgerId,
+          label: opt.label,
+        });
+      }
     }
 
-    return list;
+    return [...supplierOpts, ...contractorOpts, ...pettyOpts, ...cashOpts, ...bankOpts];
   }, [suppliers, pettyCashFunds, bankAccounts, assetLedgers, ledgerGroups]);
 
   const sourceByKey = useMemo(() => new Map(sourceOptions.map((o) => [o.key, o])), [sourceOptions]);
@@ -388,10 +417,10 @@ export function MaterialsSection({
       const sup = suppliers.find((p) => p.id === editingMovement.supplierId);
       extras.push({
         key: `sup:${editingMovement.supplierId}`,
-        group: 'Suppliers',
+        group: sup?.type && sup.type !== 'supplier' ? 'Contractors & Payables' : 'Suppliers',
         kind: 'supplier',
         supplierId: editingMovement.supplierId,
-        label: `${sup?.name ?? editingMovement.supplierName ?? 'Supplier'} (inactive)`,
+        label: `${sup?.name ?? editingMovement.supplierName ?? 'Payable party'} (inactive)`,
       });
     }
     if (editingMovement.pettyCashFundId && !keys.has(`pcf:${editingMovement.pettyCashFundId}`)) {
@@ -432,7 +461,10 @@ export function MaterialsSection({
       });
     }
 
-    return extras.length > 0 ? [...sourceOptions, ...extras] : sourceOptions;
+    if (extras.length === 0) return sourceOptions;
+    return [...sourceOptions, ...extras].sort(
+      (a, b) => SOURCE_GROUP_ORDER[a.group] - SOURCE_GROUP_ORDER[b.group],
+    );
   }, [editingMovement, sourceOptions, suppliers, pettyCashFunds, bankAccounts, assetLedgers]);
 
   const editSourceByKey = useMemo(
@@ -862,8 +894,8 @@ export function MaterialsSection({
     },
     {
       key: 'sourceKey',
-      label: 'Supplier / Paid from',
-      minWidth: 210,
+      label: 'Payable / Paid from',
+      minWidth: 230,
       renderCell: (row, rowIndex) => {
         const selected = sourceByKey.get(row.sourceKey) ?? null;
         return (
@@ -880,11 +912,11 @@ export function MaterialsSection({
             renderInput={(params) => (
               <TextField
                 {...params}
-                placeholder="Supplier, cash or bank"
+                placeholder="Optional: supplier, contractor, cash or bank"
                 slotProps={{
                   htmlInput: {
                     ...params.inputProps,
-                    'aria-label': `Supplier or account row ${rowIndex + 1}`,
+                    'aria-label': `Payable or paid from row ${rowIndex + 1}`,
                   },
                 }}
               />
@@ -1314,8 +1346,8 @@ export function MaterialsSection({
                     renderInput={(params) => (
                       <TextField
                         {...params}
-                        label="Supplier / Paid from"
-                        placeholder="Supplier, cash or bank"
+                        label="Payable / Paid from (optional)"
+                        placeholder="Optional: supplier, contractor, cash or bank"
                         fullWidth
                       />
                     )}

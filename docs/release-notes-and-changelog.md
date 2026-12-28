@@ -4,6 +4,15 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## v1.0.29 — 2026-12-28
+
+- Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.29`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.29.0`.
+- **Project Materials — All Payable Parties & Optional Payable/Paid-From Field:**
+  - Expanded the **Materials** loader to pass all active payable party types (`supplier`, `labour_contractor`, `subcontractor`, `other`) into **Payable / Paid from**, grouped cleanly under **Suppliers** and **Contractors & Payables** ahead of **Petty Cash**, **Cash Accounts**, and **Bank Accounts**.
+  - Choosing a labour contractor, subcontractor, or other payable party auto-posts a matching payable bill in their account (e.g., for worker-bought materials or tool/trolley/compressor rent settled with wages), without double-counting project costs.
+  - Renamed and clearly labeled **Payable / Paid from** as **optional** across quick entry and the Edit material entry dialog so purchases can be saved and moved forward even when left blank.
+
 ## v1.0.28 — 2026-12-28
 
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.28`).

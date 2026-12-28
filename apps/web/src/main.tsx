@@ -2925,7 +2925,9 @@ const routes: RouteObject[] = [
                 ),
                 contractors: parties.filter((party) => party.active && isAttendanceParty(party)),
                 materials,
-                suppliers: parties.filter((party) => party.active && party.type === 'supplier'),
+                suppliers: parties.filter(
+                  (party) => party.active && BILLABLE_PARTY_TYPES.has(party.type),
+                ),
                 bills,
                 incomeLedgers: ledgers.filter((ledger) => ledger.nature === 'income'),
                 expenseLedgers: ledgers.filter((ledger) => ledger.nature === 'expense'),

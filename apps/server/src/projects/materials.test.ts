@@ -504,4 +504,76 @@ describe('materials receipt auto supplier bill sync', () => {
       valuePaise: 30_000,
     });
   });
+
+  it('posts a linked payable bill when a labour contractor is selected', async () => {
+    const contractorId = '00000000-0000-4000-8000-000000000088';
+    const state = baseState();
+    state.parties.push({
+      id: contractorId,
+      code: 'LAB-SAL',
+      name: 'TILE WORK (SALIM)',
+      type: 'labour_contractor',
+      active: true,
+      paymentTermsDays: 7,
+    });
+    const tx = makeFakeTx(state);
+
+    await recordMaterialReceiptInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, {
+      siteId: SITE_ID,
+      materialId: MATERIAL_ID,
+      movementDate: '2026-12-01',
+      valuePaise: 45_000,
+      supplierId: contractorId,
+      notes: 'Tile polish material',
+    });
+
+    expect(createDraftBillMock).toHaveBeenCalledTimes(1);
+    expect(postBillMock).toHaveBeenCalledTimes(1);
+    const draftPayload = createDraftBillMock.mock.calls[0]![3] as Record<string, unknown>;
+    expect(draftPayload.partyId).toBe(contractorId);
+    const lines = draftPayload.lines as Array<Record<string, unknown>>;
+    expect(lines[0]).toMatchObject({
+      quantityMilli: 1000,
+      ratePaise: 45_000,
+      billableStatus: 'non_billable',
+    });
+    expect(state.movements[0]).toMatchObject({
+      supplierId: contractorId,
+      billId: BILL_ID,
+      valuePaise: 45_000,
+      notes: 'Tile polish material',
+    });
+  });
+
+  it('allows leaving payable / paid-from blank with no bill, voucher, or petty cash entry created', async () => {
+    const state = baseState();
+    const tx = makeFakeTx(state);
+
+    await recordMaterialReceiptInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, {
+      siteId: SITE_ID,
+      materialId: MATERIAL_ID,
+      movementDate: '2026-12-01',
+      valuePaise: 12_000,
+      supplierId: null,
+      paidFromLedgerId: null,
+      pettyCashFundId: null,
+      notes: 'Misc site consumables',
+    });
+
+    expect(createDraftBillMock).not.toHaveBeenCalled();
+    expect(postBillMock).not.toHaveBeenCalled();
+    expect(postDraftMock).not.toHaveBeenCalled();
+    expect(state.pettyCashEntries).toHaveLength(0);
+    expect(state.movements).toHaveLength(1);
+    expect(state.movements[0]).toMatchObject({
+      supplierId: null,
+      billId: null,
+      paidFromLedgerId: null,
+      pettyCashFundId: null,
+      pettyCashEntryId: null,
+      voucherId: null,
+      valuePaise: 12_000,
+      notes: 'Misc site consumables',
+    });
+  });
 });
