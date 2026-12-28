@@ -1,0 +1,33 @@
+# Checks daily for a newer Engineering Framework and applies it.
+# scripts/connect.sh installs this file pinned to the framework commit the project uses; updates
+# repin it when needed, so never edit the SHA by hand.
+#
+# No setup needed (2.7): a non-breaking update that changes no workflow file is applied on a
+# branch, verified by running ci.yml there, and merged into the default branch automatically,
+# with the default GITHUB_TOKEN. Breaking updates, updates that must change workflow files, and
+# failed CI open an issue instead (START_HERE prompt applies it). Set `auto-merge: off` below to
+# get an issue or pull request for every update. Optional secret FRAMEWORK_UPDATE_TOKEN (GitHub
+# App or fine-grained PAT: contents, pull-requests and workflows write) opens a pull request for
+# the updates that cannot be merged automatically.
+name: framework-update
+
+on:
+  schedule:
+    - cron: '17 2 * * *' # daily, off the hour
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write # start ci.yml on the update branch and read its result
+    uses: rahulmuralitechnology/engineering-framework/.github/workflows/reusable-framework-update.yml@2bd3b607730c57b8f0ea5c0449b21aeb14f93850
+    with:
+      auto-merge: non-breaking # non-breaking | off
+    secrets:
+      update-token: ${{ secrets.FRAMEWORK_UPDATE_TOKEN }}

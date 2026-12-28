@@ -1,0 +1,44 @@
+{
+  "repository": "https://github.com/rahulmuralitechnology/engineering-framework.git",
+  "workflow_repository": "rahulmuralitechnology/engineering-framework",
+  "track": "production",
+  "prefix": "engineering-framework",
+  "version": "2.10.1",
+  "commit": "2bd3b607730c57b8f0ea5c0449b21aeb14f93850",
+  "workflow_commit": "2bd3b607730c57b8f0ea5c0449b21aeb14f93850",
+  "update_policy": "pull-request",
+  "operating_mode": "autonomous",
+  "agent_policy_rules": {
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --mirror:*)",
+      "Bash(git reset --hard origin:*)",
+      "Bash(gh pr merge --admin:*)",
+      "Bash(gh repo delete:*)",
+      "Bash(gh api -X DELETE:*)",
+      "Bash(terraform apply:*)",
+      "Bash(terraform destroy:*)",
+      "Bash(kubectl delete:*)",
+      "Bash(kubectl apply:*)",
+      "Bash(helm uninstall:*)",
+      "Bash(docker system prune:*)",
+      "Bash(rm -rf /:*)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/*.pem)",
+      "Read(./**/*.key)",
+      "Read(./**/secrets/**)",
+      "Edit(./.env)",
+      "Edit(./.env.*)"
+    ],
+    "ask": [
+      "Bash(gh release create:*)",
+      "Bash(npm publish:*)",
+      "Bash(twine upload:*)",
+      "Bash(docker push:*)",
+      "Bash(gh secret set:*)"
+    ]
+  },
+  "agents": ["claude", "gemini", "cursor"]
+}

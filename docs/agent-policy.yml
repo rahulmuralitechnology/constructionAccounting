@@ -1,0 +1,51 @@
+# Agent permissions (Engineering Framework Section 44.7). The one place that says what AI coding
+# agents may do in this project. scripts/agent_policy.py turns it into Claude Code's own
+# permission settings (.claude/settings.json), into an "Agent permissions" block in CLAUDE.md
+# (copied to AGENTS.md, GEMINI.md and the other tools' files), and into a CI check on changed
+# files. Changing this file needs a person's approval (merge-authority, Section 29.7).
+schema: agent-policy/1
+
+commands:
+  # Never run, in any mode. Each entry is a command prefix.
+  deny:
+    - git push --force
+    - git push -f
+    - git push --mirror
+    - git reset --hard origin
+    - gh pr merge --admin
+    - gh repo delete
+    - gh api -X DELETE
+    - terraform apply
+    - terraform destroy
+    - kubectl delete
+    - kubectl apply
+    - helm uninstall
+    - docker system prune
+    - rm -rf /
+  # Ask the person each time before running.
+  ask:
+    - gh release create
+    - npm publish
+    - twine upload
+    - docker push
+    - gh secret set
+
+files:
+  # Never read: credentials and keys stay out of the agent's context.
+  deny_read:
+    - .env
+    - .env.*
+    - ./**/*.pem
+    - ./**/*.key
+    - ./**/secrets/**
+  # Never changed by an agent: a pull request that changes them fails the agent-policy check.
+  deny_write:
+    - .env
+    - .env.*
+
+# Plain rules for every tool, added to CLAUDE.md as written.
+never:
+  - Merge while the merge-authority check is red or pending, or use an administrator override.
+  - Deploy to production, or run commands against production systems or data.
+  - Print, copy or commit a secret, token, password or key.
+  - Weaken, skip or delete a test, gate, threshold or approval to make a check pass.
