@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link as RouterLink } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
+import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
@@ -11,6 +12,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -38,10 +40,14 @@ import {
   sortMaterialMovements,
   // taxCodeLabel,
   todayInIndia,
+  type BankAccount,
   type BillSummary,
+  type Ledger,
+  type LedgerGroup,
   type Material,
   type MaterialMovement,
   type Party,
+  type PettyCashFundSummary,
   type ProjectDetail,
   type SiteStockRow,
   type TaxCode,
@@ -56,6 +62,7 @@ import {
   toggleMaterialIssueBillable,
   updateProjectMaterialMovement,
 } from '../../api';
+import { listCategorizedCashAndBankOptions } from '../../components/defaultLedgers';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -78,10 +85,43 @@ interface ReceiptGridRow {
   id: string;
   siteId: string;
   materialId: string;
+  narration: string;
   quantity: string;
-  rate: string;
-  reference: string;
-  supplierId: string;
+  amount: string;
+  sourceKey: string;
+  isBillable: boolean;
+}
+
+interface SourceOption {
+  key: string;
+  group: 'Suppliers' | 'Petty Cash' | 'Cash Accounts' | 'Bank Accounts';
+  kind: 'supplier' | 'petty_cash_fund' | 'account';
+  supplierId?: string;
+  pettyCashFundId?: string;
+  ledgerId?: string;
+  label: string;
+}
+
+type MaterialOption =
+  | { kind: 'existing'; material: Material; label: string }
+  | { kind: 'create'; inputValue: string; label: string };
+
+const materialFilter = createFilterOptions<MaterialOption>();
+
+function buildMaterialCode(name: string, existing: readonly Material[]): string {
+  const existingCodes = new Set(existing.map((m) => m.code.toUpperCase()));
+  const base =
+    name
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 14) || 'MAT';
+  if (!existingCodes.has(base)) return base;
+  for (let i = 2; i < 1000; i++) {
+    const candidate = `${base.slice(0, 19 - String(i).length)}-${i}`;
+    if (!existingCodes.has(candidate)) return candidate;
+  }
+  return `MAT-${Date.now().toString().slice(-8)}`;
 }
 
 interface IssueGridRow {
@@ -94,14 +134,15 @@ interface IssueGridRow {
 }
 
 let nextMatRowSeq = 1;
-const makeReceiptRow = (defaultSiteId = ''): ReceiptGridRow => ({
+const makeReceiptRow = (defaultSiteId = '', defaultBillable = false): ReceiptGridRow => ({
   id: `mat-rcpt-${nextMatRowSeq++}`,
   siteId: defaultSiteId,
   materialId: '',
+  narration: '',
   quantity: '',
-  rate: '',
-  reference: '',
-  supplierId: '',
+  amount: '',
+  sourceKey: '',
+  isBillable: defaultBillable,
 });
 
 const makeIssueRow = (defaultSiteId = ''): IssueGridRow => ({
@@ -209,6 +250,10 @@ export function MaterialsSection({
   project,
   materials: initialMaterials,
   suppliers,
+  assetLedgers = [],
+  ledgerGroups = [],
+  bankAccounts = [],
+  pettyCashFunds = [],
   bills: _bills,
   taxCodes = [],
   canRecord,
@@ -218,6 +263,10 @@ export function MaterialsSection({
   project: ProjectDetail;
   materials: Material[];
   suppliers: Party[];
+  assetLedgers?: Ledger[];
+  ledgerGroups?: LedgerGroup[];
+  bankAccounts?: BankAccount[];
+  pettyCashFunds?: PettyCashFundSummary[];
   bills: BillSummary[];
   taxCodes?: TaxCode[];
   canRecord: boolean;
@@ -225,6 +274,7 @@ export function MaterialsSection({
 }) {
   void _bills;
   const [addedMaterials, setAddedMaterials] = useState<Material[]>([]);
+  const [creatingMaterialRowIdx, setCreatingMaterialRowIdx] = useState<number | null>(null);
   const [materialDialogOpen, setMaterialDialogOpen] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -233,14 +283,81 @@ export function MaterialsSection({
     () => project.sites.filter((site) => site.status !== 'closed'),
     [project.sites],
   );
+  const activeSiteIds = useMemo(() => new Set(activeSites.map((s) => s.id)), [activeSites]);
   const showSite = activeSites.length >= 2;
   const defaultSiteId = activeSites.length === 1 ? activeSites[0]!.id : '';
+  const defaultBillable = Boolean(project.clientId);
 
   const materials = useMemo(() => {
     const byId = new Map(initialMaterials.map((m) => [m.id, m]));
     for (const m of addedMaterials) byId.set(m.id, m);
     return [...byId.values()].filter((m) => m.active);
   }, [initialMaterials, addedMaterials]);
+
+  const materialOptions = useMemo<MaterialOption[]>(
+    () =>
+      materials.map((m) => ({
+        kind: 'existing' as const,
+        material: m,
+        label: m.name,
+      })),
+    [materials],
+  );
+
+  const sourceOptions = useMemo<SourceOption[]>(() => {
+    const list: SourceOption[] = [];
+    for (const p of suppliers) {
+      if (!p.active) continue;
+      list.push({
+        key: `sup:${p.id}`,
+        group: 'Suppliers',
+        kind: 'supplier',
+        supplierId: p.id,
+        label: p.name,
+      });
+    }
+
+    const pettyLedgerIds = new Set<string>();
+    for (const fund of pettyCashFunds) {
+      if (!fund.active) continue;
+      pettyLedgerIds.add(fund.ledgerId);
+      list.push({
+        key: `pcf:${fund.id}`,
+        group: 'Petty Cash',
+        kind: 'petty_cash_fund',
+        pettyCashFundId: fund.id,
+        ledgerId: fund.ledgerId,
+        label: fund.custodianName ? `${fund.name} (${fund.custodianName})` : fund.name,
+      });
+    }
+
+    const addedLedgerIds = new Set<string>(pettyLedgerIds);
+    for (const opt of listCategorizedCashAndBankOptions({
+      ledgers: assetLedgers,
+      ledgerGroups,
+      bankAccounts,
+    })) {
+      if (addedLedgerIds.has(opt.ledgerId)) continue;
+      addedLedgerIds.add(opt.ledgerId);
+      list.push({
+        key: `led:${opt.ledgerId}`,
+        group:
+          opt.category === 'petty_cash'
+            ? 'Petty Cash'
+            : opt.category === 'cash'
+              ? 'Cash Accounts'
+              : 'Bank Accounts',
+        kind: 'account',
+        ledgerId: opt.ledgerId,
+        label: opt.label,
+      });
+    }
+
+    return list;
+  }, [suppliers, pettyCashFunds, bankAccounts, assetLedgers, ledgerGroups]);
+
+  const sourceByKey = useMemo(() => new Map(sourceOptions.map((o) => [o.key, o])), [sourceOptions]);
+
   const movements = useMemo(
     () => sortMaterialMovements(project.materialMovements ?? []),
     [project.materialMovements],
@@ -259,7 +376,7 @@ export function MaterialsSection({
   const [entryMode, setEntryMode] = useState<'receipt' | 'issue'>('receipt');
   const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [receiptRows, setReceiptRows] = useState<ReceiptGridRow[]>(() => [
-    makeReceiptRow(defaultSiteId),
+    makeReceiptRow(defaultSiteId, defaultBillable),
   ]);
   const [receiptErrors, setReceiptErrors] = useState<Record<number, Errors>>({});
   const [receiptBatchError, setReceiptBatchError] = useState<string | null>(null);
@@ -274,25 +391,124 @@ export function MaterialsSection({
   const [editingMovement, setEditingMovement] = useState<MaterialMovement | null>(null);
   const [editMovDate, setEditMovDate] = useState<Dayjs | null>(null);
   const [editMovQty, setEditMovQty] = useState('');
-  const [editMovRate, setEditMovRate] = useState('');
-  const [editMovSupplierId, setEditMovSupplierId] = useState('');
+  const [editMovAmount, setEditMovAmount] = useState('');
+  const [editMovSourceKey, setEditMovSourceKey] = useState('');
   const [editMovRef, setEditMovRef] = useState('');
   const [editMovActivity, setEditMovActivity] = useState('');
   const [editMovNotes, setEditMovNotes] = useState('');
+  const [editMovBillable, setEditMovBillable] = useState(false);
   const [editMovError, setEditMovError] = useState<string | null>(null);
   const [savingEditMov, setSavingEditMov] = useState(false);
   const [deletingMovement, setDeletingMovement] = useState<MaterialMovement | null>(null);
   const [deletingMovBusy, setDeletingMovBusy] = useState(false);
 
+  const editSourceOptions = useMemo<SourceOption[]>(() => {
+    if (!editingMovement) return sourceOptions;
+    const keys = new Set(sourceOptions.map((o) => o.key));
+    const extras: SourceOption[] = [];
+
+    if (editingMovement.supplierId && !keys.has(`sup:${editingMovement.supplierId}`)) {
+      const sup = suppliers.find((p) => p.id === editingMovement.supplierId);
+      extras.push({
+        key: `sup:${editingMovement.supplierId}`,
+        group: 'Suppliers',
+        kind: 'supplier',
+        supplierId: editingMovement.supplierId,
+        label: `${sup?.name ?? editingMovement.supplierName ?? 'Supplier'} (inactive)`,
+      });
+    }
+    if (editingMovement.pettyCashFundId && !keys.has(`pcf:${editingMovement.pettyCashFundId}`)) {
+      const fund = pettyCashFunds.find((f) => f.id === editingMovement.pettyCashFundId);
+      const baseLabel = fund
+        ? fund.custodianName
+          ? `${fund.name} (${fund.custodianName})`
+          : fund.name
+        : (editingMovement.pettyCashFundName ?? 'Petty cash fund');
+      extras.push({
+        key: `pcf:${editingMovement.pettyCashFundId}`,
+        group: 'Petty Cash',
+        kind: 'petty_cash_fund',
+        pettyCashFundId: editingMovement.pettyCashFundId,
+        ledgerId: fund?.ledgerId ?? editingMovement.paidFromLedgerId ?? undefined,
+        label: `${baseLabel} (inactive)`,
+      });
+    }
+    if (
+      !editingMovement.pettyCashFundId &&
+      editingMovement.paidFromLedgerId &&
+      !keys.has(`led:${editingMovement.paidFromLedgerId}`)
+    ) {
+      const acc = bankAccounts.find((a) => a.ledgerId === editingMovement.paidFromLedgerId);
+      const ledger = assetLedgers.find((l) => l.id === editingMovement.paidFromLedgerId);
+      const group: SourceOption['group'] =
+        acc?.accountType === 'petty_cash'
+          ? 'Petty Cash'
+          : acc?.accountType === 'cash'
+            ? 'Cash Accounts'
+            : 'Bank Accounts';
+      extras.push({
+        key: `led:${editingMovement.paidFromLedgerId}`,
+        group,
+        kind: 'account',
+        ledgerId: editingMovement.paidFromLedgerId,
+        label: `${acc?.name ?? ledger?.name ?? editingMovement.paidFromLedgerName ?? 'Account'} (inactive)`,
+      });
+    }
+
+    return extras.length > 0 ? [...sourceOptions, ...extras] : sourceOptions;
+  }, [editingMovement, sourceOptions, suppliers, pettyCashFunds, bankAccounts, assetLedgers]);
+
+  const editSourceByKey = useMemo(
+    () => new Map(editSourceOptions.map((o) => [o.key, o])),
+    [editSourceOptions],
+  );
+
+  function sourceKeyOfMovement(row: MaterialMovement): string {
+    if (row.supplierId) return `sup:${row.supplierId}`;
+    if (row.pettyCashFundId) return `pcf:${row.pettyCashFundId}`;
+    if (row.paidFromLedgerId) return `led:${row.paidFromLedgerId}`;
+    return '';
+  }
+
+  function resolveSourcePayload(
+    sourceKey: string,
+    lookup: Map<string, SourceOption> = sourceByKey,
+  ) {
+    const selected = lookup.get(sourceKey);
+    if (!selected) {
+      return { supplierId: null, paidFromLedgerId: null, pettyCashFundId: null };
+    }
+    if (selected.kind === 'supplier') {
+      return {
+        supplierId: selected.supplierId ?? null,
+        paidFromLedgerId: null,
+        pettyCashFundId: null,
+      };
+    }
+    if (selected.kind === 'petty_cash_fund') {
+      return {
+        supplierId: null,
+        paidFromLedgerId: selected.ledgerId ?? null,
+        pettyCashFundId: selected.pettyCashFundId ?? null,
+      };
+    }
+    return {
+      supplierId: null,
+      paidFromLedgerId: selected.ledgerId ?? null,
+      pettyCashFundId: null,
+    };
+  }
+
   function openEditMovement(row: MaterialMovement) {
     setEditingMovement(row);
     setEditMovDate(dayjs(row.movementDate));
-    setEditMovQty(formatQuantity(row.quantityMilli));
-    setEditMovRate((row.ratePaise / 100).toFixed(2));
-    setEditMovSupplierId(row.supplierId ?? '');
+    setEditMovQty(row.quantityMilli > 0 ? formatQuantity(row.quantityMilli) : '');
+    setEditMovAmount((row.valuePaise / 100).toFixed(2));
+    setEditMovSourceKey(sourceKeyOfMovement(row));
     setEditMovRef(row.reference);
     setEditMovActivity(row.activity);
     setEditMovNotes(row.notes);
+    setEditMovBillable(Boolean(row.isBillable));
     setEditMovError(null);
   }
 
@@ -300,31 +516,54 @@ export function MaterialsSection({
     event.preventDefault();
     if (!editingMovement) return;
     const dateIso = editMovDate && editMovDate.isValid() ? editMovDate.format('YYYY-MM-DD') : '';
-    const quantityMilli = parseQuantity(editMovQty);
-    const ratePaise = editingMovement.kind === 'receipt' ? rupeesToPaise(editMovRate) : undefined;
+    const hasQty = editMovQty.trim() !== '';
+    const quantityMilli = hasQty ? parseQuantity(editMovQty) : 0;
+    const valuePaise =
+      editingMovement.kind === 'receipt' ? rupeesToPaise(editMovAmount) : undefined;
+    if (!dateIso) {
+      setEditMovError('Enter a valid date.');
+      return;
+    }
     if (
-      !dateIso ||
-      !Number.isSafeInteger(quantityMilli) ||
-      quantityMilli <= 0 ||
-      (editingMovement.kind === 'receipt' &&
-        (!Number.isSafeInteger(ratePaise) || (ratePaise ?? 0) <= 0))
+      editingMovement.kind === 'issue' &&
+      (!Number.isSafeInteger(quantityMilli) || quantityMilli <= 0)
     ) {
-      setEditMovError('Enter a valid date, positive quantity, and positive rate.');
+      setEditMovError('Enter a positive quantity.');
+      return;
+    }
+    if (
+      editingMovement.kind === 'receipt' &&
+      ((hasQty && (!Number.isSafeInteger(quantityMilli) || quantityMilli < 0)) ||
+        !Number.isSafeInteger(valuePaise) ||
+        (valuePaise ?? 0) <= 0)
+    ) {
+      setEditMovError('Enter a positive amount (and a valid quantity if provided).');
       return;
     }
     setSavingEditMov(true);
     setEditMovError(null);
     try {
+      const sourcePayload =
+        editingMovement.kind === 'receipt'
+          ? resolveSourcePayload(editMovSourceKey, editSourceByKey)
+          : null;
       await updateProjectMaterialMovement(companyId, project.id, editingMovement.id, {
         movementDate: dateIso,
         quantityMilli,
         ...(editingMovement.kind === 'receipt'
-          ? { ratePaise, supplierId: editMovSupplierId || null, reference: editMovRef.trim() }
+          ? {
+              valuePaise,
+              supplierId: sourcePayload!.supplierId,
+              paidFromLedgerId: sourcePayload!.paidFromLedgerId,
+              pettyCashFundId: sourcePayload!.pettyCashFundId,
+              reference: editMovRef.trim(),
+            }
           : { activity: editMovActivity.trim() }),
         notes: editMovNotes.trim(),
+        isBillable: project.clientId ? editMovBillable : false,
       });
       setEditingMovement(null);
-      setToast('Material movement updated.');
+      setToast('Material entry updated.');
       onRecorded();
     } catch (caught) {
       setEditMovError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
@@ -377,6 +616,29 @@ export function MaterialsSection({
     setIssueBatchError(null);
   }
 
+  async function quickCreateMaterialForRow(rowIndex: number, rawName: string) {
+    const trimmed = rawName.trim();
+    if (!trimmed) return;
+    setCreatingMaterialRowIdx(rowIndex);
+    setReceiptBatchError(null);
+    try {
+      const code = buildMaterialCode(trimmed, materials);
+      const created = await createMaterial(companyId, {
+        code,
+        name: trimmed,
+        unit: 'nos',
+        defaultTaxCodeId: null,
+      });
+      setAddedMaterials((list) => [...list, created]);
+      updateReceiptRow(rowIndex, { materialId: created.id });
+      setToast(`Material "${created.name}" added.`);
+    } catch (caught) {
+      setReceiptBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
+    } finally {
+      setCreatingMaterialRowIdx(null);
+    }
+  }
+
   async function saveReceiptsBatch() {
     const iso = isoOf(receiptDate);
     if (!iso) {
@@ -389,42 +651,52 @@ export function MaterialsSection({
       materialId: string;
       movementDate: string;
       quantityMilli: number;
-      ratePaise: number;
+      valuePaise: number;
       supplierId: string | null;
-      billId: string | null;
+      paidFromLedgerId: string | null;
+      pettyCashFundId: string | null;
+      billId: null;
       reference: string;
       notes: string;
+      isBillable: boolean;
     }> = [];
 
     receiptRows.forEach((row, index) => {
       const errs: Errors = {};
-      const resolvedSiteId = row.siteId || defaultSiteId;
+      const validRowSiteId = activeSiteIds.has(row.siteId) ? row.siteId : '';
+      const resolvedSiteId = validRowSiteId || defaultSiteId;
       if (showSite && !resolvedSiteId) errs.siteId = 'Choose site';
       if (!row.materialId) errs.materialId = 'Choose material';
-      const qtyMilli = parseQuantity(row.quantity);
-      if (!Number.isFinite(qtyMilli) || qtyMilli <= 0) errs.quantity = 'Qty > 0';
-      const ratePaise = rupeesToPaise(row.rate);
-      if (!Number.isFinite(ratePaise) || ratePaise <= 0) errs.rate = 'Rate > 0';
-      if (!row.reference.trim()) errs.reference = 'Enter GRN/Ref';
+      const hasQty = row.quantity.trim() !== '';
+      const qtyMilli = hasQty ? parseQuantity(row.quantity) : 0;
+      if (hasQty && (!Number.isSafeInteger(qtyMilli) || qtyMilli <= 0)) {
+        errs.quantity = 'Qty > 0';
+      }
+      const valuePaise = rupeesToPaise(row.amount);
+      if (!Number.isSafeInteger(valuePaise) || valuePaise <= 0) {
+        errs.amount = 'Amount > 0';
+      }
       if (Object.keys(errs).length > 0) nextErrs[index] = errs;
       else {
+        const sourcePayload = resolveSourcePayload(row.sourceKey);
         prepared.push({
           siteId: resolvedSiteId,
           materialId: row.materialId,
           movementDate: iso,
           quantityMilli: qtyMilli,
-          ratePaise,
-          supplierId: row.supplierId || null,
+          valuePaise,
+          ...sourcePayload,
           billId: null,
-          reference: row.reference.trim(),
-          notes: '',
+          reference: '',
+          notes: row.narration.trim(),
+          isBillable: Boolean(project.clientId && row.isBillable),
         });
       }
     });
 
     if (Object.keys(nextErrs).length > 0) {
       setReceiptErrors(nextErrs);
-      setReceiptBatchError('Fix the highlighted receipt rows — nothing was saved yet.');
+      setReceiptBatchError('Fix the highlighted rows — nothing was saved yet.');
       return;
     }
 
@@ -435,10 +707,8 @@ export function MaterialsSection({
       for (const payload of prepared) {
         await recordMaterialReceipt(companyId, project.id, payload);
       }
-      setReceiptRows([makeReceiptRow(defaultSiteId)]);
-      setToast(
-        `Recorded ${prepared.length} material ${prepared.length === 1 ? 'receipt' : 'receipts'}.`,
-      );
+      setReceiptRows([makeReceiptRow(defaultSiteId, defaultBillable)]);
+      setToast(`Saved ${prepared.length} material ${prepared.length === 1 ? 'entry' : 'entries'}.`);
       onRecorded();
     } catch (caught) {
       setReceiptBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
@@ -470,12 +740,13 @@ export function MaterialsSection({
 
     issueRows.forEach((row, index) => {
       const errs: Errors = {};
+      const validRowSiteId = activeSiteIds.has(row.siteId) ? row.siteId : '';
       const resolvedSiteId =
-        row.siteId ||
+        validRowSiteId ||
         defaultSiteId ||
         stock.find((s) => s.materialId === row.materialId && s.quantityMilli > 0)?.siteId ||
         '';
-      if (showSite && !row.siteId) errs.siteId = 'Choose site';
+      if (showSite && !validRowSiteId) errs.siteId = 'Choose site';
       if (!row.materialId) errs.materialId = 'Choose material';
       const qtyMilli = parseQuantity(row.quantity);
       if (!Number.isFinite(qtyMilli) || qtyMilli <= 0) errs.quantity = 'Qty > 0';
@@ -540,7 +811,7 @@ export function MaterialsSection({
                 select
                 size="small"
                 fullWidth
-                value={row.siteId}
+                value={activeSiteIds.has(row.siteId) ? row.siteId : ''}
                 disabled={savingReceipts}
                 onChange={(e) => updateReceiptRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
@@ -564,40 +835,115 @@ export function MaterialsSection({
     {
       key: 'materialId',
       label: 'Material',
-      minWidth: 180,
+      minWidth: 200,
       required: true,
+      renderCell: (row, rowIndex, ctx) => {
+        const selected =
+          materialOptions.find(
+            (opt) => opt.kind === 'existing' && opt.material.id === row.materialId,
+          ) ?? null;
+        return (
+          <Autocomplete<MaterialOption, false, false, true>
+            size="small"
+            fullWidth
+            freeSolo
+            selectOnFocus
+            clearOnBlur
+            handleHomeEndKeys
+            options={materialOptions}
+            value={selected}
+            disabled={savingReceipts || creatingMaterialRowIdx === rowIndex}
+            filterOptions={(options, params) => {
+              const filtered = materialFilter(options, params);
+              const trimmed = params.inputValue.trim();
+              const exists = options.some(
+                (opt) =>
+                  opt.kind === 'existing' &&
+                  opt.material.name.toLowerCase() === trimmed.toLowerCase(),
+              );
+              if (trimmed !== '' && !exists) {
+                filtered.push({
+                  kind: 'create',
+                  inputValue: trimmed,
+                  label: `+ Add "${trimmed}"`,
+                });
+              }
+              return filtered;
+            }}
+            getOptionLabel={(option) => {
+              if (typeof option === 'string') return option;
+              if (option.kind === 'create') return option.inputValue;
+              return option.material.name;
+            }}
+            isOptionEqualToValue={(a, b) =>
+              a.kind === 'existing' && b.kind === 'existing' && a.material.id === b.material.id
+            }
+            onChange={(_event, newValue) => {
+              if (newValue === null) {
+                updateReceiptRow(rowIndex, { materialId: '' });
+              } else if (typeof newValue === 'string') {
+                void quickCreateMaterialForRow(rowIndex, newValue);
+              } else if (newValue.kind === 'create') {
+                void quickCreateMaterialForRow(rowIndex, newValue.inputValue);
+              } else {
+                updateReceiptRow(rowIndex, { materialId: newValue.material.id });
+              }
+            }}
+            renderOption={(props, option) => (
+              <li
+                {...props}
+                key={option.kind === 'create' ? `create:${option.inputValue}` : option.material.id}
+              >
+                {option.label}
+              </li>
+            )}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                placeholder="Type or select material"
+                error={Boolean(ctx.fieldErrors.materialId)}
+                helperText={ctx.fieldErrors.materialId}
+                slotProps={{
+                  htmlInput: {
+                    ...params.inputProps,
+                    'aria-label': `Material row ${rowIndex + 1}`,
+                  },
+                }}
+              />
+            )}
+          />
+        );
+      },
+    },
+    {
+      key: 'narration',
+      label: 'Narration',
+      minWidth: 160,
       renderCell: (row, rowIndex, ctx) => (
         <TextField
-          select
           size="small"
           fullWidth
-          value={row.materialId}
+          placeholder="Optional note / purpose"
+          value={row.narration}
           disabled={savingReceipts}
-          onChange={(e) => updateReceiptRow(rowIndex, { materialId: e.target.value })}
-          error={Boolean(ctx.fieldErrors.materialId)}
-          helperText={ctx.fieldErrors.materialId}
+          onChange={(e) => updateReceiptRow(rowIndex, { narration: e.target.value })}
+          onKeyDown={ctx.onKeyDown}
           slotProps={{
-            select: { SelectDisplayProps: { 'aria-label': `Material row ${rowIndex + 1}` } },
+            htmlInput: { 'aria-label': `Receipt narration row ${rowIndex + 1}` },
           }}
-        >
-          {materials.map((m) => (
-            <MenuItem key={m.id} value={m.id}>
-              {`${materialLabel(m)} (${m.unit})`}
-            </MenuItem>
-          ))}
-        </TextField>
+        />
       ),
     },
     {
       key: 'quantity',
       label: 'Qty',
-      width: 105,
+      width: 95,
       align: 'right',
-      required: true,
       renderCell: (row, rowIndex, ctx) => (
         <TextField
           size="small"
           fullWidth
+          placeholder="Optional"
           value={row.quantity}
           disabled={savingReceipts}
           onChange={(e) => updateReceiptRow(rowIndex, { quantity: e.target.value })}
@@ -611,94 +957,72 @@ export function MaterialsSection({
       ),
     },
     {
-      key: 'rate',
-      label: 'Rate (₹)',
-      width: 115,
+      key: 'amount',
+      label: 'Amount (₹)',
+      width: 125,
       align: 'right',
       required: true,
       renderCell: (row, rowIndex, ctx) => (
         <TextField
           size="small"
           fullWidth
-          value={row.rate}
+          value={row.amount}
           disabled={savingReceipts}
-          onChange={(e) => updateReceiptRow(rowIndex, { rate: e.target.value })}
+          onChange={(e) => updateReceiptRow(rowIndex, { amount: e.target.value })}
           onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.rate)}
-          helperText={ctx.fieldErrors.rate}
+          error={Boolean(ctx.fieldErrors.amount)}
+          helperText={ctx.fieldErrors.amount}
           slotProps={{
-            htmlInput: { inputMode: 'decimal', 'aria-label': `Receipt rate row ${rowIndex + 1}` },
+            htmlInput: { inputMode: 'decimal', 'aria-label': `Receipt amount row ${rowIndex + 1}` },
           }}
         />
       ),
     },
     {
-      key: 'amount',
-      label: 'Amount',
-      width: 120,
-      align: 'right',
-      renderCell: (row) => {
-        const qty = parseQuantity(row.quantity);
-        const rate = rupeesToPaise(row.rate);
-        const amt =
-          Number.isFinite(qty) && qty > 0 && Number.isFinite(rate) && rate > 0
-            ? Math.round((qty * rate) / 1000)
-            : 0;
+      key: 'sourceKey',
+      label: 'Supplier / Paid from',
+      minWidth: 210,
+      renderCell: (row, rowIndex) => {
+        const selected = sourceByKey.get(row.sourceKey) ?? null;
         return (
-          <Typography
-            variant="body2"
-            sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums', pr: 1 }}
-            color={amt > 0 ? 'text.primary' : 'text.secondary'}
-          >
-            {amt > 0 ? formatPaise(amt) : '—'}
-          </Typography>
+          <Autocomplete<SourceOption>
+            size="small"
+            fullWidth
+            options={sourceOptions}
+            groupBy={(opt) => opt.group}
+            value={selected}
+            disabled={savingReceipts}
+            getOptionLabel={(opt) => opt.label}
+            isOptionEqualToValue={(a, b) => a.key === b.key}
+            onChange={(_e, next) => updateReceiptRow(rowIndex, { sourceKey: next?.key ?? '' })}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                placeholder="Supplier, cash or bank"
+                slotProps={{
+                  htmlInput: {
+                    ...params.inputProps,
+                    'aria-label': `Supplier or account row ${rowIndex + 1}`,
+                  },
+                }}
+              />
+            )}
+          />
         );
       },
     },
     {
-      key: 'reference',
-      label: 'GRN / Challan #',
-      minWidth: 140,
-      required: true,
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.reference}
-          disabled={savingReceipts}
-          onChange={(e) => updateReceiptRow(rowIndex, { reference: e.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.reference)}
-          helperText={ctx.fieldErrors.reference}
-          slotProps={{
-            htmlInput: { 'aria-label': `GRN reference row ${rowIndex + 1}` },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'supplierId',
-      label: 'Supplier',
-      minWidth: 150,
+      key: 'isBillable',
+      label: 'Billable',
+      width: 80,
       renderCell: (row, rowIndex) => (
-        <TextField
-          select
+        <Checkbox
           size="small"
-          fullWidth
-          value={row.supplierId}
-          disabled={savingReceipts}
-          onChange={(e) => updateReceiptRow(rowIndex, { supplierId: e.target.value })}
-          slotProps={{
-            select: { SelectDisplayProps: { 'aria-label': `Supplier row ${rowIndex + 1}` } },
-          }}
-        >
-          <MenuItem value="">Optional</MenuItem>
-          {suppliers.map((p) => (
-            <MenuItem key={p.id} value={p.id}>
-              {p.name}
-            </MenuItem>
-          ))}
-        </TextField>
+          checked={row.isBillable}
+          disabled={savingReceipts || !project.clientId}
+          onChange={(e) => updateReceiptRow(rowIndex, { isBillable: e.target.checked })}
+          slotProps={{ input: { 'aria-label': `Receipt billable row ${rowIndex + 1}` } }}
+        />
       ),
     },
   ];
@@ -716,7 +1040,7 @@ export function MaterialsSection({
                 select
                 size="small"
                 fullWidth
-                value={row.siteId}
+                value={activeSiteIds.has(row.siteId) ? row.siteId : ''}
                 disabled={savingIssues}
                 onChange={(e) => updateIssueRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
@@ -901,46 +1225,68 @@ export function MaterialsSection({
       flex: 1.3,
       valueGetter: (_v, r) =>
         r.kind === 'receipt'
-          ? [`GRN ${r.reference}`, r.supplierName].filter(Boolean).join(' · ')
+          ? [
+              r.notes,
+              r.reference ? `GRN ${r.reference}` : '',
+              r.supplierName || r.pettyCashFundName || r.paidFromLedgerName || '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
           : r.activity,
     },
     {
       field: 'billNumber',
-      headerName: 'Supplier bill',
-      width: 140,
+      headerName: 'Bill / Voucher',
+      width: 150,
       sortable: false,
-      renderCell: ({ row }) =>
-        row.billId && row.billNumber ? (
-          <Chip
-            component={RouterLink}
-            to={`/c/${companyId}/bills/${row.billId}`}
-            clickable
-            onClick={(event) => event.stopPropagation()}
-            size="small"
-            variant="outlined"
-            label={row.billNumber}
-          />
-        ) : (
-          '—'
-        ),
+      renderCell: ({ row }) => {
+        if (row.billId && row.billNumber) {
+          return (
+            <Chip
+              component={RouterLink}
+              to={`/c/${companyId}/bills/${row.billId}`}
+              clickable
+              onClick={(event) => event.stopPropagation()}
+              size="small"
+              variant="outlined"
+              label={row.billNumber}
+            />
+          );
+        }
+        if (row.voucherId && row.voucherNumber) {
+          return (
+            <Chip
+              component={RouterLink}
+              to={`/c/${companyId}/vouchers/${row.voucherId}`}
+              clickable
+              onClick={(event) => event.stopPropagation()}
+              size="small"
+              variant="outlined"
+              label={row.voucherNumber}
+            />
+          );
+        }
+        return '—';
+      },
     },
     {
       field: 'quantityMilli',
       headerName: 'Quantity',
       ...money,
       width: 120,
-      valueGetter: (_v, r) => `${formatQuantity(r.quantityMilli)} ${r.unit}`,
+      valueGetter: (_v, r) =>
+        r.quantityMilli > 0 ? `${formatQuantity(r.quantityMilli)} ${r.unit}` : '—',
     },
     {
       field: 'ratePaise',
       headerName: 'Rate',
       ...money,
       width: 110,
-      valueFormatter: (v: number) => formatPaise(v),
+      valueFormatter: (v: number) => (v > 0 ? formatPaise(v) : '—'),
     },
     {
       field: 'valuePaise',
-      headerName: 'Value',
+      headerName: 'Amount',
       ...money,
       width: 130,
       valueFormatter: (v: number) => formatPaise(v),
@@ -951,13 +1297,6 @@ export function MaterialsSection({
       width: 165,
       sortable: false,
       renderCell: ({ row }) => {
-        if (row.kind !== 'issue') {
-          return (
-            <Typography variant="body2" color="text.secondary">
-              —
-            </Typography>
-          );
-        }
         if (row.billedInvoiceId && row.billedInvoiceNumber) {
           return (
             <Chip
@@ -994,19 +1333,17 @@ export function MaterialsSection({
               const next = !row.isBillable;
               return (
                 <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', height: '100%' }}>
-                  {row.kind === 'issue' && (
-                    <Button
-                      size="small"
-                      disabled={togglingId !== null || (next && !project.clientId)}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void handleToggleBillable(row);
-                      }}
-                      aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} material issue ${row.materialCode} ${row.activity}`}
-                    >
-                      {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
-                    </Button>
-                  )}
+                  <Button
+                    size="small"
+                    disabled={togglingId !== null || (next && !project.clientId)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleToggleBillable(row);
+                    }}
+                    aria-label={`${row.isBillable ? 'Mark non-billable' : 'Mark billable'} material ${row.kind} ${row.materialCode} ${row.activity || row.notes}`}
+                  >
+                    {row.isBillable ? 'Mark non-billable' : 'Mark billable'}
+                  </Button>
                   <Tooltip title={`Edit material ${row.kind}`}>
                     <IconButton
                       size="small"
@@ -1154,7 +1491,10 @@ export function MaterialsSection({
                     disabled={savingReceipts}
                     addLabel="Add receipt row"
                     onAddRow={() =>
-                      setReceiptRows((curr) => [...curr, makeReceiptRow(defaultSiteId)])
+                      setReceiptRows((curr) => [
+                        ...curr,
+                        makeReceiptRow(defaultSiteId, defaultBillable),
+                      ])
                     }
                     onRemoveRow={(idx) => {
                       setReceiptRows((curr) => curr.filter((_, i) => i !== idx));
@@ -1288,18 +1628,18 @@ export function MaterialsSection({
               />
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
-                  label="Quantity"
+                  label={editingMovement?.kind === 'receipt' ? 'Quantity (optional)' : 'Quantity'}
                   value={editMovQty}
                   onChange={(e) => setEditMovQty(e.target.value)}
-                  required
+                  required={editingMovement?.kind !== 'receipt'}
                   fullWidth
                   slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
                 />
                 {editingMovement?.kind === 'receipt' && (
                   <TextField
-                    label="Rate (₹)"
-                    value={editMovRate}
-                    onChange={(e) => setEditMovRate(e.target.value)}
+                    label="Amount (₹)"
+                    value={editMovAmount}
+                    onChange={(e) => setEditMovAmount(e.target.value)}
                     required
                     fullWidth
                     slotProps={{
@@ -1311,40 +1651,61 @@ export function MaterialsSection({
               {editingMovement?.kind === 'receipt' ? (
                 <>
                   <TextField
-                    label="GRN / Challan #"
+                    label="Narration"
+                    value={editMovNotes}
+                    onChange={(e) => setEditMovNotes(e.target.value)}
+                    fullWidth
+                  />
+                  <Autocomplete<SourceOption>
+                    options={editSourceOptions}
+                    groupBy={(opt) => opt.group}
+                    value={editSourceByKey.get(editMovSourceKey) ?? null}
+                    getOptionLabel={(opt) => opt.label}
+                    isOptionEqualToValue={(a, b) => a.key === b.key}
+                    onChange={(_e, next) => setEditMovSourceKey(next?.key ?? '')}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Supplier / Paid from"
+                        placeholder="Supplier, cash or bank"
+                        fullWidth
+                      />
+                    )}
+                  />
+                  <TextField
+                    label="GRN / Challan # (optional)"
                     value={editMovRef}
                     onChange={(e) => setEditMovRef(e.target.value)}
                     fullWidth
                   />
-                  <TextField
-                    select
-                    label="Supplier"
-                    value={editMovSupplierId}
-                    onChange={(e) => setEditMovSupplierId(e.target.value)}
-                    fullWidth
-                  >
-                    <MenuItem value="">None</MenuItem>
-                    {suppliers.map((sup) => (
-                      <MenuItem key={sup.id} value={sup.id}>
-                        {sup.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
                 </>
               ) : (
-                <TextField
-                  label="Activity"
-                  value={editMovActivity}
-                  onChange={(e) => setEditMovActivity(e.target.value)}
-                  fullWidth
+                <>
+                  <TextField
+                    label="Activity"
+                    value={editMovActivity}
+                    onChange={(e) => setEditMovActivity(e.target.value)}
+                    fullWidth
+                  />
+                  <TextField
+                    label="Notes"
+                    value={editMovNotes}
+                    onChange={(e) => setEditMovNotes(e.target.value)}
+                    fullWidth
+                  />
+                </>
+              )}
+              {project.clientId && (
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={editMovBillable}
+                      onChange={(e) => setEditMovBillable(e.target.checked)}
+                    />
+                  }
+                  label="Billable to client"
                 />
               )}
-              <TextField
-                label="Notes"
-                value={editMovNotes}
-                onChange={(e) => setEditMovNotes(e.target.value)}
-                fullWidth
-              />
             </Stack>
           </DialogContent>
           <DialogActions>
@@ -1368,7 +1729,14 @@ export function MaterialsSection({
           <DialogContentText>
             Delete this material {deletingMovement?.kind} for {deletingMovement?.materialName} (
             {deletingMovement ? formatPaise(deletingMovement.valuePaise) : ''})
-            {deletingMovement?.billId ? ' and its linked GRN supplier bill' : ''}?
+            {deletingMovement?.billId
+              ? ' and its linked GRN supplier bill'
+              : deletingMovement?.pettyCashEntryId
+                ? ' and its linked petty cash entry & payment voucher'
+                : deletingMovement?.voucherId
+                  ? ' and its linked payment voucher'
+                  : ''}
+            ?
           </DialogContentText>
         </DialogContent>
         <DialogActions>

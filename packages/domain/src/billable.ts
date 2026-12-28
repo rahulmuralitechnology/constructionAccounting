@@ -453,13 +453,46 @@ function projectCostRecordToBillableItem(params: {
   };
 }
 
-/** Converts a material issue into a BillableCostItem; receipts are never billable costs. */
+/**
+ * Converts a material issue or billable direct material receipt into a BillableCostItem.
+ * For billable receipts, supplier/cash/bank/petty-cash details and internal codes are intentionally
+ * omitted so client bills show only Material name, Narration (if given), Amount, and optional Qty.
+ */
 export function materialIssueToBillableCostItem(
   movement: MaterialMovement,
   project: { name: string | null; clientId: string | null; clientName: string | null },
 ): BillableCostItem | null {
-  if (movement.kind !== 'issue') return null;
   const siteLabel = `${movement.siteCode} · ${movement.siteName}`;
+  const qtyLabel =
+    movement.quantityMilli > 0
+      ? `${formatQuantityCompact(movement.quantityMilli)} ${movement.unit.toUpperCase()}`
+      : '';
+  if (movement.kind === 'receipt') {
+    if (!movement.isBillable) return null;
+    const narration = movement.notes.trim();
+    return projectCostRecordToBillableItem({
+      sourceType: 'material_issue',
+      sourceId: movement.id,
+      billId: null,
+      documentNumber: '',
+      costDate: movement.movementDate,
+      categoryOrType: 'Material',
+      description: narration ? `${movement.materialName} — ${narration}` : movement.materialName,
+      payeeLabel: '',
+      quantityLabel: qtyLabel,
+      amountPaise: movement.valuePaise,
+      statusLabel: 'Recorded',
+      isBillable: true,
+      projectId: movement.projectId,
+      projectName: project.name,
+      clientId: project.clientId,
+      clientName: project.clientName,
+      siteId: movement.siteId,
+      siteName: siteLabel,
+      billedInvoiceId: movement.billedInvoiceId ?? null,
+      billedInvoiceNumber: movement.billedInvoiceNumber ?? null,
+    });
+  }
   return projectCostRecordToBillableItem({
     sourceType: 'material_issue',
     sourceId: movement.id,
@@ -471,7 +504,7 @@ export function materialIssueToBillableCostItem(
       ? `${movement.materialName} — ${movement.activity}`
       : movement.materialName,
     payeeLabel: movement.supplierName || siteLabel,
-    quantityLabel: `${formatQuantityCompact(movement.quantityMilli)} ${movement.unit.toUpperCase()}`,
+    quantityLabel: qtyLabel,
     amountPaise: movement.valuePaise,
     statusLabel: 'Issued',
     isBillable: Boolean(movement.isBillable),
@@ -592,17 +625,20 @@ export function collectNonBillableProjectItems(input: {
   }
 
   for (const movement of input.materialMovements ?? []) {
-    if (movement.kind !== 'issue' || movement.isBillable) continue;
+    const isDirectReceipt = movement.kind === 'receipt' && movement.quantityMilli <= 0;
+    if ((movement.kind !== 'issue' && !isDirectReceipt) || movement.isBillable) continue;
+    const detailText = movement.kind === 'receipt' ? movement.notes.trim() : movement.activity;
     items.push({
       id: `material_issue:${movement.id}`,
       kind: 'material_issue',
-      kindLabel: 'Material issue',
+      kindLabel: movement.kind === 'receipt' ? 'Material purchase' : 'Material issue',
       itemDate: movement.movementDate,
       siteLabel: `${movement.siteCode} · ${movement.siteName}`,
-      description: movement.activity
-        ? `${movement.materialName} — ${movement.activity}`
-        : movement.materialName,
-      metricLabel: `${(movement.quantityMilli / QUANTITY_SCALE).toString()} ${movement.unit}`,
+      description: detailText ? `${movement.materialName} — ${detailText}` : movement.materialName,
+      metricLabel:
+        movement.quantityMilli > 0
+          ? `${(movement.quantityMilli / QUANTITY_SCALE).toString()} ${movement.unit}`
+          : '—',
       amountPaise: movement.valuePaise,
     });
   }

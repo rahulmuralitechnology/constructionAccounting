@@ -50,6 +50,7 @@ import {
   type BankAccount,
   type CompanySummary,
   type Ledger,
+  type LedgerGroup,
   type PartyType,
   type PayableBill,
   type PayableStatus,
@@ -57,7 +58,12 @@ import {
   type SupplierPayables,
 } from '@ledgerworks/domain';
 import { ApiError, createPayment, ensureDefaultLedgers } from '../../api';
-import { resolveCashOrBankLedger } from '../../components/defaultLedgers';
+import {
+  cashOrBankHelperText,
+  cashOrBankOptionsForMode,
+  NO_CASH_BANK_LEDGER_TEXT,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
@@ -66,6 +72,7 @@ export interface PayablesData {
   company: CompanySummary;
   bills: PayableBill[];
   assetLedgers?: Ledger[];
+  ledgerGroups?: LedgerGroup[];
   bankAccounts?: BankAccount[];
 }
 
@@ -101,7 +108,13 @@ function Figure({ label, value }: { label: string; value: number }) {
 }
 
 export function PayablesPage() {
-  const { company, bills, assetLedgers = [], bankAccounts = [] } = useLoaderData() as PayablesData;
+  const {
+    company,
+    bills,
+    assetLedgers = [],
+    ledgerGroups = [],
+    bankAccounts = [],
+  } = useLoaderData() as PayablesData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
@@ -115,6 +128,15 @@ export function PayablesPage() {
   const [payDialogOpen, setPayDialogOpen] = useState(false);
 
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
+  const [paidFromLedgerId, setPaidFromLedgerId] = useState<string>(
+    () =>
+      cashOrBankOptionsForMode({
+        mode: 'bank_transfer',
+        ledgers: assetLedgers,
+        ledgerGroups,
+        bankAccounts,
+      })[0]?.ledgerId ?? '',
+  );
   const [paymentDate, setPaymentDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [reference, setReference] = useState('');
   const [narration, setNarration] = useState('');
@@ -123,6 +145,21 @@ export function PayablesPage() {
   const [recordedPayments, setRecordedPayments] = useState<
     Array<{ id: string; partyName: string; amountPaise: number }>
   >([]);
+
+  const accountOptions = useMemo(
+    () =>
+      cashOrBankOptionsForMode({
+        mode,
+        ledgers: assetLedgers,
+        ledgerGroups,
+        bankAccounts,
+      }),
+    [mode, assetLedgers, ledgerGroups, bankAccounts],
+  );
+  const effectivePaidFromLedgerId =
+    accountOptions.find((option) => option.ledgerId === paidFromLedgerId)?.ledgerId ??
+    accountOptions[0]?.ledgerId ??
+    '';
 
   const asOf = asOfDate?.isValid() ? asOfDate.format('YYYY-MM-DD') : todayInIndia();
   const canPay = can(company.role, 'accounting', 'create') && !isOfflineReadOnly;
@@ -169,8 +206,7 @@ export function PayablesPage() {
 
     setPaying(true);
     setPayError(null);
-    let resolvedPaidFromId =
-      mode !== 'cash' && bankAccounts[0]?.ledgerId ? bankAccounts[0].ledgerId : '';
+    let resolvedPaidFromId = effectivePaidFromLedgerId;
     try {
       if (!resolvedPaidFromId) {
         const resolved = await resolveCashOrBankLedger(assetLedgers, mode, () =>
@@ -207,7 +243,7 @@ export function PayablesPage() {
           partyId: partyKey,
           paymentDate: isoDate,
           mode,
-          reference: reference.trim(),
+          reference: mode === 'cheque' ? reference.trim() : '',
           bankReference: '',
           chequeDate: null,
           paidFromLedgerId: resolvedPaidFromId,
@@ -475,7 +511,20 @@ export function PayablesPage() {
                   select
                   label="Payment mode"
                   value={mode}
-                  onChange={(event) => setMode(event.target.value as PaymentMode)}
+                  onChange={(event) => {
+                    const nextMode = event.target.value as PaymentMode;
+                    setMode(nextMode);
+                    const nextOptions = cashOrBankOptionsForMode({
+                      mode: nextMode,
+                      ledgers: assetLedgers,
+                      ledgerGroups,
+                      bankAccounts,
+                    });
+                    if (!nextOptions.some((option) => option.ledgerId === paidFromLedgerId)) {
+                      setPaidFromLedgerId(nextOptions[0]?.ledgerId ?? '');
+                    }
+                    if (nextMode !== 'cheque') setReference('');
+                  }}
                   sx={{ minWidth: { xs: 0, sm: 190 } }}
                 >
                   {PAYMENT_MODES.map((opt) => (
@@ -485,12 +534,33 @@ export function PayablesPage() {
                   ))}
                 </TextField>
                 <TextField
-                  label={paymentReferenceLabel(mode)}
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                  required={mode === 'cheque'}
-                  sx={{ flexGrow: 1 }}
-                />
+                  select
+                  required
+                  label="Pay from"
+                  value={effectivePaidFromLedgerId}
+                  onChange={(event) => setPaidFromLedgerId(event.target.value)}
+                  helperText={
+                    accountOptions.length === 0
+                      ? NO_CASH_BANK_LEDGER_TEXT
+                      : cashOrBankHelperText(mode, 'out')
+                  }
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 210 } }}
+                >
+                  {accountOptions.map((option) => (
+                    <MenuItem key={option.ledgerId} value={option.ledgerId}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                {mode === 'cheque' && (
+                  <TextField
+                    label={paymentReferenceLabel('cheque')}
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    required
+                    sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 170 } }}
+                  />
+                )}
                 <TextField
                   label="Narration"
                   value={narration}
