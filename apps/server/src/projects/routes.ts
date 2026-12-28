@@ -151,6 +151,10 @@ import {
   loadProjectPeriodPreviewInTx,
   PeriodBillingError,
 } from './period-billing';
+import {
+  countDimensionValueReferencesInTx,
+  reassignDimensionValueReferencesInTx,
+} from './default-site';
 import { PeriodBillLockError } from './period-lock';
 
 export interface ProjectRouteOptions {
@@ -1732,6 +1736,160 @@ export function registerProjectRoutes(app: FastifyInstance, options: ProjectRout
           fieldErrors: { code: message },
         } satisfies ApiErrorBody);
       }
+    },
+  );
+
+  app.delete(
+    '/c/:companyId/projects/:projectId/sites/:siteId',
+    allowed('edit'),
+    async (request, reply) => {
+      const params = siteParams.safeParse(request.params);
+      if (!params.success) return reply.code(404).send(SITE_NOT_FOUND);
+
+      const project = await loadProject(request, reply);
+      if (!project) return reply;
+
+      const existingSite = project.sites.find((candidate) => candidate.id === params.data.siteId);
+      if (!existingSite) return reply.code(404).send(SITE_NOT_FOUND);
+
+      const query = (request.query ?? {}) as { reassignToSiteId?: unknown };
+      const body = (request.body ?? {}) as { reassignToSiteId?: unknown };
+      const rawReassign =
+        typeof query.reassignToSiteId === 'string'
+          ? query.reassignToSiteId
+          : typeof body.reassignToSiteId === 'string'
+            ? body.reassignToSiteId
+            : '';
+      const reassignToSiteId = rawReassign.trim() || null;
+
+      const companyId = request.company!.id;
+      const result = await withCompany(db, companyId, async (tx) => {
+        const [dbSite] = await tx
+          .select({
+            id: dimensionValues.id,
+            code: dimensionValues.code,
+            name: dimensionValues.name,
+            status: dimensionValues.status,
+          })
+          .from(dimensionValues)
+          .where(
+            and(
+              eq(dimensionValues.id, existingSite.id),
+              eq(dimensionValues.projectId, project.id),
+              eq(dimensionValues.kind, 'site'),
+            ),
+          );
+        if (!dbSite) {
+          return { status: 404 as const, error: SITE_NOT_FOUND };
+        }
+
+        let targetSite: { id: string; code: string; name: string; status: string } | null = null;
+        if (reassignToSiteId) {
+          if (reassignToSiteId === dbSite.id) {
+            return {
+              status: 400 as const,
+              error: {
+                code: 'VALIDATION_FAILED',
+                message: 'Choose a different site to move entries into.',
+                fieldErrors: {
+                  reassignToSiteId: 'Choose a different site to move entries into.',
+                },
+              } satisfies ApiErrorBody,
+            };
+          }
+          const [candidate] = await tx
+            .select({
+              id: dimensionValues.id,
+              code: dimensionValues.code,
+              name: dimensionValues.name,
+              status: dimensionValues.status,
+            })
+            .from(dimensionValues)
+            .where(
+              and(
+                eq(dimensionValues.id, reassignToSiteId),
+                eq(dimensionValues.projectId, project.id),
+                eq(dimensionValues.kind, 'site'),
+              ),
+            );
+          if (!candidate) {
+            return {
+              status: 400 as const,
+              error: {
+                code: 'VALIDATION_FAILED',
+                message: 'Target site does not belong to this project.',
+                fieldErrors: {
+                  reassignToSiteId: 'Target site does not belong to this project.',
+                },
+              } satisfies ApiErrorBody,
+            };
+          }
+          if (candidate.status === 'closed') {
+            return {
+              status: 400 as const,
+              error: {
+                code: 'VALIDATION_FAILED',
+                message: 'Choose an active site to move entries into.',
+                fieldErrors: {
+                  reassignToSiteId: 'Choose an active site to move entries into.',
+                },
+              } satisfies ApiErrorBody,
+            };
+          }
+          targetSite = candidate;
+        }
+
+        const { totalCount: linkedCount, refs } = await countDimensionValueReferencesInTx(
+          tx,
+          dbSite.id,
+        );
+
+        if (linkedCount > 0 && !targetSite) {
+          return {
+            status: 409 as const,
+            error: {
+              code: 'CONFLICT',
+              message: `Site ${dbSite.code} has ${linkedCount} linked record(s). Choose another active site to move them into before deleting.`,
+            } satisfies ApiErrorBody,
+          };
+        }
+
+        if (linkedCount > 0 && targetSite) {
+          await reassignDimensionValueReferencesInTx(tx, refs, dbSite.id, targetSite.id);
+        }
+
+        await tx
+          .delete(dimensionValues)
+          .where(
+            and(
+              eq(dimensionValues.id, dbSite.id),
+              eq(dimensionValues.projectId, project.id),
+              eq(dimensionValues.kind, 'site'),
+            ),
+          );
+
+        const summary =
+          linkedCount > 0 && targetSite
+            ? `Deleted site ${dbSite.code} · ${dbSite.name} and moved ${linkedCount} linked record(s) to ${targetSite.code} · ${targetSite.name}.`
+            : `Deleted site ${dbSite.code} · ${dbSite.name}.`;
+
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'project',
+          entityId: project.id,
+          action: 'edit',
+          actor: request.auth!.user,
+          summary,
+        });
+
+        const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
+        return { status: 200 as const, detail: detail! };
+      });
+
+      if ('error' in result) {
+        return reply.code(result.status).send(result.error);
+      }
+      return result.detail;
     },
   );
 

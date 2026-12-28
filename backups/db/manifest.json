@@ -1,0 +1,71 @@
+{
+  "format": "ledgerworks-git-backup-v2",
+  "encryption": "LWENC1 (AES-256-GCM, key = SHA-256(BACKUP_ENCRYPTION_KEY)); bundles use gzip LWPACK1",
+  "createdAt": "2026-12-28T05:45:30.312Z",
+  "localDate": "2026-12-28",
+  "branch": "backup/2026-12-28_11-15-30",
+  "database": "ledgerworks",
+  "walStartLsn": "0/1C60BFE8",
+  "walStopLsn": "0/1C60BFE8",
+  "sourceGitBranch": "production",
+  "sourceGitHead": "2b85da0f19ab867f07fc47c4fd930f69f06b5bbd",
+  "files": {
+    "dump": {
+      "path": "backups/db/ledgerworks.dump.enc",
+      "plaintextBytes": 628541,
+      "plaintextSha256": "2a6a7c45fe7b51f3885ac757bd8eece3ff79a205bc2bd0ce64d03afae3d8f2b0",
+      "encryptedBytes": 628575,
+      "encryptedSha256": "30bfe7baf8aafbd436fce776f3309917586d46568c393561331ba0f4240929cc"
+    },
+    "roles": {
+      "path": "backups/db/roles.sql.enc",
+      "plaintextBytes": 958,
+      "plaintextSha256": "ab1371214ced67a04efd06dce86038d83319deb4fc0134e1bfc61f3666aebf8f",
+      "encryptedBytes": 992,
+      "encryptedSha256": "dd1e299769605bf76576efc6ed8246163e4f99ee8657d0d167090d1fe8ee5ee4"
+    },
+    "serverConfig": {
+      "paths": [
+        "backups/db/server-config.lwpack.enc"
+      ],
+      "entryCount": 13,
+      "entries": [
+        "server/.env",
+        "server/s3.json",
+        "server/Caddyfile",
+        "server/active-slot.json",
+        "server/mcp-chatgpt-bridge.mjs",
+        "server/restore-verify.mjs",
+        "server/install-autostart.ps1",
+        "server/stop-server.ps1",
+        "server/configure-ngrok.ps1",
+        "server/create-owner.ps1",
+        "server/start-server.vbs",
+        "server/run-server-hidden.vbs",
+        "deploy/.env"
+      ],
+      "plaintextBytes": 38524,
+      "encryptedBytes": 22475,
+      "encryptedSha256": "350b62e8f8ced0061733450608b05eea29ab4d24cb28840c223c7f70c9f54ccb"
+    },
+    "attachments": {
+      "bucket": "ledgerworks-attachments",
+      "paths": [
+        "backups/db/attachments.lwpack.enc"
+      ],
+      "objectCount": 0,
+      "plaintextBytes": 0,
+      "encryptedBytes": 124,
+      "encryptedSha256": "80fdf713342c3a6d5ca86700be1c96ad889aca4789e4ec87bafdb5def6afc8f1"
+    }
+  },
+  "restoreInstructions": [
+    "1. Decrypt DB dump:       node deploy/windows/decrypt-backup.mjs backups/db/ledgerworks.dump.enc ledgerworks.dump",
+    "2. Decrypt roles SQL:     node deploy/windows/decrypt-backup.mjs backups/db/roles.sql.enc roles.sql",
+    "3. Unpack server config:  node deploy/windows/decrypt-backup.mjs --unpack backups/db/server-config.lwpack.enc ./restored-config",
+    "4. Unpack attachments:    node deploy/windows/decrypt-backup.mjs --unpack backups/db/attachments.lwpack.enc ./restored-attachments",
+    "5. Restore roles (empty): psql -U postgres -f roles.sql",
+    "6. Restore database:      pg_restore --no-owner -U <user> -d <db> ledgerworks.dump",
+    "Note: One-click restore: D:\\LedgerWorks-Backups\\Restore-From-Git.cmd or /backups UI (add --restore-config to also restore server/.env & configs)."
+  ]
+}

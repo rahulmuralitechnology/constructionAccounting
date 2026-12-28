@@ -159,19 +159,22 @@ test.describe('F5.06 — Material tracking', () => {
       await expect(page.getByText('Material OPC 53 Cement added.', { exact: true })).toBeVisible();
       const material = 'CEM-OPC · OPC 53 Cement (bag)';
 
-      // Two goods receipts at North Wing: 100 bags @ ₹380 and 50 bags @ ₹410.
-      const receive = async (qty: string, rate: string, grn: string) => {
+      // Two goods receipts at North Wing: 100 bags (₹38,000) and 50 bags (₹20,500).
+      const receive = async (qty: string, amount: string, note: string) => {
         await chooseOption(page, section, 'Receipt site row 1', s.north);
-        await chooseOption(page, section, 'Material row 1', material);
+        const matInput = section.getByRole('combobox', { name: 'Material row 1' });
+        await matInput.click();
+        await page.getByRole('option', { name: 'OPC 53 Cement', exact: true }).click();
+        await section.getByLabel('Receipt narration row 1').fill(note);
         await section.getByLabel('Receipt qty row 1').fill(qty);
-        await section.getByLabel('Receipt rate row 1').fill(rate);
-        await section.getByLabel('GRN reference row 1').fill(grn);
-        await chooseOption(page, section, 'Supplier row 1', `${s.supplier.code} · ${s.supplier.name}`);
+        await section.getByLabel('Receipt amount row 1').fill(amount);
+        await section.getByRole('combobox', { name: 'Supplier or account row 1' }).click();
+        await page.getByRole('option', { name: s.supplier.name, exact: true }).click();
         await section.getByRole('button', { name: 'Save receipts' }).click();
-        await expect(page.getByText('Recorded 1 material receipt.', { exact: true })).toBeVisible();
+        await expect(page.getByText('Saved 1 material entry.', { exact: true })).toBeVisible();
       };
-      await receive('100', '380', 'GRN-101');
-      await receive('50', '410', 'GRN-102');
+      await receive('100', '38000', 'GRN-101');
+      await receive('50', '20500', 'GRN-102');
 
       const stockGrid = section.getByRole('grid', { name: 'Site stock' });
       await expectStockRow(stockGrid, 'CEM-OPC', [

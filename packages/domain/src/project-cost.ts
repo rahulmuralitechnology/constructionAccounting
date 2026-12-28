@@ -6,7 +6,13 @@ import type { OfficeExpenseSummary } from './expense';
 import type { IsoDate } from './financial-year';
 import type { Ledger } from './ledger';
 import { equipmentHireBillIds, EQUIPMENT_DURATION_UNITS, type EquipmentHire } from './equipment';
-import { stockBillIds, type MaterialMovement } from './material';
+import {
+  isDirectMaterialReceipt,
+  materialMovementPettyCashEntryIds,
+  materialMovementVoucherIds,
+  stockBillIds,
+  type MaterialMovement,
+} from './material';
 import { partyLabel, type Party, type PartyType } from './party';
 import { pettyCashCustodianLabel, type PettyCashFund } from './petty-cash';
 import {
@@ -437,6 +443,10 @@ export function collectProjectCosts(inputs: ProjectCostInputs): ProjectCostEntry
     }
   }
 
+  const materialVoucherIds = materialMovementVoucherIds(inputs.materialMovements ?? []);
+  const materialPettyCashIds = materialMovementPettyCashEntryIds(inputs.materialMovements ?? []);
+  for (const voucherId of materialVoucherIds) linkedVoucherIds.add(voucherId);
+
   const excludedVoucherIds = new Set<string>(linkedVoucherIds);
   for (const voucher of inputs.vouchers ?? []) {
     if (voucher.reversalOf?.id) {
@@ -689,6 +699,7 @@ export function collectProjectCosts(inputs: ProjectCostInputs): ProjectCostEntry
     const custodianLabel = pettyCashCustodianLabel(fund);
     for (const entry of fund.entries) {
       if (entry.entryType !== 'expense' || entry.amountPaise <= 0) continue;
+      if (materialPettyCashIds.has(entry.id)) continue;
 
       const rawSiteId =
         entry.siteId ??
@@ -793,30 +804,40 @@ export function collectProjectCosts(inputs: ProjectCostInputs): ProjectCostEntry
     }
   }
 
-  // 7. Material issued from site stock to this project (F5.06)
+  // 7. Material issued from site stock or directly purchased for this project (F5.06)
   for (const movement of inputs.materialMovements ?? []) {
-    if (movement.kind !== 'issue' || movement.projectId !== targetProjectId) continue;
+    const directReceipt = isDirectMaterialReceipt(movement);
+    if ((movement.kind !== 'issue' && !directReceipt) || movement.projectId !== targetProjectId) {
+      continue;
+    }
     if (movement.valuePaise === 0) continue;
     const site = siteById.get(movement.siteId);
+    const description = directReceipt
+      ? movement.notes.trim()
+        ? `${movement.materialName} — ${movement.notes.trim()}`
+        : movement.materialName
+      : `${movement.materialCode} · ${movement.materialName} issued for ${movement.activity}`;
     entries.push({
       id: `material_issue:${movement.id}`,
       sourceType: 'material_issue',
       sourceId: movement.id,
       date: movement.movementDate,
-      documentNumber: `ISS-${movement.id.slice(-6).toUpperCase()}`,
-      voucherId: null,
-      voucherNumber: null,
+      documentNumber: directReceipt
+        ? movement.reference || `MAT-${movement.id.slice(-6).toUpperCase()}`
+        : `ISS-${movement.id.slice(-6).toUpperCase()}`,
+      voucherId: movement.voucherId ?? null,
+      voucherNumber: movement.voucherNumber ?? null,
       category: 'material',
       explicitCategory: true,
       siteId: movement.siteId,
       siteCode: site?.code ?? movement.siteCode,
       siteName: site?.name ?? movement.siteName,
       siteLabel: `${site?.code ?? movement.siteCode} · ${site?.name ?? movement.siteName}`,
-      partyId: null,
-      partyName: null,
+      partyId: movement.supplierId ?? null,
+      partyName: movement.supplierName ?? null,
       ledgerId: null,
       ledgerName: null,
-      description: `${movement.materialCode} · ${movement.materialName} issued for ${movement.activity}`,
+      description,
       amountPaise: movement.valuePaise,
     });
   }

@@ -1274,9 +1274,18 @@ export async function createAttendanceWithBillsInTx(
   }
 
   const prepared: PreparedEntry[] = [];
+  let activeProject = project;
   for (let i = 0; i < request.entries.length; i += 1) {
     const entry = request.entries[i]!;
-    const resolvedSite = await resolveOptionalProjectSiteInTx(tx, company.id, project, entry.siteId);
+    const resolvedSite = await resolveOptionalProjectSiteInTx(
+      tx,
+      company.id,
+      activeProject,
+      entry.siteId,
+    );
+    if (resolvedSite.sites !== activeProject.sites) {
+      activeProject = { ...activeProject, sites: resolvedSite.sites };
+    }
     const input = normalizeLabourAttendanceInput({
       siteId: resolvedSite.siteId,
       contractorId: entry.contractorId,

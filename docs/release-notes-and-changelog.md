@@ -4,6 +4,23 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## Unreleased (2026-12-28)
+- **Mode-filtered account selector on Customer Receipts & Supplier Payments:**
+  - Replaced the **UTR / reference number** field next to **Payment mode** on **New customer receipt**, **New supplier payment**, and the bulk **Receive Selected** / **Pay Selected** dialogs with a mode-filtered **Receive into** / **Pay from** dropdown.
+  - Selecting **Bank transfer**, **Cheque**, or **Card** shows your active bank accounts; selecting **Cash** shows your active cash and petty cash accounts (including custom Cash-in-Hand sub-accounts); selecting **Other** shows both.
+  - Moved the required **Cheque number** field into the cheque-only details row shown when **Cheque** mode is selected, preserving cheque validation, duplicate-cheque warnings, and cheque register tracking.
+  - Updated **Edit customer receipt** and **Edit supplier payment** dialogs to use the same mode-filtered account selector (while preserving reference editing for cheque or legacy entries).
+- **Project Sub-Sites — Duplicate Auto-Site Fix & Merge/Delete Action:**
+  - Fixed `resolveOptionalProjectSiteInTx` (`apps/server/src/projects/default-site.ts`) to serialize per-project auto-site creation via `pg_advisory_xact_lock` and re-query live `dimension_values` rows in-transaction, and updated `recordAttendanceWithBillsInTx` to carry forward the newly created site across batched rows—preventing duplicate `-MAIN-2`, `-MAIN-3`, and `-MAIN-4` sites on single-location projects.
+  - Added `DELETE /c/:companyId/projects/:projectId/sites/:siteId` (optional `reassignToSiteId`) to dynamically discover every foreign-key column referencing `public.dimension_values` via PostgreSQL `pg_constraint` and atomically reassign all non-empty tables (including posted `voucher_lines` under transaction-scoped `app.allow_posted_voucher_mutation`) before deleting a sub-site, with a matching **Delete site** confirmation dialog in **Project → Sub-sites**.
+  - Updated cash, petty cash, and bank account classification (`listCategorizedCashAndBankOptions` / `isCashOrBankLedger`) to walk the full `ledgerGroups` ancestor hierarchy and match custom cash/petty-cash/bank group names dynamically without cross-contaminating categories when a company only has one account type; preserved inactive linked sources in the Edit Material dialog and guarded quick-entry rows against stale deleted site IDs.
+  - Merged and removed the 5 duplicate auto-created sites across `PRJ-001`, `PRJ-003`, and `PRJ-005` on the live SK Construction database so every project has one `-MAIN` site.
+- **Project Materials — Direct Purchases, Inline Creation, Petty Cash/Cash/Bank & Client-Safe Billing (`0098_material_direct_amount_and_cash_bank.sql`):**
+  - Updated the **Materials → Receive stock (GRN)** grid to: `Material *` (inline-creatable via `+ Add "..."`), optional `Narration`, optional `Qty`, manual `Amount (₹) *` (removed `Rate` and `GRN / Challan #` columns), grouped `Supplier / Paid from` (**Suppliers**, **Petty Cash** funds, **Cash Accounts**, **Bank Accounts**), and **Billable**.
+  - Selecting a **Supplier** auto-posts a linked supplier bill matching the exact amount; selecting a **Petty Cash** fund auto-posts a payment voucher and non-billable petty cash expense; selecting a **Cash** or **Bank** account auto-posts a payment voucher.
+  - Direct/billable receipts bypass unissued Site Stock and count directly as project material cost with no double-counting across bills, vouchers, or petty cash entries.
+  - When billed onto a **Client Bill** (period billing, PDF/Excel statement, share preview, and invoice lines), billable receipts show only **Material name**, **Narration** (if given), **Amount**, and **Qty** (if given) — hiding supplier, petty cash, cash, and bank details.
+
 ## v1.0.26 (`e7449fb`) — 2026-12-26
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.26`).
 - Published and silently upgraded local `LedgerWorks.exe` to `v1.0.26.0`.
