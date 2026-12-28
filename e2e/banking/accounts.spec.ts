@@ -34,7 +34,10 @@ async function setDatePicker(page: Page, labelPrefix: string, isoDate: string) {
 const rupees = (amount: number) => formatPaise(amount * 100);
 
 test.describe('F6.01 Cash and bank accounts', () => {
-  test.skip(({ target }) => target !== 'web', 'Cash and bank accounts are verified in the web app.');
+  test.skip(
+    ({ target }) => target !== 'web',
+    'Cash and bank accounts are verified in the web app.',
+  );
   test.describe.configure({ mode: 'serial' });
 
   const today = todayInIndia();
@@ -214,8 +217,12 @@ test.describe('F6.01 Cash and bank accounts', () => {
       appPage.getByRole('heading', { level: 1, name: 'HDFC Current Account' }),
     ).toBeVisible();
     hdfcAccountId = appPage.url().split('/').at(-1)!;
-    await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(rupees(100_000));
-    await expect(appPage.getByLabel('Closing balance', { exact: true })).toHaveText(rupees(100_000));
+    await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(
+      rupees(100_000),
+    );
+    await expect(appPage.getByLabel('Closing balance', { exact: true })).toHaveText(
+      rupees(100_000),
+    );
     await expect(appPage.getByLabel('Bank name', { exact: true })).toHaveText('HDFC Bank');
     await expect(appPage.getByLabel('IFSC', { exact: true })).toHaveText('HDFC0001234');
     await expect(appPage.getByLabel('Opening balance banner')).toContainText(rupees(100_000));
@@ -247,9 +254,7 @@ test.describe('F6.01 Cash and bank accounts', () => {
     await appPage.getByRole('option', { name: existingPettyCashLedger.name }).click();
     await pettyDialog.getByLabel(/^Opening balance \(INR\)/).fill('5000');
     await pettyDialog.getByRole('button', { name: 'Create account' }).click();
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Site Petty Cash' }),
-    ).toBeVisible();
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Site Petty Cash' })).toBeVisible();
 
     // Check list KPIs and type filter
     await appPage.getByRole('button', { name: 'All cash and bank accounts' }).click();
@@ -330,9 +335,9 @@ test.describe('F6.01 Cash and bank accounts', () => {
     // 4. Open Cash & bank -> HDFC Current Account and verify transaction history & running balance
     await openCompanySection(appPage, company, 'Bank accounts');
     const accountsGrid = appPage.getByRole('grid', { name: 'Cash and bank accounts' });
-    await expect(
-      accountsGrid.getByRole('row', { name: /HDFC Current Account/ }),
-    ).toContainText(rupees(152_000));
+    await expect(accountsGrid.getByRole('row', { name: /HDFC Current Account/ })).toContainText(
+      rupees(152_000),
+    );
     await expect(appPage.getByLabel('Total bank')).toHaveText(rupees(152_000));
     await expect(appPage.getByLabel('Combined cash & bank')).toHaveText(rupees(172_000));
 
@@ -341,10 +346,14 @@ test.describe('F6.01 Cash and bank accounts', () => {
       appPage.getByRole('heading', { level: 1, name: 'HDFC Current Account' }),
     ).toBeVisible();
 
-    await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(rupees(100_000));
+    await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(
+      rupees(100_000),
+    );
     await expect(appPage.getByLabel('Total receipts', { exact: true })).toHaveText(rupees(70_000));
     await expect(appPage.getByLabel('Total payments', { exact: true })).toHaveText(rupees(18_000));
-    await expect(appPage.getByLabel('Closing balance', { exact: true })).toHaveText(rupees(152_000));
+    await expect(appPage.getByLabel('Closing balance', { exact: true })).toHaveText(
+      rupees(152_000),
+    );
 
     const txGrid = appPage.getByRole('grid', { name: 'Account transactions' });
     const rows = txGrid.getByRole('row');
@@ -394,14 +403,24 @@ test.describe('F6.01 Cash and bank accounts', () => {
       await setDatePicker(appPage, 'To date', d3);
       await appPage.getByRole('button', { name: 'Apply' }).click();
 
-      await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(rupees(145_000));
-      await expect(appPage.getByLabel('Total receipts', { exact: true })).toHaveText(rupees(25_000));
-      await expect(appPage.getByLabel('Total payments', { exact: true })).toHaveText(rupees(18_000));
-      await expect(appPage.getByLabel('Closing balance', { exact: true })).toHaveText(rupees(152_000));
+      await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(
+        rupees(145_000),
+      );
+      await expect(appPage.getByLabel('Total receipts', { exact: true })).toHaveText(
+        rupees(25_000),
+      );
+      await expect(appPage.getByLabel('Total payments', { exact: true })).toHaveText(
+        rupees(18_000),
+      );
+      await expect(appPage.getByLabel('Closing balance', { exact: true })).toHaveText(
+        rupees(152_000),
+      );
       await expect(txGrid.getByRole('row')).toHaveCount(3); // header + 2 rows
 
       await appPage.getByRole('button', { name: 'Clear' }).click();
-      await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(rupees(100_000));
+      await expect(appPage.getByLabel('Opening balance', { exact: true })).toHaveText(
+        rupees(100_000),
+      );
       await expect(txGrid.getByRole('row')).toHaveCount(4);
     }
 

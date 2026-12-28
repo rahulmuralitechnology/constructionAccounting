@@ -316,9 +316,7 @@ test.describe('F7.07 Document templates', () => {
     await expect(appPage.getByLabel('Show Narration')).not.toBeChecked();
     await expect(appPage.getByLabel(/^Terms & conditions/)).toHaveValue(customTerms);
     await expect(appPage.getByLabel(/^Footer note/)).toHaveValue(customFooter);
-    await expect(
-      appPage.locator('section').first().getByText('sahyadri-logo.png'),
-    ).toBeVisible();
+    await expect(appPage.locator('section').first().getByText('sahyadri-logo.png')).toBeVisible();
     await expect(appPage.locator('img[alt="sahyadri-logo.png"]').first()).toBeVisible();
 
     // 4. Configure Purchase order and Voucher tabs and download sample PDF for Purchase order.
@@ -374,7 +372,8 @@ test.describe('F7.07 Document templates', () => {
     const dialogLogoImg = updatedDialog.locator('img[alt="sahyadri-logo.png"]');
     await expect(dialogLogoImg).toBeVisible();
     const logoLoaded = await dialogLogoImg.evaluate(
-      (img: HTMLImageElement) => img.complete && img.naturalWidth === 48 && img.naturalHeight === 24,
+      (img: HTMLImageElement) =>
+        img.complete && img.naturalWidth === 48 && img.naturalHeight === 24,
     );
     expect(logoLoaded).toBe(true);
 

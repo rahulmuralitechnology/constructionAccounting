@@ -228,9 +228,7 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
       },
     });
     expect(pcvRes.status(), await pcvRes.text()).toBe(201);
-    const pettyCashEntry = (
-      (await pcvRes.json()) as { entry: PettyCashEntry }
-    ).entry;
+    const pettyCashEntry = ((await pcvRes.json()) as { entry: PettyCashEntry }).entry;
 
     // 4. Posted billable Supplier Bill line: ₹3,500
     // Sum = ₹8,500 + ₹4,500 + ₹2,000 + ₹3,500 = ₹18,500 (Ex 8)
@@ -523,9 +521,9 @@ test.describe('F5.10 — Exact-cost billing (Ex 8)', () => {
       formatPaise(rupees(18_500)),
     );
     await expect(appPage.getByRole('tab', { name: 'Ready to bill (0)' })).toBeVisible();
-    await expect(
-      appPage.getByRole('grid', { name: 'Ready to bill costs' }),
-    ).toContainText('No unbilled billable costs available');
+    await expect(appPage.getByRole('grid', { name: 'Ready to bill costs' })).toContainText(
+      'No unbilled billable costs available',
+    );
 
     // Billed tab lists all 4 invoiced costs as locked and links back to INV-...
     await appPage.getByRole('tab', { name: 'Billed (4)' }).click();

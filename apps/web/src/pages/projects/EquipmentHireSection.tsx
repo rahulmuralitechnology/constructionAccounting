@@ -45,7 +45,13 @@ import {
   type ProjectDetail,
 } from '@ledgerworks/domain';
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
-import { ApiError, deleteProjectEquipmentHire, recordEquipmentHire, toggleEquipmentHireBillable, updateProjectEquipmentHire } from '../../api';
+import {
+  ApiError,
+  deleteProjectEquipmentHire,
+  recordEquipmentHire,
+  toggleEquipmentHireBillable,
+  updateProjectEquipmentHire,
+} from '../../api';
 import { QuickAddContactDialog } from '../../components/QuickAddDialogs';
 
 const UNREACHABLE_MESSAGE =
@@ -155,9 +161,7 @@ export function EquipmentHireSection({
     setEditEquipment(row.equipment);
     setEditSupplierId(row.supplierId ?? '');
     setEditRateBasis(row.rateBasis);
-    setEditStartReading(
-      row.startReadingMilli != null ? formatQuantity(row.startReadingMilli) : '',
-    );
+    setEditStartReading(row.startReadingMilli != null ? formatQuantity(row.startReadingMilli) : '');
     setEditEndReading(row.endReadingMilli != null ? formatQuantity(row.endReadingMilli) : '');
     setEditRate(String(row.ratePaise / 100));
     setEditDuration(String(row.durationMilli / 1000));
@@ -170,7 +174,8 @@ export function EquipmentHireSection({
   async function handleSaveEditHire(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingHire) return;
-    const startIso = editStartDate && editStartDate.isValid() ? editStartDate.format('YYYY-MM-DD') : '';
+    const startIso =
+      editStartDate && editStartDate.isValid() ? editStartDate.format('YYYY-MM-DD') : '';
     const endIso = editEndDate && editEndDate.isValid() ? editEndDate.format('YYYY-MM-DD') : null;
     const hasStart = editStartReading.trim() !== '';
     const hasEnd = editEndReading.trim() !== '';
@@ -187,15 +192,26 @@ export function EquipmentHireSection({
         startReadingMilli < 0 ||
         endReadingMilli <= startReadingMilli
       ) {
-        setEditError('Enter valid start and end readings (end reading must be greater than start reading).');
+        setEditError(
+          'Enter valid start and end readings (end reading must be greater than start reading).',
+        );
         return;
       }
     }
     const derivedDuration = equipmentReadingDurationMilli(startReadingMilli, endReadingMilli);
     const ratePaise = rupeesToPaise(editRate);
     const durationMilli = derivedDuration !== null ? derivedDuration : parseQuantity(editDuration);
-    if (!startIso || !editEquipment.trim() || !Number.isSafeInteger(ratePaise) || ratePaise <= 0 || !Number.isSafeInteger(durationMilli) || durationMilli <= 0) {
-      setEditError('Enter a valid start date, equipment name, positive rate, and positive duration.');
+    if (
+      !startIso ||
+      !editEquipment.trim() ||
+      !Number.isSafeInteger(ratePaise) ||
+      ratePaise <= 0 ||
+      !Number.isSafeInteger(durationMilli) ||
+      durationMilli <= 0
+    ) {
+      setEditError(
+        'Enter a valid start date, equipment name, positive rate, and positive duration.',
+      );
       return;
     }
     setSavingEdit(true);
@@ -357,10 +373,20 @@ export function EquipmentHireSection({
       const startReadingMilli = hasStart ? parseQuantity(row.startReading) : null;
       const endReadingMilli = hasEnd ? parseQuantity(row.endReading) : null;
       if (hasStart || hasEnd) {
-        if (!hasStart || startReadingMilli === null || !Number.isFinite(startReadingMilli) || startReadingMilli < 0) {
+        if (
+          !hasStart ||
+          startReadingMilli === null ||
+          !Number.isFinite(startReadingMilli) ||
+          startReadingMilli < 0
+        ) {
           errs.startReading = 'Valid start';
         }
-        if (!hasEnd || endReadingMilli === null || !Number.isFinite(endReadingMilli) || endReadingMilli < 0) {
+        if (
+          !hasEnd ||
+          endReadingMilli === null ||
+          !Number.isFinite(endReadingMilli) ||
+          endReadingMilli < 0
+        ) {
           errs.endReading = 'Valid end';
         } else if (startReadingMilli !== null && endReadingMilli <= startReadingMilli) {
           errs.endReading = 'End > Start';
@@ -369,7 +395,8 @@ export function EquipmentHireSection({
       const ratePaise = rupeesToPaise(row.rate);
       if (!Number.isFinite(ratePaise) || ratePaise <= 0) errs.rate = 'Rate > 0';
       const derivedDuration = equipmentReadingDurationMilli(startReadingMilli, endReadingMilli);
-      const durationMilli = derivedDuration !== null ? derivedDuration : parseQuantity(row.duration);
+      const durationMilli =
+        derivedDuration !== null ? derivedDuration : parseQuantity(row.duration);
       if (!Number.isFinite(durationMilli) || durationMilli <= 0) errs.duration = 'Duration > 0';
       if (Object.keys(errs).length > 0) nextErrs[index] = errs;
       else {
@@ -449,7 +476,9 @@ export function EquipmentHireSection({
                 onChange={(e) => updateRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Hire site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: { SelectDisplayProps: { 'aria-label': `Hire site row ${rowIndex + 1}` } },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -517,10 +546,10 @@ export function EquipmentHireSection({
           fullWidth
           value={row.rateBasis}
           disabled={savingBatch}
-          onChange={(e) =>
-            updateRow(rowIndex, { rateBasis: e.target.value as EquipmentRateBasis })
-          }
-          slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Basis row ${rowIndex + 1}` } } }}
+          onChange={(e) => updateRow(rowIndex, { rateBasis: e.target.value as EquipmentRateBasis })}
+          slotProps={{
+            select: { SelectDisplayProps: { 'aria-label': `Basis row ${rowIndex + 1}` } },
+          }}
         >
           {(Object.keys(EQUIPMENT_RATE_BASIS_LABELS) as EquipmentRateBasis[]).map((b) => (
             <MenuItem key={b} value={b}>
@@ -673,7 +702,10 @@ export function EquipmentHireSection({
         const derived = equipmentReadingDurationMilli(sVal, eVal);
         const durationMilli = derived !== null ? derived : parseQuantity(row.duration);
         const amt =
-          Number.isFinite(ratePaise) && ratePaise > 0 && Number.isFinite(durationMilli) && durationMilli > 0
+          Number.isFinite(ratePaise) &&
+          ratePaise > 0 &&
+          Number.isFinite(durationMilli) &&
+          durationMilli > 0
             ? equipmentHireAmountPaise(durationMilli, ratePaise)
             : 0;
         return (
@@ -1159,7 +1191,10 @@ export function EquipmentHireSection({
                   {(() => {
                     const rPaise = rupeesToPaise(editRate);
                     const dMilli = parseQuantity(editDuration);
-                    return Number.isFinite(rPaise) && rPaise > 0 && Number.isFinite(dMilli) && dMilli > 0
+                    return Number.isFinite(rPaise) &&
+                      rPaise > 0 &&
+                      Number.isFinite(dMilli) &&
+                      dMilli > 0
                       ? formatPaise(equipmentHireAmountPaise(dMilli, rPaise))
                       : '—';
                   })()}

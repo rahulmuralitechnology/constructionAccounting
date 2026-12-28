@@ -455,7 +455,12 @@ export async function ensureLedgerViaApi(
   api: APIRequestContext,
   companyId: string,
   name: string,
-  payload: { groupId?: string; groupName?: string; nature?: string; requiresProject?: boolean } = {},
+  payload: {
+    groupId?: string;
+    groupName?: string;
+    nature?: string;
+    requiresProject?: boolean;
+  } = {},
 ): Promise<Ledger> {
   const listRes = await api.get(`${DEPLOY_URL}/api/c/${companyId}/ledgers`);
   expect(listRes.ok(), await listRes.text()).toBe(true);
@@ -488,10 +493,7 @@ export async function ensureLedgerViaApi(
 }
 
 /** Expands a collapsed MUI Accordion by its summary heading if not already expanded and waits for its transition. */
-export async function expandAccordion(
-  page: Page,
-  heading: string | RegExp,
-): Promise<void> {
+export async function expandAccordion(page: Page, heading: string | RegExp): Promise<void> {
   const button = page.getByRole('button', { name: heading });
   if ((await button.getAttribute('aria-expanded')) !== 'true') {
     await button.click();

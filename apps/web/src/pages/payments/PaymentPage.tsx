@@ -66,10 +66,7 @@ import {
   deletePayment,
   ApiError,
 } from '../../api';
-import {
-  cashOrBankHelperText,
-  cashOrBankOptionsForMode,
-} from '../../components/defaultLedgers';
+import { cashOrBankHelperText, cashOrBankOptionsForMode } from '../../components/defaultLedgers';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AdjustPaymentAdvanceDialog } from './AdjustPaymentAdvanceDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
@@ -236,7 +233,12 @@ export function PaymentPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   Payment {payment.voucher.number}
                 </Typography>
@@ -252,39 +254,39 @@ export function PaymentPage() {
               <PageHelpLine />
             </Box>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            {hasAdvance &&
-              advanceRemainingPaise > 0 &&
-              can(company.role, 'accounting', 'post') && (
-                <Button
-                  variant="contained"
-                  startIcon={<AssignmentTurnedInIcon />}
-                  onClick={() => setAdjusting(true)}
-                >
-                  Adjust advance
-                </Button>
+              {hasAdvance &&
+                advanceRemainingPaise > 0 &&
+                can(company.role, 'accounting', 'post') && (
+                  <Button
+                    variant="contained"
+                    startIcon={<AssignmentTurnedInIcon />}
+                    onClick={() => setAdjusting(true)}
+                  >
+                    Adjust advance
+                  </Button>
+                )}
+              {can(company.role, 'accounting', 'edit') && (
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={deleting}
+                    onClick={() => void openEditDialog()}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={deleting}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete
+                  </Button>
+                </>
               )}
-            {can(company.role, 'accounting', 'edit') && (
-              <>
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={deleting}
-                  onClick={() => void openEditDialog()}
-                >
-                  Edit
-                </Button>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  startIcon={<DeleteOutlineIcon />}
-                  disabled={deleting}
-                  onClick={() => setConfirmDeleteOpen(true)}
-                >
-                  Delete
-                </Button>
-              </>
-            )}
-          </Stack>
+            </Stack>
           </Stack>
         </Box>
         {warnings.length > 0 && (
@@ -417,8 +419,8 @@ export function PaymentPage() {
                     <TableRow>
                       <TableCell colSpan={4}>
                         <Typography color="text.secondary">
-                          No advance adjusted yet; {formatPaise(advanceRemainingPaise)} is
-                          available to adjust against future bills for {payment.partyName}.
+                          No advance adjusted yet; {formatPaise(advanceRemainingPaise)} is available
+                          to adjust against future bills for {payment.partyName}.
                         </Typography>
                       </TableCell>
                     </TableRow>
@@ -496,7 +498,12 @@ export function PaymentPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
-      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={editing}
+        onClose={() => !savingEdit && setEditing(false)}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>Edit supplier payment</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -588,13 +595,13 @@ export function PaymentPage() {
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={confirmDeleteOpen}
-        onClose={() => !deleting && setConfirmDeleteOpen(false)}
-      >
+      <Dialog open={confirmDeleteOpen} onClose={() => !deleting && setConfirmDeleteOpen(false)}>
         <DialogTitle>Delete supplier payment?</DialogTitle>
         <DialogContent>
-          <DialogContentText>This permanently removes this payment, releases any bill allocations, and deletes its linked accounting voucher (if the period is open and not bank-reconciled).</DialogContentText>
+          <DialogContentText>
+            This permanently removes this payment, releases any bill allocations, and deletes its
+            linked accounting voucher (if the period is open and not bank-reconciled).
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>

@@ -119,7 +119,12 @@ function extractPredicateStrings(expr: unknown): string[] {
 }
 
 function getColumnName(col: unknown): string | null {
-  if (col && typeof col === 'object' && 'name' in col && typeof (col as { name: unknown }).name === 'string') {
+  if (
+    col &&
+    typeof col === 'object' &&
+    'name' in col &&
+    typeof (col as { name: unknown }).name === 'string'
+  ) {
     return (col as { name: string }).name;
   }
   return null;
@@ -211,12 +216,7 @@ function createFakeStore(initialStatus: PeriodEditLockStatus = 'locked') {
 
   const data = new Map<unknown, Record<string, unknown>[]>([
     [invoices, invoiceRows as unknown as Record<string, unknown>[]],
-    [
-      billLines,
-      [
-        { id: BILL_LINE_ID, billId: BILL_ID, billedInvoiceId: PERIOD_INV_ID },
-      ],
-    ],
+    [billLines, [{ id: BILL_LINE_ID, billId: BILL_ID, billedInvoiceId: PERIOD_INV_ID }]],
     [bills, [{ id: BILL_ID, voucherId: V_BILL }]],
     [creditNotes, [{ invoiceId: PERIOD_INV_ID, voucherId: V_CN }]],
     [retentionReleases, [{ invoiceId: PERIOD_INV_ID, voucherId: V_RET }]],
@@ -372,10 +372,15 @@ function createFakeStore(initialStatus: PeriodEditLockStatus = 'locked') {
 }
 
 describe('period bill edit lock guards', () => {
-  it('blocks accountant on locked and unlock_requested period bills, allows unlocked, standard, and owner', async () => {
+  it('[SEC-004] [evidence:unit_test] blocks accountant on locked and unlock_requested period bills, allows unlocked, standard, and owner', async () => {
     const locked = createFakeStore('locked');
     await expect(
-      assertInvoiceNotPeriodLockedInTx(locked.tx, ACCOUNTANT, PERIOD_INV_ID, 'edit this period bill'),
+      assertInvoiceNotPeriodLockedInTx(
+        locked.tx,
+        ACCOUNTANT,
+        PERIOD_INV_ID,
+        'edit this period bill',
+      ),
     ).rejects.toMatchObject({
       status: 403,
       body: { code: 'PERIOD_BILL_LOCKED' },
@@ -391,19 +396,34 @@ describe('period bill edit lock guards', () => {
 
     const requested = createFakeStore('unlock_requested');
     await expect(
-      assertInvoiceNotPeriodLockedInTx(requested.tx, ACCOUNTANT, PERIOD_INV_ID, 'delete this period bill'),
+      assertInvoiceNotPeriodLockedInTx(
+        requested.tx,
+        ACCOUNTANT,
+        PERIOD_INV_ID,
+        'delete this period bill',
+      ),
     ).rejects.toMatchObject({ status: 403, body: { code: 'PERIOD_BILL_LOCKED' } });
 
     const unlocked = createFakeStore('unlocked');
     await expect(
-      assertInvoiceNotPeriodLockedInTx(unlocked.tx, ACCOUNTANT, PERIOD_INV_ID, 'edit this period bill'),
+      assertInvoiceNotPeriodLockedInTx(
+        unlocked.tx,
+        ACCOUNTANT,
+        PERIOD_INV_ID,
+        'edit this period bill',
+      ),
     ).resolves.toBeUndefined();
   });
 
   it('blocks accountant on linked records (billedInvoiceId, bill, receipt, attendance) when locked', async () => {
     const locked = createFakeStore('locked');
     await expect(
-      assertBilledInvoiceNotPeriodLockedInTx(locked.tx, ACCOUNTANT, [PERIOD_INV_ID], 'edit expense'),
+      assertBilledInvoiceNotPeriodLockedInTx(
+        locked.tx,
+        ACCOUNTANT,
+        [PERIOD_INV_ID],
+        'edit expense',
+      ),
     ).rejects.toBeInstanceOf(PeriodBillLockError);
     await expect(
       assertBillNotPeriodLockedInTx(locked.tx, ACCOUNTANT, BILL_ID, 'raise debit note'),
@@ -460,7 +480,12 @@ describe('period bill edit lock guards', () => {
     const unlocked = createFakeStore('unlocked');
     for (const voucherId of linkedVouchers) {
       await expect(
-        assertVoucherNotPeriodLockedInTx(unlocked.tx, ACCOUNTANT, voucherId, 'reverse this voucher'),
+        assertVoucherNotPeriodLockedInTx(
+          unlocked.tx,
+          ACCOUNTANT,
+          voucherId,
+          'reverse this voucher',
+        ),
       ).resolves.toBeUndefined();
     }
   });
@@ -470,10 +495,14 @@ describe('period bill unlock request workflow & RBAC', () => {
   it('validates request reason and blocks owner from submitting a request', async () => {
     const store = createFakeStore('locked');
     await expect(
-      requestPeriodBillUnlockInTx(store.tx, COMPANY_ID, PERIOD_INV_ID, ACCOUNTANT, { reason: 'no' }),
+      requestPeriodBillUnlockInTx(store.tx, COMPANY_ID, PERIOD_INV_ID, ACCOUNTANT, {
+        reason: 'no',
+      }),
     ).rejects.toMatchObject({ status: 400, body: { code: 'VALIDATION_FAILED' } });
     await expect(
-      requestPeriodBillUnlockInTx(store.tx, COMPANY_ID, PERIOD_INV_ID, OWNER, { reason: 'Owner wants edit' }),
+      requestPeriodBillUnlockInTx(store.tx, COMPANY_ID, PERIOD_INV_ID, OWNER, {
+        reason: 'Owner wants edit',
+      }),
     ).rejects.toMatchObject({ status: 409, body: { code: 'CONFLICT' } });
   });
 
@@ -530,7 +559,12 @@ describe('period bill unlock request workflow & RBAC', () => {
 
     // Accountant allowed while unlocked
     await expect(
-      assertInvoiceNotPeriodLockedInTx(store.tx, ACCOUNTANT, PERIOD_INV_ID, 'edit this period bill'),
+      assertInvoiceNotPeriodLockedInTx(
+        store.tx,
+        ACCOUNTANT,
+        PERIOD_INV_ID,
+        'edit this period bill',
+      ),
     ).resolves.toBeUndefined();
 
     // Owner re-locks
@@ -544,7 +578,12 @@ describe('period bill unlock request workflow & RBAC', () => {
 
     // Accountant blocked again
     await expect(
-      assertInvoiceNotPeriodLockedInTx(store.tx, ACCOUNTANT, PERIOD_INV_ID, 'edit this period bill'),
+      assertInvoiceNotPeriodLockedInTx(
+        store.tx,
+        ACCOUNTANT,
+        PERIOD_INV_ID,
+        'edit this period bill',
+      ),
     ).rejects.toMatchObject({ status: 403, body: { code: 'PERIOD_BILL_LOCKED' } });
   });
 

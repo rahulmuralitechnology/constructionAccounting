@@ -141,8 +141,7 @@ export function validateEquipmentHire(
   if (!Number.isInteger(input.ratePaise) || input.ratePaise <= 0 || input.ratePaise > MAX_PAISE) {
     errors.ratePaise = 'Enter a rate greater than zero.';
   }
-  const hasStartReading =
-    input.startReadingMilli !== null && input.startReadingMilli !== undefined;
+  const hasStartReading = input.startReadingMilli !== null && input.startReadingMilli !== undefined;
   const hasEndReading = input.endReadingMilli !== null && input.endReadingMilli !== undefined;
   if (hasStartReading || hasEndReading) {
     if (!hasStartReading) {

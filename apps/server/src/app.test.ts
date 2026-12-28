@@ -11,6 +11,9 @@ describe('GET /health', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.headers['content-security-policy']).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
     expect(response.json()).toMatchObject({
       status: 'ok',
       services: { database: { status: 'healthy' }, storage: { status: 'healthy' } },

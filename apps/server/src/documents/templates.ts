@@ -208,12 +208,10 @@ export function registerDocumentTemplateRoutes(
           loadDocumentTemplateInTx(tx, companyId, documentType),
           loadPrimaryBankDetailsInTx(tx),
         ]);
-        return sampleDocumentPdf(
-          documentType,
-          { ...toCompany(compRow), bankDetails },
-          template,
-          { inflateZlib: inflateSync, deflateZlib: deflateSync },
-        );
+        return sampleDocumentPdf(documentType, { ...toCompany(compRow), bankDetails }, template, {
+          inflateZlib: inflateSync,
+          deflateZlib: deflateSync,
+        });
       });
 
       if (!file) {

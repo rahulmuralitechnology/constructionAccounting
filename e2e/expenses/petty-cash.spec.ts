@@ -194,9 +194,9 @@ test.describe('F4.10 Petty cash', () => {
     await expect(createDialog).toBeVisible();
 
     // Petty cash ledger auto-defaults to the Petty Cash asset ledger.
-    await expect(
-      createDialog.getByRole('combobox', { name: /^Petty cash ledger/ }),
-    ).toHaveValue(pettyCashLedger.name);
+    await expect(createDialog.getByRole('combobox', { name: /^Petty cash ledger/ })).toHaveValue(
+      pettyCashLedger.name,
+    );
 
     await createDialog.getByLabel(/^Fund name/).fill('Head Office Petty Cash');
     const custodianInput = createDialog.getByRole('combobox', { name: /^Custodian/ });
@@ -357,15 +357,18 @@ test.describe('F4.10 Petty cash', () => {
     );
 
     // Confirm cashier role can also validate/post petty cash movements when needed (excess cash check rejects > available).
-    const overSpendRes = await cashierApi.post(`/api/c/${company.id}/petty-cash/${fundId}/vouchers`, {
-      data: {
-        entryDate: today,
-        categoryId: suppliesCategory.id,
-        expenseLedgerId: suppliesExpenseLedger.id,
-        amountPaise: 1_500_000,
-        description: 'Exceeds available cash',
-      } satisfies Partial<PettyCashEntry> & Record<string, unknown>,
-    });
+    const overSpendRes = await cashierApi.post(
+      `/api/c/${company.id}/petty-cash/${fundId}/vouchers`,
+      {
+        data: {
+          entryDate: today,
+          categoryId: suppliesCategory.id,
+          expenseLedgerId: suppliesExpenseLedger.id,
+          amountPaise: 1_500_000,
+          description: 'Exceeds available cash',
+        } satisfies Partial<PettyCashEntry> & Record<string, unknown>,
+      },
+    );
     expect(overSpendRes.status()).toBe(400);
 
     // 5. Ex 6 Step 4: Reconcile physical cash count against ₹11,800.00 expected and post difference.

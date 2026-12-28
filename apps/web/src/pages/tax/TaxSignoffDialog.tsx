@@ -18,10 +18,10 @@ import {
 } from '@ledgerworks/domain';
 import { ApiError, recordTaxSignoff } from '../../api';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
-const toIso = (value: Dayjs | null) =>
-  value && value.isValid() ? value.format('YYYY-MM-DD') : '';
+const toIso = (value: Dayjs | null) => (value && value.isValid() ? value.format('YYYY-MM-DD') : '');
 
 export interface TaxSignoffDialogProps {
   companyId: string;
@@ -109,7 +109,8 @@ export function TaxSignoffDialog({ companyId, onClose, onSignedOff }: TaxSignoff
                   required: true,
                   fullWidth: true,
                   error: Boolean(errors.reviewDate),
-                  helperText: errors.reviewDate ?? 'Date the chartered accountant completed the review.',
+                  helperText:
+                    errors.reviewDate ?? 'Date the chartered accountant completed the review.',
                 },
               }}
             />

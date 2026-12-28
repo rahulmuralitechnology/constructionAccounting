@@ -79,8 +79,12 @@ function formatSignedPaise(paise: number): string {
 }
 
 export function DataMigrationPage() {
-  const { company, years, batches: initialBatches, initialReconciliation } =
-    useLoaderData() as DataMigrationData;
+  const {
+    company,
+    years,
+    batches: initialBatches,
+    initialReconciliation,
+  } = useLoaderData() as DataMigrationData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
 
   const defaultYearId = years.find((y) => y.status === 'open')?.id ?? years[0]?.id ?? '';
@@ -101,7 +105,8 @@ export function DataMigrationPage() {
   const [selectedBatchId, setSelectedBatchId] = useState<string>(initialBatches[0]?.id ?? '');
   const [loadingRec, setLoadingRec] = useState(false);
 
-  const canImport = can(company.role, 'accounting', 'create') && can(company.role, 'accounting', 'post');
+  const canImport =
+    can(company.role, 'accounting', 'create') && can(company.role, 'accounting', 'post');
 
   useEffect(() => {
     setBatches(initialBatches);
@@ -218,7 +223,9 @@ export function DataMigrationPage() {
       );
       triggerBlobDownload(blob, filename);
     } catch (err) {
-      setErrorMessage(err instanceof ApiError ? err.message : 'Unable to export reconciliation report.');
+      setErrorMessage(
+        err instanceof ApiError ? err.message : 'Unable to export reconciliation report.',
+      );
     }
   }
 
@@ -250,7 +257,13 @@ export function DataMigrationPage() {
         <Chip
           size="small"
           label={params.value}
-          color={params.value === 'Error' ? 'error' : params.value === 'Link existing' ? 'default' : 'primary'}
+          color={
+            params.value === 'Error'
+              ? 'error'
+              : params.value === 'Link existing'
+                ? 'default'
+                : 'primary'
+          }
           variant="outlined"
         />
       ),
@@ -351,14 +364,15 @@ export function DataMigrationPage() {
       <Stack spacing={3}>
         <CompanyHeader company={company} title="Data migration" />
         <Typography color="text.secondary">
-          Import legacy ledgers, parties, projects, opening balances, and historical vouchers from Tally XML
-          exports or multi-sheet Excel migration workbooks, then reconcile Trial Balance against source totals.
+          Import legacy ledgers, parties, projects, opening balances, and historical vouchers from
+          Tally XML exports or multi-sheet Excel migration workbooks, then reconcile Trial Balance
+          against source totals.
         </Typography>
 
         {!canImport && (
           <Alert severity="info">
-            You have read-only access to past migration reconciliations. Only Owner and Accountant roles can
-            import opening balances and historical vouchers.
+            You have read-only access to past migration reconciliations. Only Owner and Accountant
+            roles can import opening balances and historical vouchers.
           </Alert>
         )}
 
@@ -380,7 +394,12 @@ export function DataMigrationPage() {
                 ))}
               </Tabs>
 
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }} flexWrap="wrap">
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                alignItems={{ sm: 'center' }}
+                flexWrap="wrap"
+              >
                 <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 220 } }}>
                   <InputLabel id="migration-fy-label">Financial year</InputLabel>
                   <Select
@@ -416,7 +435,9 @@ export function DataMigrationPage() {
                 <Button
                   component="label"
                   variant="contained"
-                  startIcon={validating ? <CircularProgress size={16} color="inherit" /> : <UploadFileIcon />}
+                  startIcon={
+                    validating ? <CircularProgress size={16} color="inherit" /> : <UploadFileIcon />
+                  }
                   disabled={validating || committing || isOfflineReadOnly}
                 >
                   Upload migration file
@@ -439,14 +460,21 @@ export function DataMigrationPage() {
                   {preview.valid ? (
                     <Alert severity="success" icon={<CheckCircleOutlineIcon />}>
                       Validated {preview.fileName} for {preview.financialYearLabel}.{' '}
-                      {preview.summary.newLedgersCount} new ledgers, {preview.summary.newPartiesCount} new parties,{' '}
-                      {preview.summary.newProjectsCount} new projects, {preview.summary.openingRowsCount} opening
-                      rows, and {preview.summary.vouchersCount} historical vouchers are balanced and ready to import.
+                      {preview.summary.newLedgersCount} new ledgers,{' '}
+                      {preview.summary.newPartiesCount} new parties,{' '}
+                      {preview.summary.newProjectsCount} new projects,{' '}
+                      {preview.summary.openingRowsCount} opening rows, and{' '}
+                      {preview.summary.vouchersCount} historical vouchers are balanced and ready to
+                      import.
                     </Alert>
                   ) : (
                     <Alert severity="error">
                       Found {preview.issues.length} issue{preview.issues.length === 1 ? '' : 's'} in{' '}
-                      {preview.fileName}: {preview.issues.slice(0, 3).map((i) => `[${i.rowRef}] ${i.message}`).join(' · ')}
+                      {preview.fileName}:{' '}
+                      {preview.issues
+                        .slice(0, 3)
+                        .map((i) => `[${i.rowRef}] ${i.message}`)
+                        .join(' · ')}
                     </Alert>
                   )}
 
@@ -514,7 +542,13 @@ export function DataMigrationPage() {
                       variant="contained"
                       color="primary"
                       size="large"
-                      startIcon={committing ? <CircularProgress size={16} color="inherit" /> : <PublishIcon />}
+                      startIcon={
+                        committing ? (
+                          <CircularProgress size={16} color="inherit" />
+                        ) : (
+                          <PublishIcon />
+                        )
+                      }
                       disabled={!preview.valid || committing || isOfflineReadOnly}
                       onClick={() => void handleCommit()}
                     >
@@ -554,7 +588,8 @@ export function DataMigrationPage() {
                     >
                       {batches.map((b) => (
                         <MenuItem key={b.id} value={b.id}>
-                          {b.sourceFileName} · {b.financialYearLabel} ({b.reconciled ? 'Reconciled' : 'Variance'})
+                          {b.sourceFileName} · {b.financialYearLabel} (
+                          {b.reconciled ? 'Reconciled' : 'Variance'})
                         </MenuItem>
                       ))}
                     </Select>
@@ -634,7 +669,10 @@ export function DataMigrationPage() {
                         <Typography variant="overline" color="text.secondary">
                           Total variance
                         </Typography>
-                        <Typography variant="h6" color={reconciliation.reconciled ? 'success.main' : 'error.main'}>
+                        <Typography
+                          variant="h6"
+                          color={reconciliation.reconciled ? 'success.main' : 'error.main'}
+                        >
                           {formatPaise(reconciliation.totalVariancePaise)}
                         </Typography>
                       </CardContent>
@@ -655,8 +693,9 @@ export function DataMigrationPage() {
               </Stack>
             ) : (
               <Alert severity="info">
-                No migration batches committed yet for {company.legalName}. Upload a Tally XML export or Excel
-                migration workbook above to import masters, opening balances, and historical vouchers.
+                No migration batches committed yet for {company.legalName}. Upload a Tally XML
+                export or Excel migration workbook above to import masters, opening balances, and
+                historical vouchers.
               </Alert>
             )}
           </Stack>

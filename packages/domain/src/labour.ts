@@ -223,7 +223,8 @@ export function validateLabourBillRequest(
   } else {
     const billable = new Set(billableAttendance(records, request.contractorId).map((r) => r.id));
     if (request.attendanceIds.some((id) => !billable.has(id))) {
-      errors.attendanceIds = 'Some selected attendance is already billed or for another contractor.';
+      errors.attendanceIds =
+        'Some selected attendance is already billed or for another contractor.';
     }
   }
   return errors;

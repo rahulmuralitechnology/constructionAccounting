@@ -151,7 +151,11 @@ export async function seedGuideFixtures(
   tag: string,
   opts: { companyName?: string } = {},
 ): Promise<GuideCompanyFixtures> {
-  const cleanTag = tag.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'guide';
+  const cleanTag =
+    tag
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(0, 12) || 'guide';
   const owner = createGuideUser(`${cleanTag}.owner`, 'Rajesh Kulkarni', { owner: true });
   const accountant = createGuideUser(`${cleanTag}.acct`, 'Priya Deshmukh');
 

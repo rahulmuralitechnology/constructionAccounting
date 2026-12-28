@@ -295,7 +295,9 @@ export async function updateTdsSectionInTx(
   const [duplicate] = await tx
     .select({ id: tdsSections.id })
     .from(tdsSections)
-    .where(and(sql`upper(${tdsSections.section}) = ${merged.section}`, ne(tdsSections.id, current.id)));
+    .where(
+      and(sql`upper(${tdsSections.section}) = ${merged.section}`, ne(tdsSections.id, current.id)),
+    );
   if (duplicate) {
     throw conflict('section', `A TDS section with code ${merged.section} already exists.`);
   }
@@ -613,7 +615,13 @@ export function registerTdsRoutes(app: FastifyInstance, options: TdsRouteOptions
     const companyId = request.company!.id;
     try {
       return await withCompany(db, companyId, (tx) =>
-        updateTdsSectionInTx(tx, companyId, params.data.sectionId, request.auth!.user, request.body),
+        updateTdsSectionInTx(
+          tx,
+          companyId,
+          params.data.sectionId,
+          request.auth!.user,
+          request.body,
+        ),
       );
     } catch (error) {
       return fail(reply, error);

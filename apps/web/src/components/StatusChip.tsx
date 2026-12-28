@@ -50,10 +50,7 @@ export function DocumentStatusChip({
   const isConfirmed = status === 'posted';
   const resolvedLabel = displayStatusLabel(status, label);
   const resolvedColor =
-    color ??
-    (isConfirmed || status === 'settled' || status === 'paid'
-      ? 'success'
-      : 'default');
+    color ?? (isConfirmed || status === 'settled' || status === 'paid' ? 'success' : 'default');
   const resolvedVariant = variant ?? (isConfirmed ? 'filled' : 'outlined');
 
   const chip = (

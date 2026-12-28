@@ -61,10 +61,10 @@ export interface TaxCodesData {
   taxSignoff?: TaxSignoffState | null;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
-const toIso = (value: Dayjs | null) =>
-  value && value.isValid() ? value.format('YYYY-MM-DD') : '';
+const toIso = (value: Dayjs | null) => (value && value.isValid() ? value.format('YYYY-MM-DD') : '');
 
 const percentFromBpInput = (bp: number | null | undefined) =>
   bp === null || bp === undefined ? '' : String(bp / 100);
@@ -208,9 +208,7 @@ export function TaxCodesPage() {
     setActionError(null);
     try {
       const updated = await updateTaxCode(company.id, taxCode.id, { active: !taxCode.active });
-      setNotice(
-        `${taxCodeLabel(updated)} ${updated.active ? 'reactivated' : 'deactivated'}.`,
-      );
+      setNotice(`${taxCodeLabel(updated)} ${updated.active ? 'reactivated' : 'deactivated'}.`);
       await revalidator.revalidate();
     } catch (failure) {
       setActionError(failure instanceof ApiError ? failure.message : UNREACHABLE);
@@ -245,8 +243,8 @@ export function TaxCodesPage() {
                 No tax codes configured yet
               </Typography>
               <Typography color="text.secondary">
-                Create tax codes with effective-dated rates and assign defaults to items, ledgers, or
-                parties so documents automatically apply the right rate for their date.
+                Create tax codes with effective-dated rates and assign defaults to items, ledgers,
+                or parties so documents automatically apply the right rate for their date.
               </Typography>
             </Stack>
           </Paper>
@@ -267,7 +265,12 @@ export function TaxCodesPage() {
             </Paper>
 
             {selected && (
-              <Paper variant="outlined" component="section" aria-labelledby="selected-tax-code" sx={{ p: 3 }}>
+              <Paper
+                variant="outlined"
+                component="section"
+                aria-labelledby="selected-tax-code"
+                sx={{ p: 3 }}
+              >
                 <Stack spacing={2.5}>
                   <Stack
                     direction={{ xs: 'column', sm: 'row' }}
@@ -275,7 +278,11 @@ export function TaxCodesPage() {
                     sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
                   >
                     <Stack spacing={0.5}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                      >
                         <Typography id="selected-tax-code" variant="h6" component="h2">
                           {taxCodeLabel(selected)}
                         </Typography>
@@ -347,7 +354,10 @@ export function TaxCodesPage() {
                             return (
                               <TableRow key={rate.id} selected={rate.id === activeEffectiveId}>
                                 <TableCell>{formatIsoDate(rate.effectiveFrom)}</TableCell>
-                                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                                <TableCell
+                                  align="right"
+                                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                                >
                                   {formatTaxRateBp(rate.rateBp)}
                                 </TableCell>
                                 <TableCell>

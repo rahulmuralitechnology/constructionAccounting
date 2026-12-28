@@ -201,7 +201,8 @@ export function toPettyCashFundSummary(fund: PettyCashFund): PettyCashFundSummar
     totalAdjustmentsPaise: fund.totalAdjustmentsPaise,
     expectedBalancePaise: fund.expectedBalancePaise,
     dueToHolderPaise:
-      fund.dueToHolderPaise ?? (fund.expectedBalancePaise < 0 ? Math.abs(fund.expectedBalancePaise) : 0),
+      fund.dueToHolderPaise ??
+      (fund.expectedBalancePaise < 0 ? Math.abs(fund.expectedBalancePaise) : 0),
     imprestTopUpNeededPaise: fund.imprestTopUpNeededPaise,
     lastReconciledDate: fund.lastReconciledDate,
     lastCountedPaise: fund.lastCountedPaise,
@@ -293,7 +294,7 @@ export const formatPettyCashReplenishmentNumber = (sequence: number): string =>
 export function nextPettyCashReplenishmentNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PC-TOP-(\d+)$/.exec(number);
+    const match = number.match(/^PC-TOP-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashReplenishmentNumber(highest + 1);
@@ -305,7 +306,7 @@ export const formatPettyCashVoucherNumber = (sequence: number): string =>
 export function nextPettyCashVoucherNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PCV-(\d+)$/.exec(number);
+    const match = number.match(/^PCV-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashVoucherNumber(highest + 1);
@@ -317,7 +318,7 @@ export const formatPettyCashReconciliationNumber = (sequence: number): string =>
 export function nextPettyCashReconciliationNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PCR-(\d+)$/.exec(number);
+    const match = number.match(/^PCR-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashReconciliationNumber(highest + 1);
@@ -329,7 +330,7 @@ export const formatPettyCashReturnNumber = (sequence: number): string =>
 export function nextPettyCashReturnNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PC-RET-(\d+)$/.exec(number);
+    const match = number.match(/^PC-RET-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashReturnNumber(highest + 1);
@@ -351,7 +352,7 @@ export function nextPettyCashHandoverNumbers(existing: readonly string[]): {
 } {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PC-XFR-(\d+)(?:-(?:OUT|IN))?$/.exec(number);
+    const match = number.match(/^PC-XFR-(\d+)(?:-(?:OUT|IN))?$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashHandoverNumbers(highest + 1);
@@ -1114,8 +1115,7 @@ export function pettyCashVoucherNarration(input: {
   if (input.narration?.trim()) return input.narration.trim();
   const payee = input.payeeName?.trim() ? ` to ${input.payeeName.trim()}` : '';
   const kindLabel =
-    input.categoryName?.trim() ||
-    (input.spendKind === 'self_ta' ? 'Self TA' : 'Petty cash');
+    input.categoryName?.trim() || (input.spendKind === 'self_ta' ? 'Self TA' : 'Petty cash');
   return `Petty cash voucher ${input.entryNumber} (${input.fundName})${payee} — ${kindLabel}: ${input.description}`;
 }
 
@@ -1164,9 +1164,7 @@ export function defaultTravelExpenseLedger<
   T extends Pick<Ledger, 'id' | 'name' | 'nature'> & { isSummary?: boolean },
 >(ledgers: readonly T[]): T | null {
   const expenseLedgers = ledgers.filter((l) => l.nature === 'expense' && !l.isSummary);
-  return (
-    expenseLedgers.find((l) => /travel|ta\s*\/\s*da|\bta\b|conveyance/i.test(l.name)) ?? null
-  );
+  return expenseLedgers.find((l) => /travel|ta\s*\/\s*da|\bta\b|conveyance/i.test(l.name)) ?? null;
 }
 
 export const PETTY_CASH_FUND_AUDIT_FIELDS = {

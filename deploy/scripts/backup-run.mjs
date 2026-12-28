@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import {
-  composeExec,
-  loadDeployEnv,
-  recordBackupRun,
-  resolveComposeFiles,
-} from './backup-lib.mjs';
+import { composeExec, loadDeployEnv, recordBackupRun, resolveComposeFiles } from './backup-lib.mjs';
 
 const { values } = parseArgs({
   options: {

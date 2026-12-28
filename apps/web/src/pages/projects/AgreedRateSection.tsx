@@ -640,8 +640,7 @@ function AgreedRateBillingDialog({
       selectedEntries,
       {
         ...payload,
-        incomeLedgerId:
-          payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : null),
+        incomeLedgerId: payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : null),
       },
       { id: project.id, clientId: project.clientId },
       { interState },
@@ -689,8 +688,8 @@ function AgreedRateBillingDialog({
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Billable work entries are billed at their contract schedule rates (quantity ×
-              rate). Selected work entries are locked to the resulting invoice.
+              Billable work entries are billed at their contract schedule rates (quantity × rate).
+              Selected work entries are locked to the resulting invoice.
             </Typography>
 
             {incomeLedgers.length === 0 && (

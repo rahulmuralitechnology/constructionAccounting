@@ -92,7 +92,13 @@ test.describe('F5.01 — Project and site records', () => {
 
     const createParty = async (code: string, name: string, type: string) => {
       const response = await accountantApi.post(`/api/c/${company.id}/parties`, {
-        data: { ...EMPTY_PARTY, code, name, type, paymentTermsDays: type === 'supplier' ? 30 : null },
+        data: {
+          ...EMPTY_PARTY,
+          code,
+          name,
+          type,
+          paymentTermsDays: type === 'supplier' ? 30 : null,
+        },
       });
       expect(response.status()).toBe(201);
       return (await response.json()) as Party;
@@ -145,9 +151,7 @@ test.describe('F5.01 — Project and site records', () => {
     await dialog.getByLabel('Contract value (₹)').fill('12500000');
     await fillDate(dialog, appPage, /^Start date/, '2026-04-01');
     await fillDate(dialog, appPage, /^End date/, '2027-03-31');
-    await dialog
-      .getByLabel('Notes')
-      .fill('Elevated viaduct and two stations under EPC contract.');
+    await dialog.getByLabel('Notes').fill('Elevated viaduct and two stations under EPC contract.');
 
     // Enter budgets across all 6 canonical Phase 5 cost categories.
     await dialog.getByLabel('Labour budget (₹)').fill('2200000');
@@ -377,8 +381,7 @@ test.describe('F5.01 — Project and site records', () => {
 
     await expect(
       appPage.getByRole('alert').filter({
-        hasText:
-          /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
+        hasText: /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
       }),
     ).toBeVisible();
     await expect(
@@ -407,18 +410,12 @@ test.describe('F5.01 — Project and site records', () => {
     await chooseFrom(appPage, appPage, 'Expense ledger', officeExpenseLedger.name);
     await appPage.getByLabel('Description').fill('Site office generator diesel & power');
     await appPage.getByLabel('Amount (₹)').fill('8500');
-    await selectOption(
-      appPage,
-      appPage,
-      'Project',
-      /Pune Metro Line 3 Package 4 \(Closed\)/,
-    );
+    await selectOption(appPage, appPage, 'Project', /Pune Metro Line 3 Package 4 \(Closed\)/);
     await appPage.getByRole('button', { name: 'Save expense' }).click();
 
     await expect(
       appPage.getByRole('alert').filter({
-        hasText:
-          /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
+        hasText: /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
       }),
     ).toBeVisible();
 
@@ -430,8 +427,7 @@ test.describe('F5.01 — Project and site records', () => {
     await appPage.getByRole('button', { name: 'Confirm (Post to accounts)' }).click();
     await expect(
       appPage.getByRole('alert').filter({
-        hasText:
-          /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
+        hasText: /Project .*Pune Metro Line 3 Package 4 is closed and cannot accept new costs\./,
       }),
     ).toBeVisible();
     await expect(appPage.getByLabel('Bill status')).toHaveText('Draft');

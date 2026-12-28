@@ -11,7 +11,7 @@ import {
   type Project,
 } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
-import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
+import { createCompanyViaApi, grantCompany } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { launchDesktop, newProfileDir } from '../support/desktop';
 import { openCompanySection, openHome, signInUi, signOutUi } from '../support/ui';

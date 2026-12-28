@@ -354,7 +354,7 @@ export function formatMilliQuantity(milli: number): string {
 export function parseMilliQuantity(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return 0;
-  const match = /^(\d+)(?:\.(\d{1,3}))?$/.exec(trimmed);
+  const match = trimmed.match(/^(\d+)(?:\.(\d{1,3}))?$/);
   if (!match) return null;
   const whole = Number(match[1]);
   const frac = match[2] ? Number(match[2].padEnd(3, '0')) : 0;

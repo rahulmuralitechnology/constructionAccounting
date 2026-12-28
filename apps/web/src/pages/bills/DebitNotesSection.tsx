@@ -166,8 +166,8 @@ export function DebitNotesSection({
             <Stack spacing={2}>
               {deleteError && <Alert severity="error">{deleteError}</Alert>}
               <DialogContentText>
-                Permanently delete this debit note and its posted voucher? The bill balance will
-                be restored.
+                Permanently delete this debit note and its posted voucher? The bill balance will be
+                restored.
               </DialogContentText>
             </Stack>
           </DialogContent>

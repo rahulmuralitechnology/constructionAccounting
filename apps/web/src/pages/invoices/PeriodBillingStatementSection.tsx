@@ -79,7 +79,10 @@ export function PeriodBillingStatementSection({
       code: company?.code ?? '',
       legalName: company?.legalName ?? '',
     });
-    triggerBlobDownload(new Blob([file.bytes as BlobPart], { type: file.contentType }), file.filename);
+    triggerBlobDownload(
+      new Blob([file.bytes as BlobPart], { type: file.contentType }),
+      file.filename,
+    );
   }
 
   async function handleDownloadChronologicalPdf() {
@@ -93,7 +96,11 @@ export function PeriodBillingStatementSection({
       setPdfNotice(`Exported ${filename}.`);
       await onShared?.();
     } catch (err) {
-      setPdfError(err instanceof ApiError ? err.message : 'Could not export Chronological Running Balance PDF.');
+      setPdfError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not export Chronological Running Balance PDF.',
+      );
     } finally {
       setExportingPdf(false);
     }
@@ -317,8 +324,8 @@ export function PeriodBillingStatementSection({
               {formatPaise(pb.amountNotBilledPaise)}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {pb.deferredItems.length}{' '}
-              {pb.deferredItems.length === 1 ? 'entry' : 'entries'} moved to next month
+              {pb.deferredItems.length} {pb.deferredItems.length === 1 ? 'entry' : 'entries'} moved
+              to next month
             </Typography>
           </Grid>
         </Grid>
@@ -448,19 +455,31 @@ export function PeriodBillingStatementSection({
                   </TableCell>
                   <TableCell
                     align="right"
-                    sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                    sx={{
+                      fontVariantNumeric: 'tabular-nums',
+                      fontWeight: 700,
+                      color: 'text.primary',
+                    }}
                   >
                     {formatPaise(colTotals.totalDebitPaise)}
                   </TableCell>
                   <TableCell
                     align="right"
-                    sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                    sx={{
+                      fontVariantNumeric: 'tabular-nums',
+                      fontWeight: 700,
+                      color: 'text.primary',
+                    }}
                   >
                     {formatPaise(colTotals.totalCreditPaise)}
                   </TableCell>
                   <TableCell
                     align="right"
-                    sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                    sx={{
+                      fontVariantNumeric: 'tabular-nums',
+                      fontWeight: 700,
+                      color: 'text.primary',
+                    }}
                   >
                     {formatPaise(colTotals.closingBalancePaise)}
                   </TableCell>
@@ -469,15 +488,26 @@ export function PeriodBillingStatementSection({
                   <TableCell colSpan={7} align="right">
                     Total this month bill
                   </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                  <TableCell
+                    align="right"
+                    sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                  >
                     {formatPaise(pb.baseBilledPaise)}
                   </TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell colSpan={7} align="right">
-                    + {formatPeriodProfitLabel(pb.profitMode, pb.totalProfitType, pb.effectiveProfitRateBp)}
+                    +{' '}
+                    {formatPeriodProfitLabel(
+                      pb.profitMode,
+                      pb.totalProfitType,
+                      pb.effectiveProfitRateBp,
+                    )}
                   </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                  <TableCell
+                    align="right"
+                    sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                  >
                     {formatPaise(pb.profitPaise)}
                   </TableCell>
                 </TableRow>
@@ -486,17 +516,28 @@ export function PeriodBillingStatementSection({
                   <TableCell colSpan={7} align="right">
                     ± Opening balance (prev closing)
                   </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                  <TableCell
+                    align="right"
+                    sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                  >
                     {formatPaise(pb.openingBalancePaise)}
                   </TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell colSpan={7} align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                  <TableCell
+                    colSpan={7}
+                    align="right"
+                    sx={{ fontWeight: 700, color: 'text.primary' }}
+                  >
                     = Total amount (Total this month bill + Profit ± Opening balance)
                   </TableCell>
                   <TableCell
                     align="right"
-                    sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}
+                    sx={{
+                      fontVariantNumeric: 'tabular-nums',
+                      fontWeight: 700,
+                      color: 'text.primary',
+                    }}
                   >
                     {formatPaise(pb.totalAmountWithOpeningPaise)}
                   </TableCell>
@@ -505,8 +546,13 @@ export function PeriodBillingStatementSection({
                   <TableCell colSpan={7} align="right">
                     − Received amount
                   </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
-                    {pb.advanceAdjustedPaise > 0 ? `-${formatPaise(pb.advanceAdjustedPaise)}` : formatPaise(0)}
+                  <TableCell
+                    align="right"
+                    sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                  >
+                    {pb.advanceAdjustedPaise > 0
+                      ? `-${formatPaise(pb.advanceAdjustedPaise)}`
+                      : formatPaise(0)}
                   </TableCell>
                 </TableRow>
                 {colTotals.creditNotesPaise > 0 && (
@@ -514,14 +560,22 @@ export function PeriodBillingStatementSection({
                     <TableCell colSpan={7} align="right">
                       − Credit notes
                     </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}>
+                    <TableCell
+                      align="right"
+                      sx={{ fontVariantNumeric: 'tabular-nums', color: 'text.primary' }}
+                    >
                       {`-${formatPaise(colTotals.creditNotesPaise)}`}
                     </TableCell>
                   </TableRow>
                 )}
                 <TableRow>
-                  <TableCell colSpan={7} align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                    = Closing balance / Next month opening balance ({closingBalanceLabel(colTotals.closingBalancePaise)})
+                  <TableCell
+                    colSpan={7}
+                    align="right"
+                    sx={{ fontWeight: 700, color: 'text.primary' }}
+                  >
+                    = Closing balance / Next month opening balance (
+                    {closingBalanceLabel(colTotals.closingBalancePaise)})
                   </TableCell>
                   <TableCell
                     align="right"
@@ -595,7 +649,10 @@ export function PeriodBillingStatementSection({
                         {formatPaise(item.profitPaise)}
                       </TableCell>
                     )}
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                    <TableCell
+                      align="right"
+                      sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+                    >
                       {formatPaise(item.billedAmountPaise)}
                     </TableCell>
                   </TableRow>
@@ -606,7 +663,10 @@ export function PeriodBillingStatementSection({
                   <TableCell colSpan={pb.profitMode === 'per_entry' ? 8 : 6} align="right">
                     Invoice subtotal
                   </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                  <TableCell
+                    align="right"
+                    sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+                  >
                     {formatPaise(pb.amountBilledPreTaxPaise)}
                   </TableCell>
                 </TableRow>
@@ -653,12 +713,20 @@ export function PeriodBillingStatementSection({
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={6} align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                  <TableCell
+                    colSpan={6}
+                    align="right"
+                    sx={{ fontWeight: 600, color: 'text.primary' }}
+                  >
                     Total amount not billed (carried forward)
                   </TableCell>
                   <TableCell
                     align="right"
-                    sx={{ fontWeight: 600, color: 'warning.main', fontVariantNumeric: 'tabular-nums' }}
+                    sx={{
+                      fontWeight: 600,
+                      color: 'warning.main',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
                   >
                     {formatPaise(pb.amountNotBilledPaise)}
                   </TableCell>
@@ -704,10 +772,15 @@ export function PeriodBillingStatementSection({
                         size="small"
                         variant="outlined"
                         color={pay.allocatedAtPosting ? 'success' : 'info'}
-                        label={pay.allocatedAtPosting ? 'Allocated on post' : 'Will allocate on post'}
+                        label={
+                          pay.allocatedAtPosting ? 'Allocated on post' : 'Will allocate on post'
+                        }
                       />
                     </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                    <TableCell
+                      align="right"
+                      sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+                    >
                       {formatPaise(pay.appliedPaise)}
                     </TableCell>
                   </TableRow>

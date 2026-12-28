@@ -269,11 +269,7 @@ function toValidIsoDate(year: number, month: number, day: number): IsoDate | nul
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
   if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const dt = new Date(Date.UTC(year, month - 1, day));
-  if (
-    dt.getUTCFullYear() !== year ||
-    dt.getUTCMonth() !== month - 1 ||
-    dt.getUTCDate() !== day
-  ) {
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) {
     return null;
   }
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
@@ -289,13 +285,13 @@ export function parseStatementDate(raw: string): IsoDate | null {
   if (!cleaned) return null;
 
   // YYYY-MM-DD or YYYY/MM/DD (optionally followed by timestamp)
-  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/.exec(cleaned);
+  const isoMatch = cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
   if (isoMatch) {
     return toValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
   }
 
   // DD/MM/YYYY or DD-MM-YYYY or DD/MM/YY
-  const dmyMatch = /^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s.*)?$/.exec(cleaned);
+  const dmyMatch = cleaned.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s.*)?$/);
   if (dmyMatch) {
     const rawYear = Number(dmyMatch[3]);
     const year = dmyMatch[3]!.length === 2 ? expandTwoDigitYear(rawYear) : rawYear;
@@ -303,7 +299,7 @@ export function parseStatementDate(raw: string): IsoDate | null {
   }
 
   // DD MMM YYYY or DD-MMM-YYYY or DD/MMM/YY
-  const monthNameMatch = /^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{2,4})$/.exec(cleaned);
+  const monthNameMatch = cleaned.match(/^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{2,4})$/);
   if (monthNameMatch) {
     const month = MONTH_INDEX[monthNameMatch[2]!.toLowerCase()];
     if (!month) return null;
@@ -330,7 +326,7 @@ export function parseStatementAmountPaise(
     sign = -1;
     text = text.slice(1, -1).trim();
   }
-  const drCrSuffix = /\s+(dr|cr)\.?$/i.exec(text);
+  const drCrSuffix = text.match(/\s+(dr|cr)\.?$/i);
   if (drCrSuffix) {
     if (drCrSuffix[1]!.toLowerCase() === 'dr') sign = -1;
     text = text.slice(0, drCrSuffix.index).trim();
@@ -401,8 +397,7 @@ export function parseBankStatement(input: ParseBankStatementInput): ParsedBankSt
     const rawDate = row[detected.dateIdx] ?? '';
     const description =
       detected.descriptionIdx !== -1 ? (row[detected.descriptionIdx] ?? '').trim() : '';
-    const reference =
-      detected.referenceIdx !== -1 ? (row[detected.referenceIdx] ?? '').trim() : '';
+    const reference = detected.referenceIdx !== -1 ? (row[detected.referenceIdx] ?? '').trim() : '';
 
     let debitPaise = 0;
     let creditPaise = 0;
@@ -612,7 +607,10 @@ function daysBetween(a: IsoDate, b: IsoDate): number {
 }
 
 function alphaNumKey(value: string): string {
-  return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
 }
 
 function extractTrailingDigits(value: string): string {
@@ -632,9 +630,7 @@ function evaluateReferenceMatch(
   book: ReconciliationBookLine,
 ): { score: number; reason: string | null; strong: boolean } {
   const stmtRef = normalizeChequeNumber(stmt.reference);
-  const bookRefs = [book.reference, book.bankReference]
-    .map(normalizeChequeNumber)
-    .filter(Boolean);
+  const bookRefs = [book.reference, book.bankReference].map(normalizeChequeNumber).filter(Boolean);
 
   if (stmtRef && bookRefs.some((ref) => ref === stmtRef)) {
     return { score: 60, reason: `Exact reference match (${stmtRef})`, strong: true };
@@ -656,18 +652,28 @@ function evaluateReferenceMatch(
   const stmtTextAlpha = alphaNumKey(stmtText);
   for (const ref of bookRefs) {
     const refAlpha = alphaNumKey(ref);
-    if (ref.length >= 4 && (stmtText.includes(ref) || (refAlpha.length >= 4 && stmtTextAlpha.includes(refAlpha)))) {
+    if (
+      ref.length >= 4 &&
+      (stmtText.includes(ref) || (refAlpha.length >= 4 && stmtTextAlpha.includes(refAlpha)))
+    ) {
       return { score: 45, reason: `Reference ${ref} found in statement text`, strong: true };
     }
     const refDigits = extractTrailingDigits(ref);
     if (refDigits && stmtText.includes(refDigits)) {
-      return { score: 42, reason: `Reference digits ${refDigits} found in statement text`, strong: true };
+      return {
+        score: 42,
+        reason: `Reference digits ${refDigits} found in statement text`,
+        strong: true,
+      };
     }
   }
 
   if (stmtRef.length >= 4) {
     const bookText = `${book.reference} ${book.bankReference} ${book.narration}`.toUpperCase();
-    if (bookText.includes(stmtRef) || (stmtAlpha.length >= 4 && alphaNumKey(bookText).includes(stmtAlpha))) {
+    if (
+      bookText.includes(stmtRef) ||
+      (stmtAlpha.length >= 4 && alphaNumKey(bookText).includes(stmtAlpha))
+    ) {
       return { score: 40, reason: `Statement reference ${stmtRef} found in voucher`, strong: true };
     }
   }
@@ -691,7 +697,9 @@ export function suggestBankMatches(
   const targetAmount = isWithdrawal ? statementLine.debitPaise : statementLine.creditPaise;
   if (targetAmount <= 0) return [];
 
-  const stmtWords = new Set(tokenizeWords(`${statementLine.description} ${statementLine.reference}`));
+  const stmtWords = new Set(
+    tokenizeWords(`${statementLine.description} ${statementLine.reference}`),
+  );
   const suggestions: Array<{ suggestion: BankMatchSuggestion; dateDiff: number }> = [];
 
   for (const book of bookLines) {
@@ -873,10 +881,7 @@ export interface AdjustStatementLineRequest {
 export function buildBankReconciliationReport(params: {
   bookBalancePaise: number;
   statementClosingBalancePaise: number | null;
-  statementLines: readonly Pick<
-    BankStatementLineView,
-    'status' | 'debitPaise' | 'creditPaise'
-  >[];
+  statementLines: readonly Pick<BankStatementLineView, 'status' | 'debitPaise' | 'creditPaise'>[];
   unreconciledBookLines: readonly Pick<ReconciliationBookLine, 'debitPaise' | 'creditPaise'>[];
 }): BankReconciliationReport {
   let totalStatementWithdrawalsPaise = 0;

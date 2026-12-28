@@ -1306,16 +1306,22 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
         // For posted edits, temporarily ignore this netting's own amount when checking open balances
         // by deleting it after locking or adjusting? Simpler: check inside savepoint if posted.
         const wasPosted = current.status === 'posted';
-        let savedVoucherId = current.voucherId;
+        const savedVoucherId = current.voucherId;
         if (wasPosted && savedVoucherId) {
-          await tx.update(partyNettings).set({ amountPaise: 0 }).where(eq(partyNettings.id, current.id));
+          await tx
+            .update(partyNettings)
+            .set({ amountPaise: 0 })
+            .where(eq(partyNettings.id, current.id));
         }
         let validated: Awaited<ReturnType<typeof validateAndResolve>>;
         try {
           validated = await validateAndResolve(tx, input);
         } catch (err) {
           if (wasPosted && savedVoucherId) {
-            await tx.update(partyNettings).set({ amountPaise: current.amountPaise }).where(eq(partyNettings.id, current.id));
+            await tx
+              .update(partyNettings)
+              .set({ amountPaise: current.amountPaise })
+              .where(eq(partyNettings.id, current.id));
           }
           throw err;
         }
@@ -1355,10 +1361,7 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
           .where(eq(partyNettings.id, current.id));
 
         if (wasPosted && savedVoucherId) {
-          const [voucher] = await tx
-            .select()
-            .from(vouchers)
-            .where(eq(vouchers.id, savedVoucherId));
+          const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, savedVoucherId));
           if (voucher) {
             await validatePeriodAndYearForPosting(
               tx,
@@ -1378,7 +1381,9 @@ export function registerNettingRoutes(app: FastifyInstance, options: NettingRout
             const voucherNarration = input.narration
               ? `Netting ${current.nettingNumber} (${payable.label} against ${receivable.label}): ${input.narration}`
               : `Netting ${current.nettingNumber}: ${payable.label} settled against ${receivable.label}`;
-            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx.execute(
+              sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+            );
             await tx
               .update(vouchers)
               .set({

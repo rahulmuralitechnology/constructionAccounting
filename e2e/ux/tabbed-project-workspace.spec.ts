@@ -1,10 +1,5 @@
 import type { APIRequestContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
-import {
-  EMPTY_PARTY,
-  todayInIndia,
-  type Company,
-  type Party,
-} from '@ledgerworks/domain';
+import { EMPTY_PARTY, todayInIndia, type Company, type Party } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
@@ -167,7 +162,9 @@ test.describe('F9.05 Tabbed Project workspace', () => {
     await matSection.getByLabel('Receipt rate row 1').fill('400');
     await matSection.getByLabel('GRN reference row 1').fill('GRN-F905');
     await matSection.getByRole('button', { name: 'Save receipts' }).click();
-    await expect(matSection.getByRole('grid', { name: 'Site stock' })).toContainText('OPC Cement 53');
+    await expect(matSection.getByRole('grid', { name: 'Site stock' })).toContainText(
+      'OPC Cement 53',
+    );
 
     await matSection.getByRole('tab', { name: 'Issue to site' }).click();
     await matSection.getByRole('combobox', { name: 'Issue material row 1' }).click();

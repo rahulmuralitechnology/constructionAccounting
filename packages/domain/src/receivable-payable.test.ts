@@ -11,7 +11,9 @@ import {
   isWithinDateRange,
 } from './receivable-payable';
 
-const makeParty = (overrides: Partial<Party> & Pick<Party, 'id' | 'code' | 'name' | 'type'>): Party => ({
+const makeParty = (
+  overrides: Partial<Party> & Pick<Party, 'id' | 'code' | 'name' | 'type'>,
+): Party => ({
   ...EMPTY_PARTY,
   active: true,
   createdAt: '2026-04-01T00:00:00Z',
@@ -44,7 +46,8 @@ const makeInvoice = (
 });
 
 const makeBill = (
-  overrides: Partial<PayableBill> & Pick<PayableBill, 'billId' | 'partyId' | 'partyName' | 'partyType'>,
+  overrides: Partial<PayableBill> &
+    Pick<PayableBill, 'billId' | 'partyId' | 'partyName' | 'partyType'>,
 ): PayableBill => ({
   supplierInvoiceNumber: 'BILL-001',
   invoiceDate: '2026-10-01',
@@ -353,7 +356,9 @@ describe('buildReceivablePayableSummary', () => {
       asOf,
     });
 
-    expect(filterClientReceivables(summary.receivables.clients, { mode: 'with_balance' })).toHaveLength(1);
+    expect(
+      filterClientReceivables(summary.receivables.clients, { mode: 'with_balance' }),
+    ).toHaveLength(1);
     expect(filterClientReceivables(summary.receivables.clients, { mode: 'all' })).toHaveLength(2);
     expect(
       filterClientReceivables(summary.receivables.clients, { mode: 'all', search: 'zenith' }).map(
@@ -362,9 +367,9 @@ describe('buildReceivablePayableSummary', () => {
     ).toEqual([clientB.id]);
 
     expect(filterPartyPayables(summary.payables.parties, { mode: 'with_balance' })).toHaveLength(2);
-    expect(filterPartyPayables(summary.payables.parties, { mode: 'overdue' }).map((p) => p.partyId)).toEqual([
-      labour.id,
-    ]);
+    expect(
+      filterPartyPayables(summary.payables.parties, { mode: 'overdue' }).map((p) => p.partyId),
+    ).toEqual([labour.id]);
     expect(
       filterPartyPayables(summary.payables.parties, {
         mode: 'with_balance',
@@ -386,21 +391,11 @@ describe('buildReceivablePayableSummary', () => {
     expect(isWithinDateRange('2026-10-14', { from: '2026-10-15' })).toBe(false);
     expect(isWithinDateRange('2026-10-15', { to: '2026-10-15' })).toBe(true);
     expect(isWithinDateRange('2026-10-16', { to: '2026-10-15' })).toBe(false);
-    expect(
-      isWithinDateRange('2026-10-15', { from: '2026-10-01', to: '2026-10-31' }),
-    ).toBe(true);
-    expect(
-      isWithinDateRange('2026-10-01', { from: '2026-10-01', to: '2026-10-31' }),
-    ).toBe(true);
-    expect(
-      isWithinDateRange('2026-10-31', { from: '2026-10-01', to: '2026-10-31' }),
-    ).toBe(true);
-    expect(
-      isWithinDateRange('2026-09-30', { from: '2026-10-01', to: '2026-10-31' }),
-    ).toBe(false);
-    expect(
-      isWithinDateRange('2026-11-01', { from: '2026-10-01', to: '2026-10-31' }),
-    ).toBe(false);
+    expect(isWithinDateRange('2026-10-15', { from: '2026-10-01', to: '2026-10-31' })).toBe(true);
+    expect(isWithinDateRange('2026-10-01', { from: '2026-10-01', to: '2026-10-31' })).toBe(true);
+    expect(isWithinDateRange('2026-10-31', { from: '2026-10-01', to: '2026-10-31' })).toBe(true);
+    expect(isWithinDateRange('2026-09-30', { from: '2026-10-01', to: '2026-10-31' })).toBe(false);
+    expect(isWithinDateRange('2026-11-01', { from: '2026-10-01', to: '2026-10-31' })).toBe(false);
   });
 
   it('filters receivables by receivableDateRange without affecting payables', () => {
@@ -555,10 +550,7 @@ describe('buildReceivablePayableSummary', () => {
       ['supplier', 2_500_000],
       ['employee', 600_000],
     ]);
-    expect(summary.payables.openItems.map((i) => i.documentNumber)).toEqual([
-      'SUP-OCT',
-      'CLM-OCT',
-    ]);
+    expect(summary.payables.openItems.map((i) => i.documentNumber)).toEqual(['SUP-OCT', 'CLM-OCT']);
 
     const empRow = summary.payables.parties.find((p) => p.partyId === employee.id)!;
     expect(empRow.openItemCount).toBe(1);

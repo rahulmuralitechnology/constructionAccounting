@@ -47,8 +47,11 @@ for (const line of readFileSync(path.join(root, '.env'), 'utf8').split(/\r?\n/))
   if (m) cfg[m[1]] = m[2].trim();
 }
 
-const intervalHoursRaw = Number(cfg.BACKUP_INTERVAL_HOURS || process.env.BACKUP_INTERVAL_HOURS || 24);
-const intervalHours = Number.isFinite(intervalHoursRaw) && intervalHoursRaw > 0 ? intervalHoursRaw : 24;
+const intervalHoursRaw = Number(
+  cfg.BACKUP_INTERVAL_HOURS || process.env.BACKUP_INTERVAL_HOURS || 24,
+);
+const intervalHours =
+  Number.isFinite(intervalHoursRaw) && intervalHoursRaw > 0 ? intervalHoursRaw : 24;
 const intervalMs = intervalHours * 60 * 60 * 1000;
 
 const gitBackupEnabled = !['false', '0', 'no'].includes(
@@ -62,7 +65,8 @@ const gitBackupRetentionDays =
   Number.isFinite(gitBackupRetentionDaysRaw) && gitBackupRetentionDaysRaw >= 1
     ? Math.floor(gitBackupRetentionDaysRaw)
     : 7;
-const gitBackupWslDistro = cfg.GIT_BACKUP_WSL_DISTRO || process.env.GIT_BACKUP_WSL_DISTRO || 'Ubuntu';
+const gitBackupWslDistro =
+  cfg.GIT_BACKUP_WSL_DISTRO || process.env.GIT_BACKUP_WSL_DISTRO || 'Ubuntu';
 const gitStatePath = path.join(root, 'last-git-backup.json');
 
 const backupRoot = 'D:\\LedgerWorks-Backups';
@@ -88,10 +92,13 @@ const localDue =
   Date.now() - lastLocalMs >= intervalMs ||
   formatLocalDateKey(new Date(lastLocalMs)) !== todayKey;
 
-const gitDue = gitBackupEnabled && (!ifDueOnly || isGitBackupDueToday(readGitBackupState(gitStatePath), now));
+const gitDue =
+  gitBackupEnabled && (!ifDueOnly || isGitBackupDueToday(readGitBackupState(gitStatePath), now));
 
 if (ifDueOnly && !localDue && !gitDue) {
-  const ageHours = hasValidLastLocal ? ((Date.now() - lastLocalMs) / (60 * 60 * 1000)).toFixed(2) : 'n/a';
+  const ageHours = hasValidLastLocal
+    ? ((Date.now() - lastLocalMs) / (60 * 60 * 1000)).toFixed(2)
+    : 'n/a';
   console.log(
     `Backup skipped: local backup was ${ageHours}h ago (< ${intervalHours}h) and Git backup already pushed for ${todayKey}.`,
   );
@@ -103,11 +110,18 @@ const gitRunner = detectGitRunner({ wslDistro: gitBackupWslDistro });
 function resolveRemoteHostPort() {
   if (existsSync(codeRepoDir)) {
     try {
-      const remoteUrl = runGitCommand(gitRunner, codeRepoDir, ['remote', 'get-url', gitBackupRemote], {
-        timeout: 15_000,
-      }).trim();
+      const remoteUrl = runGitCommand(
+        gitRunner,
+        codeRepoDir,
+        ['remote', 'get-url', gitBackupRemote],
+        {
+          timeout: 15_000,
+        },
+      ).trim();
       if (remoteUrl) return parseGitRemoteHostPort(remoteUrl);
-    } catch {}
+    } catch {
+      // Fall back to default github.com:22 when remote URL cannot be read.
+    }
   }
   return { host: 'github.com', port: 22 };
 }
@@ -116,9 +130,15 @@ function resolveRemoteHostPort() {
 // check connectivity BEFORE acquiring the lock or dumping PostgreSQL.
 if (ifDueOnly && !localDue && gitDue) {
   const target = resolveRemoteHostPort();
-  const online = await checkInternetForGitRemote({ host: target.host, port: target.port, timeoutMs: 5000 });
+  const online = await checkInternetForGitRemote({
+    host: target.host,
+    port: target.port,
+    timeoutMs: 5000,
+  });
   if (!online) {
-    console.log(`Git backup deferred for ${todayKey}: offline / remote ${target.host}:${target.port} unreachable.`);
+    console.log(
+      `Git backup deferred for ${todayKey}: offline / remote ${target.host}:${target.port} unreachable.`,
+    );
     process.exit(0);
   }
 }
@@ -151,7 +171,9 @@ function acquireLock() {
         let existingPid = null;
         try {
           existingPid = JSON.parse(readFileSync(lockPath, 'utf8')).pid;
-        } catch {}
+        } catch {
+          // Lock file may be unreadable or half-written; fall back to age check.
+        }
         if (ageMs > STALE_LOCK_MS || (existingPid && !isPidAlive(existingPid))) {
           rmSync(lockPath, { force: true });
           continue;
@@ -186,7 +208,8 @@ const s3Client = createS3Client({
 });
 const attachmentsBucket = cfg.S3_BUCKET || 'ledgerworks-attachments';
 const s3KeepCountRaw = Number(cfg.BACKUP_S3_KEEP_COUNT || process.env.BACKUP_S3_KEEP_COUNT || 30);
-const s3KeepCount = Number.isFinite(s3KeepCountRaw) && s3KeepCountRaw >= 1 ? Math.floor(s3KeepCountRaw) : 30;
+const s3KeepCount =
+  Number.isFinite(s3KeepCountRaw) && s3KeepCountRaw >= 1 ? Math.floor(s3KeepCountRaw) : 30;
 
 function dirSizeBytes(dir) {
   let total = 0;
@@ -264,13 +287,38 @@ try {
   // 1. Query WAL LSN start & dump PostgreSQL 17 database + roles
   const walStart = execFileSync(
     path.join(pgBin, 'psql.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '-d', cfg.POSTGRES_DB, '-tAc', 'SELECT pg_current_wal_lsn()'],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      cfg.POSTGRES_USER,
+      '-d',
+      cfg.POSTGRES_DB,
+      '-tAc',
+      'SELECT pg_current_wal_lsn()',
+    ],
     { env: pgEnv, encoding: 'utf8' },
   ).trim();
 
   execFileSync(
     path.join(pgBin, 'pg_dump.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '-d', cfg.POSTGRES_DB, '-Fc', '-Z', '6', '-f', dumpPath],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      cfg.POSTGRES_USER,
+      '-d',
+      cfg.POSTGRES_DB,
+      '-Fc',
+      '-Z',
+      '6',
+      '-f',
+      dumpPath,
+    ],
     { env: pgEnv, stdio: 'inherit' },
   );
 
@@ -282,7 +330,18 @@ try {
 
   const walStop = execFileSync(
     path.join(pgBin, 'psql.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', cfg.POSTGRES_USER, '-d', cfg.POSTGRES_DB, '-tAc', 'SELECT pg_current_wal_lsn()'],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      cfg.POSTGRES_USER,
+      '-d',
+      cfg.POSTGRES_DB,
+      '-tAc',
+      'SELECT pg_current_wal_lsn()',
+    ],
     { env: pgEnv, encoding: 'utf8' },
   ).trim();
 
@@ -324,14 +383,19 @@ try {
     });
   }
   const serverConfigPack = packEntriesToEncryptedBuffer(configEntries, cfg.BACKUP_ENCRYPTION_KEY);
-  serverConfigPaths = writeChunkedEncryptedFile(serverConfigBasePath, serverConfigPack.encryptedBuf);
+  serverConfigPaths = writeChunkedEncryptedFile(
+    serverConfigBasePath,
+    serverConfigPack.encryptedBuf,
+  );
 
   // 1c. Crash-consistent export of ALL SeaweedFS S3 attachments (encrypted LWPACK1, auto-chunked for GitHub)
   let attachmentObjects = [];
   try {
     attachmentObjects = await s3Client.listObjects(attachmentsBucket);
   } catch (listErr) {
-    console.warn(`Warning: could not list attachments bucket "${attachmentsBucket}" (${listErr?.message || listErr}).`);
+    console.warn(
+      `Warning: could not list attachments bucket "${attachmentsBucket}" (${listErr?.message || listErr}).`,
+    );
   }
   const attachmentEntries = [];
   for (const obj of attachmentObjects) {
@@ -342,7 +406,10 @@ try {
       contentType: fetched.contentType,
     });
   }
-  const attachmentsPack = packEntriesToEncryptedBuffer(attachmentEntries, cfg.BACKUP_ENCRYPTION_KEY);
+  const attachmentsPack = packEntriesToEncryptedBuffer(
+    attachmentEntries,
+    cfg.BACKUP_ENCRYPTION_KEY,
+  );
   attachmentPaths = writeChunkedEncryptedFile(attachmentsBasePath, attachmentsPack.encryptedBuf);
 
   let sourceGitHead = null;
@@ -350,17 +417,23 @@ try {
   if (existsSync(codeRepoDir)) {
     codeRepoIncluded = true;
     try {
-      sourceGitHead = runGitCommand(gitRunner, codeRepoDir, ['rev-parse', 'HEAD'], { timeout: 15_000 }).trim() || null;
-      sourceGitBranch =
-        runGitCommand(gitRunner, codeRepoDir, ['rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 15_000 }).trim() ||
+      sourceGitHead =
+        runGitCommand(gitRunner, codeRepoDir, ['rev-parse', 'HEAD'], { timeout: 15_000 }).trim() ||
         null;
-    } catch {}
+      sourceGitBranch =
+        runGitCommand(gitRunner, codeRepoDir, ['rev-parse', '--abbrev-ref', 'HEAD'], {
+          timeout: 15_000,
+        }).trim() || null;
+    } catch {
+      // Code repository metadata is optional for backup manifest.
+    }
   }
 
   const branchName = formatBackupBranchName(startedAt);
   const manifest = {
     format: 'ledgerworks-git-backup-v2',
-    encryption: 'LWENC1 (AES-256-GCM, key = SHA-256(BACKUP_ENCRYPTION_KEY)); bundles use gzip LWPACK1',
+    encryption:
+      'LWENC1 (AES-256-GCM, key = SHA-256(BACKUP_ENCRYPTION_KEY)); bundles use gzip LWPACK1',
     createdAt: startedAt.toISOString(),
     localDate: todayKey,
     branch: branchName,
@@ -448,7 +521,9 @@ try {
         );
       }
     } else {
-      console.warn(`Warning: codeRepoDir not found at ${codeRepoDir}; backing up DB & storage only.`);
+      console.warn(
+        `Warning: codeRepoDir not found at ${codeRepoDir}; backing up DB & storage only.`,
+      );
     }
 
     // 4. Initialize restic repository on D:\LedgerWorks-Backups\restic-repo if needed
@@ -493,7 +568,9 @@ try {
         if (msg.message_type === 'summary' && msg.snapshot_id) {
           snapshotId = String(msg.snapshot_id).slice(0, 12);
         }
-      } catch {}
+      } catch {
+        // Ignore non-JSON log lines from restic output.
+      }
     }
 
     // Retention: keep 30 daily, 12 weekly, 12 monthly encrypted snapshots
@@ -504,11 +581,11 @@ try {
     );
 
     // Integrity check: verify 5% of repository pack data on every local backup
-    execFileSync(
-      resticExe,
-      ['check', '--read-data-subset=5%'],
-      { env: resticEnv, stdio: 'ignore', timeout: 180_000 },
-    );
+    execFileSync(resticExe, ['check', '--read-data-subset=5%'], {
+      env: resticEnv,
+      stdio: 'ignore',
+      timeout: 180_000,
+    });
     resticChecked = true;
 
     resticSynced = true;
@@ -657,7 +734,9 @@ try {
         gitBackup: gitBackupSummary,
       },
     });
-  } catch {}
+  } catch {
+    // Best-effort failure telemetry recording; preserve original error below.
+  }
   console.error(err);
   process.exit(1);
 } finally {

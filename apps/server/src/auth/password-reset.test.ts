@@ -10,7 +10,7 @@ describe('resetLink', () => {
 });
 
 describe('resetEmail', () => {
-  it('escapes the display name in the HTML body', () => {
+  it('[SEC-002] [evidence:unit_test] escapes the display name in the HTML body', () => {
     const email = resetEmail({
       to: 'a@example.com',
       displayName: '<script>x</script>',

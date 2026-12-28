@@ -529,9 +529,7 @@ export async function loadPettyCashFund(
   const entries = entriesMap.get(fundId) ?? [];
   const reconciliations = reconciliationsMap.get(fundId) ?? [];
   const openingBalancePaise =
-    (ledgerCounts.get(row.fund.ledgerId) ?? 1) === 1
-      ? (openingMap.get(row.fund.ledgerId) ?? 0)
-      : 0;
+    (ledgerCounts.get(row.fund.ledgerId) ?? 1) === 1 ? (openingMap.get(row.fund.ledgerId) ?? 0) : 0;
   const summary = summarizePettyCashMovements(entries, reconciliations, {
     openingBalancePaise,
     authorizedFloatPaise: row.fund.authorizedFloatPaise,
@@ -1287,10 +1285,8 @@ export function registerPettyCashRoutes(
           expenseLedgerId: raw.expenseLedgerId.trim(),
           amountPaise: Number.isFinite(raw.amountPaise) ? Math.trunc(raw.amountPaise) : Number.NaN,
           payeeName:
-            raw.payeeName.trim() ||
-            (spendKind === 'self_ta' ? beforeFund.custodianName : ''),
-          partyId:
-            raw.partyId?.trim() || (spendKind === 'self_ta' ? locked.custodianId : null),
+            raw.payeeName.trim() || (spendKind === 'self_ta' ? beforeFund.custodianName : ''),
+          partyId: raw.partyId?.trim() || (spendKind === 'self_ta' ? locked.custodianId : null),
           description: raw.description.trim(),
           reference: raw.reference.trim(),
           narration: raw.narration.trim(),
@@ -1843,15 +1839,15 @@ export function registerPettyCashRoutes(
           const targetLocked = targetId ? lockedRows.find((r) => r.id === targetId) : undefined;
 
           const beforeSource = (await loadPettyCashFund(tx, sourceLocked.id))!;
-          const beforeTarget = targetLocked
-            ? await loadPettyCashFund(tx, targetLocked.id)
-            : null;
+          const beforeTarget = targetLocked ? await loadPettyCashFund(tx, targetLocked.id) : null;
 
           const resolvedMode = (raw.mode?.trim() || 'cash') as PaymentMode;
           const input: PettyCashHandoverInput = {
             entryDate: raw.entryDate.trim(),
             targetFundId: targetId,
-            amountPaise: Number.isFinite(raw.amountPaise) ? Math.trunc(raw.amountPaise) : Number.NaN,
+            amountPaise: Number.isFinite(raw.amountPaise)
+              ? Math.trunc(raw.amountPaise)
+              : Number.NaN,
             mode: resolvedMode,
             reference: raw.reference.trim(),
             narration: raw.narration.trim(),
@@ -2239,7 +2235,9 @@ export function registerPettyCashRoutes(
               };
             });
             const narration = nextNarration || nextDesc || voucher.narration;
-            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx.execute(
+              sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+            );
             await tx
               .update(vouchers)
               .set({ voucherDate: nextDate, narration, updatedAt: new Date() })

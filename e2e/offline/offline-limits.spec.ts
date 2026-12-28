@@ -428,7 +428,9 @@ test.describe('F3.07 Offline time limits', () => {
           page.getByRole('heading', { level: 1, name: `Bill ${seededBill.supplierInvoiceNumber}` }),
         ).toBeVisible();
         await expect(page.getByRole('button', { name: 'Edit bill' })).toBeDisabled();
-        await expect(page.getByRole('button', { name: 'Confirm (Post to accounts)' })).toBeDisabled();
+        await expect(
+          page.getByRole('button', { name: 'Confirm (Post to accounts)' }),
+        ).toBeDisabled();
         await expect(page.getByRole('button', { name: 'Upload document' })).toBeDisabled();
 
         // Client invoices: New client invoice is disabled.

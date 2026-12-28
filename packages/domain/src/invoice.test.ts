@@ -37,7 +37,7 @@ const input = (overrides: Partial<InvoiceInput> = {}): InvoiceInput => ({
 });
 
 describe('invoiceTotals', () => {
-  it('multiplies quantity by rate and adds GST per line', () => {
+  it('[FR-005] [evidence:unit_test] multiplies quantity by rate and adds GST per line', () => {
     expect(
       invoiceTotals([
         { quantityMilli: 120_500, ratePaise: 450_000, taxRate: 18 },

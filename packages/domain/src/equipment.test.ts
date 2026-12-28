@@ -61,21 +61,21 @@ describe('equipment hire', () => {
 
     expect(
       validateEquipmentHire(
-        { ...valid, rateBasis: 'hour', durationMilli: 1_600, startReadingMilli: 100_000, endReadingMilli: 101_600 },
+        {
+          ...valid,
+          rateBasis: 'hour',
+          durationMilli: 1_600,
+          startReadingMilli: 100_000,
+          endReadingMilli: 101_600,
+        },
         sites,
       ),
     ).toEqual({});
     expect(
-      validateEquipmentHire(
-        { ...valid, startReadingMilli: 100_000, endReadingMilli: null },
-        sites,
-      ),
+      validateEquipmentHire({ ...valid, startReadingMilli: 100_000, endReadingMilli: null }, sites),
     ).toHaveProperty('endReadingMilli');
     expect(
-      validateEquipmentHire(
-        { ...valid, startReadingMilli: null, endReadingMilli: 101_600 },
-        sites,
-      ),
+      validateEquipmentHire({ ...valid, startReadingMilli: null, endReadingMilli: 101_600 }, sites),
     ).toHaveProperty('startReadingMilli');
     expect(
       validateEquipmentHire(
@@ -84,10 +84,7 @@ describe('equipment hire', () => {
       ),
     ).toHaveProperty('endReadingMilli');
     expect(
-      validateEquipmentHire(
-        { ...valid, startReadingMilli: -1, endReadingMilli: 100_000 },
-        sites,
-      ),
+      validateEquipmentHire({ ...valid, startReadingMilli: -1, endReadingMilli: 100_000 }, sites),
     ).toHaveProperty('startReadingMilli');
   });
 

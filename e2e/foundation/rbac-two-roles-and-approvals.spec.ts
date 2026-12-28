@@ -1,17 +1,17 @@
 import type { APIRequestContext } from '@playwright/test';
-import {
-  todayInIndia,
-  type Company,
-  type Ledger,
-  type Voucher,
-} from '@ledgerworks/domain';
+import { todayInIndia, type Company, type Ledger, type Voucher } from '@ledgerworks/domain';
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { signInUi, signOutUi } from '../support/ui';
 
 async function loginApi(
-  requestFactory: { newContext: (opts: { baseURL: string; ignoreHTTPSErrors: boolean }) => Promise<APIRequestContext> },
+  requestFactory: {
+    newContext: (opts: {
+      baseURL: string;
+      ignoreHTTPSErrors: boolean;
+    }) => Promise<APIRequestContext>;
+  },
   user: TestUser,
 ) {
   const api = await requestFactory.newContext({
@@ -56,7 +56,8 @@ test.describe('Two-Role RBAC (Owner & Accountant) and Direct Posting', () => {
     const ledgersRes = await ownerApi.get(`/api/c/${companyA.id}/ledgers?balances=false`);
     expect(ledgersRes.ok()).toBe(true);
     const ledgers = (await ledgersRes.json()) as Ledger[];
-    cashLedgerA = ledgers.find((l) => l.name === 'Cash') ?? ledgers.find((l) => l.nature === 'asset')!;
+    cashLedgerA =
+      ledgers.find((l) => l.name === 'Cash') ?? ledgers.find((l) => l.nature === 'asset')!;
     expenseLedgerA =
       ledgers.find((l) => l.name === 'Material Purchases') ??
       ledgers.find((l) => l.nature === 'expense')!;
@@ -71,7 +72,13 @@ test.describe('Two-Role RBAC (Owner & Accountant) and Direct Posting', () => {
 
   test('enforces strictly two roles (Owner and Accountant) in UI and API', async ({ appPage }) => {
     // 1. Removed roles are rejected by invitation and membership APIs.
-    for (const removedRole of ['company_admin', 'approver', 'project_manager', 'cashier', 'auditor']) {
+    for (const removedRole of [
+      'company_admin',
+      'approver',
+      'project_manager',
+      'cashier',
+      'auditor',
+    ]) {
       const inviteRes = await ownerApi.post('/api/users/invitations', {
         data: {
           email: `invalid-${removedRole}-${randomDigits(5)}@saams.test`,

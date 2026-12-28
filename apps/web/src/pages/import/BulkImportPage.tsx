@@ -88,7 +88,8 @@ function canImportKind(role: CompanySummary['role'], kind: BulkImportKind): bool
   );
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 export function BulkImportPage() {
   const { company } = useLoaderData() as BulkImportData;
@@ -419,7 +420,10 @@ export function BulkImportPage() {
                   Validate file
                 </Button>
               )}
-              <Typography variant="body2" color={selectedFileName ? 'text.primary' : 'text.secondary'}>
+              <Typography
+                variant="body2"
+                color={selectedFileName ? 'text.primary' : 'text.secondary'}
+              >
                 {selectedFileName || 'No file selected'}
               </Typography>
             </Stack>

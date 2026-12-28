@@ -18,12 +18,13 @@ LedgerWorks serves Desktop software updates directly from your client's on-premi
 Only an authenticated **Owner** can query or publish Desktop update releases (`apps/server/src/operations/updates.ts`).
 
 ### Request Contract (`POST /api/admin/desktop-updates`)
+
 - **Auth:** Authenticated Owner session cookie (`POST /api/auth/login` first).
 - **JSON Body Fields:**
   - `version` — Semantic version string (`>= 5` chars, e.g., `"1.1.0"`).
   - `fileName` — Safe filename matching `/^[A-Za-z0-9._-]+$/` (e.g., `"LedgerWorks-Setup-1.1.0.exe"`).
   - `contentBase64` — Base64-encoded binary contents of the signed NSIS `.exe` installer.
-  - `releaseNotes` *(optional)* — Release summary shown to users on `/about` (max 4,000 chars).
+  - `releaseNotes` _(optional)_ — Release summary shown to users on `/about` (max 4,000 chars).
 
 ### Example Upload Script (Node.js / Bash via `curl`)
 
@@ -69,7 +70,7 @@ rm -f owner-cookies.txt /tmp/release-payload.json
 2. Open the Windows Desktop app on a client PC, click **About** (`/about`), and click **Check for updates**:
 
 ![Desktop About and software updates screen](../screenshots/06-desktop-about-updates.png)
-*Figure 7: Desktop `/about` screen checking the on-premise `/updates/latest.yml` feed and verifying SHA-512 installer downloads.*
+_Figure 7: Desktop `/about` screen checking the on-premise `/updates/latest.yml` feed and verifying SHA-512 installer downloads._
 
 3. Click **Download** and **Restart to install**. Local settings (`server.json`) and encrypted offline books (`offline.db`) remain intact across upgrades.
 

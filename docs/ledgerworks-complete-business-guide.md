@@ -21,12 +21,14 @@ LedgerWorks keeps all of your company's accounts, construction sites, suppliers,
 ## 2. Getting Started & Finding Your Way Around
 
 ### Signing In & Staying Secure
+
 1. Open LedgerWorks in your browser or launch the **LedgerWorks** app on Windows.
 2. Enter your work email and password.
 3. For stronger protection, turn on **Two-Step Verification** under **Security settings** so a 6-digit code from your phone app is required when signing in.
 4. Repeated wrong passwords temporarily lock the account to stop unauthorized guessing.
 
 ### Moving Around Easily
+
 - **Company Switcher (top area):** Switch between any companies you have access to in one click.
 - **Left Menu:** Organized into clear sections—**Group** (Owner dashboard, Companies, Consolidated reports, Backups & recovery, Users, Devices, AI & MCP, Help centre) and your **Active Company** (Projects, Contacts, Purchases, Sales, Receivable/Payable, Expenses, Banking, Vouchers, Tax, and Reports).
 - **Quick Search (`Ctrl+K`):** Jump straight to any customer, supplier, bill, invoice, voucher, or project from anywhere.
@@ -117,10 +119,12 @@ LedgerWorks connects what happens at your construction sites directly to your ac
 ## 8. Reports & Owner Group Dashboard
 
 ### Company Reports
+
 - **Financial Statements:** Trial Balance, General Ledger, Profit & Loss, Balance Sheet, and Cash Flow.
 - **Follow-Up Reports:** Receivable & Payable Ageing, Receivable/Payable Summary (printable), Expense Reports, Tax/TDS Reports, and Project Budget-vs-Actual / Profitability Packs.
 
 ### Owner-Only Group View
+
 - **Owner Dashboard:** One bird's-eye screen showing key numbers across every company.
 - **Group Cash Position:** Total cash and bank balances across all companies together.
 - **Inter-Company Transactions:** Record transfers or billing between sister companies cleanly.
@@ -154,7 +158,7 @@ Your team can work safely from outside the office without exposing your accounti
 
 LedgerWorks lets you connect AI assistants (such as **ChatGPT**, **Claude**, or other compatible tools) directly to your books under **AI & MCP**:
 
-- **Ask everyday questions:** *"What is our total receivable balance today?"*, *"Show me Project X expenses this month"*, *"Which supplier bills are overdue?"*, or *"Summarize our Trial Balance."*
+- **Ask everyday questions:** _"What is our total receivable balance today?"_, _"Show me Project X expenses this month"_, _"Which supplier bills are overdue?"_, or _"Summarize our Trial Balance."_
 - **100% Read-Only:** AI assistants can **only read and explain** your numbers—they can never create, change, post, or delete anything.
 - **Follows Your Permissions:** Each person connects with their own private access token, so the AI only sees companies that person is allowed to view.
 - **Disconnect in One Click:** Open **AI & MCP** and click **Revoke** anytime to immediately turn off an assistant's access.
@@ -166,11 +170,13 @@ LedgerWorks lets you connect AI assistants (such as **ChatGPT**, **Claude**, or 
 Your financial data and codebase are protected automatically **every single day**—both on the server PC and safely **off-machine** on your private GitHub backup storage:
 
 ### What Happens Automatically
+
 - **Daily Local Backup:** Every day, an encrypted copy of your database, server settings (`.env` & 2FA key), all uploaded receipts/contracts/attachments, and full codebase is saved to `D:\LedgerWorks-Backups` on the server PC (keeping 30 daily, 12 weekly, and 12 monthly snapshots, plus an automatic integrity check every run).
 - **Daily Online Backup (7-Day History):** Every day, a **complete encrypted backup**—your **database**, **user roles**, **server settings & 2FA key**, **all uploaded receipts & contracts**, and **entire codebase**—is automatically pushed online to a dated branch (`backup/YYYY-MM-DD_HH-MM-SS`) in your private GitHub repository. Everything is locked with your single **Backup Encryption Key** (`ledgerworks.bkp`), so no passwords or private files are ever readable on GitHub. The newest **7 backup days** are kept automatically, and older days are cleaned up for you.
 - **Automatic Internet Catch-Up:** If the server PC has no internet in the morning, it simply waits and checks quietly every **15 minutes**. The moment internet comes back that day, the online backup runs automatically—no manual work needed.
 
 ### How to Restore in One Click
+
 You have **two easy options** whenever you need to go back to an earlier day's backup:
 
 1. **Right Inside LedgerWorks (Owner only):**
@@ -184,6 +190,7 @@ You have **two easy options** whenever you need to go back to an earlier day's b
    - Press **Enter** for the latest backup (or choose a number from the list), choose **Database only** or **Database + Codebase**, and type **`RESTORE`**.
 
 ### Built-In Safety Net
+
 Before replacing anything, LedgerWorks **always checks that the backup is intact** and **saves a safety copy of your current live database first**. If anything ever goes wrong mid-restore, it automatically switches back to your safety copy.
 
 > **Important Golden Rule — Protect Your Backup Key:**  
@@ -196,27 +203,29 @@ Before replacing anything, LedgerWorks **always checks that the backup is intact
 ## 13. Quick-Reference Cheat Sheet & Everyday Q&A
 
 ### "I want to…" → Where to Go
-| What You Want to Do | Where to Go |
-| --- | --- |
-| See all companies' numbers in one place | **Owner dashboard** |
-| Add or edit a customer, supplier, contractor, or staff member | **Contacts** |
-| Enter a supplier bill or record a supplier payment/advance | **Purchases** |
-| Create a client invoice or record a customer receipt | **Sales** |
-| Print a clean summary of who owes us / whom we owe | **Receivable / Payable** |
-| Enter office expenses, staff advances, TA/DA, or petty cash | **Expenses** |
-| Log daily labour OT, materials, equipment meter readings, or period bills | **Projects** |
-| Upload a bank statement or check issued cheques | **Banking** |
-| Check GST & TDS numbers for filing | **Tax Reports / TDS** |
-| Print Trial Balance, P&L, Balance Sheet, or Consolidated Reports | **Reports** / **Consolidated reports** |
-| Close a completed month or financial year | **Financial years / Period close** |
-| Find anything quickly | Press **`Ctrl+K`** (or click **Search**) |
-| Connect ChatGPT / Claude safely | **AI & MCP** |
-| Add/remove staff or reset a forgotten phone 2FA | **Users** (Owner) |
-| Lock & wipe a lost laptop or adjust offline day limits | **Devices** (Owner) |
-| Check backups or restore from an earlier day | **Backups & recovery** (Owner) |
-| Check Desktop app version & install updates | **About** |
+
+| What You Want to Do                                                       | Where to Go                              |
+| ------------------------------------------------------------------------- | ---------------------------------------- |
+| See all companies' numbers in one place                                   | **Owner dashboard**                      |
+| Add or edit a customer, supplier, contractor, or staff member             | **Contacts**                             |
+| Enter a supplier bill or record a supplier payment/advance                | **Purchases**                            |
+| Create a client invoice or record a customer receipt                      | **Sales**                                |
+| Print a clean summary of who owes us / whom we owe                        | **Receivable / Payable**                 |
+| Enter office expenses, staff advances, TA/DA, or petty cash               | **Expenses**                             |
+| Log daily labour OT, materials, equipment meter readings, or period bills | **Projects**                             |
+| Upload a bank statement or check issued cheques                           | **Banking**                              |
+| Check GST & TDS numbers for filing                                        | **Tax Reports / TDS**                    |
+| Print Trial Balance, P&L, Balance Sheet, or Consolidated Reports          | **Reports** / **Consolidated reports**   |
+| Close a completed month or financial year                                 | **Financial years / Period close**       |
+| Find anything quickly                                                     | Press **`Ctrl+K`** (or click **Search**) |
+| Connect ChatGPT / Claude safely                                           | **AI & MCP**                             |
+| Add/remove staff or reset a forgotten phone 2FA                           | **Users** (Owner)                        |
+| Lock & wipe a lost laptop or adjust offline day limits                    | **Devices** (Owner)                      |
+| Check backups or restore from an earlier day                              | **Backups & recovery** (Owner)           |
+| Check Desktop app version & install updates                               | **About**                                |
 
 ### Everyday Q&A
+
 - **What if the internet goes down at the office or site?**  
   Keep working normally in the Windows Desktop app. Everything saves safely on the computer and syncs automatically once internet returns—and your daily online backup catches up automatically too.
 - **What if someone accidentally posts a wrong standalone voucher?**  
@@ -230,4 +239,4 @@ Before replacing anything, LedgerWorks **always checks that the backup is intact
 
 ---
 
-*Need detailed technical setup or step-by-step IT reference? See the full documentation index in [docs/README.md](./README.md).*
+_Need detailed technical setup or step-by-step IT reference? See the full documentation index in [docs/README.md](./README.md)._

@@ -87,7 +87,10 @@ import {
 } from '../../components/DocumentFlowStepper';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { DocumentStatusChip } from '../../components/StatusChip';
-import { PrintDocumentDialog, type PrintDocumentExtraSection } from '../../components/PrintDocumentDialog';
+import {
+  PrintDocumentDialog,
+  type PrintDocumentExtraSection,
+} from '../../components/PrintDocumentDialog';
 import {
   NO_RECEIVABLE_LEDGER_TEXT,
   NO_RETENTION_RECEIVABLE_LEDGER_TEXT,
@@ -571,7 +574,10 @@ export function InvoicePage() {
                           ),
                           value: formatPaise(pb.profitPaise),
                         },
-                        { label: "This month's bill total", value: formatPaise(invoice.totalPaise) },
+                        {
+                          label: "This month's bill total",
+                          value: formatPaise(invoice.totalPaise),
+                        },
                         ...(invoice.retentionPaise > 0
                           ? [
                               {
@@ -691,26 +697,26 @@ export function InvoicePage() {
                   invoice.creditNotes.length === 0 &&
                   invoice.retentionReleases.length === 0)) &&
                 can(company.role, 'accounting', 'edit') && (
-                <>
-                  <Button
-                    variant="outlined"
-                    startIcon={<EditIcon />}
-                    disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
-                    onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
-                  >
-                    Edit invoice
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    color="error"
-                    startIcon={<DeleteOutlineIcon />}
-                    disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
-                    onClick={() => setConfirmDeleteOpen(true)}
-                  >
-                    {invoice.status === 'draft' ? 'Delete draft' : 'Delete invoice'}
-                  </Button>
-                </>
-              )}
+                  <>
+                    <Button
+                      variant="outlined"
+                      startIcon={<EditIcon />}
+                      disabled={isOfflineReadOnly || isPeriodBillLockedForActor}
+                      onClick={() => navigate(`${invoicesPath}/${invoice.id}/edit`)}
+                    >
+                      Edit invoice
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      startIcon={<DeleteOutlineIcon />}
+                      disabled={isOfflineReadOnly || deleting || isPeriodBillLockedForActor}
+                      onClick={() => setConfirmDeleteOpen(true)}
+                    >
+                      {invoice.status === 'draft' ? 'Delete draft' : 'Delete invoice'}
+                    </Button>
+                  </>
+                )}
             </Stack>
           </Stack>
         </Box>
@@ -798,23 +804,23 @@ export function InvoicePage() {
           invoice.billingMode !== 'project_period' &&
           invoice.billedCosts &&
           invoice.billedCosts.length > 0 && (
-          <Alert
-            severity="info"
-            aria-label={
-              invoice.billingMode === 'cost_plus' || (invoice.markupPaise ?? 0) > 0
-                ? 'Cost-plus billing draft notice'
-                : 'Exact-cost billing draft notice'
-            }
-          >
-            {invoice.billingMode === 'cost_plus' || (invoice.markupPaise ?? 0) > 0
-              ? `This cost-plus invoice was generated from ${invoice.billedCosts.length} ${
-                  invoice.billedCosts.length === 1 ? 'billable cost' : 'billable costs'
-                } plus ${formatPaise(invoice.markupPaise ?? 0)} markup. Those cost records are locked to this invoice; deleting this draft releases them back to unbilled.`
-              : `This invoice was generated from ${invoice.billedCosts.length} ${
-                  invoice.billedCosts.length === 1 ? 'billable cost' : 'billable costs'
-                }. Those cost records are locked to this invoice; deleting this draft releases them back to unbilled.`}
-          </Alert>
-        )}
+            <Alert
+              severity="info"
+              aria-label={
+                invoice.billingMode === 'cost_plus' || (invoice.markupPaise ?? 0) > 0
+                  ? 'Cost-plus billing draft notice'
+                  : 'Exact-cost billing draft notice'
+              }
+            >
+              {invoice.billingMode === 'cost_plus' || (invoice.markupPaise ?? 0) > 0
+                ? `This cost-plus invoice was generated from ${invoice.billedCosts.length} ${
+                    invoice.billedCosts.length === 1 ? 'billable cost' : 'billable costs'
+                  } plus ${formatPaise(invoice.markupPaise ?? 0)} markup. Those cost records are locked to this invoice; deleting this draft releases them back to unbilled.`
+                : `This invoice was generated from ${invoice.billedCosts.length} ${
+                    invoice.billedCosts.length === 1 ? 'billable cost' : 'billable costs'
+                  }. Those cost records are locked to this invoice; deleting this draft releases them back to unbilled.`}
+            </Alert>
+          )}
         {invoice.status === 'draft' &&
           invoice.billingMode !== 'project_period' &&
           (invoice.billingMode === 'agreed_rate' ||
@@ -1414,7 +1420,11 @@ export function InvoicePage() {
             disabled={deleting}
             onClick={() => void handleDeleteDraft()}
           >
-            {deleting ? 'Deleting…' : invoice.status === 'posted' ? 'Delete invoice' : 'Delete draft'}
+            {deleting
+              ? 'Deleting…'
+              : invoice.status === 'posted'
+                ? 'Delete invoice'
+                : 'Delete draft'}
           </Button>
         </DialogActions>
       </Dialog>

@@ -363,7 +363,8 @@ export function registerDeviceRoutes(app: FastifyInstance, options: DeviceRouteO
       });
     }
 
-    const numberPrefix = requestedPrefix ?? existing.numberPrefix ?? (await allocateUniquePrefix(db));
+    const numberPrefix =
+      requestedPrefix ?? existing.numberPrefix ?? (await allocateUniquePrefix(db));
     try {
       await db
         .update(devices)

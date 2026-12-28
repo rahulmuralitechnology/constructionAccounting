@@ -120,8 +120,8 @@ export function SecurityPage() {
               />
             </Stack>
             <Typography variant="body2" color="text.secondary">
-              After your password, SAAMS Accountings asks for a code from an authenticator app such as
-              Google Authenticator or Microsoft Authenticator.
+              After your password, SAAMS Accountings asks for a code from an authenticator app such
+              as Google Authenticator or Microsoft Authenticator.
             </Typography>
 
             {error && <Alert severity="error">{error}</Alert>}
@@ -203,9 +203,9 @@ export function SecurityPage() {
                 />
               </Stack>
               <Typography variant="body2" color="text.secondary">
-                Staff connect via the office LAN or Tailscale/Headscale mesh HTTPS address.
-                External auditors use the dedicated Cloudflare Tunnel hostname, which enforces
-                strictly read-only access at the server boundary.
+                Staff connect via the office LAN or Tailscale/Headscale mesh HTTPS address. External
+                auditors use the dedicated Cloudflare Tunnel hostname, which enforces strictly
+                read-only access at the server boundary.
               </Typography>
               <Stack spacing={0.5}>
                 <Typography variant="body2">
@@ -217,7 +217,9 @@ export function SecurityPage() {
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                   Cloudflare Access header enforcement:{' '}
-                  {remoteAccess.cloudflareAccessEnforced ? 'Required' : 'Optional (tunnel-header enforced)'}
+                  {remoteAccess.cloudflareAccessEnforced
+                    ? 'Required'
+                    : 'Optional (tunnel-header enforced)'}
                 </Typography>
               </Stack>
             </Stack>
@@ -234,7 +236,8 @@ export function SecurityPage() {
             </Stack>
             <Typography variant="body2" color="text.secondary">
               Create scoped read-only MCP access tokens to connect Cursor, Claude, Antigravity, or
-              other AI agents and ask live SAAMS Accountings accounting, project, and policy questions.
+              other AI agents and ask live SAAMS Accountings accounting, project, and policy
+              questions.
             </Typography>
             <Box>
               <Button variant="outlined" onClick={() => navigate('/mcp')}>

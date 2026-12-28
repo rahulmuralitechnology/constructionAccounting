@@ -43,7 +43,10 @@ test.describe('F8.05 Windows installer and auto-update', () => {
   let regularUser: TestUser;
   const targetVersion = '1.1.0';
   const installerFileName = `LedgerWorks-Setup-${targetVersion}.exe`;
-  const installerBinary = Buffer.from(`MZ-LEDGERWORKS-NSIS-INSTALLER-${targetVersion}-${Date.now()}`, 'utf8');
+  const installerBinary = Buffer.from(
+    `MZ-LEDGERWORKS-NSIS-INSTALLER-${targetVersion}-${Date.now()}`,
+    'utf8',
+  );
   const expectedSha512 = createHash('sha512').update(installerBinary).digest('base64');
 
   test.beforeAll(async ({ playwright }) => {
@@ -102,13 +105,13 @@ test.describe('F8.05 Windows installer and auto-update', () => {
 
       await desktop.page.getByRole('button', { name: 'Check for updates' }).click();
       await expect(desktop.page.getByText(`Update available: v${targetVersion}`)).toBeVisible();
-      await expect(
-        desktop.page.getByText(/Signed NSIS release 1\.1\.0/),
-      ).toBeVisible();
+      await expect(desktop.page.getByText(/Signed NSIS release 1\.1\.0/)).toBeVisible();
 
       await desktop.page.getByRole('button', { name: 'Download update' }).click();
       await expect(
-        desktop.page.getByText(`Update v${targetVersion} verified and ready to install (SHA-512 verified).`),
+        desktop.page.getByText(
+          `Update v${targetVersion} verified and ready to install (SHA-512 verified).`,
+        ),
       ).toBeVisible();
 
       const closePromise = desktop.page.waitForEvent('close');

@@ -91,9 +91,7 @@ export async function loadExpenseReportInTx(
     scoped ? assignedProjectSet(tx, options.userId) : Promise.resolve(null),
   ]);
 
-  const projectLabels = new Map(
-    companyProjects.map((project) => [project.id, project.name]),
-  );
+  const projectLabels = new Map(companyProjects.map((project) => [project.id, project.name]));
 
   if (projectId) {
     if (!projectLabels.has(projectId)) {
@@ -112,21 +110,15 @@ export async function loadExpenseReportInTx(
     return { kind: 'invalid-range', message: range.message };
   }
 
-  const [
-    officeExpenses,
-    tadaClaims,
-    advances,
-    reimbursements,
-    payableClaims,
-    pettyCashFunds,
-  ] = await Promise.all([
-    listOfficeExpensesInTx(tx),
-    listExpenseClaimsInTx(tx),
-    listEmployeeAdvancesInTx(tx),
-    listEmployeeReimbursementsWithClaimsInTx(tx),
-    listPayableClaimsInTx(tx),
-    listPettyCashFundsInTx(tx),
-  ]);
+  const [officeExpenses, tadaClaims, advances, reimbursements, payableClaims, pettyCashFunds] =
+    await Promise.all([
+      listOfficeExpensesInTx(tx),
+      listExpenseClaimsInTx(tx),
+      listEmployeeAdvancesInTx(tx),
+      listEmployeeReimbursementsWithClaimsInTx(tx),
+      listPayableClaimsInTx(tx),
+      listPettyCashFundsInTx(tx),
+    ]);
 
   const siteLabels = new Map(
     siteRows.map((row) => [row.id, row.code ? `${row.code} · ${row.name}` : row.name]),

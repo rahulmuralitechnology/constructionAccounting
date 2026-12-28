@@ -60,7 +60,7 @@ function buildRealCompressedPng(width = 12, height = 8): Uint8Array {
 }
 
 describe('server document template PDF integration', () => {
-  it('embeds real zlib-compressed filtered PNG logos using node:zlib', () => {
+  it('[NFR-002] [evidence:unit_test] embeds real zlib-compressed filtered PNG logos using node:zlib', () => {
     const png = buildRealCompressedPng(16, 10);
     const base = defaultDocumentTemplate('invoice', 'co-1');
     const template = {

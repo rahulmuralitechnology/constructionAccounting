@@ -270,7 +270,9 @@ describe('dynamic dimension_values FK discovery and reassignment', () => {
   it('rejects unsafe SQL identifiers returned from catalog lookup', async () => {
     const tx = {
       execute: vi.fn(async () => ({
-        rows: [{ schema_name: 'public', table_name: 'bad; DROP TABLE users', column_name: 'site_id' }],
+        rows: [
+          { schema_name: 'public', table_name: 'bad; DROP TABLE users', column_name: 'site_id' },
+        ],
       })),
     } as unknown as Transaction;
 

@@ -115,7 +115,7 @@ $env:LEDGERWORKS_ALLOW_UNSIGNED = "1"
 pnpm --filter @ledgerworks/desktop run package:win
 ```
 
-*(Publish built `.exe` to `/updates` via Owner session `POST /api/admin/desktop-updates` as detailed in [Chapter 8](chapters/08-desktop-auto-updates.md).)*
+_(Publish built `.exe` to `/updates` via Owner session `POST /api/admin/desktop-updates` as detailed in [Chapter 8](chapters/08-desktop-auto-updates.md).)_
 
 ---
 

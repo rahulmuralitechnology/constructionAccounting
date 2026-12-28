@@ -27,7 +27,7 @@ import {
 } from './petty-cash';
 
 describe('petty cash domain (F4.10, Req 8.10, Ex 6)', () => {
-  it('computes Ex 6 expected balance (₹10,000 + ₹5,000 − ₹3,200 = ₹11,800) and cash-count differences', () => {
+  it('[FR-008] [evidence:unit_test] computes Ex 6 expected balance (₹10,000 + ₹5,000 − ₹3,200 = ₹11,800) and cash-count differences', () => {
     const expected = computePettyCashExpectedBalance({
       floatsAndReplenishmentsPaise: 1_000_000 + 500_000,
       vouchersPaise: 320_000,

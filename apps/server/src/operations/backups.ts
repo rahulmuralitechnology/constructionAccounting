@@ -111,7 +111,10 @@ function mapRunRow(row: typeof backupRuns.$inferSelect): BackupRunRecord {
 }
 
 /** Inserts or updates one backup / verify / staging-restore telemetry row. */
-export async function recordBackupRunInDb(db: Database, rawInput: unknown): Promise<BackupRunRecord> {
+export async function recordBackupRunInDb(
+  db: Database,
+  rawInput: unknown,
+): Promise<BackupRunRecord> {
   const input = backupRunRecordInputSchema.parse(rawInput);
   const id = input.id ?? uuidv7();
   const startedAt = parseDateOrUndefined(input.startedAt) ?? new Date();

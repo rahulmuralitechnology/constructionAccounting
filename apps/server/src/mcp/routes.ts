@@ -60,7 +60,7 @@ function setMcpCorsHeaders(reply: FastifyReply) {
 function extractBearerToken(request: FastifyRequest): string | undefined {
   const auth = firstHeaderValue(request.headers.authorization);
   if (!auth) return undefined;
-  const match = /^Bearer\s+(.+)$/i.exec(auth);
+  const match = auth.match(/^Bearer\s+(.+)$/i);
   return match?.[1]?.trim();
 }
 

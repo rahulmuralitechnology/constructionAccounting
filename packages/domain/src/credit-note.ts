@@ -67,7 +67,7 @@ export const formatCreditNoteNumber = (sequence: number) =>
 export function nextCreditNoteNumber(existing: string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^CN-(\d+)$/.exec(number);
+    const match = number.match(/^CN-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatCreditNoteNumber(highest + 1);
@@ -80,7 +80,7 @@ export const formatRetentionReleaseNumber = (sequence: number) =>
 export function nextRetentionReleaseNumber(existing: string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^RET-(\d+)$/.exec(number);
+    const match = number.match(/^RET-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatRetentionReleaseNumber(highest + 1);

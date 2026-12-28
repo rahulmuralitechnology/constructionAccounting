@@ -464,7 +464,8 @@ export function buildReceivablePayableSummary(input: {
 
   const sortInvoices = (list: ReceivableInvoiceItem[]) =>
     list.sort(
-      (a, b) => a.dueDate.localeCompare(b.dueDate) || a.invoiceNumber.localeCompare(b.invoiceNumber),
+      (a, b) =>
+        a.dueDate.localeCompare(b.dueDate) || a.invoiceNumber.localeCompare(b.invoiceNumber),
     );
 
   const sortPayableItems = (list: PayableDocumentItem[]) =>

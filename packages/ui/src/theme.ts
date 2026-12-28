@@ -51,12 +51,9 @@ declare module '@mui/material/Typography' {
   }
 }
 
-const SHADOW_CARD =
-  '0 2px 8px rgba(30, 50, 102, 0.05), 0 1px 2px rgba(24, 34, 56, 0.04)';
-const SHADOW_CARD_HOVER =
-  '0 10px 28px rgba(39, 85, 152, 0.12), 0 2px 8px rgba(24, 34, 56, 0.05)';
-const SHADOW_ELEVATED =
-  '0 20px 50px rgba(30, 50, 102, 0.13), 0 4px 14px rgba(24, 34, 56, 0.05)';
+const SHADOW_CARD = '0 2px 8px rgba(30, 50, 102, 0.05), 0 1px 2px rgba(24, 34, 56, 0.04)';
+const SHADOW_CARD_HOVER = '0 10px 28px rgba(39, 85, 152, 0.12), 0 2px 8px rgba(24, 34, 56, 0.05)';
+const SHADOW_ELEVATED = '0 20px 50px rgba(30, 50, 102, 0.13), 0 4px 14px rgba(24, 34, 56, 0.05)';
 const SHADOW_BADGE = '0 2px 6px rgba(39, 85, 152, 0.12)';
 const SHADOW_STICKY = '0 -10px 28px rgba(30, 50, 102, 0.08)';
 
@@ -172,7 +169,8 @@ export const theme = createTheme({
   },
   shape: { borderRadius: 10 },
   typography: {
-    fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    fontFamily:
+      '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
     h4: {
       fontSize: '1.375rem',
       fontWeight: 700,
@@ -365,8 +363,7 @@ export const theme = createTheme({
         },
         containedPrimary: {
           background: 'linear-gradient(180deg, #286DAF 0%, #275598 100%)',
-          boxShadow:
-            '0 2px 8px rgba(39, 85, 152, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18)',
+          boxShadow: '0 2px 8px rgba(39, 85, 152, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.18)',
           '&:hover': {
             background: 'linear-gradient(180deg, #275598 0%, #1E3266 100%)',
             boxShadow: '0 6px 16px rgba(30, 50, 102, 0.30)',
@@ -553,8 +550,7 @@ export const theme = createTheme({
         paper: ({ theme: muiTheme }) => ({
           borderRadius: 20,
           border: '1px solid rgba(39, 85, 152, 0.16)',
-          boxShadow:
-            '0 24px 56px rgba(30, 50, 102, 0.18), 0 4px 16px rgba(24, 34, 56, 0.07)',
+          boxShadow: '0 24px 56px rgba(30, 50, 102, 0.18), 0 4px 16px rgba(24, 34, 56, 0.07)',
           [muiTheme.breakpoints.down('sm')]: {
             margin: muiTheme.spacing(1.5),
             width: `calc(100% - ${muiTheme.spacing(3)})`,
@@ -695,8 +691,7 @@ export const theme = createTheme({
         paper: {
           borderRadius: 14,
           border: `1px solid ${BORDER_SUBTLE}`,
-          boxShadow:
-            '0 14px 36px rgba(30, 50, 102, 0.15), 0 2px 8px rgba(24, 34, 56, 0.06)',
+          boxShadow: '0 14px 36px rgba(30, 50, 102, 0.15), 0 2px 8px rgba(24, 34, 56, 0.06)',
         },
         list: {
           padding: 6,
@@ -786,8 +781,7 @@ export const theme = createTheme({
           borderRadius: 14,
           border: '1px solid rgba(39, 85, 152, 0.14)',
           maxWidth: 'calc(100vw - 24px)',
-          boxShadow:
-            '0 14px 36px rgba(30, 50, 102, 0.15), 0 2px 8px rgba(24, 34, 56, 0.06)',
+          boxShadow: '0 14px 36px rgba(30, 50, 102, 0.15), 0 2px 8px rgba(24, 34, 56, 0.06)',
         },
       },
     },
@@ -796,8 +790,7 @@ export const theme = createTheme({
         paper: {
           borderRadius: 14,
           border: `1px solid ${BORDER_SUBTLE}`,
-          boxShadow:
-            '0 14px 36px rgba(30, 50, 102, 0.15), 0 2px 8px rgba(24, 34, 56, 0.06)',
+          boxShadow: '0 14px 36px rgba(30, 50, 102, 0.15), 0 2px 8px rgba(24, 34, 56, 0.06)',
         },
         listbox: {
           padding: 6,

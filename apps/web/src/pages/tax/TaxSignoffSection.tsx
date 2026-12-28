@@ -96,9 +96,7 @@ export function TaxSignoffSection({ company, signoff, onSignedOff }: TaxSignoffS
                   <Typography variant="caption" color="text.secondary">
                     Membership #
                   </Typography>
-                  <Typography variant="body2">
-                    {latest.caMembershipNumber || '—'}
-                  </Typography>
+                  <Typography variant="body2">{latest.caMembershipNumber || '—'}</Typography>
                 </Grid>
                 <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                   <Typography variant="caption" color="text.secondary">
@@ -111,7 +109,8 @@ export function TaxSignoffSection({ company, signoff, onSignedOff }: TaxSignoffS
                     Recorded by
                   </Typography>
                   <Typography variant="body2">
-                    {latest.signedOffByName} · {timestampFormatter.format(new Date(latest.signedOffAt))}
+                    {latest.signedOffByName} ·{' '}
+                    {timestampFormatter.format(new Date(latest.signedOffAt))}
                   </Typography>
                 </Grid>
                 <Grid size={12}>

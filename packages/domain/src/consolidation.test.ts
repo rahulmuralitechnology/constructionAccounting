@@ -17,8 +17,7 @@ const defaultLines: GroupReportLine[] = DEFAULT_GROUP_REPORT_LINES.map((spec, in
   active: true,
 }));
 
-const lineIdByCode = (code: string) =>
-  defaultLines.find((line) => line.code === code)!.id;
+const lineIdByCode = (code: string) => defaultLines.find((line) => line.code === code)!.id;
 
 const compA: GroupCompanySummary = {
   id: 'comp-a',
@@ -46,7 +45,7 @@ function map(companyId: string, ledgerId: string, code: string): PersistedLedger
 }
 
 describe('consolidation domain', () => {
-  it('eliminates Ex 16 matched inter-company amounts across P&L and Balance Sheet while keeping Assets = Liabilities + Equity', () => {
+  it('[FR-010] [evidence:unit_test] eliminates Ex 16 matched inter-company amounts across P&L and Balance Sheet while keeping Assets = Liabilities + Equity', () => {
     // Company A:
     //   Capital: ₹1,00,000 Cr
     //   External Revenue: ₹50,000 Cr -> Bank +₹50,000

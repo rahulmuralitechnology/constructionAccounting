@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { normalizeServerAddresses } from './desktop-bridge';
 
 describe('normalizeServerAddresses', () => {
-  it('trims addresses and drops trailing slashes', () => {
+  it('[NFR-001] [evidence:unit_test] trims addresses and drops trailing slashes', () => {
     expect(
       normalizeServerAddresses({ lan: ' https://ledger.office:8443/ ', tailscale: '' }),
     ).toEqual({ ok: true, addresses: { lan: 'https://ledger.office:8443', tailscale: '' } });

@@ -917,9 +917,7 @@ async function applyOpeningBalancePairInTx(
     )
     .for('update');
 
-  const contraSigned = existingContra
-    ? existingContra.debitPaise - existingContra.creditPaise
-    : 0;
+  const contraSigned = existingContra ? existingContra.debitPaise - existingContra.creditPaise : 0;
   const nextContraSigned = contraSigned - delta;
 
   if (!existingContra) {

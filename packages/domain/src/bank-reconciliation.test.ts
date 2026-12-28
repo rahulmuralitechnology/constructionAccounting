@@ -34,7 +34,7 @@ function bookLine(overrides: Partial<ReconciliationBookLine> = {}): Reconciliati
 
 describe('bank-reconciliation domain', () => {
   describe('date and amount helpers', () => {
-    it('parses ISO, DD/MM/YYYY, DD-MM-YYYY, and DD-MMM-YYYY dates and rejects invalid ones', () => {
+    it('[FR-007] [evidence:unit_test] parses ISO, DD/MM/YYYY, DD-MM-YYYY, and DD-MMM-YYYY dates and rejects invalid ones', () => {
       expect(parseStatementDate('2026-10-15')).toBe('2026-10-15');
       expect(parseStatementDate('15/10/2026')).toBe('2026-10-15');
       expect(parseStatementDate('15-10-26')).toBe('2026-10-15');
@@ -131,7 +131,14 @@ describe('bank-reconciliation domain', () => {
         {
           name: 'HDFC',
           rows: [
-            ['Date', 'Narration', 'Chq./Ref.No.', 'Withdrawal Amt.', 'Deposit Amt.', 'Closing Balance'],
+            [
+              'Date',
+              'Narration',
+              'Chq./Ref.No.',
+              'Withdrawal Amt.',
+              'Deposit Amt.',
+              'Closing Balance',
+            ],
             [new Date(Date.UTC(2026, 9, 15)), 'Payment UltraTech', 'CHQ-7001', 24000, 0, 76000],
             [new Date(Date.UTC(2026, 9, 18)), 'Bank Charges Oct', '', 590, 0, 75410],
           ],

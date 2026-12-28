@@ -814,12 +814,7 @@ export function registerIntercompanyRoutes(
         }
 
         const { resolvedSourcePrimaryId, sourceLedgers, targetLedgers } =
-          await resolveAndValidateLedgersInTx(
-            tx,
-            input,
-            newSrc.legalName,
-            newTgt.legalName,
-          );
+          await resolveAndValidateLedgersInTx(tx, input, newSrc.legalName, newTgt.legalName);
 
         const [saved] = await tx
           .update(intercompanyTransactions)
@@ -880,7 +875,9 @@ export function registerIntercompanyRoutes(
           await setCompanyScope(tx, existing.sourceCompanyId);
           await assertLinkedVoucherEditableInTx(tx, existing.sourceVoucherId, input.txnDate);
           await checkCompanyDateOpenInTx(tx, input.txnDate, newSrc.legalName);
-          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
           await tx
             .update(vouchers)
             .set({
@@ -891,12 +888,19 @@ export function registerIntercompanyRoutes(
             })
             .where(eq(vouchers.id, existing.sourceVoucherId));
           await tx.delete(voucherLines).where(eq(voucherLines.voucherId, existing.sourceVoucherId));
-          await insertLines(tx, existing.sourceCompanyId, existing.sourceVoucherId, postingPair.sourceLines);
+          await insertLines(
+            tx,
+            existing.sourceCompanyId,
+            existing.sourceVoucherId,
+            postingPair.sourceLines,
+          );
 
           await setCompanyScope(tx, existing.targetCompanyId);
           await assertLinkedVoucherEditableInTx(tx, existing.targetVoucherId, input.txnDate);
           await checkCompanyDateOpenInTx(tx, input.txnDate, newTgt.legalName);
-          await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+          await tx.execute(
+            sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+          );
           await tx
             .update(vouchers)
             .set({
@@ -907,7 +911,12 @@ export function registerIntercompanyRoutes(
             })
             .where(eq(vouchers.id, existing.targetVoucherId));
           await tx.delete(voucherLines).where(eq(voucherLines.voucherId, existing.targetVoucherId));
-          await insertLines(tx, existing.targetCompanyId, existing.targetVoucherId, postingPair.targetLines);
+          await insertLines(
+            tx,
+            existing.targetCompanyId,
+            existing.targetVoucherId,
+            postingPair.targetLines,
+          );
         }
 
         const summary = `Updated ${existing.status} ${existing.documentNumber} (${newSrc.code} → ${newTgt.code}, allocated ${formatPaise(input.allocatedAmountPaise)})`;
@@ -982,7 +991,9 @@ export function registerIntercompanyRoutes(
             await assertLinkedVoucherDeletableInTx(tx, existing.targetVoucherId);
           }
         }
-        await tx.delete(intercompanyTransactions).where(eq(intercompanyTransactions.id, existing.id));
+        await tx
+          .delete(intercompanyTransactions)
+          .where(eq(intercompanyTransactions.id, existing.id));
         if (existing.sourceVoucherId) {
           await setCompanyScope(tx, existing.sourceCompanyId);
           await deleteLinkedVoucherInTx(tx, existing.sourceVoucherId);
@@ -1024,180 +1035,176 @@ export function registerIntercompanyRoutes(
     }
   });
 
-  app.post(
-    '/inter-company/:id/post',
-    { preHandler: [requireSession] },
-    async (request, reply) => {
-      const params = idParams.safeParse(request.params);
-      if (!params.success) return reply.code(404).send(NOT_FOUND);
+  app.post('/inter-company/:id/post', { preHandler: [requireSession] }, async (request, reply) => {
+    const params = idParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
 
-      const actor = request.auth!.user;
-      const { byId } = await loadCompanyAccessMap(db, actor);
-      const attempt = { number: '' };
+    const actor = request.auth!.user;
+    const { byId } = await loadCompanyAccessMap(db, actor);
+    const attempt = { number: '' };
 
-      try {
-        const posted = await db.transaction(async (tx) => {
-          const [existing] = await tx
-            .select()
-            .from(intercompanyTransactions)
-            .where(eq(intercompanyTransactions.id, params.data.id))
-            .for('update');
-          if (!existing) return null;
+    try {
+      const posted = await db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(intercompanyTransactions)
+          .where(eq(intercompanyTransactions.id, params.data.id))
+          .for('update');
+        if (!existing) return null;
 
-          const src = byId.get(existing.sourceCompanyId);
-          const tgt = byId.get(existing.targetCompanyId);
-          if (!src || !tgt || (!actor.isOwner && !canPostIntercompany(src.role, tgt.role))) {
-            throw new IntercompanyError(403, {
-              code: 'FORBIDDEN',
-              message:
-                'You need accounting posting permission in both companies to post inter-company transactions.',
-            });
-          }
-          if (existing.status !== 'draft') {
-            throw new IntercompanyError(409, {
-              code: 'CONFLICT',
-              message: 'Only draft inter-company transactions can be posted.',
-            });
-          }
-          if (src.status !== 'active' || tgt.status !== 'active') {
-            throw new IntercompanyError(409, {
-              code: 'CONFLICT',
-              message: 'Both companies must be active to post an inter-company transaction.',
-            });
-          }
+        const src = byId.get(existing.sourceCompanyId);
+        const tgt = byId.get(existing.targetCompanyId);
+        if (!src || !tgt || (!actor.isOwner && !canPostIntercompany(src.role, tgt.role))) {
+          throw new IntercompanyError(403, {
+            code: 'FORBIDDEN',
+            message:
+              'You need accounting posting permission in both companies to post inter-company transactions.',
+          });
+        }
+        if (existing.status !== 'draft') {
+          throw new IntercompanyError(409, {
+            code: 'CONFLICT',
+            message: 'Only draft inter-company transactions can be posted.',
+          });
+        }
+        if (src.status !== 'active' || tgt.status !== 'active') {
+          throw new IntercompanyError(409, {
+            code: 'CONFLICT',
+            message: 'Both companies must be active to post an inter-company transaction.',
+          });
+        }
 
-          const { sourceLedgers, targetLedgers } = await resolveAndValidateLedgersInTx(
-            tx,
-            {
-              txnDate: existing.txnDate,
-              txnType: existing.txnType,
-              sourceCompanyId: existing.sourceCompanyId,
-              targetCompanyId: existing.targetCompanyId,
-              totalAmountPaise: existing.totalAmountPaise,
-              allocatedAmountPaise: existing.allocatedAmountPaise,
-              sourcePrimaryLedgerId: existing.sourcePrimaryLedgerId,
-              sourceSettlementLedgerId: existing.sourceSettlementLedgerId,
-              sourceIntercompanyLedgerId: existing.sourceIntercompanyLedgerId,
-              targetPrimaryLedgerId: existing.targetPrimaryLedgerId,
-              targetIntercompanyLedgerId: existing.targetIntercompanyLedgerId,
-              narration: existing.narration,
-            },
-            src.legalName,
-            tgt.legalName,
-          );
-
-          const postingPair = buildIntercompanyPostingPair({
-            documentNumber: existing.documentNumber,
+        const { sourceLedgers, targetLedgers } = await resolveAndValidateLedgersInTx(
+          tx,
+          {
             txnDate: existing.txnDate,
             txnType: existing.txnType,
+            sourceCompanyId: existing.sourceCompanyId,
+            targetCompanyId: existing.targetCompanyId,
             totalAmountPaise: existing.totalAmountPaise,
             allocatedAmountPaise: existing.allocatedAmountPaise,
-            sourceCompanyCode: src.code,
-            sourceCompanyName: src.legalName,
-            targetCompanyCode: tgt.code,
-            targetCompanyName: tgt.legalName,
             sourcePrimaryLedgerId: existing.sourcePrimaryLedgerId,
             sourceSettlementLedgerId: existing.sourceSettlementLedgerId,
             sourceIntercompanyLedgerId: existing.sourceIntercompanyLedgerId,
             targetPrimaryLedgerId: existing.targetPrimaryLedgerId,
             targetIntercompanyLedgerId: existing.targetIntercompanyLedgerId,
             narration: existing.narration,
-          });
+          },
+          src.legalName,
+          tgt.legalName,
+        );
 
-          for (const line of postingPair.sourceLines) {
-            const meta = sourceLedgers.get(line.ledgerId);
-            if (meta && meta.requiredDimensions.length > 0) {
-              throw new IntercompanyError(422, {
-                code: 'DIMENSION_REQUIRED',
-                message: `${src.legalName}: ${meta.name} requires cost dimensions and cannot be posted automatically from inter-company transactions.`,
-              });
-            }
-          }
-          for (const line of postingPair.targetLines) {
-            const meta = targetLedgers.get(line.ledgerId);
-            if (meta && meta.requiredDimensions.length > 0) {
-              throw new IntercompanyError(422, {
-                code: 'DIMENSION_REQUIRED',
-                message: `${tgt.legalName}: ${meta.name} requires cost dimensions and cannot be posted automatically from inter-company transactions.`,
-              });
-            }
-          }
-
-          await setCompanyScope(tx, existing.sourceCompanyId);
-          await checkCompanyDateOpenInTx(tx, existing.txnDate, src.legalName);
-
-          await setCompanyScope(tx, existing.targetCompanyId);
-          await checkCompanyDateOpenInTx(tx, existing.txnDate, tgt.legalName);
-
-          // 1. Create and post Company A voucher under Company A's RLS scope.
-          await setCompanyScope(tx, existing.sourceCompanyId);
-          const sourceVoucherId = uuidv7();
-          await tx.insert(vouchers).values({
-            id: sourceVoucherId,
-            companyId: existing.sourceCompanyId,
-            type: postingPair.sourceVoucherType,
-            status: 'draft',
-            voucherDate: existing.txnDate,
-            narration: postingPair.sourceNarration,
-            createdBy: actor.id,
-          });
-          await insertLines(tx, existing.sourceCompanyId, sourceVoucherId, postingPair.sourceLines);
-          const [draftA] = await tx.select().from(vouchers).where(eq(vouchers.id, sourceVoucherId));
-          const sourceVoucherNo = await postDraft(tx, draftA!, actor, attempt);
-          await recordAudit(tx, {
-            companyId: existing.sourceCompanyId,
-            entityType: 'intercompany',
-            entityId: existing.id,
-            action: 'post',
-            actor,
-            summary: `Posted ${existing.documentNumber} (voucher ${sourceVoucherNo})`,
-          });
-
-          // 2. Create and post Company B voucher under Company B's RLS scope.
-          await setCompanyScope(tx, existing.targetCompanyId);
-          const targetVoucherId = uuidv7();
-          await tx.insert(vouchers).values({
-            id: targetVoucherId,
-            companyId: existing.targetCompanyId,
-            type: postingPair.targetVoucherType,
-            status: 'draft',
-            voucherDate: existing.txnDate,
-            narration: postingPair.targetNarration,
-            createdBy: actor.id,
-          });
-          await insertLines(tx, existing.targetCompanyId, targetVoucherId, postingPair.targetLines);
-          const [draftB] = await tx.select().from(vouchers).where(eq(vouchers.id, targetVoucherId));
-          const targetVoucherNo = await postDraft(tx, draftB!, actor, attempt);
-          await recordAudit(tx, {
-            companyId: existing.targetCompanyId,
-            entityType: 'intercompany',
-            entityId: existing.id,
-            action: 'post',
-            actor,
-            summary: `Posted ${existing.documentNumber} (voucher ${targetVoucherNo})`,
-          });
-
-          // 3. Mark inter-company transaction posted with both linked voucher IDs.
-          const now = new Date();
-          const [saved] = await tx
-            .update(intercompanyTransactions)
-            .set({
-              status: 'posted',
-              sourceVoucherId,
-              targetVoucherId,
-              postedAt: now,
-              updatedAt: now,
-            })
-            .where(eq(intercompanyTransactions.id, existing.id))
-            .returning();
-
-          return loadDetailInTx(tx, saved!, byId);
+        const postingPair = buildIntercompanyPostingPair({
+          documentNumber: existing.documentNumber,
+          txnDate: existing.txnDate,
+          txnType: existing.txnType,
+          totalAmountPaise: existing.totalAmountPaise,
+          allocatedAmountPaise: existing.allocatedAmountPaise,
+          sourceCompanyCode: src.code,
+          sourceCompanyName: src.legalName,
+          targetCompanyCode: tgt.code,
+          targetCompanyName: tgt.legalName,
+          sourcePrimaryLedgerId: existing.sourcePrimaryLedgerId,
+          sourceSettlementLedgerId: existing.sourceSettlementLedgerId,
+          sourceIntercompanyLedgerId: existing.sourceIntercompanyLedgerId,
+          targetPrimaryLedgerId: existing.targetPrimaryLedgerId,
+          targetIntercompanyLedgerId: existing.targetIntercompanyLedgerId,
+          narration: existing.narration,
         });
 
-        return posted ?? reply.code(404).send(NOT_FOUND);
-      } catch (error) {
-        return fail(reply, error, attempt.number);
-      }
-    },
-  );
+        for (const line of postingPair.sourceLines) {
+          const meta = sourceLedgers.get(line.ledgerId);
+          if (meta && meta.requiredDimensions.length > 0) {
+            throw new IntercompanyError(422, {
+              code: 'DIMENSION_REQUIRED',
+              message: `${src.legalName}: ${meta.name} requires cost dimensions and cannot be posted automatically from inter-company transactions.`,
+            });
+          }
+        }
+        for (const line of postingPair.targetLines) {
+          const meta = targetLedgers.get(line.ledgerId);
+          if (meta && meta.requiredDimensions.length > 0) {
+            throw new IntercompanyError(422, {
+              code: 'DIMENSION_REQUIRED',
+              message: `${tgt.legalName}: ${meta.name} requires cost dimensions and cannot be posted automatically from inter-company transactions.`,
+            });
+          }
+        }
+
+        await setCompanyScope(tx, existing.sourceCompanyId);
+        await checkCompanyDateOpenInTx(tx, existing.txnDate, src.legalName);
+
+        await setCompanyScope(tx, existing.targetCompanyId);
+        await checkCompanyDateOpenInTx(tx, existing.txnDate, tgt.legalName);
+
+        // 1. Create and post Company A voucher under Company A's RLS scope.
+        await setCompanyScope(tx, existing.sourceCompanyId);
+        const sourceVoucherId = uuidv7();
+        await tx.insert(vouchers).values({
+          id: sourceVoucherId,
+          companyId: existing.sourceCompanyId,
+          type: postingPair.sourceVoucherType,
+          status: 'draft',
+          voucherDate: existing.txnDate,
+          narration: postingPair.sourceNarration,
+          createdBy: actor.id,
+        });
+        await insertLines(tx, existing.sourceCompanyId, sourceVoucherId, postingPair.sourceLines);
+        const [draftA] = await tx.select().from(vouchers).where(eq(vouchers.id, sourceVoucherId));
+        const sourceVoucherNo = await postDraft(tx, draftA!, actor, attempt);
+        await recordAudit(tx, {
+          companyId: existing.sourceCompanyId,
+          entityType: 'intercompany',
+          entityId: existing.id,
+          action: 'post',
+          actor,
+          summary: `Posted ${existing.documentNumber} (voucher ${sourceVoucherNo})`,
+        });
+
+        // 2. Create and post Company B voucher under Company B's RLS scope.
+        await setCompanyScope(tx, existing.targetCompanyId);
+        const targetVoucherId = uuidv7();
+        await tx.insert(vouchers).values({
+          id: targetVoucherId,
+          companyId: existing.targetCompanyId,
+          type: postingPair.targetVoucherType,
+          status: 'draft',
+          voucherDate: existing.txnDate,
+          narration: postingPair.targetNarration,
+          createdBy: actor.id,
+        });
+        await insertLines(tx, existing.targetCompanyId, targetVoucherId, postingPair.targetLines);
+        const [draftB] = await tx.select().from(vouchers).where(eq(vouchers.id, targetVoucherId));
+        const targetVoucherNo = await postDraft(tx, draftB!, actor, attempt);
+        await recordAudit(tx, {
+          companyId: existing.targetCompanyId,
+          entityType: 'intercompany',
+          entityId: existing.id,
+          action: 'post',
+          actor,
+          summary: `Posted ${existing.documentNumber} (voucher ${targetVoucherNo})`,
+        });
+
+        // 3. Mark inter-company transaction posted with both linked voucher IDs.
+        const now = new Date();
+        const [saved] = await tx
+          .update(intercompanyTransactions)
+          .set({
+            status: 'posted',
+            sourceVoucherId,
+            targetVoucherId,
+            postedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(intercompanyTransactions.id, existing.id))
+          .returning();
+
+        return loadDetailInTx(tx, saved!, byId);
+      });
+
+      return posted ?? reply.code(404).send(NOT_FOUND);
+    } catch (error) {
+      return fail(reply, error, attempt.number);
+    }
+  });
 }

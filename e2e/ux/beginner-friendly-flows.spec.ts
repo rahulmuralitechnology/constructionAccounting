@@ -363,7 +363,9 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     await openRoute(`/c/${company.id}/invoices/new`);
     await appPage.getByRole('combobox', { name: /^Client/ }).click();
     await appPage.getByRole('option', { name: new RegExp(client.name) }).click();
-    await appPage.getByRole('textbox', { name: /^Description for line 1/ }).fill('Site Mobilisation');
+    await appPage
+      .getByRole('textbox', { name: /^Description for line 1/ })
+      .fill('Site Mobilisation');
     await appPage.getByRole('combobox', { name: /^Income ledger for line 1/ }).click();
     await appPage.getByRole('option', { name: /Contract Billing/ }).click();
     await appPage.getByRole('textbox', { name: /^Quantity for line 1/ }).fill('1');
@@ -548,7 +550,9 @@ test.describe('Beginner-friendly UX flows (Task Chooser, Daily Guide, Empty Stat
     // 1. PartyFormPage: numbered steps and quick Step-1-only create
     await openRoute(`/c/${company.id}/parties/new`);
     await expect(appPage.getByRole('heading', { level: 2, name: 'Basic details' })).toBeVisible();
-    await expect(appPage.getByRole('heading', { level: 2, name: 'Contact & address' })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 2, name: 'Contact & address' }),
+    ).toBeVisible();
     await expect(
       appPage.getByRole('heading', { level: 2, name: 'Payment terms & credit limit' }),
     ).toBeVisible();

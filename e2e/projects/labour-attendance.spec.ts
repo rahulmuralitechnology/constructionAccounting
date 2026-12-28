@@ -181,7 +181,9 @@ test.describe('F5.03 — Labour attendance and work records', () => {
       // Validation: required fields are reported before saving.
       await section.getByLabel('Total OT hours row 1').fill('-5');
       await section.getByRole('button', { name: 'Save attendance' }).click();
-      await expect(section).toContainText('Please fix the highlighted row — nothing was saved yet.');
+      await expect(section).toContainText(
+        'Please fix the highlighted row — nothing was saved yet.',
+      );
       await expect(section).toContainText('Choose site');
       await expect(section).toContainText('Choose contractor');
       await expect(section).toContainText('Enter activity');

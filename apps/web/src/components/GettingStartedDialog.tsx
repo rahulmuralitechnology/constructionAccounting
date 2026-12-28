@@ -104,8 +104,8 @@ export function GettingStartedDialog({
                     3. Contact
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Your Clients, Suppliers &amp; Contractors, and Employees. Save a contact once and
-                    pick them across bills, invoices, and claims.
+                    Your Clients, Suppliers &amp; Contractors, and Employees. Save a contact once
+                    and pick them across bills, invoices, and claims.
                   </Typography>
                 </Paper>
               </Stack>

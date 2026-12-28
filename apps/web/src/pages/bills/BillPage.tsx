@@ -511,7 +511,8 @@ export function BillPage() {
                   : `Confirmed (Posted to accounts). ${formatPaise(remainingPayable)} remaining to pay.`
           }
           nextAction={
-            reversedBy ? undefined : bill.status === 'draft' && can(company.role, 'accounting', 'post') ? (
+            reversedBy ? undefined : bill.status === 'draft' &&
+              can(company.role, 'accounting', 'post') ? (
               <Button
                 variant="contained"
                 size="small"

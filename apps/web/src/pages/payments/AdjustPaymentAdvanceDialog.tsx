@@ -106,18 +106,12 @@ export function AdjustPaymentAdvanceDialog({
       narration: narration.trim(),
       allocations,
     };
-    const fieldErrors = validatePaymentAdvanceAdjustment(
-      input,
-      availableAdvancePaise,
-      openBills,
-    );
+    const fieldErrors = validatePaymentAdvanceAdjustment(input, availableAdvancePaise, openBills);
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
         form:
-          fieldErrors.allocations ??
-          fieldErrors.adjustmentDate ??
-          'Check the highlighted fields.',
+          fieldErrors.allocations ?? fieldErrors.adjustmentDate ?? 'Check the highlighted fields.',
       });
       return;
     }
@@ -214,9 +208,7 @@ export function AdjustPaymentAdvanceDialog({
                   <TableRow>
                     <TableCell colSpan={5}>
                       <Typography color="text.secondary">
-                        {loading
-                          ? 'Loading bills…'
-                          : 'This supplier has no unpaid posted bills.'}
+                        {loading ? 'Loading bills…' : 'This supplier has no unpaid posted bills.'}
                       </Typography>
                     </TableCell>
                   </TableRow>

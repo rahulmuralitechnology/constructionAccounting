@@ -67,10 +67,7 @@ export function composeExec(composeFiles, service, commandArgs, options = {}) {
 }
 
 export function recordBackupRun(composeFiles, payload) {
-  composeExec(
-    composeFiles,
-    'api',
-    ['node', 'dist/cli.js', 'record-backup', '--json-stdin'],
-    { input: JSON.stringify(payload) },
-  );
+  composeExec(composeFiles, 'api', ['node', 'dist/cli.js', 'record-backup', '--json-stdin'], {
+    input: JSON.stringify(payload),
+  });
 }

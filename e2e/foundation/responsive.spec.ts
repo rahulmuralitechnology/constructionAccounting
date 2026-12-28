@@ -12,12 +12,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
-import {
-  openCompanyCard,
-  openHome,
-  openWorkspaceTab,
-  waitForSignedIn,
-} from '../support/ui';
+import { openCompanyCard, openHome, openWorkspaceTab, waitForSignedIn } from '../support/ui';
 
 const MOBILE_VIEWPORT = { width: 390, height: 844 } as const;
 const TABLET_VIEWPORT = { width: 820, height: 1180 } as const;
@@ -118,9 +113,7 @@ async function openCompany(
   hasSwitcher = false,
 ) {
   await openCompanyCard(page, company);
-  await expect(
-    page.getByRole('heading', { level: 1, name: /Overview|Accounts/ }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /Overview|Accounts/ })).toBeVisible();
   await expectAppBarFitsViewport(page, viewportWidth, { insideCompany: true, hasSwitcher });
 }
 
@@ -618,9 +611,7 @@ test.describe('F7.11 Responsive interface', () => {
     await openWorkspaceTab(appPage, 'Site Operations');
 
     const attendanceSection = appPage.getByRole('region', { name: 'Labour attendance' });
-    await expect(
-      attendanceSection.getByRole('button', { name: 'Save attendance' }),
-    ).toBeVisible();
+    await expect(attendanceSection.getByRole('button', { name: 'Save attendance' })).toBeVisible();
     await expect(
       attendanceSection.getByRole('table', { name: 'Attendance register' }),
     ).toContainText('Shuttering');

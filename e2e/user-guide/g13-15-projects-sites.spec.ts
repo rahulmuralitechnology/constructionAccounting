@@ -151,11 +151,15 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
         },
       );
 
-      await guide.explainAndFill(att.getByLabel('Activity row 1'), 'Tower A Podium Slab Shuttering', {
-        label: 'Site activity',
-        why: 'Tracks where workers spent the day for engineering productivity checks.',
-        narration: 'Enter the daily construction activity.',
-      });
+      await guide.explainAndFill(
+        att.getByLabel('Activity row 1'),
+        'Tower A Podium Slab Shuttering',
+        {
+          label: 'Site activity',
+          why: 'Tracks where workers spent the day for engineering productivity checks.',
+          narration: 'Enter the daily construction activity.',
+        },
+      );
 
       await guide.explainAndFill(att.getByLabel('Workers row 1'), '14', {
         label: 'Workers count',
@@ -307,7 +311,8 @@ test.describe('User Guides 13-15: Projects, Site Operations & Project Billing', 
           label: 'Equipment vendor',
           valueDisplay: fx.supplier.name,
           why: 'Links machinery hours to vendor hire billing.',
-          narration: 'Pick the vendor, enter rate four thousand five hundred per day for three days.',
+          narration:
+            'Pick the vendor, enter rate four thousand five hundred per day for three days.',
         },
       );
       await guide.explainAndFill(eq.getByLabel('Hire rate row 1'), '4500', {

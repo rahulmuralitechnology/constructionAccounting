@@ -184,7 +184,10 @@ function normalizeCompanyMetrics(
     projectAllocatedOverheadsPaise: snapshot.projectAllocatedOverheadsPaise,
     projectCostsPaise,
     projectMarginPaise,
-    projectMarginPercent: computeMarginPercent(projectMarginPaise, snapshot.projectBilledRevenuePaise),
+    projectMarginPercent: computeMarginPercent(
+      projectMarginPaise,
+      snapshot.projectBilledRevenuePaise,
+    ),
     projects: [...(snapshot.projects ?? [])],
   };
 }

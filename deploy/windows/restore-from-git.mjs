@@ -31,7 +31,11 @@ import {
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = existsSync(path.join(scriptDir, '.env'))
   ? scriptDir
-  : path.join(process.env.LOCALAPPDATA || 'C:\\Users\\User\\AppData\\Local', 'LedgerWorks', 'server');
+  : path.join(
+      process.env.LOCALAPPDATA || 'C:\\Users\\User\\AppData\\Local',
+      'LedgerWorks',
+      'server',
+    );
 
 const pgBin = path.join(root, 'pgsql', 'bin');
 const lockPath = path.join(root, 'backup.lock');
@@ -113,7 +117,14 @@ function acquireLock() {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const fd = openSync(lockPath, 'wx');
-      writeFileSync(fd, JSON.stringify({ pid: process.pid, kind: 'git-restore', startedAt: new Date().toISOString() }));
+      writeFileSync(
+        fd,
+        JSON.stringify({
+          pid: process.pid,
+          kind: 'git-restore',
+          startedAt: new Date().toISOString(),
+        }),
+      );
       closeSync(fd);
       return true;
     } catch (err) {
@@ -124,7 +135,9 @@ function acquireLock() {
         let existingPid = null;
         try {
           existingPid = JSON.parse(readFileSync(lockPath, 'utf8')).pid;
-        } catch {}
+        } catch {
+          // Lock file may be unreadable or half-written; fall back to age check.
+        }
         if (ageMs > STALE_LOCK_MS || (existingPid && !isPidAlive(existingPid))) {
           rmSync(lockPath, { force: true });
           continue;
@@ -164,11 +177,15 @@ function httpJson(method, urlStr, body = null, timeoutMs = 30_000) {
           let json = null;
           try {
             json = text ? JSON.parse(text) : null;
-          } catch {}
+          } catch {
+            // Non-JSON response body is kept in `text` for error reporting.
+          }
           if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
             resolve({ statusCode: res.statusCode, json, text });
           } else {
-            reject(new Error(`${method} ${urlStr} failed (${res.statusCode}): ${text.slice(0, 300)}`));
+            reject(
+              new Error(`${method} ${urlStr} failed (${res.statusCode}): ${text.slice(0, 300)}`),
+            );
           }
         });
       },
@@ -188,7 +205,9 @@ async function waitForHealth(timeoutSec = 30) {
     try {
       const res = await httpJson('GET', HEALTH_URL, null, 2500);
       if (res.json?.status === 'ok') return true;
-    } catch {}
+    } catch {
+      // Server still starting; retry until deadline.
+    }
     await new Promise((r) => setTimeout(r, 1000));
   }
   return false;
@@ -198,7 +217,11 @@ function pruneSafetyDumps(safetyDir, keepCount = SAFETY_BACKUP_KEEP) {
   if (!existsSync(safetyDir)) return;
   const files = readdirSync(safetyDir)
     .filter((f) => f.startsWith('ledgerworks-before-restore-') && f.endsWith('.dump'))
-    .map((f) => ({ name: f, full: path.join(safetyDir, f), mtime: statSync(path.join(safetyDir, f)).mtimeMs }))
+    .map((f) => ({
+      name: f,
+      full: path.join(safetyDir, f),
+      mtime: statSync(path.join(safetyDir, f)).mtimeMs,
+    }))
     .sort((a, b) => b.mtime - a.mtime);
   for (const stale of files.slice(keepCount)) {
     rmSync(stale.full, { force: true });
@@ -213,7 +236,8 @@ const pgDb = assertSafeIdent(cfg.POSTGRES_DB || 'ledgerworks', 'POSTGRES_DB');
 const pgEnv = { ...process.env, PGPASSWORD: cfg.POSTGRES_PASSWORD };
 const appPgEnv = { ...process.env, PGPASSWORD: cfg.APP_DB_PASSWORD };
 const gitBackupRemote = cfg.GIT_BACKUP_REMOTE || process.env.GIT_BACKUP_REMOTE || 'origin';
-const gitBackupWslDistro = cfg.GIT_BACKUP_WSL_DISTRO || process.env.GIT_BACKUP_WSL_DISTRO || 'Ubuntu';
+const gitBackupWslDistro =
+  cfg.GIT_BACKUP_WSL_DISTRO || process.env.GIT_BACKUP_WSL_DISTRO || 'Ubuntu';
 const codeRepoDir =
   cfg.CODE_REPO_DIR ||
   'C:\\Users\\User\\Downloads\\constructionAccounting-production\\constructionAccounting-production';
@@ -251,8 +275,16 @@ function terminateConnections(dbName) {
   execFileSync(
     path.join(pgBin, 'psql.exe'),
     [
-      '-h', '127.0.0.1', '-p', '5432', '-U', pgUser, '-d', 'postgres',
-      '-v', 'ON_ERROR_STOP=1',
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      pgUser,
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
       '-c',
       `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${safe}' AND pid <> pg_backend_pid();`,
     ],
@@ -265,12 +297,38 @@ function recreateDatabase(dbName) {
   terminateConnections(safe);
   execFileSync(
     path.join(pgBin, 'psql.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', pgUser, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', `DROP DATABASE IF EXISTS "${safe}";`],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      pgUser,
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      `DROP DATABASE IF EXISTS "${safe}";`,
+    ],
     { env: pgEnv, stdio: 'inherit', windowsHide: true },
   );
   execFileSync(
     path.join(pgBin, 'psql.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', pgUser, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', `CREATE DATABASE "${safe}" OWNER "${pgUser}";`],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      pgUser,
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      `CREATE DATABASE "${safe}" OWNER "${pgUser}";`,
+    ],
     { env: pgEnv, stdio: 'inherit', windowsHide: true },
   );
 }
@@ -280,7 +338,15 @@ function verifyDatabaseCounts(dbName) {
   const summary = execFileSync(
     path.join(pgBin, 'psql.exe'),
     [
-      '-h', '127.0.0.1', '-p', '5432', '-U', pgUser, '-d', safe, '-tAc',
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      pgUser,
+      '-d',
+      safe,
+      '-tAc',
       "SELECT 'users=' || (SELECT count(*) FROM users) || ', companies=' || (SELECT count(*) FROM companies) || ' (' || COALESCE((SELECT string_agg(code, ',' ORDER BY code) FROM companies), '') || ')'",
     ],
     { env: pgEnv, encoding: 'utf8', windowsHide: true },
@@ -288,7 +354,18 @@ function verifyDatabaseCounts(dbName) {
 
   const appCount = execFileSync(
     path.join(pgBin, 'psql.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', 'ledgerworks_app', '-d', safe, '-tAc', 'SELECT count(*) FROM companies'],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      'ledgerworks_app',
+      '-d',
+      safe,
+      '-tAc',
+      'SELECT count(*) FROM companies',
+    ],
     { env: appPgEnv, encoding: 'utf8', windowsHide: true },
   ).trim();
 
@@ -299,7 +376,7 @@ let selectedBranch = args.branch;
 let selectedMode = args.mode;
 let lockHeld = false;
 let stoppedSlot = null;
-let safetyDumpPath = null;
+let safetyDumpPath;
 
 try {
   if (!cfg.BACKUP_ENCRYPTION_KEY) {
@@ -320,7 +397,9 @@ try {
       wslDistro: gitBackupWslDistro,
     });
     if (branches.length === 0) {
-      throw new Error(`No backup/YYYY-MM-DD_HH-MM-SS branches found on remote "${gitBackupRemote}".`);
+      throw new Error(
+        `No backup/YYYY-MM-DD_HH-MM-SS branches found on remote "${gitBackupRemote}".`,
+      );
     }
 
     if (args.latest || args.yes) {
@@ -329,7 +408,9 @@ try {
     } else {
       console.log('\nAvailable Git Backup Snapshots (newest first):');
       branches.forEach((b, idx) => {
-        console.log(`  [${idx + 1}] ${b.branch}  (${b.dateKey} ${b.timeKey.replace(/-/g, ':')}, commit ${b.commit.slice(0, 8)})`);
+        console.log(
+          `  [${idx + 1}] ${b.branch}  (${b.dateKey} ${b.timeKey.replace(/-/g, ':')}, commit ${b.commit.slice(0, 8)})`,
+        );
       });
 
       const rl = readline.createInterface({ input, output });
@@ -342,7 +423,9 @@ try {
         selectedBranch = branches[idx].branch;
 
         const modeAns = (
-          await rl.question('\nRestore mode:\n  [1] Database only (recommended, ~10s)\n  [2] Database + Codebase (restores DB and redeploys code)\nChoose [Enter = 1]: ')
+          await rl.question(
+            '\nRestore mode:\n  [1] Database only (recommended, ~10s)\n  [2] Database + Codebase (restores DB and redeploys code)\nChoose [Enter = 1]: ',
+          )
         ).trim();
         if (modeAns === '2') {
           selectedMode = 'full';
@@ -351,7 +434,9 @@ try {
         }
 
         if (!args.testOnly) {
-          console.log(`\nAbout to restore:\n  Branch: ${selectedBranch}\n  Mode:   ${selectedMode}`);
+          console.log(
+            `\nAbout to restore:\n  Branch: ${selectedBranch}\n  Mode:   ${selectedMode}`,
+          );
           const confirm = (await rl.question('Type RESTORE to continue: ')).trim();
           if (confirm !== 'RESTORE') {
             console.log('Restore cancelled.');
@@ -382,8 +467,14 @@ try {
   console.log('[2/6] Decrypting database dump, roles, server config & attachments...');
   const dumpPath = path.join(tempDir, 'ledgerworks.dump');
   const rolesPath = path.join(tempDir, 'roles.sql');
-  const dumpPlain = decryptAes256Gcm(readFileSync(extracted.dumpEncPath), cfg.BACKUP_ENCRYPTION_KEY);
-  const rolesPlain = decryptAes256Gcm(readFileSync(extracted.rolesEncPath), cfg.BACKUP_ENCRYPTION_KEY);
+  const dumpPlain = decryptAes256Gcm(
+    readFileSync(extracted.dumpEncPath),
+    cfg.BACKUP_ENCRYPTION_KEY,
+  );
+  const rolesPlain = decryptAes256Gcm(
+    readFileSync(extracted.rolesEncPath),
+    cfg.BACKUP_ENCRYPTION_KEY,
+  );
 
   const expectedDumpPlainSha = extracted.manifest?.files?.dump?.plaintextSha256;
   if (expectedDumpPlainSha && sha256Hex(dumpPlain) !== expectedDumpPlainSha) {
@@ -413,11 +504,11 @@ try {
 
   updateState({ stage: 'verifying_dump' });
   console.log('[3/6] Validating PostgreSQL dump archive before touching any database...');
-  const tocOutput = execFileSync(
-    path.join(pgBin, 'pg_restore.exe'),
-    ['--list', dumpPath],
-    { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
-  );
+  const tocOutput = execFileSync(path.join(pgBin, 'pg_restore.exe'), ['--list', dumpPath], {
+    encoding: 'utf8',
+    windowsHide: true,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   const tocLines = tocOutput.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith(';')).length;
   console.log(`      Archive valid (${tocLines} TOC entries, ${dumpPlain.length} bytes).`);
 
@@ -441,7 +532,9 @@ try {
         const hasDb = /^\s*POSTGRES_DB=/m.test(envText);
         const hasMfa = /^\s*MFA_ENCRYPTION_KEY=/m.test(envText);
         if (!hasDb || !hasMfa) {
-          throw new Error('Restored server/.env is missing required POSTGRES_DB or MFA_ENCRYPTION_KEY entries.');
+          throw new Error(
+            'Restored server/.env is missing required POSTGRES_DB or MFA_ENCRYPTION_KEY entries.',
+          );
         }
         configCheck = `ok(${serverConfigEntries.length} files, server/.env verified)`;
       }
@@ -449,20 +542,37 @@ try {
       if (attachmentEntries) {
         const expectedCount = extracted.manifest?.files?.attachments?.objectCount;
         if (typeof expectedCount === 'number' && attachmentEntries.length !== expectedCount) {
-          throw new Error(`Attachment count mismatch (expected ${expectedCount}, got ${attachmentEntries.length}).`);
+          throw new Error(
+            `Attachment count mismatch (expected ${expectedCount}, got ${attachmentEntries.length}).`,
+          );
         }
         attCheck = `ok(${attachmentEntries.length} objects verified)`;
       }
-      console.log(`TEST RESTORE PASSED! Branch=${selectedBranch} DB=[${summary}] Config=${configCheck} Attachments=${attCheck}`);
+      console.log(
+        `TEST RESTORE PASSED! Branch=${selectedBranch} DB=[${summary}] Config=${configCheck} Attachments=${attCheck}`,
+      );
     } finally {
       try {
         terminateConnections(TEST_DB_NAME);
         execFileSync(
           path.join(pgBin, 'psql.exe'),
-          ['-h', '127.0.0.1', '-p', '5432', '-U', pgUser, '-d', 'postgres', '-c', `DROP DATABASE IF EXISTS "${TEST_DB_NAME}";`],
+          [
+            '-h',
+            '127.0.0.1',
+            '-p',
+            '5432',
+            '-U',
+            pgUser,
+            '-d',
+            'postgres',
+            '-c',
+            `DROP DATABASE IF EXISTS "${TEST_DB_NAME}";`,
+          ],
           { env: pgEnv, stdio: 'ignore', windowsHide: true },
         );
-      } catch {}
+      } catch {
+        // Best-effort cleanup of temporary test database.
+      }
     }
     process.exit(0);
   }
@@ -478,7 +588,21 @@ try {
   safetyDumpPath = path.join(safetyDir, `ledgerworks-before-restore-${stamp}.dump`);
   execFileSync(
     path.join(pgBin, 'pg_dump.exe'),
-    ['-h', '127.0.0.1', '-p', '5432', '-U', pgUser, '-d', pgDb, '-Fc', '-Z', '6', '-f', safetyDumpPath],
+    [
+      '-h',
+      '127.0.0.1',
+      '-p',
+      '5432',
+      '-U',
+      pgUser,
+      '-d',
+      pgDb,
+      '-Fc',
+      '-Z',
+      '6',
+      '-f',
+      safetyDumpPath,
+    ],
     { env: pgEnv, stdio: 'inherit', windowsHide: true },
   );
   pruneSafetyDumps(safetyDir, SAFETY_BACKUP_KEEP);
@@ -490,7 +614,9 @@ try {
     const statusRes = await httpJson('GET', `${CONTROL_BASE_URL}/status`, null, 5000);
     if (statusRes.json?.active) activeSlot = statusRes.json.active;
   } catch (err) {
-    console.warn(`Warning: could not query supervisor status (${err?.message || err}); assuming slot "${activeSlot}".`);
+    console.warn(
+      `Warning: could not query supervisor status (${err?.message || err}); assuming slot "${activeSlot}".`,
+    );
   }
 
   updateState({ stage: 'stopping_api' });
@@ -511,7 +637,9 @@ try {
       { env: pgEnv, stdio: 'inherit', windowsHide: true },
     );
   } catch (restoreErr) {
-    console.error('pg_restore failed! Automatically rolling back from pre-restore safety backup...');
+    console.error(
+      'pg_restore failed! Automatically rolling back from pre-restore safety backup...',
+    );
     try {
       recreateDatabase(pgDb);
       execFileSync(
@@ -521,7 +649,10 @@ try {
       );
       console.error('Rollback from safety backup succeeded.');
     } catch (rollbackErr) {
-      console.error('CRITICAL: Rollback from safety backup also failed:', rollbackErr?.message || rollbackErr);
+      console.error(
+        'CRITICAL: Rollback from safety backup also failed:',
+        rollbackErr?.message || rollbackErr,
+      );
     }
     throw restoreErr;
   }
@@ -540,7 +671,9 @@ try {
       region: cfg.S3_REGION || 'us-east-1',
     });
     const targetBucket = cfg.S3_BUCKET || 'ledgerworks-attachments';
-    console.log(`      Restoring ${attachmentEntries.length} S3 attachment(s) into "${targetBucket}"...`);
+    console.log(
+      `      Restoring ${attachmentEntries.length} S3 attachment(s) into "${targetBucket}"...`,
+    );
     for (const item of attachmentEntries) {
       await s3.putObject(targetBucket, item.key, item.data, item.contentType);
     }
@@ -576,7 +709,9 @@ try {
     stoppedSlot = null;
     const healthy = await waitForHealth(30);
     if (!healthy) {
-      throw new Error(`API health check (${HEALTH_URL}) did not report ok within 30s after restore.`);
+      throw new Error(
+        `API health check (${HEALTH_URL}) did not report ok within 30s after restore.`,
+      );
     }
   }
 
@@ -641,7 +776,10 @@ try {
       await httpJson('POST', `${CONTROL_BASE_URL}/slots/${stoppedSlot}/start`, {}, 45_000);
       await waitForHealth(30);
     } catch (restartErr) {
-      console.error(`Failed to restart API slot "${stoppedSlot}":`, restartErr?.message || restartErr);
+      console.error(
+        `Failed to restart API slot "${stoppedSlot}":`,
+        restartErr?.message || restartErr,
+      );
     }
   }
   if (lockHeld) {

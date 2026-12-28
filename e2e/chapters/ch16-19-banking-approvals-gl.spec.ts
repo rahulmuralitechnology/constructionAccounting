@@ -132,7 +132,9 @@ test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers
         async () => {
           await signInUi(page, fx.owner);
           await openRoute(page, `/c/${fx.company.id}/banking/${fx.bank.id}/reconcile`);
-          await expect(page.getByRole('region', { name: 'How bank reconciliation works' })).toBeVisible();
+          await expect(
+            page.getByRole('region', { name: 'How bank reconciliation works' }),
+          ).toBeVisible();
 
           await page.getByRole('button', { name: 'Import statement' }).first().click();
           const impDlg = page.getByRole('dialog', { name: 'Import bank statement' });
@@ -171,10 +173,16 @@ test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers
           await expect(impDlg).toHaveCount(0);
 
           const grid = page.getByRole('grid', { name: 'Statement lines' });
-          await grid.getByRole('row', { name: /CHQ-7001/ }).getByRole('button', { name: 'Accept match' }).click();
+          await grid
+            .getByRole('row', { name: /CHQ-7001/ })
+            .getByRole('button', { name: 'Accept match' })
+            .click();
           await expect(page.getByLabel('Matched', { exact: true })).toHaveText('1');
 
-          await grid.getByRole('row', { name: /Bank Charges/ }).getByRole('button', { name: 'Create adjustment' }).click();
+          await grid
+            .getByRole('row', { name: /Bank Charges/ })
+            .getByRole('button', { name: 'Create adjustment' })
+            .click();
           const adjDlg = page.getByRole('dialog', { name: 'Create adjustment entry' });
           await adjDlg.getByRole('combobox', { name: /^Contra ledger/ }).click();
           await page.getByRole('option', { name: fx.officeExpense.name }).first().click();
@@ -235,7 +243,10 @@ test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers
           const lDlg = page.getByRole('dialog', { name: 'New ledger' });
           await lDlg.getByLabel(/^Ledger name/).fill(`Site Security ${randomDigits(3)}`);
           await lDlg.getByRole('combobox', { name: /^Group/ }).click();
-          await page.getByRole('option', { name: /Indirect Expenses/i }).first().click();
+          await page
+            .getByRole('option', { name: /Indirect Expenses/i })
+            .first()
+            .click();
           await lDlg.getByRole('button', { name: 'Create ledger' }).click();
           await expect(lDlg).toBeHidden();
 
@@ -254,7 +265,9 @@ test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers
           await openRoute(page, `/c/${fx.company.id}/vouchers/new`);
           const lines = page.getByRole('table', { name: 'Voucher lines' });
           await page.getByLabel('Narration').fill('Site security advance');
-          await lines.getByRole('combobox', { name: 'Ledger for line 1' }).fill(fx.officeExpense.name);
+          await lines
+            .getByRole('combobox', { name: 'Ledger for line 1' })
+            .fill(fx.officeExpense.name);
           await page.getByRole('option', { name: fx.officeExpense.name, exact: true }).click();
           await lines.getByLabel('Debit for line 1').fill('5000');
           await lines.getByRole('combobox', { name: 'Ledger for line 2' }).fill(fx.cashLedger.name);
@@ -263,7 +276,9 @@ test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers
           await expect(page.getByRole('button', { name: 'Post voucher' })).toBeDisabled();
 
           await page.getByRole('button', { name: 'Save draft' }).click();
-          await expect(page.getByRole('heading', { level: 1, name: 'Draft voucher' })).toBeVisible();
+          await expect(
+            page.getByRole('heading', { level: 1, name: 'Draft voucher' }),
+          ).toBeVisible();
           const draftId = page.url().split('/').pop()!;
           const rejected = await fx.ownerApi.post(
             `/api/c/${fx.company.id}/vouchers/${draftId}/post`,
@@ -280,7 +295,9 @@ test.describe('Chapters 16-19: Banking, Reconciliation & General Ledger Vouchers
           await openRoute(page, `/c/${fx.company.id}/vouchers/new`);
           const lines = page.getByRole('table', { name: 'Voucher lines' });
           await page.getByLabel('Narration').fill('Balanced site security entry');
-          await lines.getByRole('combobox', { name: 'Ledger for line 1' }).fill(fx.officeExpense.name);
+          await lines
+            .getByRole('combobox', { name: 'Ledger for line 1' })
+            .fill(fx.officeExpense.name);
           await page.getByRole('option', { name: fx.officeExpense.name, exact: true }).click();
           await lines.getByLabel('Debit for line 1').fill('5000.50');
           await lines.getByRole('combobox', { name: 'Ledger for line 2' }).fill(fx.cashLedger.name);

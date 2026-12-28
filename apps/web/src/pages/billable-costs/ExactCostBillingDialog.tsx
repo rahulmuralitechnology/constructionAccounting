@@ -612,9 +612,7 @@ export function ExactCostBillingDialog({
                     <TableCell>Source</TableCell>
                     <TableCell>Date</TableCell>
                     <TableCell>Invoice line description</TableCell>
-                    <TableCell align="right">
-                      {isCostPlus ? 'Amount' : 'Exact cost'}
-                    </TableCell>
+                    <TableCell align="right">{isCostPlus ? 'Amount' : 'Exact cost'}</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -657,9 +655,7 @@ export function ExactCostBillingDialog({
                   <TableRow>
                     <TableCell colSpan={4} align="right">
                       <Typography variant="subtitle2">
-                        {isCostPlus
-                          ? 'Invoice subtotal (cost + markup)'
-                          : 'Subtotal at exact cost'}
+                        {isCostPlus ? 'Invoice subtotal (cost + markup)' : 'Subtotal at exact cost'}
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
@@ -681,11 +677,7 @@ export function ExactCostBillingDialog({
           <Button onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={saving || !summary.canBill}
-          >
+          <Button type="submit" variant="contained" disabled={saving || !summary.canBill}>
             {saving ? 'Creating invoice...' : 'Create invoice'}
           </Button>
         </DialogActions>

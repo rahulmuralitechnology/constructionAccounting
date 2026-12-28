@@ -7,7 +7,7 @@ import {
 } from './password';
 
 describe('password hashing', () => {
-  it('produces an argon2id hash that verifies only the original password', async () => {
+  it('[SEC-001] [evidence:unit_test] produces an argon2id hash that verifies only the original password', async () => {
     const hash = await hashPassword('correct horse battery staple');
     expect(hash).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/);
     expect(await verifyPassword(hash, 'correct horse battery staple')).toBe(true);
@@ -28,7 +28,7 @@ describe('password hashing', () => {
 });
 
 describe('validatePasswordPolicy', () => {
-  it('requires at least 12 characters', () => {
+  it('[SEC-001] [evidence:unit_test] requires at least 12 characters', () => {
     expect(validatePasswordPolicy('short')).toMatch(/at least 12/);
     expect(validatePasswordPolicy('long enough pass')).toBeNull();
   });

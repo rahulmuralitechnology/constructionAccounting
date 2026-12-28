@@ -5,3 +5,7 @@ apps/desktop/renderer/
 playwright-report/
 test-results/
 *.pdf
+engineering-framework/
+.agents/
+reports/
+evidence-out/

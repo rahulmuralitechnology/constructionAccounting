@@ -263,10 +263,7 @@ export function validateParty(input: PartyInput): PartyFieldErrors {
   if (input.gradeId && input.type !== 'employee') {
     errors.gradeId = 'Only employee parties can have a TA/DA grade.';
   }
-  if (
-    input.defaultTdsSection &&
-    !/^[0-9A-Z][0-9A-Z-]{1,19}$/.test(input.defaultTdsSection)
-  ) {
+  if (input.defaultTdsSection && !/^[0-9A-Z][0-9A-Z-]{1,19}$/.test(input.defaultTdsSection)) {
     errors.defaultTdsSection = 'Choose a valid TDS section.';
   }
   return errors;

@@ -368,7 +368,7 @@ export const formatInvoiceNumber = (sequence: number) => `INV-${String(sequence)
 export function nextInvoiceNumber(existing: string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^INV-(\d+)$/.exec(number);
+    const match = number.match(/^INV-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatInvoiceNumber(highest + 1);

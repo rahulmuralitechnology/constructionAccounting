@@ -27,7 +27,11 @@ function buildValidGstin(stateCode: string, panCore: string): string {
   return first14 + gstinCheckCharacter(first14);
 }
 
-async function selectOption(scope: Page | Locator, label: string | RegExp, option: string | RegExp) {
+async function selectOption(
+  scope: Page | Locator,
+  label: string | RegExp,
+  option: string | RegExp,
+) {
   const matcher = typeof label === 'string' ? new RegExp(`^${label}`) : label;
   await scope.getByRole('combobox', { name: matcher }).click();
   await pageOf(scope)
@@ -490,9 +494,9 @@ test.describe('F6.09 Tax reports', () => {
     await expect(tdsSectionGrid.getByRole('row', { name: /194C/ })).toContainText(rupees(1_600));
 
     const tdsPartyGrid = appPage.getByRole('grid', { name: 'Party-wise TDS summary' });
-    await expect(tdsPartyGrid.getByRole('row', { name: /Konkan Structural Erectors/ })).toContainText(
-      rupees(1_600),
-    );
+    await expect(
+      tdsPartyGrid.getByRole('row', { name: /Konkan Structural Erectors/ }),
+    ).toContainText(rupees(1_600));
 
     const tdsBillsGrid = appPage.getByRole('grid', { name: 'TDS deducted bills' });
     await expect(tdsBillsGrid.getByRole('row', { name: /KSE\/101/ })).toContainText(rupees(1_600));
@@ -537,10 +541,16 @@ test.describe('F6.09 Tax reports', () => {
     const csvContent = await readFile((await csvDownload.path())!, 'utf8');
     const csvRows = parseCsv(csvContent);
     const csvFlat = csvRows.map((row) => row.join('|')).join('\n');
-    expect(csvFlat).toContain('Output GST (Invoices - Credit Notes)|3|130000.00|7200.00|7200.00|9000.00|23400.00');
+    expect(csvFlat).toContain(
+      'Output GST (Invoices - Credit Notes)|3|130000.00|7200.00|7200.00|9000.00|23400.00',
+    );
     expect(csvFlat).toContain('Input GST — Eligible ITC|3|80000.00|6900.00|6900.00|0.00|13800.00');
-    expect(csvFlat).toContain('Input GST — Ineligible ITC (Blocked)|1|30000.00|0.00|0.00|5400.00|5400.00');
-    expect(csvFlat).toContain('Net GST Payable (Output - Eligible Input)|||300.00|300.00|9000.00|9600.00');
+    expect(csvFlat).toContain(
+      'Input GST — Ineligible ITC (Blocked)|1|30000.00|0.00|0.00|5400.00|5400.00',
+    );
+    expect(csvFlat).toContain(
+      'Net GST Payable (Output - Eligible Input)|||300.00|300.00|9000.00|9600.00',
+    );
     expect(csvFlat).toContain('Total TDS Deducted|1|1|80000.00|14400.00|94400.00|1600.00|92800.00');
     expect(csvFlat).not.toContain(draftInvoice.invoiceNumber);
     expect(csvFlat).not.toContain(period2Invoice.invoiceNumber);

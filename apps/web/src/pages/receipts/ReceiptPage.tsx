@@ -66,10 +66,7 @@ import {
   deleteReceipt,
   ApiError,
 } from '../../api';
-import {
-  cashOrBankHelperText,
-  cashOrBankOptionsForMode,
-} from '../../components/defaultLedgers';
+import { cashOrBankHelperText, cashOrBankOptionsForMode } from '../../components/defaultLedgers';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AllocateReceiptDialog } from './AllocateReceiptDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
@@ -240,7 +237,12 @@ export function ReceiptPage() {
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   Receipt {receipt.voucher.number}
                 </Typography>
@@ -254,38 +256,38 @@ export function ReceiptPage() {
               <PageHelpLine />
             </Box>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            {receipt.unallocatedPaise > 0 && can(company.role, 'accounting', 'post') && (
-              <Button
-                variant="contained"
-                startIcon={<AssignmentTurnedInIcon />}
-                disabled={isPeriodBillLockedForActor}
-                onClick={() => setAllocating(true)}
-              >
-                Allocate receipt
-              </Button>
-            )}
-            {can(company.role, 'accounting', 'edit') && (
-              <>
+              {receipt.unallocatedPaise > 0 && can(company.role, 'accounting', 'post') && (
                 <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={deleting || isPeriodBillLockedForActor}
-                  onClick={() => void openEditDialog()}
+                  variant="contained"
+                  startIcon={<AssignmentTurnedInIcon />}
+                  disabled={isPeriodBillLockedForActor}
+                  onClick={() => setAllocating(true)}
                 >
-                  Edit
+                  Allocate receipt
                 </Button>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  startIcon={<DeleteOutlineIcon />}
-                  disabled={deleting || isPeriodBillLockedForActor}
-                  onClick={() => setConfirmDeleteOpen(true)}
-                >
-                  Delete
-                </Button>
-              </>
-            )}
-          </Stack>
+              )}
+              {can(company.role, 'accounting', 'edit') && (
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={deleting || isPeriodBillLockedForActor}
+                    onClick={() => void openEditDialog()}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={deleting || isPeriodBillLockedForActor}
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    Delete
+                  </Button>
+                </>
+              )}
+            </Stack>
           </Stack>
         </Box>
 
@@ -433,7 +435,12 @@ export function ReceiptPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
-      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={editing}
+        onClose={() => !savingEdit && setEditing(false)}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>Edit customer receipt</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -525,13 +532,13 @@ export function ReceiptPage() {
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={confirmDeleteOpen}
-        onClose={() => !deleting && setConfirmDeleteOpen(false)}
-      >
+      <Dialog open={confirmDeleteOpen} onClose={() => !deleting && setConfirmDeleteOpen(false)}>
         <DialogTitle>Delete customer receipt?</DialogTitle>
         <DialogContent>
-          <DialogContentText>This permanently removes this receipt, releases any invoice allocations, and deletes its linked accounting voucher (if the period is open and not bank-reconciled).</DialogContentText>
+          <DialogContentText>
+            This permanently removes this receipt, releases any invoice allocations, and deletes its
+            linked accounting voucher (if the period is open and not bank-reconciled).
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>

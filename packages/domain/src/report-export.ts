@@ -1,9 +1,5 @@
 import { ADVANCE_STATUS_LABELS } from './advance';
-import {
-  AGEING_BUCKET_LABELS,
-  type AgeingReport,
-  type AgeingSection,
-} from './ageing';
+import { AGEING_BUCKET_LABELS, type AgeingReport, type AgeingSection } from './ageing';
 import type { BalanceSheet, BalanceSheetSection } from './balance-sheet';
 import {
   BILL_STATUS_LABELS,
@@ -30,14 +26,16 @@ import {
   type DocumentTemplateType,
 } from './document-template';
 import { OFFICE_EXPENSE_STATUS_LABELS } from './expense';
-import {
-  REIMBURSEMENT_ROW_STATUS_LABELS,
-  type ExpenseReport,
-} from './expense-report';
+import { REIMBURSEMENT_ROW_STATUS_LABELS, type ExpenseReport } from './expense-report';
 import { formatIsoDate } from './financial-year';
 import { resolveStoredGstSplit } from './gst';
 import { stateName } from './india';
-import { formatRetentionRate, INVOICE_STATUS_LABELS, invoiceNetReceivable, type Invoice } from './invoice';
+import {
+  formatRetentionRate,
+  INVOICE_STATUS_LABELS,
+  invoiceNetReceivable,
+  type Invoice,
+} from './invoice';
 import { formatHoursCenti } from './labour';
 import { natureLabel, type Ledger, type LedgerStatement } from './ledger';
 import { formatPaise } from './money';
@@ -139,9 +137,21 @@ export interface ReportExportTableModel {
 }
 
 export type ReportExportPayload =
-  | { kind: 'trial-balance'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: TrialBalance }
-  | { kind: 'profit-and-loss'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: ProfitLoss }
-  | { kind: 'balance-sheet'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: BalanceSheet }
+  | {
+      kind: 'trial-balance';
+      company: Pick<CompanySummary, 'code' | 'legalName'>;
+      report: TrialBalance;
+    }
+  | {
+      kind: 'profit-and-loss';
+      company: Pick<CompanySummary, 'code' | 'legalName'>;
+      report: ProfitLoss;
+    }
+  | {
+      kind: 'balance-sheet';
+      company: Pick<CompanySummary, 'code' | 'legalName'>;
+      report: BalanceSheet;
+    }
   | {
       kind: 'general-ledger';
       company: Pick<CompanySummary, 'code' | 'legalName'>;
@@ -153,16 +163,37 @@ export type ReportExportPayload =
       company: Pick<CompanySummary, 'code' | 'legalName'>;
       party: Pick<
         Party,
-        'id' | 'code' | 'name' | 'type' | 'contactName' | 'phone' | 'email' | 'address' | 'stateCode' | 'pincode'
+        | 'id'
+        | 'code'
+        | 'name'
+        | 'type'
+        | 'contactName'
+        | 'phone'
+        | 'email'
+        | 'address'
+        | 'stateCode'
+        | 'pincode'
       >;
       ledger: PartyLedger;
       asAt?: string;
       projectFilterLabel?: string | null;
     }
   | { kind: 'ageing'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: AgeingReport }
-  | { kind: 'expense-reports'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: ExpenseReport }
-  | { kind: 'project-reports'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: ProjectReportPack }
-  | { kind: 'cash-flow'; company: Pick<CompanySummary, 'code' | 'legalName'>; report: CompanyCashFlowReport };
+  | {
+      kind: 'expense-reports';
+      company: Pick<CompanySummary, 'code' | 'legalName'>;
+      report: ExpenseReport;
+    }
+  | {
+      kind: 'project-reports';
+      company: Pick<CompanySummary, 'code' | 'legalName'>;
+      report: ProjectReportPack;
+    }
+  | {
+      kind: 'cash-flow';
+      company: Pick<CompanySummary, 'code' | 'legalName'>;
+      report: CompanyCashFlowReport;
+    };
 
 const MIME_BY_FORMAT: Record<ReportExportFormat, string> = {
   csv: 'text/csv; charset=utf-8',
@@ -176,10 +207,8 @@ const safeSegment = (value: string, fallback = 'export'): string =>
 const rupeesCsv = (paise: number): string => (paise / 100).toFixed(2);
 const rupeesNum = (paise: number): number => Number((paise / 100).toFixed(2));
 const inrPdf = (paise: number): string => pdfSafeText(formatPaise(paise));
-const signedInrPdf = (paise: number): string =>
-  paise < 0 ? `-${inrPdf(-paise)}` : inrPdf(paise);
-const balanceInrPdf = (paise: number): string =>
-  pdfSafeText(formatBalance(paise, formatPaise));
+const signedInrPdf = (paise: number): string => (paise < 0 ? `-${inrPdf(-paise)}` : inrPdf(paise));
+const balanceInrPdf = (paise: number): string => pdfSafeText(formatBalance(paise, formatPaise));
 
 const COST_CATEGORY_LABELS = new Map<string, string>(
   PROJECT_COST_CATEGORIES.map((item) => [item.value, item.label]),
@@ -373,9 +402,7 @@ function buildProfitLossTable(
           row.ledgerName,
           row.groupName,
           signedInrPdf(row.amountPaise),
-          ...(hasCompare
-            ? [row.comparePaise !== null ? signedInrPdf(row.comparePaise) : '-']
-            : []),
+          ...(hasCompare ? [row.comparePaise !== null ? signedInrPdf(row.comparePaise) : '-'] : []),
         ],
       })),
       summaryRows: [
@@ -429,11 +456,7 @@ function buildProfitLossTable(
                   '',
                   signedInrPdf(report.netPaise),
                   ...(hasCompare
-                    ? [
-                        report.compareNetPaise !== null
-                          ? signedInrPdf(report.compareNetPaise)
-                          : '-',
-                      ]
+                    ? [report.compareNetPaise !== null ? signedInrPdf(report.compareNetPaise) : '-']
                     : []),
                 ],
               },
@@ -628,7 +651,16 @@ function buildPartyLedgerTable(
   company: Pick<CompanySummary, 'code' | 'legalName'>,
   party: Pick<
     Party,
-    'id' | 'code' | 'name' | 'type' | 'contactName' | 'phone' | 'email' | 'address' | 'stateCode' | 'pincode'
+    | 'id'
+    | 'code'
+    | 'name'
+    | 'type'
+    | 'contactName'
+    | 'phone'
+    | 'email'
+    | 'address'
+    | 'stateCode'
+    | 'pincode'
   >,
   ledger: PartyLedger,
   asAt?: string,
@@ -685,14 +717,74 @@ function buildPartyLedgerTable(
 
   const summaryRows = [
     {
-      csv: ['Total', '', '', '', '', '', '', rupeesCsv(totals.totalDebitPaise), rupeesCsv(totals.totalCreditPaise)],
-      xlsx: ['Total', '', '', '', '', '', '', rupeesNum(totals.totalDebitPaise), rupeesNum(totals.totalCreditPaise)],
-      pdf: ['Total', '', '', '', '', '', '', inrPdf(totals.totalDebitPaise), inrPdf(totals.totalCreditPaise)],
+      csv: [
+        'Total',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        rupeesCsv(totals.totalDebitPaise),
+        rupeesCsv(totals.totalCreditPaise),
+      ],
+      xlsx: [
+        'Total',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        rupeesNum(totals.totalDebitPaise),
+        rupeesNum(totals.totalCreditPaise),
+      ],
+      pdf: [
+        'Total',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        inrPdf(totals.totalDebitPaise),
+        inrPdf(totals.totalCreditPaise),
+      ],
     },
     {
-      csv: ['Payable to party', '', '', '', '', '', 'Bills and dues not yet paid', '', rupeesCsv(totals.payablePaise)],
-      xlsx: ['Payable to party', '', '', '', '', '', 'Bills and dues not yet paid', '', rupeesNum(totals.payablePaise)],
-      pdf: ['Payable to party', '', '', '', '', '', 'Bills and dues not yet paid', '', inrPdf(totals.payablePaise)],
+      csv: [
+        'Payable to party',
+        '',
+        '',
+        '',
+        '',
+        '',
+        'Bills and dues not yet paid',
+        '',
+        rupeesCsv(totals.payablePaise),
+      ],
+      xlsx: [
+        'Payable to party',
+        '',
+        '',
+        '',
+        '',
+        '',
+        'Bills and dues not yet paid',
+        '',
+        rupeesNum(totals.payablePaise),
+      ],
+      pdf: [
+        'Payable to party',
+        '',
+        '',
+        '',
+        '',
+        '',
+        'Bills and dues not yet paid',
+        '',
+        inrPdf(totals.payablePaise),
+      ],
     },
     {
       csv: [
@@ -752,9 +844,7 @@ function buildPartyLedgerTable(
 
   return {
     kind: 'party-ledger',
-    filenameBase: projectFilter
-      ? `${baseName}-${safeSegment(projectFilter, 'project')}`
-      : baseName,
+    filenameBase: projectFilter ? `${baseName}-${safeSegment(projectFilter, 'project')}` : baseName,
     title: `Party Ledger - ${party.name}`,
     subtitle,
     companyName: company.legalName,
@@ -985,39 +1075,123 @@ function buildExpenseReportTable(
     ],
     rows: [
       {
-        csv: ['Office Expenses', report.totals.officeExpenseCount, rupeesCsv(report.totals.officeExpenseTotalPaise)],
-        xlsx: ['Office Expenses', report.totals.officeExpenseCount, rupeesNum(report.totals.officeExpenseTotalPaise)],
-        pdf: ['Office Expenses', String(report.totals.officeExpenseCount), inrPdf(report.totals.officeExpenseTotalPaise)],
+        csv: [
+          'Office Expenses',
+          report.totals.officeExpenseCount,
+          rupeesCsv(report.totals.officeExpenseTotalPaise),
+        ],
+        xlsx: [
+          'Office Expenses',
+          report.totals.officeExpenseCount,
+          rupeesNum(report.totals.officeExpenseTotalPaise),
+        ],
+        pdf: [
+          'Office Expenses',
+          String(report.totals.officeExpenseCount),
+          inrPdf(report.totals.officeExpenseTotalPaise),
+        ],
       },
       {
-        csv: ['TA/DA Claims', report.totals.tadaClaimCount, rupeesCsv(report.totals.tadaClaimTotalPaise)],
-        xlsx: ['TA/DA Claims', report.totals.tadaClaimCount, rupeesNum(report.totals.tadaClaimTotalPaise)],
-        pdf: ['TA/DA Claims', String(report.totals.tadaClaimCount), inrPdf(report.totals.tadaClaimTotalPaise)],
+        csv: [
+          'TA/DA Claims',
+          report.totals.tadaClaimCount,
+          rupeesCsv(report.totals.tadaClaimTotalPaise),
+        ],
+        xlsx: [
+          'TA/DA Claims',
+          report.totals.tadaClaimCount,
+          rupeesNum(report.totals.tadaClaimTotalPaise),
+        ],
+        pdf: [
+          'TA/DA Claims',
+          String(report.totals.tadaClaimCount),
+          inrPdf(report.totals.tadaClaimTotalPaise),
+        ],
       },
       {
-        csv: ['Employee Advances Issued', report.totals.advanceCount, rupeesCsv(report.totals.advanceIssuedPaise)],
-        xlsx: ['Employee Advances Issued', report.totals.advanceCount, rupeesNum(report.totals.advanceIssuedPaise)],
-        pdf: ['Employee Advances Issued', String(report.totals.advanceCount), inrPdf(report.totals.advanceIssuedPaise)],
+        csv: [
+          'Employee Advances Issued',
+          report.totals.advanceCount,
+          rupeesCsv(report.totals.advanceIssuedPaise),
+        ],
+        xlsx: [
+          'Employee Advances Issued',
+          report.totals.advanceCount,
+          rupeesNum(report.totals.advanceIssuedPaise),
+        ],
+        pdf: [
+          'Employee Advances Issued',
+          String(report.totals.advanceCount),
+          inrPdf(report.totals.advanceIssuedPaise),
+        ],
       },
       {
-        csv: ['Employee Advances Outstanding', report.totals.advanceCount, rupeesCsv(report.totals.advanceOutstandingPaise)],
-        xlsx: ['Employee Advances Outstanding', report.totals.advanceCount, rupeesNum(report.totals.advanceOutstandingPaise)],
-        pdf: ['Employee Advances Outstanding', String(report.totals.advanceCount), inrPdf(report.totals.advanceOutstandingPaise)],
+        csv: [
+          'Employee Advances Outstanding',
+          report.totals.advanceCount,
+          rupeesCsv(report.totals.advanceOutstandingPaise),
+        ],
+        xlsx: [
+          'Employee Advances Outstanding',
+          report.totals.advanceCount,
+          rupeesNum(report.totals.advanceOutstandingPaise),
+        ],
+        pdf: [
+          'Employee Advances Outstanding',
+          String(report.totals.advanceCount),
+          inrPdf(report.totals.advanceOutstandingPaise),
+        ],
       },
       {
-        csv: ['Reimbursements Paid', report.totals.reimbursementCount, rupeesCsv(report.totals.reimbursementPaidPaise)],
-        xlsx: ['Reimbursements Paid', report.totals.reimbursementCount, rupeesNum(report.totals.reimbursementPaidPaise)],
-        pdf: ['Reimbursements Paid', String(report.totals.reimbursementCount), inrPdf(report.totals.reimbursementPaidPaise)],
+        csv: [
+          'Reimbursements Paid',
+          report.totals.reimbursementCount,
+          rupeesCsv(report.totals.reimbursementPaidPaise),
+        ],
+        xlsx: [
+          'Reimbursements Paid',
+          report.totals.reimbursementCount,
+          rupeesNum(report.totals.reimbursementPaidPaise),
+        ],
+        pdf: [
+          'Reimbursements Paid',
+          String(report.totals.reimbursementCount),
+          inrPdf(report.totals.reimbursementPaidPaise),
+        ],
       },
       {
-        csv: ['Reimbursements Payable', report.totals.reimbursementCount, rupeesCsv(report.totals.reimbursementPayablePaise)],
-        xlsx: ['Reimbursements Payable', report.totals.reimbursementCount, rupeesNum(report.totals.reimbursementPayablePaise)],
-        pdf: ['Reimbursements Payable', String(report.totals.reimbursementCount), inrPdf(report.totals.reimbursementPayablePaise)],
+        csv: [
+          'Reimbursements Payable',
+          report.totals.reimbursementCount,
+          rupeesCsv(report.totals.reimbursementPayablePaise),
+        ],
+        xlsx: [
+          'Reimbursements Payable',
+          report.totals.reimbursementCount,
+          rupeesNum(report.totals.reimbursementPayablePaise),
+        ],
+        pdf: [
+          'Reimbursements Payable',
+          String(report.totals.reimbursementCount),
+          inrPdf(report.totals.reimbursementPayablePaise),
+        ],
       },
       {
-        csv: ['Petty Cash Expenses', report.totals.pettyCashVoucherCount, rupeesCsv(report.totals.pettyCashExpensePaise)],
-        xlsx: ['Petty Cash Expenses', report.totals.pettyCashVoucherCount, rupeesNum(report.totals.pettyCashExpensePaise)],
-        pdf: ['Petty Cash Expenses', String(report.totals.pettyCashVoucherCount), inrPdf(report.totals.pettyCashExpensePaise)],
+        csv: [
+          'Petty Cash Expenses',
+          report.totals.pettyCashVoucherCount,
+          rupeesCsv(report.totals.pettyCashExpensePaise),
+        ],
+        xlsx: [
+          'Petty Cash Expenses',
+          report.totals.pettyCashVoucherCount,
+          rupeesNum(report.totals.pettyCashExpensePaise),
+        ],
+        pdf: [
+          'Petty Cash Expenses',
+          String(report.totals.pettyCashVoucherCount),
+          inrPdf(report.totals.pettyCashExpensePaise),
+        ],
       },
     ],
   });
@@ -1278,9 +1452,7 @@ function buildProjectReportTable(
   company: Pick<CompanySummary, 'code' | 'legalName'>,
   report: ProjectReportPack,
 ): ReportExportTableModel {
-  const projectLabel = report.project
-    ? report.project.name
-    : 'No project';
+  const projectLabel = report.project ? report.project.name : 'No project';
   const metaRows: SpreadsheetCell[][] = [
     ['Project', projectLabel],
     ['Period', report.periodLabel ?? 'All dates'],
@@ -1500,9 +1672,21 @@ function buildCashFlowTable(
     ],
     summaryRows: [
       {
-        csv: ['Net increase / (decrease) in cash & bank', '', rupeesCsv(report.netCashMovementPaise)],
-        xlsx: ['Net increase / (decrease) in cash & bank', '', rupeesNum(report.netCashMovementPaise)],
-        pdf: ['Net increase / (decrease) in cash & bank', '', signedInrPdf(report.netCashMovementPaise)],
+        csv: [
+          'Net increase / (decrease) in cash & bank',
+          '',
+          rupeesCsv(report.netCashMovementPaise),
+        ],
+        xlsx: [
+          'Net increase / (decrease) in cash & bank',
+          '',
+          rupeesNum(report.netCashMovementPaise),
+        ],
+        pdf: [
+          'Net increase / (decrease) in cash & bank',
+          '',
+          signedInrPdf(report.netCashMovementPaise),
+        ],
       },
       {
         csv: ['Opening cash & bank balance', '', rupeesCsv(report.openingCashAndBankPaise)],
@@ -1682,7 +1866,7 @@ function toDocumentCompany(
   const addressLines = [company.addressLine1, company.addressLine2, cityPin].filter(
     (part): part is string => Boolean(part && part.trim()),
   );
-  const st = company.stateCode ? stateName(company.stateCode) ?? company.stateCode : null;
+  const st = company.stateCode ? (stateName(company.stateCode) ?? company.stateCode) : null;
   return {
     legalName: company.legalName,
     code: company.code,
@@ -1707,8 +1891,7 @@ export function documentTemplateToPdfTemplate(
 ): DocumentPdfTemplate {
   const parsedLogo = parseLogoDataUrl(template.logoDataUrl);
   return {
-    title:
-      options.preserveDefaultTitle && !template.configured ? undefined : template.title,
+    title: options.preserveDefaultTitle && !template.configured ? undefined : template.title,
     headerNote: template.headerNote,
     termsAndConditions: template.termsAndConditions,
     footerNote: template.footerNote,
@@ -1730,7 +1913,7 @@ function toDocumentParty(
   const addressLines: string[] = [];
   if (party?.address) addressLines.push(party.address);
   if (party?.pincode) addressLines.push(`PIN: ${party.pincode}`);
-  const st = party?.stateCode ? stateName(party.stateCode) ?? party.stateCode : null;
+  const st = party?.stateCode ? (stateName(party.stateCode) ?? party.stateCode) : null;
   return {
     label,
     name,
@@ -1792,123 +1975,123 @@ export function invoiceToDocumentPdf(
       : []),
   ];
 
-  const colTotals = pb ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes) : null;
-  const summaryLines: DocumentPdfSummaryLine[] = pb && colTotals
-    ? [
-        { label: 'Total this month bill', value: inrPdf(pb.baseBilledPaise) },
-        {
-          label: formatPeriodProfitLabel(
-            pb.profitMode,
-            pb.totalProfitType,
-            pb.effectiveProfitRateBp,
-          ),
-          value: inrPdf(pb.profitPaise),
-        },
-        ...(invoice.taxPaise > 0
-          ? [
-              ...(invoice.interState
-                ? [{ label: 'IGST', value: inrPdf(invoice.igstPaise) }]
-                : [
-                    { label: 'CGST', value: inrPdf(invoice.cgstPaise) },
-                    { label: 'SGST', value: inrPdf(invoice.sgstPaise) },
-                  ]),
-              { label: 'Total GST', value: inrPdf(invoice.taxPaise) },
-            ]
-          : []),
-        { label: "This month's bill total", value: inrPdf(invoice.totalPaise) },
-        ...(invoice.retentionPaise > 0
-          ? [
-              { label: 'Retention holdback', value: inrPdf(invoice.retentionPaise) },
-              { label: 'Net due now', value: inrPdf(invoiceNetReceivable(invoice)) },
-            ]
-          : []),
-        { label: 'Opening balance (prev closing)', value: signedInrPdf(pb.openingBalancePaise) },
-        {
-          label: 'Total amount (Bill + Profit +/- Opening)',
-          value: signedInrPdf(pb.totalAmountWithOpeningPaise),
-          bold: true,
-        },
-        {
-          label: 'Less: Received amount',
-          value:
-            pb.advanceAdjustedPaise > 0
-              ? `-${inrPdf(pb.advanceAdjustedPaise)}`
-              : inrPdf(0),
-        },
-        ...(colTotals.creditNotesPaise > 0
-          ? [
-              {
-                label: 'Less: Credit notes / returns',
-                value: `-${inrPdf(colTotals.creditNotesPaise)}`,
-              },
-            ]
-          : []),
-        { label: 'Total Debit', value: inrPdf(colTotals.totalDebitPaise) },
-        { label: 'Total Credit', value: inrPdf(colTotals.totalCreditPaise) },
-        {
-          label:
-            colTotals.closingBalancePaise < 0
-              ? 'Closing balance / Next month opening (Advance credit)'
-              : colTotals.closingBalancePaise === 0
-                ? 'Closing balance / Next month opening (Settled)'
-                : 'Closing balance / Next month opening (Payable)',
-          value: signedInrPdf(colTotals.closingBalancePaise),
-          bold: true,
-        },
-        ...(pb.amountNotBilledPaise > 0
-          ? [
-              {
-                label: 'Amount not billed (moved to next month)',
-                value: inrPdf(pb.amountNotBilledPaise),
-              },
-            ]
-          : []),
-        ...(pb.cumulativeBilledPaise !== undefined
-          ? [
-              { label: 'Cumulative billed to date', value: inrPdf(pb.cumulativeBilledPaise) },
-              {
-                label: 'Cumulative received to date',
-                value: inrPdf(pb.cumulativeReceivedPaise ?? 0),
-              },
-              {
-                label: 'Cumulative net balance',
-                value: signedInrPdf(
-                  pb.cumulativeNetBalancePaise ?? colTotals.closingBalancePaise,
-                ),
-                bold: true,
-              },
-            ]
-          : []),
-      ]
-    : [
-        ...(invoice.taxPaise > 0
-          ? [
-              { label: 'Amount before GST', value: inrPdf(invoice.subtotalPaise) },
-              ...(invoice.interState
-                ? [{ label: 'IGST', value: inrPdf(invoice.igstPaise) }]
-                : [
-                    { label: 'CGST', value: inrPdf(invoice.cgstPaise) },
-                    { label: 'SGST', value: inrPdf(invoice.sgstPaise) },
-                  ]),
-              { label: 'Total GST', value: inrPdf(invoice.taxPaise) },
-            ]
-          : []),
-        {
-          label: 'Invoice total',
-          value: inrPdf(invoice.totalPaise),
-          bold: invoice.retentionPaise <= 0,
-        },
-        ...(invoice.retentionPaise > 0
-          ? [
-              { label: 'Retention holdback', value: inrPdf(invoice.retentionPaise) },
-              {
-                label: 'Net due now',
-                value: inrPdf(invoiceNetReceivable(invoice)),
-                bold: true,
-              },
-            ]
-          : []),
-      ];
+  const colTotals = pb
+    ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes)
+    : null;
+  const summaryLines: DocumentPdfSummaryLine[] =
+    pb && colTotals
+      ? [
+          { label: 'Total this month bill', value: inrPdf(pb.baseBilledPaise) },
+          {
+            label: formatPeriodProfitLabel(
+              pb.profitMode,
+              pb.totalProfitType,
+              pb.effectiveProfitRateBp,
+            ),
+            value: inrPdf(pb.profitPaise),
+          },
+          ...(invoice.taxPaise > 0
+            ? [
+                ...(invoice.interState
+                  ? [{ label: 'IGST', value: inrPdf(invoice.igstPaise) }]
+                  : [
+                      { label: 'CGST', value: inrPdf(invoice.cgstPaise) },
+                      { label: 'SGST', value: inrPdf(invoice.sgstPaise) },
+                    ]),
+                { label: 'Total GST', value: inrPdf(invoice.taxPaise) },
+              ]
+            : []),
+          { label: "This month's bill total", value: inrPdf(invoice.totalPaise) },
+          ...(invoice.retentionPaise > 0
+            ? [
+                { label: 'Retention holdback', value: inrPdf(invoice.retentionPaise) },
+                { label: 'Net due now', value: inrPdf(invoiceNetReceivable(invoice)) },
+              ]
+            : []),
+          { label: 'Opening balance (prev closing)', value: signedInrPdf(pb.openingBalancePaise) },
+          {
+            label: 'Total amount (Bill + Profit +/- Opening)',
+            value: signedInrPdf(pb.totalAmountWithOpeningPaise),
+            bold: true,
+          },
+          {
+            label: 'Less: Received amount',
+            value: pb.advanceAdjustedPaise > 0 ? `-${inrPdf(pb.advanceAdjustedPaise)}` : inrPdf(0),
+          },
+          ...(colTotals.creditNotesPaise > 0
+            ? [
+                {
+                  label: 'Less: Credit notes / returns',
+                  value: `-${inrPdf(colTotals.creditNotesPaise)}`,
+                },
+              ]
+            : []),
+          { label: 'Total Debit', value: inrPdf(colTotals.totalDebitPaise) },
+          { label: 'Total Credit', value: inrPdf(colTotals.totalCreditPaise) },
+          {
+            label:
+              colTotals.closingBalancePaise < 0
+                ? 'Closing balance / Next month opening (Advance credit)'
+                : colTotals.closingBalancePaise === 0
+                  ? 'Closing balance / Next month opening (Settled)'
+                  : 'Closing balance / Next month opening (Payable)',
+            value: signedInrPdf(colTotals.closingBalancePaise),
+            bold: true,
+          },
+          ...(pb.amountNotBilledPaise > 0
+            ? [
+                {
+                  label: 'Amount not billed (moved to next month)',
+                  value: inrPdf(pb.amountNotBilledPaise),
+                },
+              ]
+            : []),
+          ...(pb.cumulativeBilledPaise !== undefined
+            ? [
+                { label: 'Cumulative billed to date', value: inrPdf(pb.cumulativeBilledPaise) },
+                {
+                  label: 'Cumulative received to date',
+                  value: inrPdf(pb.cumulativeReceivedPaise ?? 0),
+                },
+                {
+                  label: 'Cumulative net balance',
+                  value: signedInrPdf(
+                    pb.cumulativeNetBalancePaise ?? colTotals.closingBalancePaise,
+                  ),
+                  bold: true,
+                },
+              ]
+            : []),
+        ]
+      : [
+          ...(invoice.taxPaise > 0
+            ? [
+                { label: 'Amount before GST', value: inrPdf(invoice.subtotalPaise) },
+                ...(invoice.interState
+                  ? [{ label: 'IGST', value: inrPdf(invoice.igstPaise) }]
+                  : [
+                      { label: 'CGST', value: inrPdf(invoice.cgstPaise) },
+                      { label: 'SGST', value: inrPdf(invoice.sgstPaise) },
+                    ]),
+                { label: 'Total GST', value: inrPdf(invoice.taxPaise) },
+              ]
+            : []),
+          {
+            label: 'Invoice total',
+            value: inrPdf(invoice.totalPaise),
+            bold: invoice.retentionPaise <= 0,
+          },
+          ...(invoice.retentionPaise > 0
+            ? [
+                { label: 'Retention holdback', value: inrPdf(invoice.retentionPaise) },
+                {
+                  label: 'Net due now',
+                  value: inrPdf(invoiceNetReceivable(invoice)),
+                  bold: true,
+                },
+              ]
+            : []),
+        ];
 
   const chronologicalRows = pb
     ? buildStoredPeriodChronologicalRows(pb, invoice, invoice.creditNotes)
@@ -1992,9 +2175,7 @@ export function invoiceToDocumentPdf(
           item.deferralNote || 'Moved to next period',
           inrPdf(item.baseAmountPaise),
         ]),
-        summaryRows: [
-          ['', '', 'Total Not Billed', '', '', inrPdf(pb.amountNotBilledPaise)],
-        ],
+        summaryRows: [['', '', 'Total Not Billed', '', '', inrPdf(pb.amountNotBilledPaise)]],
       });
     }
     if (pb.unbilledAttendance && pb.unbilledAttendance.length > 0) {
@@ -2037,9 +2218,7 @@ export function invoiceToDocumentPdf(
           pay.reference || '-',
           inrPdf(pay.appliedPaise),
         ]),
-        summaryRows: [
-          ['', '', 'Total Received', '', '', inrPdf(pb.advanceAdjustedPaise)],
-        ],
+        summaryRows: [['', '', 'Total Received', '', '', inrPdf(pb.advanceAdjustedPaise)]],
       });
     }
     if (pb.labourBreakdown && pb.labourBreakdown.length > 0) {
@@ -2064,9 +2243,7 @@ export function invoiceToDocumentPdf(
           formatHoursCenti(row.hoursCenti),
           inrPdf(row.amountPaise),
         ]),
-        summaryRows: [
-          ['', '', 'Total', '', '', '', inrPdf(totalLabourPaise)],
-        ],
+        summaryRows: [['', '', 'Total', '', '', '', inrPdf(totalLabourPaise)]],
       });
     }
   }
@@ -2119,16 +2296,23 @@ export function periodStatementToXlsx(
   company: Pick<CompanySummary, 'code' | 'legalName'>,
 ): ExportFilePayload {
   const pb = invoice.periodBilling;
-  const companyLabel = company.code ? `${company.code} - ${company.legalName}` : company.legalName || 'LedgerWorks';
+  const companyLabel = company.code
+    ? `${company.code} - ${company.legalName}`
+    : company.legalName || 'LedgerWorks';
   const chronologicalRows = pb
     ? buildStoredPeriodChronologicalRows(pb, invoice, invoice.creditNotes)
     : [];
-  const colTotals = pb ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes) : null;
+  const colTotals = pb
+    ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes)
+    : null;
   const place = invoice.projectLocation || invoice.siteName || '—';
 
   const statementSheetRows: SpreadsheetCell[][] = [
     ['Company', companyLabel],
-    ['Document', pb?.periodBillNo ? `ACCOUNT STATEMENT — BILL NO. ${pb.periodBillNo}` : 'ACCOUNT STATEMENT'],
+    [
+      'Document',
+      pb?.periodBillNo ? `ACCOUNT STATEMENT — BILL NO. ${pb.periodBillNo}` : 'ACCOUNT STATEMENT',
+    ],
     ...(pb?.periodBillNo ? [['Bill No.', pb.periodBillNo] as SpreadsheetCell[]] : []),
     ['Invoice Ref', invoice.invoiceNumber],
     ['Bill Date', formatIsoDate(invoice.invoiceDate)],
@@ -2138,7 +2322,10 @@ export function periodStatementToXlsx(
     ['Project', invoice.projectName ?? '—'],
     ...(pb
       ? [
-          ['Period', `${formatIsoDate(pb.periodFrom)} to ${formatIsoDate(pb.periodTo)}`] as SpreadsheetCell[],
+          [
+            'Period',
+            `${formatIsoDate(pb.periodFrom)} to ${formatIsoDate(pb.periodTo)}`,
+          ] as SpreadsheetCell[],
           [
             'C/P',
             formatCpProfitLabel(
@@ -2189,7 +2376,16 @@ export function periodStatementToXlsx(
     [],
     ...(pb && colTotals
       ? [
-          ['Total this month bill', '', '', '', '', '', '', rupeesNum(pb.baseBilledPaise)] as SpreadsheetCell[],
+          [
+            'Total this month bill',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            rupeesNum(pb.baseBilledPaise),
+          ] as SpreadsheetCell[],
           [
             `+ ${formatCpProfitLabel(pb.profitMode, pb.totalProfitType, pb.effectiveProfitRateBp, pb.baseBilledPaise)}`,
             '',
@@ -2203,12 +2399,59 @@ export function periodStatementToXlsx(
           ...(invoice.taxPaise > 0
             ? [['+ GST', '', '', '', '', '', '', rupeesNum(invoice.taxPaise)] as SpreadsheetCell[]]
             : []),
-          ["This month's bill total", '', '', '', '', '', '', rupeesNum(invoice.totalPaise)] as SpreadsheetCell[],
-          ['± Opening balance (prev closing)', '', '', '', '', '', '', rupeesNum(pb.openingBalancePaise)] as SpreadsheetCell[],
-          ['= Total amount', '', '', '', '', '', '', rupeesNum(pb.totalAmountWithOpeningPaise)] as SpreadsheetCell[],
-          ['- Received amount', '', '', '', '', '', '', rupeesNum(-pb.advanceAdjustedPaise)] as SpreadsheetCell[],
+          [
+            "This month's bill total",
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            rupeesNum(invoice.totalPaise),
+          ] as SpreadsheetCell[],
+          [
+            '± Opening balance (prev closing)',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            rupeesNum(pb.openingBalancePaise),
+          ] as SpreadsheetCell[],
+          [
+            '= Total amount',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            rupeesNum(pb.totalAmountWithOpeningPaise),
+          ] as SpreadsheetCell[],
+          [
+            '- Received amount',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            rupeesNum(-pb.advanceAdjustedPaise),
+          ] as SpreadsheetCell[],
           ...(colTotals.creditNotesPaise > 0
-            ? [['- Credit notes / returns', '', '', '', '', '', '', rupeesNum(-colTotals.creditNotesPaise)] as SpreadsheetCell[]]
+            ? [
+                [
+                  '- Credit notes / returns',
+                  '',
+                  '',
+                  '',
+                  '',
+                  '',
+                  '',
+                  rupeesNum(-colTotals.creditNotesPaise),
+                ] as SpreadsheetCell[],
+              ]
             : []),
           [
             `= Closing balance (${closingBalanceLabel(colTotals.closingBalancePaise)})`,
@@ -2224,8 +2467,26 @@ export function periodStatementToXlsx(
             ? [
                 [],
                 ['Cumulative Project-to-Date Totals'],
-                ['Total Billed to Date', '', '', '', '', '', '', rupeesNum(pb.cumulativeBilledPaise)] as SpreadsheetCell[],
-                ['Total Received / Credits to Date', '', '', '', '', '', '', rupeesNum(pb.cumulativeReceivedPaise ?? 0)] as SpreadsheetCell[],
+                [
+                  'Total Billed to Date',
+                  '',
+                  '',
+                  '',
+                  '',
+                  '',
+                  '',
+                  rupeesNum(pb.cumulativeBilledPaise),
+                ] as SpreadsheetCell[],
+                [
+                  'Total Received / Credits to Date',
+                  '',
+                  '',
+                  '',
+                  '',
+                  '',
+                  '',
+                  rupeesNum(pb.cumulativeReceivedPaise ?? 0),
+                ] as SpreadsheetCell[],
                 [
                   'Cumulative Net Balance',
                   '',
@@ -2284,13 +2545,7 @@ export function periodStatementToXlsx(
           ]),
         ]
       : []),
-    ...(invoice.narration.trim()
-      ? [
-          [],
-          ['Statement Notes'],
-          [invoice.narration.trim()],
-        ]
-      : []),
+    ...(invoice.narration.trim() ? [[], ['Statement Notes'], [invoice.narration.trim()]] : []),
   ];
 
   const breakdownRows: SpreadsheetCell[][] = [
@@ -2323,7 +2578,15 @@ export function periodStatementToXlsx(
       ? [
           [],
           ['Not Billed - Moved to Next Period'],
-          ['Date', 'Category', 'Document', 'Description', 'Qty / Unit', 'Note', 'Amount Not Billed (INR)'],
+          [
+            'Date',
+            'Category',
+            'Document',
+            'Description',
+            'Qty / Unit',
+            'Note',
+            'Amount Not Billed (INR)',
+          ],
           ...pb.deferredItems.map((item) => [
             formatIsoDate(item.entryDate),
             item.categoryLabel,
@@ -2390,7 +2653,16 @@ export function periodStatementToXlsx(
       ['Project', invoice.projectName ?? '—'],
       ['Period', `${formatIsoDate(pb.periodFrom)} to ${formatIsoDate(pb.periodTo)}`],
       [],
-      ['Sl. No.', 'Date', 'Contractor', 'Particulars', 'Workers', 'Total OT Hours', 'Amount (INR)', 'Notes'],
+      [
+        'Sl. No.',
+        'Date',
+        'Contractor',
+        'Particulars',
+        'Workers',
+        'Total OT Hours',
+        'Amount (INR)',
+        'Notes',
+      ],
       ...pb.labourBreakdown.map((row, idx) => [
         idx + 1,
         formatIsoDate(row.workDate),
@@ -2499,8 +2771,7 @@ export function buildClientBillSheetModel(
   }[] = [];
 
   if (pb) {
-    const showOpening =
-      pb.openingBalancePaise !== 0 || (typeof billNo === 'number' && billNo > 1);
+    const showOpening = pb.openingBalancePaise !== 0 || (typeof billNo === 'number' && billNo > 1);
     if (showOpening) {
       events.push({
         isoDate: pb.periodFrom,
@@ -2627,10 +2898,14 @@ export function buildClientBillSheetModel(
       : null;
 
   const taxPaise = pb ? invoice.taxPaise : 0;
-  const cpRunningBalancePaise = cpRow ? runningBalancePaise + cpRow.profitPaise : runningBalancePaise;
+  const cpRunningBalancePaise = cpRow
+    ? runningBalancePaise + cpRow.profitPaise
+    : runningBalancePaise;
   const taxRunningBalancePaise = cpRunningBalancePaise + taxPaise;
 
-  const colTotals = pb ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes) : null;
+  const colTotals = pb
+    ? computePeriodStatementColumnTotals(pb, invoice, invoice.creditNotes)
+    : null;
   const totalDebitPaise = colTotals
     ? colTotals.totalDebitPaise
     : rows.reduce((sum, r) => sum + r.debitPaise, 0);
@@ -2699,14 +2974,7 @@ export function clientBillSheetToXlsx(
     ...(model.taxPaise > 0
       ? [['', '', 'GST', '', rupeesNum(model.taxPaise), null] as SpreadsheetCell[]]
       : []),
-    [
-      '',
-      '',
-      'TOTAL :',
-      '',
-      rupeesNum(model.totalDebitPaise),
-      rupeesNum(model.totalCreditPaise),
-    ],
+    ['', '', 'TOTAL :', '', rupeesNum(model.totalDebitPaise), rupeesNum(model.totalCreditPaise)],
     ['', '', 'CLOSING BALANCE :', '', null, rupeesNum(model.closingBalancePaise)],
   ];
 
@@ -2767,7 +3035,17 @@ export function clientAccountStatementToPdf(
         ]
       : []),
     ...(model.taxPaise > 0
-      ? [['', '', 'GST', '', inrPdf(model.taxPaise), '', signedInrPdf(model.taxRunningBalancePaise)]]
+      ? [
+          [
+            '',
+            '',
+            'GST',
+            '',
+            inrPdf(model.taxPaise),
+            '',
+            signedInrPdf(model.taxRunningBalancePaise),
+          ],
+        ]
       : []),
     [
       '',
@@ -3018,9 +3296,7 @@ export function billToDocumentPdf(
       { header: 'Qty', align: 'right', widthWeight: 0.8 },
       { header: 'Rate', align: 'right', widthWeight: 1.1 },
       { header: 'Amount', align: 'right', widthWeight: 1.15 },
-      ...(bill.taxPaise > 0
-        ? [{ header: 'GST', align: 'right' as const, widthWeight: 1.2 }]
-        : []),
+      ...(bill.taxPaise > 0 ? [{ header: 'GST', align: 'right' as const, widthWeight: 1.2 }] : []),
     ],
     rows: bill.lines.map((line) => [
       String(line.lineNo),
@@ -3246,8 +3522,7 @@ export function sampleDocumentPdf(
     company: companyInfo,
     party: documentType === 'voucher' ? null : sampleParty,
     documentDate: '15 Oct 2026',
-    dueDate:
-      documentType === 'voucher' || documentType === 'expense_claim' ? null : '14 Nov 2026',
+    dueDate: documentType === 'voucher' || documentType === 'expense_claim' ? null : '14 Nov 2026',
     statusLabel: documentType === 'quotation' ? 'Draft' : 'Posted',
     reference: 'JV/26-27/0001',
     projectLabel: 'PRJ-01 · Elevated Metro Corridor',

@@ -16,7 +16,7 @@ import { MAX_LINE_PAISE } from './voucher';
 const valid = { ...EMPTY_PARTY, code: 'SUP-001', name: 'Shree Cement' };
 
 describe('validateParty', () => {
-  it('accepts a minimal party without a code', () => {
+  it('[FR-003] [evidence:unit_test] accepts a minimal party without a code', () => {
     expect(validateParty({ ...EMPTY_PARTY, name: 'Shree Cement' })).toEqual({});
     expect(validateParty(valid)).toEqual({});
   });
@@ -25,11 +25,11 @@ describe('validateParty', () => {
     expect(validateParty(EMPTY_PARTY)).toEqual({
       name: 'Enter the party name.',
     });
-    expect(validateParty({ ...EMPTY_PARTY, code: 'BAD CODE!', name: 'Shree Cement' })).toMatchObject(
-      {
-        code: 'Use up to 20 letters, digits or hyphens.',
-      },
-    );
+    expect(
+      validateParty({ ...EMPTY_PARTY, code: 'BAD CODE!', name: 'Shree Cement' }),
+    ).toMatchObject({
+      code: 'Use up to 20 letters, digits or hyphens.',
+    });
   });
 
   it('checks the GSTIN against the PAN and state', () => {

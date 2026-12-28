@@ -31,7 +31,11 @@ export function PlainMoneySummary({ children, hint }: PlainMoneySummaryProps) {
             {children}
           </Typography>
           {hint && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.35 }}>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mt: 0.35 }}
+            >
               {hint}
             </Typography>
           )}

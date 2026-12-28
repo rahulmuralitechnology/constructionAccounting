@@ -110,7 +110,10 @@ const partyParams = z.object({ partyId: z.uuid() });
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Party not found.' };
 
 type PartyRow = typeof parties.$inferSelect;
-type PartySettingsRow = Pick<typeof partyCompanySettings.$inferSelect, 'gradeId' | 'defaultTaxCodeId'>;
+type PartySettingsRow = Pick<
+  typeof partyCompanySettings.$inferSelect,
+  'gradeId' | 'defaultTaxCodeId'
+>;
 
 export const toParty = (
   row: PartyRow,
@@ -399,18 +402,26 @@ function validatedParty(
   openingBalanceType: OpeningBalanceType;
 } {
   const parsed = partyBody.safeParse(body);
-  const { allowDuplicate, openingBalancePaise: rawOpeningAmount, openingBalanceType: rawOpeningType, ...fields } =
-    parsed.success
-      ? parsed.data
-      : {
-          ...EMPTY_PARTY,
-          type: '',
-          allowDuplicate: false,
-          openingBalancePaise: undefined,
-          openingBalanceType: undefined,
-        };
+  const {
+    allowDuplicate,
+    openingBalancePaise: rawOpeningAmount,
+    openingBalanceType: rawOpeningType,
+    ...fields
+  } = parsed.success
+    ? parsed.data
+    : {
+        ...EMPTY_PARTY,
+        type: '',
+        allowDuplicate: false,
+        openingBalancePaise: undefined,
+        openingBalanceType: undefined,
+      };
   const openingBalancePaise =
-    rawOpeningAmount === undefined ? 0 : typeof rawOpeningAmount === 'number' ? rawOpeningAmount : Number.NaN;
+    rawOpeningAmount === undefined
+      ? 0
+      : typeof rawOpeningAmount === 'number'
+        ? rawOpeningAmount
+        : Number.NaN;
   const input = normalizePartyInput(fields as PartyInput);
   const fieldErrors: Record<string, string> = { ...validateParty(input) };
   if (options.validateOpeningBalance) {
@@ -448,7 +459,9 @@ function partyCodeConflict(code: string) {
 function sendConflict(reply: FastifyReply, error: unknown, code: string) {
   if (error instanceof PartyError) return reply.code(error.status).send(error.body);
   if (error instanceof PostingError) {
-    return reply.code(error.status).send({ code: error.code, message: error.message } satisfies ApiErrorBody);
+    return reply
+      .code(error.status)
+      .send({ code: error.code, message: error.message } satisfies ApiErrorBody);
   }
   if ((error as { cause?: { code?: string } }).cause?.code !== '23505') throw error;
   const conflict = code
@@ -468,7 +481,7 @@ export async function generatePartyCodeInTx(tx: Transaction, type: PartyType): P
   const pattern = new RegExp(`^${prefix}-(\\d+)$`);
   let maxSeq = 0;
   for (const code of used) {
-    const match = pattern.exec(code);
+    const match = code.match(pattern);
     if (!match) continue;
     const seq = Number.parseInt(match[1]!, 10);
     if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
@@ -558,12 +571,32 @@ async function recordPartyOpeningBalanceInTx(
   const lines: VoucherLineInput[] =
     openingBalanceType === 'debit'
       ? [
-          { ledgerId: controlLedger.id, debitPaise: openingBalancePaise, creditPaise: 0, partyId: party.id },
-          { ledgerId: equityLedger.id, debitPaise: 0, creditPaise: openingBalancePaise, partyId: null },
+          {
+            ledgerId: controlLedger.id,
+            debitPaise: openingBalancePaise,
+            creditPaise: 0,
+            partyId: party.id,
+          },
+          {
+            ledgerId: equityLedger.id,
+            debitPaise: 0,
+            creditPaise: openingBalancePaise,
+            partyId: null,
+          },
         ]
       : [
-          { ledgerId: equityLedger.id, debitPaise: openingBalancePaise, creditPaise: 0, partyId: null },
-          { ledgerId: controlLedger.id, debitPaise: 0, creditPaise: openingBalancePaise, partyId: party.id },
+          {
+            ledgerId: equityLedger.id,
+            debitPaise: openingBalancePaise,
+            creditPaise: 0,
+            partyId: null,
+          },
+          {
+            ledgerId: controlLedger.id,
+            debitPaise: 0,
+            creditPaise: openingBalancePaise,
+            partyId: party.id,
+          },
         ];
 
   const voucherId = uuidv7();
@@ -759,7 +792,7 @@ export async function createPartyInTx(
       openingBalanceType,
       openingBalanceDate:
         typeof (body as { openingBalanceDate?: unknown } | null)?.openingBalanceDate === 'string'
-          ? ((body as { openingBalanceDate?: string }).openingBalanceDate || undefined)
+          ? (body as { openingBalanceDate?: string }).openingBalanceDate || undefined
           : undefined,
       actor,
     });
@@ -870,7 +903,8 @@ export async function updatePartyInTx(
     allowDuplicate,
     current.id,
   );
-  const nextGradeId = normalizedInput.type === 'employee' ? (normalizedInput.gradeId ?? null) : null;
+  const nextGradeId =
+    normalizedInput.type === 'employee' ? (normalizedInput.gradeId ?? null) : null;
   const nextTaxCodeId = normalizedInput.defaultTaxCodeId ?? null;
   const updateOwnerFields = current.companyId === companyId || normalizedInput.type === 'customer';
   const now = new Date();

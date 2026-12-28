@@ -127,7 +127,13 @@ function QuickAddContactForm({
   }
 
   return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="quick-add-contact-title">
+    <Dialog
+      open
+      onClose={onClose}
+      fullWidth
+      maxWidth="sm"
+      aria-labelledby="quick-add-contact-title"
+    >
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <DialogTitle id="quick-add-contact-title">Quick add contact</DialogTitle>
         <DialogContent>
@@ -296,7 +302,13 @@ export function QuickAddProjectDialog({
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="quick-add-project-title">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="xs"
+      aria-labelledby="quick-add-project-title"
+    >
       <Box component="form" onSubmit={handleSubmit} noValidate>
         <DialogTitle id="quick-add-project-title">Quick add project</DialogTitle>
         <DialogContent>

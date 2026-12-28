@@ -1,11 +1,92 @@
 name: CI
 
 on:
+  workflow_dispatch: # lets the framework update job run CI on its branch before merging
   push:
-    branches: [main]
+    branches: [production]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
+  framework-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 engineering-framework/scripts/framework_check.py --root .
+
+  secret-scan:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: rahulmuralitechnology/engineering-framework/.github/workflows/reusable-secret-scan.yml@2bd3b607730c57b8f0ea5c0449b21aeb14f93850
+
+  quality-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: pnpm
+      - name: Framework script dependencies (pinned)
+        run: >-
+          python3 -m pip install
+          -r engineering-framework/scripts/requirements.txt
+          -r engineering-framework/scripts/requirements-sast.txt
+      - run: pnpm install --frozen-lockfile
+      - name: Quality gates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/quality-gates.sh
+      - name: Traceability summary
+        if: always()
+        run: if [ -f reports/traceability.md ]; then cat reports/traceability.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Evidence bundle (manifest, hashes, run metadata, zip)
+        id: bundle
+        run: |
+          python3 engineering-framework/scripts/evidence_bundle.py --out evidence-out --name node-gates \
+            --tool "node=$(node --version)" --tool "pnpm=$(pnpm --version)" \
+            reports/junit.xml reports/semgrep.sarif reports/npm-audit.json reports/sbom.cdx.json \
+            reports/traceability.md reports/traceability.json reports/evidence-manifest.json
+      - name: Attest evidence bundle (Sigstore, SLSA provenance)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: evidence-out/evidence-bundle.zip
+      - name: Verify attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify evidence-out/evidence-bundle.zip --repo "$GITHUB_REPOSITORY" \
+            --format json > evidence-out/attestation-verification.json
+          echo "Attestation verified for evidence-bundle.zip (repository $GITHUB_REPOSITORY)."
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-node-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            reports/
+            evidence-out/
+          if-no-files-found: warn
+          retention-days: 90
+
   checks:
     runs-on: ubuntu-latest
     steps:

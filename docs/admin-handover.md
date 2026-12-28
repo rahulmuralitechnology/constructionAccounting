@@ -2,6 +2,7 @@
 
 **Requirement:** `14.6` — Server operations, backups, remote access, devices, installers, AI/MCP, and user governance.  
 **Target Environments:**
+
 - **Live Native Windows Production (Active):** `C:\Users\User\AppData\Local\LedgerWorks\server\` with zero-downtime blue-green slots ([docs/windows-live-deployment.md](./windows-live-deployment.md)).
 - **On-Premise Linux Host (Optional):** Docker Compose stack defined in `deploy/docker-compose.yml`.
 
@@ -48,6 +49,7 @@ For Linux Docker Compose deployments, LedgerWorks runs as a stack defined in `de
 ## 2. Backups, Offsite Git Snapshots & One-Click Restore
 
 ### Live Windows Production (Active)
+
 Full guide: **[docs/backup-and-recovery.md](./backup-and-recovery.md)**
 
 1. **Daily Encrypted Git Branch Backups (`backup/YYYY-MM-DD_HH-MM-SS`, `v2`):** Full codebase + `LWENC1` AES-256-GCM encrypted `ledgerworks.dump.enc`, `roles.sql.enc`, **`server-config.lwpack.enc`** (server `.env`, `deploy/.env`, `s3.json`, `Caddyfile`, `active-slot.json`, operational scripts), **`attachments.lwpack.enc`** (crash-consistent S3 export of all uploaded files, auto-chunked at 45 MiB), and `manifest.json` pushed to `origin` with **7-day rolling retention** and **15-minute internet catch-up** (`LedgerWorks-DailyBackup` + supervisor timer).
@@ -60,6 +62,7 @@ Full guide: **[docs/backup-and-recovery.md](./backup-and-recovery.md)**
    - **Non-Destructive Test:** `node C:\Users\User\AppData\Local\LedgerWorks\server\restore-from-git.mjs --latest --test-only --yes`.
 
 ### Linux Docker Compose Stack
+
 LedgerWorks also supports three backup tiers orchestrated by `deploy/scripts/`:
 
 1. **Continuous WAL Archiving + Base Backups (`pgbackrest`)**: Point-in-time recovery (`--target-time`) for PostgreSQL.

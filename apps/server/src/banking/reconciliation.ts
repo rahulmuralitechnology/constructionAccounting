@@ -558,10 +558,7 @@ export function registerBankReconciliationRoutes(
           .select()
           .from(bankStatementLines)
           .where(
-            and(
-              eq(bankStatementLines.id, lineId),
-              eq(bankStatementLines.bankAccountId, accountId),
-            ),
+            and(eq(bankStatementLines.id, lineId), eq(bankStatementLines.bankAccountId, accountId)),
           )
           .for('update');
         if (!stmtLine) throw sendError(404, 'NOT_FOUND', LINE_NOT_FOUND.message);
@@ -621,7 +618,10 @@ export function registerBankReconciliationRoutes(
               400,
               'VALIDATION_FAILED',
               `Statement withdrawal (${formatPaise(stmtLine.debitPaise)}) must match a book credit entry of the exact same amount.`,
-              { voucherLineId: 'Choose a payment/credit entry matching the exact withdrawal amount.' },
+              {
+                voucherLineId:
+                  'Choose a payment/credit entry matching the exact withdrawal amount.',
+              },
             );
           }
         } else if (targetLine.debitPaise !== stmtLine.creditPaise || targetLine.creditPaise !== 0) {
@@ -684,10 +684,7 @@ export function registerBankReconciliationRoutes(
           .select()
           .from(bankStatementLines)
           .where(
-            and(
-              eq(bankStatementLines.id, lineId),
-              eq(bankStatementLines.bankAccountId, accountId),
-            ),
+            and(eq(bankStatementLines.id, lineId), eq(bankStatementLines.bankAccountId, accountId)),
           )
           .for('update');
         if (!stmtLine) throw sendError(404, 'NOT_FOUND', LINE_NOT_FOUND.message);
@@ -760,10 +757,7 @@ export function registerBankReconciliationRoutes(
           .select()
           .from(bankStatementLines)
           .where(
-            and(
-              eq(bankStatementLines.id, lineId),
-              eq(bankStatementLines.bankAccountId, accountId),
-            ),
+            and(eq(bankStatementLines.id, lineId), eq(bankStatementLines.bankAccountId, accountId)),
           )
           .for('update');
         if (!stmtLine) throw sendError(404, 'NOT_FOUND', LINE_NOT_FOUND.message);
@@ -826,10 +820,7 @@ export function registerBankReconciliationRoutes(
           .select({ id: voucherLines.id })
           .from(voucherLines)
           .where(
-            and(
-              eq(voucherLines.voucherId, voucherId),
-              eq(voucherLines.lineNo, posting.bankLineNo),
-            ),
+            and(eq(voucherLines.voucherId, voucherId), eq(voucherLines.lineNo, posting.bankLineNo)),
           );
         if (!bankVoucherLine) {
           throw new Error('Adjustment voucher bank line missing after insert.');

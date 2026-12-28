@@ -22,12 +22,7 @@ import {
   type PayableClaim,
 } from './reimbursement';
 
-export const EXPENSE_REPORT_STATUSES = [
-  'draft',
-  'posted',
-  'settled',
-  'outstanding',
-] as const;
+export const EXPENSE_REPORT_STATUSES = ['draft', 'posted', 'settled', 'outstanding'] as const;
 
 export type ExpenseReportStatus = (typeof EXPENSE_REPORT_STATUSES)[number];
 

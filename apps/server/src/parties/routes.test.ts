@@ -74,19 +74,16 @@ describe('party scoping helpers', () => {
       defaultTaxCodeId: null,
     });
     // Explicit per-company settings override fallback (including clearing to null).
-    expect(
-      toParty(empRow, COMPANY_A, { gradeId: null, defaultTaxCodeId: null }),
-    ).toMatchObject({
+    expect(toParty(empRow, COMPANY_A, { gradeId: null, defaultTaxCodeId: null })).toMatchObject({
       gradeId: null,
       defaultTaxCodeId: null,
     });
     // Non-employees never expose gradeId even if a stale column existed.
     expect(
-      toParty(
-        basePartyRow({ type: 'supplier', code: 'SUP-01' }),
-        COMPANY_A,
-        { gradeId: GRADE_A, defaultTaxCodeId: TAX_A },
-      ),
+      toParty(basePartyRow({ type: 'supplier', code: 'SUP-01' }), COMPANY_A, {
+        gradeId: GRADE_A,
+        defaultTaxCodeId: TAX_A,
+      }),
     ).toMatchObject({
       gradeId: null,
       defaultTaxCodeId: TAX_A,
@@ -532,7 +529,11 @@ describe('createPartyInTx auto-code and opening balance', () => {
   }
 
   it('auto-generates a unique sequential code when omitted and skips vouchers at zero opening balance', async () => {
-    const { tx, insertedParties, insertedVouchers } = makeCreateTx(['SUP-001', 'SUP-003', 'CLI-001']);
+    const { tx, insertedParties, insertedVouchers } = makeCreateTx([
+      'SUP-001',
+      'SUP-003',
+      'CLI-001',
+    ]);
 
     const created = await createPartyInTx(tx, COMPANY_A, ACTOR, {
       ...EMPTY_PARTY,

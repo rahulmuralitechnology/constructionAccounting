@@ -50,7 +50,10 @@ test.describe('Shared non-client contacts & company-scoped clients', () => {
     const suffix = randomDigits(4);
     const clientCode = `CLI-${suffix}`;
 
-    const createParty = async (companyId: string, input: Partial<PartyInput> & { code: string; name: string }) => {
+    const createParty = async (
+      companyId: string,
+      input: Partial<PartyInput> & { code: string; name: string },
+    ) => {
       const res = await ownerApi.post(`/api/c/${companyId}/parties`, {
         data: { ...EMPTY_PARTY, ...input },
       });
@@ -107,14 +110,17 @@ test.describe('Shared non-client contacts & company-scoped clients', () => {
 
     // 3. Upload a document in Company A on the shared supplier and verify it is visible in Company B.
     const sharedSupplier = sharedParties.find((p) => p.type === 'supplier')!;
-    const uploadRes = await ownerApi.post(`/api/c/${companyA.id}/parties/${sharedSupplier.id}/documents`, {
-      data: {
-        category: 'contract',
-        fileName: 'vendor-agreement.txt',
-        contentType: 'text/plain',
-        dataBase64: Buffer.from('Shared supplier agreement\n').toString('base64'),
+    const uploadRes = await ownerApi.post(
+      `/api/c/${companyA.id}/parties/${sharedSupplier.id}/documents`,
+      {
+        data: {
+          category: 'contract',
+          fileName: 'vendor-agreement.txt',
+          contentType: 'text/plain',
+          dataBase64: Buffer.from('Shared supplier agreement\n').toString('base64'),
+        },
       },
-    });
+    );
     expect(uploadRes.status(), await uploadRes.text()).toBe(201);
     const uploadedDoc = (await uploadRes.json()) as StoredDocument;
 
@@ -123,9 +129,9 @@ test.describe('Shared non-client contacts & company-scoped clients', () => {
     );
     expect(docsInBRes.status()).toBe(200);
     const docsInB = (await docsInBRes.json()) as StoredDocument[];
-    expect(docsInB.some((doc) => doc.id === uploadedDoc.id && doc.fileName === 'vendor-agreement.txt')).toBe(
-      true,
-    );
+    expect(
+      docsInB.some((doc) => doc.id === uploadedDoc.id && doc.fileName === 'vendor-agreement.txt'),
+    ).toBe(true);
 
     const docContentInB = await ownerApi.get(
       `/api/c/${companyB.id}/parties/${sharedSupplier.id}/documents/${uploadedDoc.id}/content`,
@@ -140,7 +146,9 @@ test.describe('Shared non-client contacts & company-scoped clients', () => {
     await expect(partiesGrid(appPage)).not.toContainText(clientA.name);
 
     await partyRow(appPage, sharedSupplier.code).click();
-    await expect(appPage.getByRole('heading', { level: 1, name: sharedSupplier.name })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: sharedSupplier.name }),
+    ).toBeVisible();
     await expect(appPage.getByLabel('Contact scope')).toHaveText('All companies');
     await appPage.getByLabel('Phone').fill('+91 98200 77777');
     await appPage.getByRole('button', { name: 'Save changes' }).click();

@@ -62,12 +62,27 @@ test.describe('F5.14 — Non-billable work', () => {
 
     try {
       // 1. Setup Ledgers
-      const bankLedger = await createLedger(ownerApi, company.id, 'Bank Accounts', 'HDFC Project Current');
+      const bankLedger = await createLedger(
+        ownerApi,
+        company.id,
+        'Bank Accounts',
+        'HDFC Project Current',
+      );
       const payableLedger = await ensureLedgerViaApi(ownerApi, company.id, 'Trade Payables', {
         nature: 'liability',
       });
-      const pettyLedger = await createLedger(ownerApi, company.id, 'Cash-in-Hand', 'Site Imprest Cash');
-      const siteExpenseLedger = await createLedger(ownerApi, company.id, 'Site Expenses', 'Site Consumables');
+      const pettyLedger = await createLedger(
+        ownerApi,
+        company.id,
+        'Cash-in-Hand',
+        'Site Imprest Cash',
+      );
+      const siteExpenseLedger = await createLedger(
+        ownerApi,
+        company.id,
+        'Site Expenses',
+        'Site Consumables',
+      );
       const contractIncomeLedger = await createLedger(
         ownerApi,
         company.id,
@@ -400,7 +415,10 @@ test.describe('F5.14 — Non-billable work', () => {
         },
       );
       expect(nbPettyRes.status(), await nbPettyRes.text()).toBe(201);
-      const nbPettyBody = (await nbPettyRes.json()) as { fund: PettyCashFund; entry: PettyCashEntry };
+      const nbPettyBody = (await nbPettyRes.json()) as {
+        fund: PettyCashFund;
+        entry: PettyCashEntry;
+      };
       const nbPettyEntry = nbPettyBody.entry;
       expect(nbPettyEntry).toBeTruthy();
 
@@ -492,7 +510,9 @@ test.describe('F5.14 — Non-billable work', () => {
       );
       expect(nbWorkRes.status(), await nbWorkRes.text()).toBe(201);
       const afterEntries = (await nbWorkRes.json()) as ProjectDetail;
-      const nbWorkEntry = afterEntries.workEntries!.find((e) => e.description === 'NB Site Rework Masonry')!;
+      const nbWorkEntry = afterEntries.workEntries!.find(
+        (e) => e.description === 'NB Site Rework Masonry',
+      )!;
 
       // 6. Sign into UI as Owner so we can record project activities via UI + inspect Billing & Project screens cleanly
       await signInUi(appPage, owner);
@@ -566,7 +586,9 @@ test.describe('F5.14 — Non-billable work', () => {
 
       // 6d. Verify Agreed-rate billing selection screen excludes NB Site Rework Masonry
       await openWorkspaceTab(appPage, 'Billing & Revenue');
-      const agreedSection = appPage.getByRole('region', { name: 'Agreed-rate schedules & billing' });
+      const agreedSection = appPage.getByRole('region', {
+        name: 'Agreed-rate schedules & billing',
+      });
       // Default tab ('All entries') shows NB entry as disabled checkbox
       await expect(
         agreedSection.getByRole('checkbox', { name: /unavailable for billing/i }),
@@ -612,12 +634,14 @@ test.describe('F5.14 — Non-billable work', () => {
       await expect(costSection).toContainText('Total actual cost');
       await expect(costSection).toContainText('₹31,300.00');
       await expect(
-        costSection.getByRole('table', { name: 'Costs by category' }).getByRole('row', { name: /^Total / }),
+        costSection
+          .getByRole('table', { name: 'Costs by category' })
+          .getByRole('row', { name: /^Total / }),
       ).toContainText('₹31,300.00');
       const profitSection = appPage.getByRole('region', { name: 'Project profitability' });
-      await expect(
-        profitSection.getByRole('row', { name: /^Direct costs/ }),
-      ).toContainText('₹31,300.00');
+      await expect(profitSection.getByRole('row', { name: /^Direct costs/ })).toContainText(
+        '₹31,300.00',
+      );
 
       // 7. Navigate to Costs to Bill Client page & verify EVERY non-billable cost NEVER appears in any billing selection screen
       await appPage.goto(`/c/${company.id}/billable-costs`);
@@ -661,9 +685,7 @@ test.describe('F5.14 — Non-billable work', () => {
       }
 
       // Open Cost-plus / Exact-cost Billing Selection Dialog: verify non-billable items NEVER appear inside it
-      await appPage
-        .getByRole('checkbox', { name: `Select ${billableExp.expenseNumber}` })
-        .check();
+      await appPage.getByRole('checkbox', { name: `Select ${billableExp.expenseNumber}` }).check();
       await appPage.getByRole('button', { name: /Bill cost-plus|Bill at exact cost/ }).click();
       const billingDlg = appPage.getByRole('dialog');
       await expect(billingDlg.getByText('Billable Core Soil Testing')).toBeVisible();
@@ -689,18 +711,21 @@ test.describe('F5.14 — Non-billable work', () => {
         { sourceType: 'equipment_hire', sourceId: nbEquipmentHire.id },
       ];
       for (const ref of nbRefs) {
-        const res = await accountantApi.post(`/api/c/${company.id}/billable-costs/exact-cost-invoice`, {
-          data: {
-            items: [ref],
-            projectId: project.id,
-            invoiceDate: today,
-            dueDate: today,
-            placeOfSupply: '27',
-            incomeLedgerId: contractIncomeLedger.id,
-            taxRate: 18,
-            narration: 'Should be rejected',
+        const res = await accountantApi.post(
+          `/api/c/${company.id}/billable-costs/exact-cost-invoice`,
+          {
+            data: {
+              items: [ref],
+              projectId: project.id,
+              invoiceDate: today,
+              dueDate: today,
+              placeOfSupply: '27',
+              incomeLedgerId: contractIncomeLedger.id,
+              taxRate: 18,
+              narration: 'Should be rejected',
+            },
           },
-        });
+        );
         expect(res.status(), `Expected 400 for exact-cost ${ref.sourceType}`).toBe(400);
         expect((await res.text()).toLowerCase()).toContain('non-billable');
       }

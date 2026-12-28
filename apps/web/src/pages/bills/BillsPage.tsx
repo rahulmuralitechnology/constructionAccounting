@@ -161,7 +161,11 @@ export function BillsPage() {
                   title="No bills yet."
                   description="Record bills you receive from material suppliers or subcontractors so you can track amounts and what is unpaid."
                   example="e.g. a cement, steel, or subcontractor bill"
-                  actionLabel={can(company.role, 'accounting', 'create') ? 'Add your first purchase bill' : undefined}
+                  actionLabel={
+                    can(company.role, 'accounting', 'create')
+                      ? 'Add your first purchase bill'
+                      : undefined
+                  }
                   actionDisabled={isOfflineReadOnly}
                   onAction={() => navigate(`/c/${company.id}/bills/new`)}
                   helpTo={`/help?companyId=${company.id}&guide=accountant-payables-tax`}

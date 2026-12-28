@@ -925,7 +925,9 @@ function TaxReportsView({
               autoHeight
               hideFooter={report.gstOutput.rows.length <= 25}
               disableRowSelectionOnClick
-              localeText={{ noRowsLabel: 'No posted output invoices or credit notes in this period.' }}
+              localeText={{
+                noRowsLabel: 'No posted output invoices or credit notes in this period.',
+              }}
               sx={{ border: 0 }}
             />
           )}

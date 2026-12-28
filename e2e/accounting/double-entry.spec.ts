@@ -13,11 +13,7 @@ import { createCompanyViaApi, grantCompany, randomDigits } from '../support/comp
 import { createUser, DEPLOY_URL, type TestUser } from '../support/deployment';
 import { openCompanySection, signInUi as signIn } from '../support/ui';
 
-async function openSection(
-  page: Page,
-  company: Company,
-  section: 'Vouchers' | 'Ledgers',
-) {
+async function openSection(page: Page, company: Company, section: 'Vouchers' | 'Ledgers') {
   await openCompanySection(page, company, section);
   await expect(page.getByLabel('Current company')).toContainText(company.legalName);
 }

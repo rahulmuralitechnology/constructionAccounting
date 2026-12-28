@@ -1032,7 +1032,8 @@ export function AppLayout() {
                     Search
                   </Box>
                   <Box component="span" sx={{ display: { xs: 'none', lg: 'inline' } }}>
-                    {' '}(Ctrl+K)
+                    {' '}
+                    (Ctrl+K)
                   </Box>
                 </Button>
               </Tooltip>

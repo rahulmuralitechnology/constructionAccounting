@@ -232,8 +232,7 @@ function makeFakeTx(state: FakeState): Transaction {
             state.bills.filter(
               (b) =>
                 paramSet.has(String(b.id)) ||
-                (Boolean(b.supplierInvoiceNumber) &&
-                  paramSet.has(String(b.supplierInvoiceNumber))),
+                (Boolean(b.supplierInvoiceNumber) && paramSet.has(String(b.supplierInvoiceNumber))),
             ),
           );
         }
@@ -334,7 +333,7 @@ describe('materials receipt auto supplier bill sync', () => {
     };
   }
 
-  it('auto-creates and posts a non-billable supplier bill when recording GRN with an active supplier', async () => {
+  it('[FR-009] [evidence:unit_test] auto-creates and posts a non-billable supplier bill when recording GRN with an active supplier', async () => {
     const state = baseState();
     const tx = makeFakeTx(state);
 
@@ -439,8 +438,9 @@ describe('materials receipt auto supplier bill sync', () => {
     });
 
     expect(createDraftBillMock).toHaveBeenCalledTimes(1);
-    const lines = (createDraftBillMock.mock.calls[0]![3] as Record<string, unknown>)
-      .lines as Array<Record<string, unknown>>;
+    const lines = (createDraftBillMock.mock.calls[0]![3] as Record<string, unknown>).lines as Array<
+      Record<string, unknown>
+    >;
     expect(lines[0]).toMatchObject({ quantityMilli: 1000, ratePaise: 25_000 });
     expect(state.movements[0]).toMatchObject({
       quantityMilli: 0,

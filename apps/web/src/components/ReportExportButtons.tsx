@@ -13,12 +13,7 @@ import {
   type ExportableReportKind,
   type ReportExportFormat,
 } from '@ledgerworks/domain';
-import {
-  ApiError,
-  exportReportFile,
-  triggerBlobDownload,
-  type ExportReportParams,
-} from '../api';
+import { ApiError, exportReportFile, triggerBlobDownload, type ExportReportParams } from '../api';
 
 export interface ReportExportButtonsProps {
   company: CompanySummary;
@@ -72,7 +67,11 @@ export function ReportExportButtons({
           variant="outlined"
           size="small"
           startIcon={
-            exporting === 'xlsx' ? <CircularProgress size={16} color="inherit" /> : <TableViewIcon />
+            exporting === 'xlsx' ? (
+              <CircularProgress size={16} color="inherit" />
+            ) : (
+              <TableViewIcon />
+            )
           }
           disabled={disabled || busy}
           onClick={() => void handleExport('xlsx')}

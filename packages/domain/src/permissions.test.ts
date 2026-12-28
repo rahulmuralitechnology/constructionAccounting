@@ -3,7 +3,7 @@ import { can, forbiddenMessage, isProjectScoped } from './permissions';
 import { normalizeProjectInput, validateProject } from './project';
 
 describe('can', () => {
-  it('lets the owner do everything', () => {
+  it('[SEC-004] [evidence:unit_test] lets the owner do everything', () => {
     expect(can(null, 'accounting', 'void')).toBe(true);
     expect(can(null, 'accounting', 'post')).toBe(true);
     expect(can(null, 'projects', 'edit')).toBe(true);

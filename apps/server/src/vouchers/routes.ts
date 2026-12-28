@@ -60,10 +60,7 @@ import {
   findVoucherPeriodLockInTx,
   PeriodBillLockError,
 } from '../projects/period-lock';
-import {
-  deleteSourceDocumentForVoucherInTx,
-  resolveVoucherSourceInTx,
-} from './linked-documents';
+import { deleteSourceDocumentForVoucherInTx, resolveVoucherSourceInTx } from './linked-documents';
 import { dimensionColumns, rowDimensions, withTags } from '../dimensions/columns';
 import { advanceSeries, findYear, findYearForDate, listRules, lockSeries } from './numbering';
 
@@ -222,9 +219,10 @@ export async function loadVoucher(
         .select({
           partyId: voucherLines.partyId,
           ledgerNature: ledgers.nature,
-          netPaise: sql<number>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`.mapWith(
-            Number,
-          ),
+          netPaise:
+            sql<number>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`.mapWith(
+              Number,
+            ),
         })
         .from(voucherLines)
         .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
@@ -280,9 +278,7 @@ export async function loadVoucher(
             .where(eq(vouchers.reversalOfId, row.id))
             .then((r) => r[0] ?? null),
         ]),
-    options?.newlyCreatedDraft
-      ? Promise.resolve(null)
-      : findVoucherPeriodLockInTx(tx, row.id),
+    options?.newlyCreatedDraft ? Promise.resolve(null) : findVoucherPeriodLockInTx(tx, row.id),
     options?.newlyCreatedDraft
       ? Promise.resolve(null)
       : resolveVoucherSourceInTx(tx, row.companyId, row.id),
@@ -398,11 +394,7 @@ export async function updateDraftVoucherInTx(
   const draft = parseDraft(body);
   if ('errors' in draft) throw new VoucherValidationError(draft.errors);
   const { input } = draft;
-  const [before] = await tx
-    .select()
-    .from(vouchers)
-    .where(eq(vouchers.id, voucherId))
-    .for('update');
+  const [before] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId)).for('update');
   if (!before) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
   if (!(await referencesExist(tx, input))) throw new VoucherValidationError(FOREIGN_LEDGERS);
   await checkPartiesActive(tx, input);
@@ -474,11 +466,7 @@ export async function deleteDraftVoucherInTx(
   voucherId: string,
   actor: AuthUser,
 ): Promise<void> {
-  const [target] = await tx
-    .select()
-    .from(vouchers)
-    .where(eq(vouchers.id, voucherId))
-    .for('update');
+  const [target] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId)).for('update');
   if (!target) throw new PostingError(404, 'NOT_FOUND', 'Voucher not found.');
 
   if (target.status === 'posted') {
@@ -501,10 +489,7 @@ export async function deleteDraftVoucherInTx(
       }
     }
     await validatePeriodAndYearForPosting(tx, target);
-    const reversals = await tx
-      .select()
-      .from(vouchers)
-      .where(eq(vouchers.reversalOfId, target.id));
+    const reversals = await tx.select().from(vouchers).where(eq(vouchers.reversalOfId, target.id));
     for (const rev of reversals) {
       await validatePeriodAndYearForPosting(tx, rev);
     }
@@ -525,7 +510,11 @@ export async function deleteDraftVoucherInTx(
   }
 
   if (target.status !== 'draft') {
-    throw new PostingError(409, 'CONFLICT', 'Only draft or standalone posted vouchers can be deleted.');
+    throw new PostingError(
+      409,
+      'CONFLICT',
+      'Only draft or standalone posted vouchers can be deleted.',
+    );
   }
 
   await tx.delete(vouchers).where(eq(vouchers.id, target.id));
@@ -1219,10 +1208,7 @@ export async function postVoucherFromDeviceInTx(
     );
   }
 
-  const { lines, ledgerById } = await validateLinesAndDimensionsForPosting(
-    tx,
-    voucher,
-  );
+  const { lines, ledgerById } = await validateLinesAndDimensionsForPosting(tx, voucher);
   if (!voucher.reversalOfId) {
     const closedBlock = await findClosedCostBlockInTx(tx, { pairs: lines });
     if (closedBlock) {

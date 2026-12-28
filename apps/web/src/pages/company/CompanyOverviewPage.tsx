@@ -212,10 +212,7 @@ export function CompanyOverviewPage() {
     return { totalPaise, openCount, overduePaise, overdueCount };
   }, [bills, today]);
 
-  const draftBills = useMemo(
-    () => bills.filter((bill) => bill.status === 'draft'),
-    [bills],
-  );
+  const draftBills = useMemo(() => bills.filter((bill) => bill.status === 'draft'), [bills]);
   const draftInvoices = useMemo(
     () => invoices.filter((invoice) => invoice.status === 'draft'),
     [invoices],
@@ -226,9 +223,7 @@ export function CompanyOverviewPage() {
   );
 
   const setupItems = useMemo(() => {
-    const defaultsReady =
-      ledgers.length > 0 &&
-      financialYears.length > 0;
+    const defaultsReady = ledgers.length > 0 && financialYears.length > 0;
     return [
       {
         id: 'defaults',
@@ -341,8 +336,7 @@ export function CompanyOverviewPage() {
             p: { xs: 2, sm: 2.5 },
             borderColor: (theme) =>
               allSetupDone ? theme.palette.pastel.mintBorder : theme.palette.pastel.lavenderBorder,
-            bgcolor: (theme) =>
-              allSetupDone ? theme.palette.pastel.mint : 'background.paper',
+            bgcolor: (theme) => (allSetupDone ? theme.palette.pastel.mint : 'background.paper'),
           }}
         >
           <Stack spacing={1.75}>
@@ -820,7 +814,6 @@ export function CompanyOverviewPage() {
               </Box>
             ) : (
               <List aria-label="Pending items" disablePadding>
-
                 {payableStats.overdueCount > 0 && (
                   <ListItemButton component={RouterLink} to={`${base}/payables`}>
                     <ListItemIcon>

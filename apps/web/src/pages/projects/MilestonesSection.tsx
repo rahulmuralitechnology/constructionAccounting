@@ -203,8 +203,8 @@ function MilestoneDialog({
   const remainingBp = Math.max(0, MAX_MILESTONE_PERCENTAGE_BP - otherAllocatedBp);
   const previewAmountPaise =
     Number.isSafeInteger(parsedPctBp) &&
-      parsedPctBp > 0 &&
-      parsedPctBp <= MAX_MILESTONE_PERCENTAGE_BP
+    parsedPctBp > 0 &&
+    parsedPctBp <= MAX_MILESTONE_PERCENTAGE_BP
       ? calculateMilestoneAmountPaise(project.contractValuePaise, parsedPctBp)
       : 0;
 
@@ -453,8 +453,7 @@ function MilestoneBillingDialog({
       selectedMilestones,
       {
         ...payload,
-        incomeLedgerId:
-          payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
+        incomeLedgerId: payload.incomeLedgerId || (incomeLedgers.length === 0 ? 'auto' : ''),
       },
       { id: project.id, clientId: project.clientId },
       { interState },
@@ -464,11 +463,11 @@ function MilestoneBillingDialog({
       setErrors(validation.fieldErrors);
       setSubmitError(
         validation.conflictMessage ??
-        validation.fieldErrors.milestoneIds ??
-        validation.fieldErrors.contractValuePaise ??
-        validation.fieldErrors.partyId ??
-        validation.fieldErrors.incomeLedgerId ??
-        'Check the billing details and try again.',
+          validation.fieldErrors.milestoneIds ??
+          validation.fieldErrors.contractValuePaise ??
+          validation.fieldErrors.partyId ??
+          validation.fieldErrors.incomeLedgerId ??
+          'Check the billing details and try again.',
       );
       return;
     }
@@ -848,18 +847,15 @@ export function MilestonesSection({
     },
     ...(canEdit && isOpen
       ? ([
-        {
-          field: 'actions',
-          headerName: 'Actions',
-          width: 120,
-          sortable: false,
-          filterable: false,
-          renderCell: ({ row }) => (
-            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-              {!row.billedInvoiceId &&
-                row.status !== 'billed' &&
-                canEdit &&
-                isOpen && (
+          {
+            field: 'actions',
+            headerName: 'Actions',
+            width: 120,
+            sortable: false,
+            filterable: false,
+            renderCell: ({ row }) => (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
+                {!row.billedInvoiceId && row.status !== 'billed' && canEdit && isOpen && (
                   <>
                     <IconButton
                       size="small"
@@ -885,10 +881,10 @@ export function MilestonesSection({
                     </IconButton>
                   </>
                 )}
-            </Stack>
-          ),
-        },
-      ] satisfies GridColDef<ProjectMilestone>[])
+              </Stack>
+            ),
+          },
+        ] satisfies GridColDef<ProjectMilestone>[])
       : []),
   ];
 

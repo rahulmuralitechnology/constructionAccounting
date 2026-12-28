@@ -204,7 +204,7 @@ export function sortExpenseCategories<T extends Pick<ExpenseCategory, 'name' | '
 export function nextExpenseNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^EXP-(\d+)$/.exec(number);
+    const match = number.match(/^EXP-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatExpenseNumber(highest + 1);
@@ -457,8 +457,7 @@ export function validateOfficeExpense(input: OfficeExpenseInput): Record<string,
 
   if (!errors.amountPaise && !errors.taxRate) {
     const resolvedBp = input.taxCodeId
-      ? (input.taxRateBp ??
-        (Number.isFinite(input.taxRate) ? Math.round(input.taxRate * 100) : 0))
+      ? (input.taxRateBp ?? (Number.isFinite(input.taxRate) ? Math.round(input.taxRate * 100) : 0))
       : undefined;
     const totals = expenseTotals(input.amountPaise, input.taxRate, resolvedBp);
     if (totals.totalPaise > MAX_LINE_PAISE) {

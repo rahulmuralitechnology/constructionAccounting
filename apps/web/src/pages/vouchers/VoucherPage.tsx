@@ -56,12 +56,7 @@ import {
   type VoucherLink,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
-import {
-  ApiError,
-  deleteVoucher,
-  postVoucher,
-  reverseVoucher,
-} from '../../api';
+import { ApiError, deleteVoucher, postVoucher, reverseVoucher } from '../../api';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { CancelAndFixDialog } from '../../components/CancelAndFixDialog';
 import {
@@ -119,8 +114,7 @@ function VoucherView({
   const isPosted = voucher.status === 'posted';
   const balanced = voucherTotals(voucher.lines).balanced;
   const vouchersPath = `/c/${company.id}/vouchers`;
-  const allowed = (action: 'create' | 'edit' | 'post') =>
-    can(company.role, 'accounting', action);
+  const allowed = (action: 'create' | 'edit' | 'post') => can(company.role, 'accounting', action);
   const ledgersById = new Map(ledgers.map((ledger) => [ledger.id, ledger]));
   const offlineRoleBlocker =
     offline && isDraft
@@ -225,7 +219,12 @@ function VoucherView({
               <Typography variant="overline" color="secondary" component="p">
                 {company.legalName}
               </Typography>
-              <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                useFlexGap
+                sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+              >
                 <Typography variant="h4" component="h1">
                   {headingText}
                 </Typography>
@@ -313,8 +312,7 @@ function VoucherView({
                       variant="outlined"
                       onClick={() =>
                         navigate(
-                          voucher.sourceDocument?.editPath ??
-                            `${vouchersPath}/${voucher.id}/edit`,
+                          voucher.sourceDocument?.editPath ?? `${vouchersPath}/${voucher.id}/edit`,
                         )
                       }
                       disabled={busy || isOfflineReadOnly}
@@ -488,7 +486,12 @@ function VoucherView({
         <VoucherTotals lines={voucher.lines} />
 
         {partyBalances.length > 0 && (
-          <Paper variant="outlined" sx={{ p: 2.5 }} component="section" aria-label="Party balance summary">
+          <Paper
+            variant="outlined"
+            sx={{ p: 2.5 }}
+            component="section"
+            aria-label="Party balance summary"
+          >
             <Stack spacing={1.5}>
               <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
                 Party balance summary

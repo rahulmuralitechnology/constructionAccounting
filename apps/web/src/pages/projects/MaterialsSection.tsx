@@ -333,19 +333,13 @@ export function MaterialsSection({
     return list;
   }, [suppliers, pettyCashFunds, bankAccounts, assetLedgers, ledgerGroups]);
 
-  const sourceByKey = useMemo(
-    () => new Map(sourceOptions.map((o) => [o.key, o])),
-    [sourceOptions],
-  );
+  const sourceByKey = useMemo(() => new Map(sourceOptions.map((o) => [o.key, o])), [sourceOptions]);
 
   const movements = useMemo(
     () => sortMaterialMovements(project.materialMovements ?? []),
     [project.materialMovements],
   );
-  const hasLegacyIssues = useMemo(
-    () => movements.some((m) => m.kind === 'issue'),
-    [movements],
-  );
+  const hasLegacyIssues = useMemo(() => movements.some((m) => m.kind === 'issue'), [movements]);
   const totalMaterialsPaise = useMemo(
     () =>
       collectProjectMaterialCostMovements(movements, project.id).reduce(
@@ -406,7 +400,7 @@ export function MaterialsSection({
         ? fund.custodianName
           ? `${fund.name} (${fund.custodianName})`
           : fund.name
-        : editingMovement.pettyCashFundName ?? 'Petty cash fund';
+        : (editingMovement.pettyCashFundName ?? 'Petty cash fund');
       extras.push({
         key: `pcf:${editingMovement.pettyCashFundId}`,
         group: 'Petty Cash',
@@ -439,14 +433,7 @@ export function MaterialsSection({
     }
 
     return extras.length > 0 ? [...sourceOptions, ...extras] : sourceOptions;
-  }, [
-    editingMovement,
-    sourceOptions,
-    suppliers,
-    pettyCashFunds,
-    bankAccounts,
-    assetLedgers,
-  ]);
+  }, [editingMovement, sourceOptions, suppliers, pettyCashFunds, bankAccounts, assetLedgers]);
 
   const editSourceByKey = useMemo(
     () => new Map(editSourceOptions.map((o) => [o.key, o])),
@@ -460,13 +447,20 @@ export function MaterialsSection({
     return '';
   }
 
-  function resolveSourcePayload(sourceKey: string, lookup: Map<string, SourceOption> = sourceByKey) {
+  function resolveSourcePayload(
+    sourceKey: string,
+    lookup: Map<string, SourceOption> = sourceByKey,
+  ) {
     const selected = lookup.get(sourceKey);
     if (!selected) {
       return { supplierId: null, paidFromLedgerId: null, pettyCashFundId: null };
     }
     if (selected.kind === 'supplier') {
-      return { supplierId: selected.supplierId ?? null, paidFromLedgerId: null, pettyCashFundId: null };
+      return {
+        supplierId: selected.supplierId ?? null,
+        paidFromLedgerId: null,
+        pettyCashFundId: null,
+      };
     }
     if (selected.kind === 'petty_cash_fund') {
       return {
@@ -501,12 +495,16 @@ export function MaterialsSection({
     const dateIso = editMovDate && editMovDate.isValid() ? editMovDate.format('YYYY-MM-DD') : '';
     const hasQty = editMovQty.trim() !== '';
     const quantityMilli = hasQty ? parseQuantity(editMovQty) : 0;
-    const valuePaise = editingMovement.kind === 'receipt' ? rupeesToPaise(editMovAmount) : undefined;
+    const valuePaise =
+      editingMovement.kind === 'receipt' ? rupeesToPaise(editMovAmount) : undefined;
     if (!dateIso) {
       setEditMovError('Enter a valid date.');
       return;
     }
-    if (editingMovement.kind === 'issue' && (!Number.isSafeInteger(quantityMilli) || quantityMilli <= 0)) {
+    if (
+      editingMovement.kind === 'issue' &&
+      (!Number.isSafeInteger(quantityMilli) || quantityMilli <= 0)
+    ) {
       setEditMovError('Enter a positive quantity.');
       return;
     }
@@ -673,9 +671,7 @@ export function MaterialsSection({
         await recordMaterialReceipt(companyId, project.id, payload);
       }
       setReceiptRows([makeReceiptRow(defaultSiteId, defaultBillable)]);
-      setToast(
-        `Saved ${prepared.length} material ${prepared.length === 1 ? 'entry' : 'entries'}.`,
-      );
+      setToast(`Saved ${prepared.length} material ${prepared.length === 1 ? 'entry' : 'entries'}.`);
       onRecorded();
     } catch (caught) {
       setReceiptBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
@@ -702,7 +698,11 @@ export function MaterialsSection({
                 onChange={(e) => updateReceiptRow(rowIndex, { siteId: e.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Receipt site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: {
+                    SelectDisplayProps: { 'aria-label': `Receipt site row ${rowIndex + 1}` },
+                  },
+                }}
               >
                 {activeSites.map((s) => (
                   <MenuItem key={s.id} value={s.id}>
@@ -720,9 +720,10 @@ export function MaterialsSection({
       minWidth: 200,
       required: true,
       renderCell: (row, rowIndex, ctx) => {
-        const selected = materialOptions.find(
-          (opt) => opt.kind === 'existing' && opt.material.id === row.materialId,
-        ) ?? null;
+        const selected =
+          materialOptions.find(
+            (opt) => opt.kind === 'existing' && opt.material.id === row.materialId,
+          ) ?? null;
         return (
           <Autocomplete<MaterialOption, false, false, true>
             size="small"
@@ -757,9 +758,7 @@ export function MaterialsSection({
               return option.material.name;
             }}
             isOptionEqualToValue={(a, b) =>
-              a.kind === 'existing' &&
-              b.kind === 'existing' &&
-              a.material.id === b.material.id
+              a.kind === 'existing' && b.kind === 'existing' && a.material.id === b.material.id
             }
             onChange={(_event, newValue) => {
               if (newValue === null) {
@@ -773,7 +772,10 @@ export function MaterialsSection({
               }
             }}
             renderOption={(props, option) => (
-              <li {...props} key={option.kind === 'create' ? `create:${option.inputValue}` : option.material.id}>
+              <li
+                {...props}
+                key={option.kind === 'create' ? `create:${option.inputValue}` : option.material.id}
+              >
                 {option.label}
               </li>
             )}
@@ -1288,7 +1290,9 @@ export function MaterialsSection({
                     onChange={(e) => setEditMovAmount(e.target.value)}
                     required
                     fullWidth
-                    slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
+                    slotProps={{
+                      htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                    }}
                   />
                 )}
               </Stack>

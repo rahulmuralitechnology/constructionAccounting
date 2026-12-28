@@ -202,8 +202,7 @@ export async function dispatchMcpMessage(
           return jsonRpcError(id, -32602, `Unknown MCP tool: ${callParams.name}`);
         }
 
-        const rawArgs =
-          callParams.arguments === undefined ? {} : callParams.arguments;
+        const rawArgs = callParams.arguments === undefined ? {} : callParams.arguments;
         const parsed = tool.schema.safeParse(rawArgs);
         if (!parsed.success) {
           return jsonRpcResult(id, {
@@ -260,7 +259,11 @@ export async function dispatchMcpMessage(
         });
 
       case 'resources/read': {
-        if (!params || typeof params !== 'object' || typeof (params as Record<string, unknown>).uri !== 'string') {
+        if (
+          !params ||
+          typeof params !== 'object' ||
+          typeof (params as Record<string, unknown>).uri !== 'string'
+        ) {
           return jsonRpcError(id, -32602, 'resources/read requires params.uri string.');
         }
         const uri = String((params as Record<string, unknown>).uri);
@@ -328,7 +331,11 @@ export async function dispatchMcpMessage(
         return jsonRpcResult(id, { prompts: MCP_PROMPTS });
 
       case 'prompts/get': {
-        if (!params || typeof params !== 'object' || typeof (params as Record<string, unknown>).name !== 'string') {
+        if (
+          !params ||
+          typeof params !== 'object' ||
+          typeof (params as Record<string, unknown>).name !== 'string'
+        ) {
           return jsonRpcError(id, -32602, 'prompts/get requires params.name string.');
         }
         const promptParams = params as { name: string; arguments?: Record<string, unknown> };

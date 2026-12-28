@@ -12,7 +12,7 @@ describe('evaluateSession', () => {
     expect(evaluateSession(session, minutesAfter(29), policy)).toBe('active');
   });
 
-  it('times out after 30 idle minutes', () => {
+  it('[SEC-002] [evidence:unit_test] times out after 30 idle minutes', () => {
     expect(evaluateSession(session, minutesAfter(30), policy)).toBe('idle-timeout');
   });
 
@@ -23,7 +23,7 @@ describe('evaluateSession', () => {
 });
 
 describe('hashToken', () => {
-  it('is a stable SHA-256 hex digest', () => {
+  it('[SEC-002] [evidence:unit_test] is a stable SHA-256 hex digest', () => {
     expect(hashToken('abc')).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );

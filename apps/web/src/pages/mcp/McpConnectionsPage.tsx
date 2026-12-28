@@ -254,9 +254,17 @@ export function McpConnectionsPage() {
                           </TableCell>
                           <TableCell>
                             {item.allowedCompanyIds === null ? (
-                              <Chip size="small" label="All accessible companies" variant="outlined" />
+                              <Chip
+                                size="small"
+                                label="All accessible companies"
+                                variant="outlined"
+                              />
                             ) : (
-                              <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap', gap: 0.5 }}>
+                              <Stack
+                                direction="row"
+                                spacing={0.5}
+                                sx={{ flexWrap: 'wrap', gap: 0.5 }}
+                              >
                                 {item.allowedCompanies.map((company) => (
                                   <Chip
                                     key={company.id}
@@ -273,7 +281,9 @@ export function McpConnectionsPage() {
                           </TableCell>
                           <TableCell align="right">{item.usageCount}</TableCell>
                           <TableCell>{formatDate(item.lastUsedAt)}</TableCell>
-                          <TableCell>{item.expiresAt ? formatDate(item.expiresAt) : 'Never'}</TableCell>
+                          <TableCell>
+                            {item.expiresAt ? formatDate(item.expiresAt) : 'Never'}
+                          </TableCell>
                           <TableCell align="right">
                             {item.status === 'active' && !isReadOnlyTunnel && (
                               <Button
@@ -313,7 +323,10 @@ export function McpConnectionsPage() {
         onCopy={handleCopy}
       />
 
-      <Dialog open={Boolean(revokeTarget)} onClose={revoking ? undefined : () => setRevokeTarget(null)}>
+      <Dialog
+        open={Boolean(revokeTarget)}
+        onClose={revoking ? undefined : () => setRevokeTarget(null)}
+      >
         <DialogTitle>Revoke MCP connection?</DialogTitle>
         <DialogContent>
           <DialogContentText>

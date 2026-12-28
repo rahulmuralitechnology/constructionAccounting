@@ -805,9 +805,7 @@ export async function classifyBillableCostInTx(
         .from(projects)
         .where(eq(projects.id, updatedEntry.projectId))
     : [];
-  const formattedEntry = projRow
-    ? { ...updatedEntry, projectName: projRow.name }
-    : updatedEntry;
+  const formattedEntry = projRow ? { ...updatedEntry, projectName: projRow.name } : updatedEntry;
 
   const changes = diffRecords(
     classifyAuditView(beforeEntry),

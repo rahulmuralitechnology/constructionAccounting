@@ -313,13 +313,14 @@ async function loadAvailableClientPaymentsInTx(
 
   const result: ProjectPeriodClientPaymentCandidate[] = [];
   for (const { receipt, voucherNumber } of receipts) {
-    const { allocatedPaise, reservedPaise, availablePaise } =
-      computePeriodReceiptAvailabilityPaise({
+    const { allocatedPaise, reservedPaise, availablePaise } = computePeriodReceiptAvailabilityPaise(
+      {
         receiptAmountPaise: receipt.amountPaise,
         nonPeriodAllocatedPaise: nonPeriodAllocMap.get(receipt.id) ?? 0,
         periodAllocatedPaise: periodAllocMap.get(receipt.id) ?? 0,
         periodReservedPaise: reservedMap.get(receipt.id) ?? 0,
-      });
+      },
+    );
     if (availablePaise <= 0) continue;
 
     result.push({
@@ -351,17 +352,8 @@ async function computeProjectOpeningBalanceInTx(
       totalPaise: invoices.totalPaise,
     })
     .from(invoices)
-    .where(
-      and(
-        eq(invoices.projectId, projectId),
-        eq(invoices.billingMode, 'project_period'),
-      ),
-    )
-    .orderBy(
-      asc(invoices.billingPeriodTo),
-      asc(invoices.invoiceDate),
-      asc(invoices.createdAt),
-    );
+    .where(and(eq(invoices.projectId, projectId), eq(invoices.billingMode, 'project_period')))
+    .orderBy(asc(invoices.billingPeriodTo), asc(invoices.invoiceDate), asc(invoices.createdAt));
 
   if (priorInvoices.length === 0) {
     return { openingBalancePaise: 0, previousInvoiceNumber: null };
@@ -844,7 +836,8 @@ export async function createProjectPeriodInvoiceInTx(
     if (updated.length !== billLineIds.length) {
       throw new PeriodBillingError(409, {
         code: 'CONFLICT',
-        message: 'One or more supplier/contractor bill lines were already billed by another request.',
+        message:
+          'One or more supplier/contractor bill lines were already billed by another request.',
       });
     }
     const billIds = [...new Set(updated.map((r) => r.billId))];

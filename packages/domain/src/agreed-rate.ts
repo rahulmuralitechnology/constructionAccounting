@@ -164,7 +164,8 @@ export function normalizeRateScheduleInput(
     itemName: (input.itemName ?? '').trim(),
     unit: (input.unit ?? '').trim(),
     ratePaise: Number(input.ratePaise),
-    ledgerId: typeof input.ledgerId === 'string' && input.ledgerId.trim() ? input.ledgerId.trim() : null,
+    ledgerId:
+      typeof input.ledgerId === 'string' && input.ledgerId.trim() ? input.ledgerId.trim() : null,
     taxRate: input.taxRate ?? 18,
     active: input.active ?? true,
   };
@@ -269,7 +270,9 @@ export function sortWorkEntries(entries: readonly ProjectWorkEntry[]): ProjectWo
   );
 }
 
-export function sortRateSchedules(schedules: readonly ProjectRateSchedule[]): ProjectRateSchedule[] {
+export function sortRateSchedules(
+  schedules: readonly ProjectRateSchedule[],
+): ProjectRateSchedule[] {
   return [...schedules].sort(
     (a, b) => Number(b.active) - Number(a.active) || a.itemName.localeCompare(b.itemName),
   );
@@ -332,7 +335,9 @@ export function validateAgreedRateSelection(
   }
 
   const siteIds = [
-    ...new Set(selectedEntries.map((entry) => entry.siteId).filter((id): id is string => Boolean(id))),
+    ...new Set(
+      selectedEntries.map((entry) => entry.siteId).filter((id): id is string => Boolean(id)),
+    ),
   ];
   const singleSiteId =
     siteIds.length === 1 && selectedEntries.every((entry) => entry.siteId === siteIds[0])
@@ -365,7 +370,10 @@ export function buildAgreedRateBillingPreview(
     const amountPaise = agreedRateAmountPaise(entry.quantityMilli, entry.ratePaise);
     const ledgerId = overrideLedgerId || entry.defaultLedgerId || '';
     const taxRate = overrideTaxRate ?? entry.defaultTaxRate;
-    const taxPaise = lineTax(amountPaise, (GST_RATES as readonly number[]).includes(taxRate) ? taxRate : 0);
+    const taxPaise = lineTax(
+      amountPaise,
+      (GST_RATES as readonly number[]).includes(taxRate) ? taxRate : 0,
+    );
     return {
       workEntryId: entry.id,
       rateScheduleId: entry.rateScheduleId,

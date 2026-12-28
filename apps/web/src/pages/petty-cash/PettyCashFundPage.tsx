@@ -316,8 +316,7 @@ export function PettyCashFundPage() {
       width: 225,
       valueGetter: (_value, row) => {
         if (row.entryType === 'expense') {
-          const catLabel =
-            row.categoryName ?? (row.spendKind === 'self_ta' ? 'Self TA' : '');
+          const catLabel = row.categoryName ?? (row.spendKind === 'self_ta' ? 'Self TA' : '');
           return `${catLabel}${row.expenseLedgerName ? ` · ${row.expenseLedgerName}` : ''}`;
         }
         if (row.entryType === 'return') {

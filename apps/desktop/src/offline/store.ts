@@ -768,15 +768,15 @@ export class OfflineStore {
     }
 
     const savepoint = `lw_sp_${this.txDepth}`;
-    this.db.exec(`SAVEPOINT ${savepoint}`);
+    this.db.prepare(`SAVEPOINT ${savepoint}`).run();
     this.txDepth += 1;
     try {
       const result = work();
-      this.db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      this.db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
       return result;
     } catch (error) {
-      this.db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
-      this.db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      this.db.prepare(`ROLLBACK TO SAVEPOINT ${savepoint}`).run();
+      this.db.prepare(`RELEASE SAVEPOINT ${savepoint}`).run();
       throw error;
     } finally {
       this.txDepth -= 1;
@@ -2190,10 +2190,7 @@ export class OfflineStore {
         companyHash,
         COLLECTIONS.reimbursementPayments,
       ),
-      pettyCashFunds: this.readCollection<PettyCashFund>(
-        companyHash,
-        COLLECTIONS.pettyCashFunds,
-      ),
+      pettyCashFunds: this.readCollection<PettyCashFund>(companyHash, COLLECTIONS.pettyCashFunds),
       pettyCashAttachments: this.mergeCompanyAttachments(
         companyId,
         'petty_cash',

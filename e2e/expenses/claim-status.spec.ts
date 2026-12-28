@@ -168,9 +168,7 @@ test.describe('F4.06 — Claim status tracking', () => {
     await accountantApi.dispose();
   });
 
-  test('claim moves through draft, edit, posted (confirmed), and settled', async ({
-    appPage,
-  }) => {
+  test('claim moves through draft, edit, posted (confirmed), and settled', async ({ appPage }) => {
     test.setTimeout(60_000);
     const pngBuffer = makeReceiptPng();
     const yearMonth = todayInIndia().slice(0, 7);
@@ -415,13 +413,16 @@ test.describe('F4.06 — Claim status tracking', () => {
     const claimId = draftSummary!.id;
 
     // Draft claim cannot be settled before posting (409).
-    const settleDraftRes = await accountantApi.post(`/api/c/${company.id}/claims/${claimId}/settle`, {
-      data: {
-        settlementDate: travelDay,
-        settledFromLedgerId: bankLedger.id,
-        mode: 'bank_transfer',
+    const settleDraftRes = await accountantApi.post(
+      `/api/c/${company.id}/claims/${claimId}/settle`,
+      {
+        data: {
+          settlementDate: travelDay,
+          settledFromLedgerId: bankLedger.id,
+          mode: 'bank_transfer',
+        },
       },
-    });
+    );
     expect(settleDraftRes.status()).toBe(409);
 
     // Post claim directly from cash/bank ledger (immediately settled).

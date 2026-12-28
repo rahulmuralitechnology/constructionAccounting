@@ -22,7 +22,8 @@ import {
 import { ApiError, createLedger, createLedgerGroup } from '../../api';
 import { GroupSelect } from './GroupSelect';
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toErrors = (error: unknown): Record<string, string> =>
   error instanceof ApiError ? { ...error.fieldErrors, form: error.message } : { form: UNREACHABLE };

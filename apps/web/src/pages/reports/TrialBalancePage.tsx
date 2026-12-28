@@ -136,7 +136,7 @@ export function TrialBalancePage() {
               onChange={(event) =>
                 navigate(
                   `/c/${company.id}/trial-balance?year=${report.year.id}` +
-                  (event.target.value === WHOLE_YEAR ? '' : `&period=${event.target.value}`),
+                    (event.target.value === WHOLE_YEAR ? '' : `&period=${event.target.value}`),
                 )
               }
               sx={{ minWidth: { xs: 0, sm: 180 } }}

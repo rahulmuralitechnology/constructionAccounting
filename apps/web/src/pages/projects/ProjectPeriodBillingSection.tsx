@@ -100,7 +100,10 @@ export function ProjectPeriodBillingSection({
 
   if (!canView) return null;
 
-  const readyTotalPaise = (preview?.items ?? []).reduce((sum, item) => sum + item.baseAmountPaise, 0);
+  const readyTotalPaise = (preview?.items ?? []).reduce(
+    (sum, item) => sum + item.baseAmountPaise,
+    0,
+  );
   const availableAdvancesPaise = (preview?.clientPayments ?? []).reduce(
     (sum, p) => sum + p.availablePaise,
     0,
@@ -115,7 +118,10 @@ export function ProjectPeriodBillingSection({
   const overallProfitRateBp = computeEffectiveProfitRateBp(totalBaseBilledPaise, totalProfitPaise);
   const totalGrossBilledPaise = activeInvoices.reduce((sum, inv) => sum + inv.totalPaise, 0);
   const totalReceivedPaise = activeInvoices.reduce((sum, inv) => sum + inv.advanceAdjustedPaise, 0);
-  const totalNotBilledPaise = activeInvoices.reduce((sum, inv) => sum + inv.amountNotBilledPaise, 0);
+  const totalNotBilledPaise = activeInvoices.reduce(
+    (sum, inv) => sum + inv.amountNotBilledPaise,
+    0,
+  );
   const currentClosingPaise = preview?.currentClosingBalancePaise ?? 0;
   const currentClosingKind = closingBalanceKind(currentClosingPaise);
 
@@ -128,7 +134,10 @@ export function ProjectPeriodBillingSection({
       invoices: existingInvoices,
       currentClosingBalancePaise: currentClosingPaise,
     });
-    triggerBlobDownload(new Blob([file.bytes as BlobPart], { type: file.contentType }), file.filename);
+    triggerBlobDownload(
+      new Blob([file.bytes as BlobPart], { type: file.contentType }),
+      file.filename,
+    );
   }
 
   return (
@@ -136,7 +145,13 @@ export function ProjectPeriodBillingSection({
       <Stack
         direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
-        sx={{ px: 3, pt: 2.5, pb: 2, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+        sx={{
+          px: 3,
+          pt: 2.5,
+          pb: 2,
+          justifyContent: 'space-between',
+          alignItems: { sm: 'center' },
+        }}
       >
         <Box>
           <Typography variant="h6" component="h2">
@@ -147,7 +162,12 @@ export function ProjectPeriodBillingSection({
             editable profit %, deferred next-period entries, and interim client payments.
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+        >
           {existingInvoices.length > 0 && canExport && (
             <Button
               variant="outlined"
@@ -190,8 +210,7 @@ export function ProjectPeriodBillingSection({
         >
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Typography variant="body2" color="text.secondary">
-              Project closing balance:{' '}
-              <strong>{formatPaise(currentClosingPaise)}</strong>
+              Project closing balance: <strong>{formatPaise(currentClosingPaise)}</strong>
             </Typography>
             <Chip
               size="small"
@@ -229,7 +248,11 @@ export function ProjectPeriodBillingSection({
                 <Typography variant="caption" color="text.secondary" component="p">
                   Base Costs Billed
                 </Typography>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                <Typography
+                  variant="subtitle1"
+                  fontWeight={700}
+                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                >
                   {formatPaise(totalBaseBilledPaise)}
                 </Typography>
               </Grid>
@@ -237,7 +260,11 @@ export function ProjectPeriodBillingSection({
                 <Typography variant="caption" color="text.secondary" component="p">
                   Total C/P Profit ({formatBillingMarkupRate(overallProfitRateBp)})
                 </Typography>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                <Typography
+                  variant="subtitle1"
+                  fontWeight={700}
+                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                >
                   {formatPaise(totalProfitPaise)}
                 </Typography>
               </Grid>
@@ -245,7 +272,11 @@ export function ProjectPeriodBillingSection({
                 <Typography variant="caption" color="text.secondary" component="p">
                   Total Billed
                 </Typography>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                <Typography
+                  variant="subtitle1"
+                  fontWeight={700}
+                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                >
                   {formatPaise(totalGrossBilledPaise)}
                 </Typography>
               </Grid>
@@ -253,7 +284,11 @@ export function ProjectPeriodBillingSection({
                 <Typography variant="caption" color="text.secondary" component="p">
                   Total Received
                 </Typography>
-                <Typography variant="subtitle1" fontWeight={700} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                <Typography
+                  variant="subtitle1"
+                  fontWeight={700}
+                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                >
                   {formatPaise(totalReceivedPaise)}
                 </Typography>
               </Grid>
@@ -275,20 +310,22 @@ export function ProjectPeriodBillingSection({
                 >
                   {formatPaise(currentClosingPaise)}
                 </Typography>
-                {availableAdvancesPaise > 0 && (() => {
-                  const netAfterUnallocatedPaise = currentClosingPaise - availableAdvancesPaise;
-                  return (
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      component="p"
-                      sx={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      After unallocated receipts: {formatPaise(Math.abs(netAfterUnallocatedPaise))} (
-                      {closingBalanceLabel(netAfterUnallocatedPaise)})
-                    </Typography>
-                  );
-                })()}
+                {availableAdvancesPaise > 0 &&
+                  (() => {
+                    const netAfterUnallocatedPaise = currentClosingPaise - availableAdvancesPaise;
+                    return (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        component="p"
+                        sx={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        After unallocated receipts:{' '}
+                        {formatPaise(Math.abs(netAfterUnallocatedPaise))} (
+                        {closingBalanceLabel(netAfterUnallocatedPaise)})
+                      </Typography>
+                    );
+                  })()}
               </Grid>
             </Grid>
           </Paper>
@@ -367,7 +404,10 @@ export function ProjectPeriodBillingSection({
                         </Typography>
                       </Stack>
                     </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
+                    <TableCell
+                      align="right"
+                      sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+                    >
                       {formatPaise(inv.totalAmountWithOpeningPaise)}
                     </TableCell>
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -376,8 +416,15 @@ export function ProjectPeriodBillingSection({
                     <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                       {formatPaise(inv.advanceAdjustedPaise)}
                     </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
-                      <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', alignItems: 'center' }}>
+                    <TableCell
+                      align="right"
+                      sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+                    >
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{ justifyContent: 'flex-end', alignItems: 'center' }}
+                      >
                         <Chip
                           size="small"
                           variant="outlined"
@@ -414,23 +461,52 @@ export function ProjectPeriodBillingSection({
                 <TableCell colSpan={5} sx={{ fontWeight: 700, color: 'text.primary' }}>
                   Cumulative total ({activeInvoices.length} bills)
                 </TableCell>
-                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}>
+                <TableCell
+                  align="right"
+                  sx={{
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: 700,
+                    color: 'text.primary',
+                  }}
+                >
                   <Stack spacing={0.25} sx={{ alignItems: 'flex-end' }}>
                     <span>{formatPaise(totalGrossBilledPaise)}</span>
                     <Typography variant="caption" color="text.secondary">
                       Base {formatPaise(totalBaseBilledPaise)} + Profit{' '}
-                      {formatBillingMarkupRate(overallProfitRateBp)} ({formatPaise(totalProfitPaise)})
+                      {formatBillingMarkupRate(overallProfitRateBp)} (
+                      {formatPaise(totalProfitPaise)})
                     </Typography>
                   </Stack>
                 </TableCell>
                 <TableCell />
-                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}>
+                <TableCell
+                  align="right"
+                  sx={{
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: 700,
+                    color: 'text.primary',
+                  }}
+                >
                   {formatPaise(totalNotBilledPaise)}
                 </TableCell>
-                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}>
+                <TableCell
+                  align="right"
+                  sx={{
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: 700,
+                    color: 'text.primary',
+                  }}
+                >
                   {formatPaise(totalReceivedPaise)}
                 </TableCell>
-                <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700, color: 'text.primary' }}>
+                <TableCell
+                  align="right"
+                  sx={{
+                    fontVariantNumeric: 'tabular-nums',
+                    fontWeight: 700,
+                    color: 'text.primary',
+                  }}
+                >
                   {formatPaise(currentClosingPaise)}
                 </TableCell>
                 <TableCell />

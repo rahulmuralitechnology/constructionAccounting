@@ -352,9 +352,9 @@ test.describe('F5.15 — Variations and change orders', () => {
 
     await appPage.reload();
     await openWorkspaceTab(appPage, 'Overview & Costs');
-    await expect(
-      appPage.getByLabel('Project details').getByLabel('Variations'),
-    ).toHaveText(formatPaise(rupees(280_000)));
+    await expect(appPage.getByLabel('Project details').getByLabel('Variations')).toHaveText(
+      formatPaise(rupees(280_000)),
+    );
     await expect(
       appPage.getByLabel('Project details').getByLabel('Effective contract value'),
     ).toHaveText(formatPaise(rupees(1_280_000)));

@@ -11,6 +11,9 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:junit": "node scripts/run-vitest-junit.mjs",
+    "audit:json": "node scripts/run-audit-json.mjs",
+    "sbom": "node scripts/generate-sbom.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -51,5 +54,13 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.0",
     "vitest": "^5.0.5"
+  },
+  "pnpm": {
+    "overrides": {
+      "cross-spawn": ">=7.1.1",
+      "tar": ">=8.0.2",
+      "react-router": ">=8.5.1",
+      "vite": ">=8.3.7"
+    }
   }
 }

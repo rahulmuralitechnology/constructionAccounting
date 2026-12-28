@@ -64,7 +64,7 @@ function createMockContext(): { ctx: McpToolExecutionContext; cleanup: () => Pro
 }
 
 describe('internal-auth', () => {
-  it('allows single-use GET consumption and rejects non-GET requests', async () => {
+  it('[SEC-005] [evidence:unit_test] allows single-use GET consumption and rejects non-GET requests', async () => {
     const app = Fastify({ logger: false });
     app.get('/probe', async (req) => ({ auth: consumeInternalMcpAuth(req)?.user.email ?? null }));
     app.post('/probe', async (req) => ({ auth: consumeInternalMcpAuth(req)?.user.email ?? null }));
@@ -126,11 +126,9 @@ describe('MCP protocol dispatcher', () => {
       );
       expect(notif).toBeNull();
 
-      const ping = await dispatchMcpMessage(
-        { jsonrpc: '2.0', id: 2, method: 'ping' },
-        ctx,
-        { serverVersion: '1.2.3' },
-      );
+      const ping = await dispatchMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' }, ctx, {
+        serverVersion: '1.2.3',
+      });
       expect(ping?.result).toEqual({});
 
       const toolsList = await dispatchMcpMessage(
@@ -220,7 +218,9 @@ describe('MCP protocol dispatcher', () => {
         { serverVersion: '1.0.0' },
       );
       expect(
-        (resourcesList?.result as { resources: Array<{ uri: string }> }).resources.map((r) => r.uri),
+        (resourcesList?.result as { resources: Array<{ uri: string }> }).resources.map(
+          (r) => r.uri,
+        ),
       ).toContain('ledgerworks://overview');
 
       const overview = await dispatchMcpMessage(

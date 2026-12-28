@@ -37,7 +37,7 @@ Follow this zero-surprise checklist whenever deploying a newer LedgerWorks versi
    docker compose -f deploy/docker-compose.yml build
    docker compose -f deploy/docker-compose.yml up -d --wait
    ```
-   *(Add `--profile tailscale` and/or `--profile cloudflare-tunnel` if those sidecars are active.)*
+   _(Add `--profile tailscale` and/or `--profile cloudflare-tunnel` if those sidecars are active.)_
 
 ---
 

@@ -550,10 +550,7 @@ export function equipmentHireToBillableCostItem(
 }
 
 export type NonBillableProjectItemKind =
-  | 'work_entry'
-  | 'attendance'
-  | 'material_issue'
-  | 'equipment_hire';
+  'work_entry' | 'attendance' | 'material_issue' | 'equipment_hire';
 
 export interface NonBillableProjectItem {
   id: string;
@@ -630,8 +627,7 @@ export function collectNonBillableProjectItems(input: {
   for (const movement of input.materialMovements ?? []) {
     const isDirectReceipt = movement.kind === 'receipt' && movement.quantityMilli <= 0;
     if ((movement.kind !== 'issue' && !isDirectReceipt) || movement.isBillable) continue;
-    const detailText =
-      movement.kind === 'receipt' ? movement.notes.trim() : movement.activity;
+    const detailText = movement.kind === 'receipt' ? movement.notes.trim() : movement.activity;
     items.push({
       id: `material_issue:${movement.id}`,
       kind: 'material_issue',
@@ -661,9 +657,7 @@ export function collectNonBillableProjectItems(input: {
     });
   }
 
-  return items.sort(
-    (a, b) => b.itemDate.localeCompare(a.itemDate) || a.id.localeCompare(b.id),
-  );
+  return items.sort((a, b) => b.itemDate.localeCompare(a.itemDate) || a.id.localeCompare(b.id));
 }
 
 export interface BillableCostFilter {

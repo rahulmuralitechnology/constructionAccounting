@@ -10,8 +10,8 @@ files:
   - renderer/**
   - assets/**
   - package.json
-  - "!**/node_modules/*/{README.md,README,readme.md,CHANGELOG.md,LICENSE}"
-  - "!**/*.test.*"
+  - '!**/node_modules/*/{README.md,README,readme.md,CHANGELOG.md,LICENSE}'
+  - '!**/*.test.*'
 win:
   target:
     - target: nsis

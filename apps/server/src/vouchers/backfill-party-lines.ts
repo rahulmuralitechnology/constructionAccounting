@@ -33,9 +33,7 @@ export async function backfillCashExpenseAndClaimPartyLines(
     result.companiesProcessed += 1;
     try {
       const counts = await withCompany(db, company.id, async (tx) => {
-        await tx.execute(
-          sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
-        );
+        await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
 
         const expRes = await tx.execute(sql`
           update voucher_lines vl

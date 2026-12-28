@@ -397,9 +397,7 @@ export function BillableCostsPage() {
         />
 
         {syncStatus?.offline ? (
-          <Alert severity="info">
-            Reconnect online to bill costs into a client invoice.
-          </Alert>
+          <Alert severity="info">Reconnect online to bill costs into a client invoice.</Alert>
         ) : null}
 
         <Grid container spacing={2}>
@@ -516,8 +514,7 @@ export function BillableCostsPage() {
                 <ReceiptLongOutlinedIcon color="action" fontSize="small" />
                 {selectedItems.length === 0 ? (
                   <Typography variant="body2" color="text.secondary">
-                    Select billable costs to create an exact-cost or cost-plus client
-                    invoice.
+                    Select billable costs to create an exact-cost or cost-plus client invoice.
                   </Typography>
                 ) : projectMarkupBreakdown && projectMarkupBreakdown.markupPaise > 0 ? (
                   <>

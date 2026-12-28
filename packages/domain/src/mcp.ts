@@ -2,11 +2,7 @@ import { formatPaise } from './money';
 
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 
-export const MCP_SUPPORTED_PROTOCOL_VERSIONS = [
-  '2025-06-18',
-  '2025-03-26',
-  '2024-11-05',
-] as const;
+export const MCP_SUPPORTED_PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 
 export const MCP_TOKEN_PREFIX = 'lwmcp_';
 
@@ -134,7 +130,9 @@ export function validateCreateMcpTokenInput(raw: unknown): {
 } {
   const fieldErrors: Record<string, string> = {};
   const record =
-    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : ({} as Record<string, unknown>);
+    raw && typeof raw === 'object'
+      ? (raw as Record<string, unknown>)
+      : ({} as Record<string, unknown>);
 
   const rawName = typeof record.name === 'string' ? record.name.trim() : '';
   if (rawName.length < 2) {
@@ -326,13 +324,7 @@ export function buildMcpClientConfigs(params: {
       mcpServers: {
         [serverKey]: {
           command: 'npx',
-          args: [
-            '-y',
-            'mcp-remote',
-            endpointUrl,
-            '--header',
-            `Authorization: Bearer ${token}`,
-          ],
+          args: ['-y', 'mcp-remote', endpointUrl, '--header', `Authorization: Bearer ${token}`],
         },
       },
     },

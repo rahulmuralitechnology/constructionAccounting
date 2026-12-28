@@ -334,9 +334,7 @@ function LabourBillForm({
         <Stack spacing={2}>
           {errors.form && <Alert severity="error">{errors.form}</Alert>}
           {contractorOptions.length === 0 && (
-            <Alert severity="info">
-              No unbilled attendance entries found for this project.
-            </Alert>
+            <Alert severity="info">No unbilled attendance entries found for this project.</Alert>
           )}
           <TextField
             select
@@ -373,7 +371,9 @@ function LabourBillForm({
                       <Checkbox
                         checked={selectedIds.includes(r.id)}
                         onChange={() => toggle(r.id)}
-                        slotProps={{ input: { 'aria-label': `Select ${r.workDate} ${r.activity}` } }}
+                        slotProps={{
+                          input: { 'aria-label': `Select ${r.workDate} ${r.activity}` },
+                        }}
                       />
                     </TableCell>
                     <TableCell>{formatIsoDate(r.workDate)}</TableCell>
@@ -538,7 +538,9 @@ function LabourBillForm({
           type="button"
           variant="contained"
           disabled={saving || billable.length === 0}
-          onClick={(event) => void handleSubmit(event as unknown as FormEvent<HTMLFormElement>, true)}
+          onClick={(event) =>
+            void handleSubmit(event as unknown as FormEvent<HTMLFormElement>, true)
+          }
         >
           Create &amp; post bill
         </Button>
@@ -644,11 +646,22 @@ export function AttendanceSection({
     const workers = Number(editWorkers);
     const hoursParsed = editHours.trim() ? Math.round(Number(editHours) * 100) : 0;
     const otRateParsed = editOtRate.trim() ? rupeesToPaise(editOtRate) : 0;
-    if (!workDate || !editContractorId || !editActivity.trim() || !Number.isInteger(workers) || workers <= 0) {
+    if (
+      !workDate ||
+      !editContractorId ||
+      !editActivity.trim() ||
+      !Number.isInteger(workers) ||
+      workers <= 0
+    ) {
       setEditError('Enter a valid date, contractor/labour, activity, and positive worker count.');
       return;
     }
-    if (!Number.isSafeInteger(hoursParsed) || hoursParsed < 0 || !Number.isSafeInteger(otRateParsed) || otRateParsed < 0) {
+    if (
+      !Number.isSafeInteger(hoursParsed) ||
+      hoursParsed < 0 ||
+      !Number.isSafeInteger(otRateParsed) ||
+      otRateParsed < 0
+    ) {
       setEditError('Enter valid non-negative OT hours and OT rate.');
       return;
     }
@@ -754,9 +767,7 @@ export function AttendanceSection({
     options?: { clearReview?: boolean },
   ) {
     const targetId = rows[index]?.id;
-    setRows((current) =>
-      current.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
-    );
+    setRows((current) => current.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
     setRowErrors((current) => {
       if (!current[index]) return current;
       const next = { ...current };
@@ -908,7 +919,9 @@ export function AttendanceSection({
       if (showSite && !resolvedSiteId) fieldErrors.siteId = 'Choose site';
       if (!row.contractorId) fieldErrors.contractorId = 'Choose contractor';
       if (!row.activity.trim()) fieldErrors.activity = 'Enter activity';
-      const workerCount = /^\d+$/.test(row.workers.trim()) ? Number(row.workers.trim()) : Number.NaN;
+      const workerCount = /^\d+$/.test(row.workers.trim())
+        ? Number(row.workers.trim())
+        : Number.NaN;
       if (!Number.isInteger(workerCount) || workerCount < 1) {
         fieldErrors.workers = 'Workers >= 1';
       }
@@ -1069,7 +1082,9 @@ export function AttendanceSection({
                 onChange={(event) => updateRow(rowIndex, { siteId: event.target.value })}
                 error={Boolean(ctx.fieldErrors.siteId)}
                 helperText={ctx.fieldErrors.siteId}
-                slotProps={{ select: { SelectDisplayProps: { 'aria-label': `Site row ${rowIndex + 1}` } } }}
+                slotProps={{
+                  select: { SelectDisplayProps: { 'aria-label': `Site row ${rowIndex + 1}` } },
+                }}
               >
                 {activeSites.map((site) => (
                   <MenuItem key={site.id} value={site.id}>
@@ -1230,7 +1245,9 @@ export function AttendanceSection({
                         })
                       }
                       slotProps={{
-                        select: { SelectDisplayProps: { 'aria-label': `Pricing row ${rowIndex + 1}` } },
+                        select: {
+                          SelectDisplayProps: { 'aria-label': `Pricing row ${rowIndex + 1}` },
+                        },
                       }}
                     >
                       <MenuItem value="per_day">Per man-day</MenuItem>
@@ -1305,7 +1322,8 @@ export function AttendanceSection({
                   onKeyDown={ctx.onKeyDown}
                   error={Boolean(ctx.fieldErrors.otRate)}
                   helperText={
-                    ctx.fieldErrors.otRate ?? (otTotal > 0 ? `+ ${formatPaise(otTotal)}` : undefined)
+                    ctx.fieldErrors.otRate ??
+                    (otTotal > 0 ? `+ ${formatPaise(otTotal)}` : undefined)
                   }
                   slotProps={{
                     htmlInput: {
@@ -1434,7 +1452,12 @@ export function AttendanceSection({
                   format="DD/MM/YYYY"
                   slotProps={{ textField: { size: 'small', required: true } }}
                 />
-                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  useFlexGap
+                  sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                >
                   {canBill && (
                     <FormControlLabel
                       control={
@@ -1545,14 +1568,18 @@ export function AttendanceSection({
                         value={billDate}
                         onChange={(next) => setBillDate(next)}
                         format="DD/MM/YYYY"
-                        slotProps={{ textField: { size: 'small', fullWidth: true, required: true } }}
+                        slotProps={{
+                          textField: { size: 'small', fullWidth: true, required: true },
+                        }}
                       />
                       <DatePicker
                         label="Due date"
                         value={dueDate}
                         onChange={(next) => setDueDate(next)}
                         format="DD/MM/YYYY"
-                        slotProps={{ textField: { size: 'small', fullWidth: true, required: true } }}
+                        slotProps={{
+                          textField: { size: 'small', fullWidth: true, required: true },
+                        }}
                       />
                       <TextField
                         size="small"
@@ -1617,9 +1644,7 @@ export function AttendanceSection({
                           key={`${file.name}-${file.size}-${idx}`}
                           size="small"
                           label={`${file.name} (${formatFileSize(file.size)})`}
-                          onDelete={() =>
-                            setBillFiles((prev) => prev.filter((_, i) => i !== idx))
-                          }
+                          onDelete={() => setBillFiles((prev) => prev.filter((_, i) => i !== idx))}
                         />
                       ))}
                     </Stack>
@@ -1637,7 +1662,11 @@ export function AttendanceSection({
                     sx={{ flexWrap: 'wrap', alignItems: 'center' }}
                   >
                     <Typography variant="body2">
-                      Created {createdBills.length === 1 ? 'draft bill' : `${createdBills.length} draft bills`}:
+                      Created{' '}
+                      {createdBills.length === 1
+                        ? 'draft bill'
+                        : `${createdBills.length} draft bills`}
+                      :
                     </Typography>
                     {createdBills.map((bill) => (
                       <Button
@@ -1923,8 +1952,8 @@ export function AttendanceSection({
           <DialogContentText>
             Delete the attendance entry on{' '}
             {deletingRecord ? formatIsoDate(deletingRecord.workDate) : ''} for{' '}
-            {deletingRecord?.contractorName} ({deletingRecord?.activity},{' '}
-            {deletingRecord?.workers} workers)?
+            {deletingRecord?.contractorName} ({deletingRecord?.activity}, {deletingRecord?.workers}{' '}
+            workers)?
           </DialogContentText>
         </DialogContent>
         <DialogActions>

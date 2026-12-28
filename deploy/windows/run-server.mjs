@@ -365,7 +365,9 @@ async function startSlot(slot) {
   const becameHealthy = await waitFor(async () => (await probeSlotHealth(slot)).ok, 30);
   if (!becameHealthy) {
     await stopSlot(slot);
-    throw new Error(`Slot "${slot}" failed to become healthy on port ${portForSlot(slot)} within 30s`);
+    throw new Error(
+      `Slot "${slot}" failed to become healthy on port ${portForSlot(slot)} within 30s`,
+    );
   }
 
   return {
@@ -404,7 +406,9 @@ async function stopSlot(slot) {
     log(`Stopping API slot ${slot} (PID ${child.pid})`);
     try {
       child.kill();
-    } catch {}
+    } catch {
+      // Process may have already exited.
+    }
   }
 
   let stopped = await waitFor(async () => !(await probeSlotHealth(slot)).ok, 5);
@@ -462,7 +466,9 @@ async function applyCaddyForSlot(slot) {
           ],
           { env: baseEnv, stdio: 'ignore', windowsHide: true },
         );
-      } catch {}
+      } catch {
+        // Ignore errors stopping pre-existing Caddy process.
+      }
     }
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -796,7 +802,9 @@ const controlServer = http.createServer(async (req, res) => {
         errorMessage: null,
       });
       const logStream = createWriteStream(path.join(logsDir, 'restore.log'), { flags: 'a' });
-      logStream.write(`\n[${startedAt}] Starting Git restore (branch=${branch}, mode=${mode})...\n`);
+      logStream.write(
+        `\n[${startedAt}] Starting Git restore (branch=${branch}, mode=${mode})...\n`,
+      );
       const job = spawn(
         nodeExe,
         [path.join(root, 'restore-from-git.mjs'), '--branch', branch, '--mode', mode, '--yes'],
@@ -874,7 +882,9 @@ function triggerBackupIfDue({ reason = '24h-timer', force = false } = {}) {
   }
   const ageMs = Date.now() - lastMs;
   const localDue =
-    lastMs <= 0 || ageMs >= DAILY_BACKUP_INTERVAL_MS || formatLocalDateKey(new Date(lastMs)) !== todayKey;
+    lastMs <= 0 ||
+    ageMs >= DAILY_BACKUP_INTERVAL_MS ||
+    formatLocalDateKey(new Date(lastMs)) !== todayKey;
   const gitDue = gitBackupEnabled && isGitBackupDueToday(gitState, now);
 
   if (!force && !localDue && !gitDue) {
@@ -923,14 +933,20 @@ function shutdown() {
   log('Shutting down LedgerWorks blue-green supervisor...');
   try {
     controlServer.close();
-  } catch {}
+  } catch {
+    // Best-effort shutdown.
+  }
   try {
     lockServer.close();
-  } catch {}
+  } catch {
+    // Best-effort shutdown.
+  }
   for (const c of children) {
     try {
       c.kill();
-    } catch {}
+    } catch {
+      // Child may have already exited.
+    }
   }
   try {
     execFileSync(path.join(pgBin, 'pg_ctl.exe'), ['-D', pgData, '-m', 'fast', 'stop'], {
@@ -938,7 +954,9 @@ function shutdown() {
       stdio: 'ignore',
       windowsHide: true,
     });
-  } catch {}
+  } catch {
+    // PostgreSQL may already be stopped.
+  }
   process.exit(0);
 }
 

@@ -72,9 +72,7 @@ export class AuthPage {
     ).toBeVisible();
     await this.page.getByLabel('Email').fill(email);
     await this.page.getByRole('button', { name: 'Send reset link' }).click();
-    await expect(this.page.getByRole('alert')).toContainText(
-      `If an account exists for ${email}`,
-    );
+    await expect(this.page.getByRole('alert')).toContainText(`If an account exists for ${email}`);
   }
 
   async completePasswordReset(resetLink: string, newPassword: string): Promise<void> {

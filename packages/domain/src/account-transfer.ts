@@ -49,7 +49,7 @@ export const formatTransferNumber = (sequence: number): string =>
 export function nextTransferNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^TRF-(\d+)$/.exec(number);
+    const match = number.match(/^TRF-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatTransferNumber(highest + 1);

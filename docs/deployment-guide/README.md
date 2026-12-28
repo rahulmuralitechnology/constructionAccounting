@@ -2,9 +2,10 @@
 
 Developer and systems-engineering handbook for deploying **LedgerWorks** on client on-premise infrastructure (Docker Compose stack) and rolling out **Windows Desktop Offline** workstations.
 
-*(Looking for business-user training? See the [Customer User Manual](../user-manual/README.md).)*
+_(Looking for business-user training? See the [Customer User Manual](../user-manual/README.md).)_
 
 > **Live Native Windows Production:** For the active Windows host (zero-downtime blue-green slots, `deploy-live`, daily encrypted Git backups, and one-click restore), see:
+>
 > - [Live Windows Production & Blue-Green Deployment](../windows-live-deployment.md)
 > - [Backup & Recovery Guide](../backup-and-recovery.md)
 > - [AI & MCP Integration Guide](../ai-mcp-integration.md)
@@ -20,12 +21,12 @@ Developer and systems-engineering handbook for deploying **LedgerWorks** on clie
 
 ## Companion Markdown Deliverables
 
-| Document | File | Purpose |
-| :--- | :--- | :--- |
-| **Compiled Deployment Guide (Markdown)** | [installation-and-deployment-guide.md](installation-and-deployment-guide.md) | All 12 chapters combined into a single searchable Markdown manual. |
-| **Appendix A: Environment Variable Reference** | [env-reference.md](env-reference.md) | Every server, database, SMTP, remote-access, backup, and desktop variable. |
-| **Appendix B: CLI, Docker & Scripts Reference** | [cli-and-scripts-reference.md](cli-and-scripts-reference.md) | Quick-reference command cheat sheet. |
-| **Appendix C: Client-Site Go-Live Checklist** | [go-live-checklist.md](go-live-checklist.md) | Printable handover and engineering sign-off checklist. |
+| Document                                        | File                                                                         | Purpose                                                                    |
+| :---------------------------------------------- | :--------------------------------------------------------------------------- | :------------------------------------------------------------------------- |
+| **Compiled Deployment Guide (Markdown)**        | [installation-and-deployment-guide.md](installation-and-deployment-guide.md) | All 12 chapters combined into a single searchable Markdown manual.         |
+| **Appendix A: Environment Variable Reference**  | [env-reference.md](env-reference.md)                                         | Every server, database, SMTP, remote-access, backup, and desktop variable. |
+| **Appendix B: CLI, Docker & Scripts Reference** | [cli-and-scripts-reference.md](cli-and-scripts-reference.md)                 | Quick-reference command cheat sheet.                                       |
+| **Appendix C: Client-Site Go-Live Checklist**   | [go-live-checklist.md](go-live-checklist.md)                                 | Printable handover and engineering sign-off checklist.                     |
 
 ---
 

@@ -8,7 +8,7 @@ describe('decideThrottle', () => {
     expect(decideThrottle({ emailFailures: 4, ipFailures: 49 }, policy)).toEqual({ allowed: true });
   });
 
-  it('locks the account after 5 failures', () => {
+  it('[SEC-001] [evidence:unit_test] locks the account after 5 failures', () => {
     expect(decideThrottle({ emailFailures: 5, ipFailures: 5 }, policy)).toEqual({
       allowed: false,
       reason: 'account-locked',

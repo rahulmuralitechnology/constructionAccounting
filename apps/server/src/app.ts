@@ -116,7 +116,8 @@ export function buildApp({
       .header('x-content-type-options', 'nosniff')
       .header('x-frame-options', 'DENY')
       .header('referrer-policy', 'strict-origin-when-cross-origin')
-      .header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+      .header('permissions-policy', 'camera=(self), microphone=(), geolocation=()')
+      .header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
     return payload;
   });
 
@@ -142,9 +143,7 @@ export function buildApp({
       status: healthy ? 'ok' : 'degraded',
       services: Object.fromEntries(entries),
     };
-    const response = reply
-      .code(healthy ? 200 : 503)
-      .header('cache-control', 'no-store');
+    const response = reply.code(healthy ? 200 : 503).header('cache-control', 'no-store');
     if (deploySlot) {
       response.header('x-ledgerworks-slot', deploySlot);
     }

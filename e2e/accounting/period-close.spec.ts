@@ -13,11 +13,7 @@ import {
 import { expect, test } from '../fixtures';
 import { createCompanyViaApi, grantCompany, randomDigits } from '../support/companies';
 import { createUser, DEPLOY_URL, sql, type TestUser } from '../support/deployment';
-import {
-  openCompanySection,
-  signInUi as signIn,
-  signOutUi as signOut,
-} from '../support/ui';
+import { openCompanySection, signInUi as signIn, signOutUi as signOut } from '../support/ui';
 
 async function openSection(page: Page, company: Company, section: string) {
   await openCompanySection(page, company, section);

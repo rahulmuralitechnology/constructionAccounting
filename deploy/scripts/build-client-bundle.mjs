@@ -64,12 +64,14 @@ function stripComposeBuilds(composeRaw, version) {
     /^\s+build:/m.test(out) ||
     /Dockerfile/i.test(out) ||
     !/^services:/m.test(out) ||
-    !/^  postgres:/m.test(out) ||
-    !/^  storage:/m.test(out) ||
-    !/^  api:/m.test(out) ||
-    !/^  web:/m.test(out)
+    !/^ {2}postgres:/m.test(out) ||
+    !/^ {2}storage:/m.test(out) ||
+    !/^ {2}api:/m.test(out) ||
+    !/^ {2}web:/m.test(out)
   ) {
-    throw new Error('Generated client docker-compose.yml is malformed or still contains build directives');
+    throw new Error(
+      'Generated client docker-compose.yml is malformed or still contains build directives',
+    );
   }
   return out;
 }
@@ -181,13 +183,18 @@ function writeStartScripts(scriptsDir, imageArchiveName) {
     '',
   ].join('\n');
 
-  writeFileSync(path.join(scriptsDir, 'start-client.sh'), startSh, { encoding: 'utf8', mode: 0o755 });
+  writeFileSync(path.join(scriptsDir, 'start-client.sh'), startSh, {
+    encoding: 'utf8',
+    mode: 0o755,
+  });
 }
 
 function writeClientSetupGuide(bundleDir, version, imageArchiveName, hasWinExe) {
   const exeStatus = hasWinExe
     ? '`windows-app/LedgerWorks-Setup-' + version + '.exe` is included and ready for staff PCs.'
-    : '`windows-app/` contains `BUILD-ON-WINDOWS.txt` (run `pnpm --filter @ledgerworks/desktop run package:win` on a Windows PC/CI with Authenticode cert to produce `LedgerWorks-Setup-' + version + '.exe`).';
+    : '`windows-app/` contains `BUILD-ON-WINDOWS.txt` (run `pnpm --filter @ledgerworks/desktop run package:win` on a Windows PC/CI with Authenticode cert to produce `LedgerWorks-Setup-' +
+      version +
+      '.exe`).';
 
   const guide = [
     '# LedgerWorks Client Setup Guide (Zero Source Code Bundle — v' + version + ')',
@@ -198,7 +205,9 @@ function writeClientSetupGuide(bundleDir, version, imageArchiveName, hasWinExe) 
     '',
     '## Folder Contents',
     '',
-    '- `images/' + imageArchiveName + '` — Pre-built Linux/amd64 container images (`postgres`, `api`, `web`, `storage`)',
+    '- `images/' +
+      imageArchiveName +
+      '` — Pre-built Linux/amd64 container images (`postgres`, `api`, `web`, `storage`)',
     '- `deploy/` — Build-free `docker-compose.yml`, `.env.example`, backup/cron scripts',
     '- `scripts/` — `start-client.ps1`, `create-first-owner.ps1`, `start-client.sh`',
     '- `windows-app/` — ' + exeStatus,
@@ -271,7 +280,9 @@ function writeClientSetupGuide(bundleDir, version, imageArchiveName, hasWinExe) 
     '## Step 5: Install Windows Desktop App on Staff PCs (Optional Offline Mode)',
     '',
     '1. Trust `ledgerworks-ca.crt` on the staff Windows PC (Step 3).',
-    '2. Run `LedgerWorks-Setup-' + version + '.exe` (creates Desktop & Start Menu shortcuts — zero source code installed).',
+    '2. Run `LedgerWorks-Setup-' +
+      version +
+      '.exe` (creates Desktop & Start Menu shortcuts — zero source code installed).',
     '3. Enter your Office LAN URL (and optional Tailscale URL) on `/server`.',
     '4. Staff signs in → copy Device ID on `/home` → Owner opens `/devices`, assigns a unique voucher prefix (e.g. `PC1`), and clicks **Approve**.',
     '5. Staff clicks **Check again** → status becomes **Offline ready**.',
@@ -312,7 +323,8 @@ function auditZeroSourceCode(bundleDir) {
         if (
           /\.(ts|tsx)$/i.test(ent.name) ||
           /Dockerfile$/i.test(ent.name) ||
-          (ent.name === '.env' || (ent.name.startsWith('.env.') && ent.name !== '.env.example'))
+          ent.name === '.env' ||
+          (ent.name.startsWith('.env.') && ent.name !== '.env.example')
         ) {
           throw new Error(`AUDIT FAILED: forbidden file inside bundle: ${rel}`);
         }
@@ -324,7 +336,9 @@ function auditZeroSourceCode(bundleDir) {
 }
 
 function main() {
-  const { version, platform, skipDocker, skipWinExe, withRemoteImages } = parseArgs(process.argv.slice(2));
+  const { version, platform, skipDocker, skipWinExe, withRemoteImages } = parseArgs(
+    process.argv.slice(2),
+  );
   const archSlug = platform.split('/')[1] || 'amd64';
   const bundleDir = path.join(repoRoot, 'release', `ledgerworks-client-${version}`);
   const imagesDir = path.join(bundleDir, 'images');
@@ -334,18 +348,38 @@ function main() {
   const docsDir = path.join(bundleDir, 'docs');
 
   rmSync(bundleDir, { recursive: true, force: true });
-  for (const d of [bundleDir, imagesDir, clientDeployDir, path.join(clientDeployDir, 'scripts'), path.join(clientDeployDir, 'remote-access'), clientScriptsDir, winAppDir, docsDir]) {
+  for (const d of [
+    bundleDir,
+    imagesDir,
+    clientDeployDir,
+    path.join(clientDeployDir, 'scripts'),
+    path.join(clientDeployDir, 'remote-access'),
+    clientScriptsDir,
+    winAppDir,
+    docsDir,
+  ]) {
     mkdirSync(d, { recursive: true });
   }
 
   // 1. Client deploy/ config (stripped of build: and Dockerfiles)
   const rawCompose = readFileSync(path.join(deployDir, 'docker-compose.yml'), 'utf8');
-  writeFileSync(path.join(clientDeployDir, 'docker-compose.yml'), stripComposeBuilds(rawCompose, version), 'utf8');
+  writeFileSync(
+    path.join(clientDeployDir, 'docker-compose.yml'),
+    stripComposeBuilds(rawCompose, version),
+    'utf8',
+  );
 
   const rawEnvExample = readFileSync(path.join(deployDir, '.env.example'), 'utf8');
-  writeFileSync(path.join(clientDeployDir, '.env.example'), buildClientEnvExample(rawEnvExample, version), 'utf8');
+  writeFileSync(
+    path.join(clientDeployDir, '.env.example'),
+    buildClientEnvExample(rawEnvExample, version),
+    'utf8',
+  );
 
-  copyFileSync(path.join(deployDir, 'cloudflared-config.yml'), path.join(clientDeployDir, 'cloudflared-config.yml'));
+  copyFileSync(
+    path.join(deployDir, 'cloudflared-config.yml'),
+    path.join(clientDeployDir, 'cloudflared-config.yml'),
+  );
   copyFileSync(
     path.join(deployDir, 'remote-access/setup-tailscale.sh'),
     path.join(clientDeployDir, 'remote-access/setup-tailscale.sh'),
@@ -358,7 +392,15 @@ function main() {
     path.join(deployDir, 'remote-access/README.md'),
     path.join(clientDeployDir, 'remote-access/README.md'),
   );
-  for (const s of ['init-env.mjs', 'backup-lib.mjs', 'backup-run.mjs', 'backup-run.sh', 'restore-staging.mjs', 'restore-staging.sh', 'install-backup-cron.sh']) {
+  for (const s of [
+    'init-env.mjs',
+    'backup-lib.mjs',
+    'backup-run.mjs',
+    'backup-run.sh',
+    'restore-staging.mjs',
+    'restore-staging.sh',
+    'install-backup-cron.sh',
+  ]) {
     copyFileSync(path.join(deployDir, 'scripts', s), path.join(clientDeployDir, 'scripts', s));
   }
 
@@ -372,9 +414,42 @@ function main() {
     const webTag = `ledgerworks-web:${version}`;
     const storageTag = 'chrislusf/seaweedfs:4.50';
 
-    runCmd('docker', ['buildx', 'build', '--platform', platform, '--load', '-f', 'deploy/postgres.Dockerfile', '-t', postgresTag, '.']);
-    runCmd('docker', ['buildx', 'build', '--platform', platform, '--load', '-f', 'deploy/api.Dockerfile', '-t', apiTag, '.']);
-    runCmd('docker', ['buildx', 'build', '--platform', platform, '--load', '-f', 'deploy/web.Dockerfile', '-t', webTag, '.']);
+    runCmd('docker', [
+      'buildx',
+      'build',
+      '--platform',
+      platform,
+      '--load',
+      '-f',
+      'deploy/postgres.Dockerfile',
+      '-t',
+      postgresTag,
+      '.',
+    ]);
+    runCmd('docker', [
+      'buildx',
+      'build',
+      '--platform',
+      platform,
+      '--load',
+      '-f',
+      'deploy/api.Dockerfile',
+      '-t',
+      apiTag,
+      '.',
+    ]);
+    runCmd('docker', [
+      'buildx',
+      'build',
+      '--platform',
+      platform,
+      '--load',
+      '-f',
+      'deploy/web.Dockerfile',
+      '-t',
+      webTag,
+      '.',
+    ]);
     runCmd('docker', ['pull', '--platform', platform, storageTag]);
 
     const saveTags = [postgresTag, apiTag, webTag, storageTag];
@@ -391,7 +466,10 @@ function main() {
     console.log(`Exporting ${saveTags.length} ${platform} images to ${archivePath} ...`);
     execFileSync(
       'sh',
-      ['-c', `docker save --platform '${platform}' ${saveTags.map((t) => `'${t}'`).join(' ')} | gzip -1 > '${archivePath}'`],
+      [
+        '-c',
+        `docker save --platform '${platform}' ${saveTags.map((t) => `'${t}'`).join(' ')} | gzip -1 > '${archivePath}'`,
+      ],
       { cwd: repoRoot, stdio: 'inherit' },
     );
   }
@@ -401,7 +479,7 @@ function main() {
   if (!skipWinExe) {
     const hasCert = Boolean(
       (process.env.CSC_LINK || process.env.WIN_CSC_LINK) &&
-        (process.env.CSC_KEY_PASSWORD || process.env.WIN_CSC_KEY_PASSWORD),
+      (process.env.CSC_KEY_PASSWORD || process.env.WIN_CSC_KEY_PASSWORD),
     );
     const pkgEnv = {
       ...process.env,
@@ -422,7 +500,9 @@ function main() {
       hasWinExe = true;
       console.log(`Packaged Windows installer: ${path.join(winAppDir, exeName)}`);
     } else {
-      console.warn('Warning: Windows NSIS .exe could not be packaged on this host (likely missing Wine or Windows signing tools). Writing windows-app/BUILD-ON-WINDOWS.txt.');
+      console.warn(
+        'Warning: Windows NSIS .exe could not be packaged on this host (likely missing Wine or Windows signing tools). Writing windows-app/BUILD-ON-WINDOWS.txt.',
+      );
     }
   }
 
@@ -451,8 +531,14 @@ into this windows-app/ folder before handing off to the client.
   // 4. Write PowerShell/Bash helpers, docs, and run audit
   writeStartScripts(clientScriptsDir, imageArchiveName);
   for (const [src, dest] of [
-    ['docs/deployment-guide/LedgerWorks-Installation-and-Deployment-Guide.pdf', 'LedgerWorks-Installation-and-Deployment-Guide.pdf'],
-    ['docs/user-manual/LedgerWorks-Customer-User-Manual.pdf', 'LedgerWorks-Customer-User-Manual.pdf'],
+    [
+      'docs/deployment-guide/LedgerWorks-Installation-and-Deployment-Guide.pdf',
+      'LedgerWorks-Installation-and-Deployment-Guide.pdf',
+    ],
+    [
+      'docs/user-manual/LedgerWorks-Customer-User-Manual.pdf',
+      'LedgerWorks-Customer-User-Manual.pdf',
+    ],
     ['docs/deployment-guide/go-live-checklist.md', 'go-live-checklist.md'],
   ]) {
     const absSrc = path.join(repoRoot, src);

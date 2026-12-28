@@ -495,7 +495,12 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
                       {section.title}
                     </Typography>
                     {section.subtitle && (
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ mb: 0.5 }}
+                      >
                         {section.subtitle}
                       </Typography>
                     )}
@@ -532,7 +537,12 @@ export function PrintDocumentDialog(props: PrintDocumentDialogProps) {
                       </Table>
                     </TableContainer>
                     {section.footerNote && (
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        sx={{ mt: 0.5 }}
+                      >
                         {section.footerNote}
                       </Typography>
                     )}

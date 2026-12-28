@@ -308,7 +308,7 @@ async function makeBootstrap(
 }
 
 describe('Encrypted OfflineStore and LocalOfflineApi', () => {
-  it('encrypts all sensitive values on disk, authenticates offline after restart, and enforces company permissions', async () => {
+  it('[FR-011] [SEC-006] [evidence:unit_test] encrypts all sensitive values on disk, authenticates offline after restart, and enforces company permissions', async () => {
     const userDataDir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
 
@@ -2746,7 +2746,12 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       status: 'active',
       role: null,
     };
-    compB.profile = { ...compB.profile, id: companyBId, code: 'BETA', legalName: 'Beta Infra Pvt Ltd' };
+    compB.profile = {
+      ...compB.profile,
+      id: companyBId,
+      code: 'BETA',
+      legalName: 'Beta Infra Pvt Ltd',
+    };
     compB.vouchers = [];
     compB.openingBalances = {
       ...compB.openingBalances,
@@ -2766,7 +2771,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       isServerOffline: async () => true,
       fetchFromServer: async () => ({ status: 503, body: null }),
     });
-    const ownerApi = new LocalOfflineApi(ownerStore, ownerSync, () => new Date('2026-05-10T10:00:00Z'));
+    const ownerApi = new LocalOfflineApi(
+      ownerStore,
+      ownerSync,
+      () => new Date('2026-05-10T10:00:00Z'),
+    );
     await ownerApi.handle({
       method: 'POST',
       path: '/auth/login',
@@ -2978,9 +2987,9 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
     const reloaded = reloadedRes.body as NotificationsResponse;
     expect(reloaded.activeCount).toBe(2);
     expect(reloaded.mutedCount).toBe(1);
-    expect(
-      reloaded.preferences.find((p) => p.alertType === 'low_petty_cash')?.inAppEnabled,
-    ).toBe(false);
+    expect(reloaded.preferences.find((p) => p.alertType === 'low_petty_cash')?.inAppEnabled).toBe(
+      false,
+    );
 
     syncManager.dispose();
     store.close();
@@ -3127,7 +3136,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       isServerOffline: async () => true,
       fetchFromServer: async () => ({ status: 503, body: null }),
     });
-    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-05-10T10:00:00Z'));
+    const localApi = new LocalOfflineApi(
+      store,
+      syncManager,
+      () => new Date('2026-05-10T10:00:00Z'),
+    );
     await localApi.handle({
       method: 'POST',
       path: '/auth/login',
@@ -3244,7 +3257,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       isServerOffline: async () => true,
       fetchFromServer: async () => ({ status: 503, body: null }),
     });
-    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-12-08T10:00:00Z'));
+    const localApi = new LocalOfflineApi(
+      store,
+      syncManager,
+      () => new Date('2026-12-08T10:00:00Z'),
+    );
     await localApi.handle({
       method: 'POST',
       path: '/auth/login',
@@ -3301,7 +3318,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       isServerOffline: async () => true,
       fetchFromServer: async () => ({ status: 503, body: null }),
     });
-    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-12-08T10:00:00Z'));
+    const localApi = new LocalOfflineApi(
+      store,
+      syncManager,
+      () => new Date('2026-12-08T10:00:00Z'),
+    );
 
     await localApi.handle({
       method: 'POST',
@@ -3385,7 +3406,11 @@ describe('Encrypted OfflineStore and LocalOfflineApi', () => {
       isServerOffline: async () => true,
       fetchFromServer: async () => ({ status: 503, body: null }),
     });
-    const localApi = new LocalOfflineApi(store, syncManager, () => new Date('2026-12-15T10:00:00Z'));
+    const localApi = new LocalOfflineApi(
+      store,
+      syncManager,
+      () => new Date('2026-12-15T10:00:00Z'),
+    );
 
     await localApi.handle({
       method: 'POST',

@@ -105,7 +105,9 @@ async function expectKpis(
   await expect(page.getByLabel('Period expenses', { exact: true })).toHaveText(
     money(expected.expenses),
   );
-  await expect(page.getByLabel('Net profit', { exact: true })).toHaveText(money(expected.netProfit));
+  await expect(page.getByLabel('Net profit', { exact: true })).toHaveText(
+    money(expected.netProfit),
+  );
   await expect(page.getByLabel('Project costs', { exact: true })).toHaveText(
     money(expected.projectCosts),
   );
@@ -425,9 +427,9 @@ test.describe('F7.04 Owner dashboard', () => {
     await signInUi(appPage, owner);
 
     await openSideNavItem(appPage, 'Group', 'Owner dashboard');
-    await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Owner dashboard' }),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(appPage.getByRole('heading', { level: 1, name: 'Owner dashboard' })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Select Company A and Company B -> combined totals equal exact sum of A + B.
     await selectCompaniesInDashboard(appPage, [companyA, companyB]);

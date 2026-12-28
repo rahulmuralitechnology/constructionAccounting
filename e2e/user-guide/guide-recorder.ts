@@ -162,7 +162,9 @@ function writeSubtitles(id: string, cues: Cue[]): { srtPath: string; vttPath: st
   );
   writeFileSync(srtPath, srtBlocks.join('\n'), 'utf8');
 
-  const vttBlocks = cues.map((cue) => `${fmtVtt(cue.startMs)} --> ${fmtVtt(cue.endMs)}\n${cue.text}\n`);
+  const vttBlocks = cues.map(
+    (cue) => `${fmtVtt(cue.startMs)} --> ${fmtVtt(cue.endMs)}\n${cue.text}\n`,
+  );
   writeFileSync(vttPath, `WEBVTT\n\n${vttBlocks.join('\n')}`, 'utf8');
 
   return { srtPath, vttPath };
@@ -705,7 +707,12 @@ export async function startGuideRecording(
     await locator.waitFor({ state: 'visible' });
     await locator.scrollIntoViewIfNeeded();
     const box = (await locator.boundingBox()) ?? { x: cursorX, y: cursorY, width: 200, height: 40 };
-    await setSpotlightAndCallout(box, `FIELD · ${opts.label}`, `Enter: ${value}`, `Why: ${opts.why}`);
+    await setSpotlightAndCallout(
+      box,
+      `FIELD · ${opts.label}`,
+      `Enter: ${value}`,
+      `Why: ${opts.why}`,
+    );
     const pt = await moveCursorTo(locator);
     const startMs = Date.now() - startedAtMs;
     await narrate(opts.narration, false);
@@ -917,7 +924,9 @@ export async function startGuideRecording(
     filterParts.push(
       `aevalsrc=0.28*sin(2*PI*130.81*t)+0.22*sin(2*PI*196.00*t)+0.22*sin(2*PI*246.94*t)+0.16*sin(2*PI*293.66*t)+0.12*sin(2*PI*329.63*t):s=44100:d=${durStr},aformat=sample_fmts=fltp:channel_layouts=stereo,lowpass=f=680,volume=0.042,afade=t=in:ss=0:d=1.0,afade=t=out:st=${fadeOutStart}:d=1.2[bgm]`,
     );
-    filterParts.push(`[voice][bgm]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[aout]`);
+    filterParts.push(
+      `[voice][bgm]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[aout]`,
+    );
 
     execFileSync(
       'ffmpeg',

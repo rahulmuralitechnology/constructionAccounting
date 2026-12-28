@@ -289,7 +289,10 @@ export function resolveTaxReportDateRange(
     from?: IsoDate | null;
     to?: IsoDate | null;
   },
-  financialYears: readonly Pick<FinancialYear, 'id' | 'label' | 'startDate' | 'endDate' | 'periods'>[],
+  financialYears: readonly Pick<
+    FinancialYear,
+    'id' | 'label' | 'startDate' | 'endDate' | 'periods'
+  >[],
   fyStartMonth = 4,
   today: IsoDate = todayInIndia(),
 ): ResolvedTaxReportDateRange {
@@ -355,7 +358,10 @@ export function resolveTaxReportDateRange(
 
   const activeFy =
     currentPeriod(financialYears as FinancialYear[], today)?.year ?? financialYears[0] ?? null;
-  const fallbackDates = financialYearDates(financialYearStartFor(today, fyStartMonth), fyStartMonth);
+  const fallbackDates = financialYearDates(
+    financialYearStartFor(today, fyStartMonth),
+    fyStartMonth,
+  );
   const defaultFrom = activeFy?.startDate ?? fallbackDates.startDate;
   const defaultTo = activeFy?.endDate ?? fallbackDates.endDate;
 
@@ -650,10 +656,7 @@ function rescopeTdsSummaryToRange(
       ...row,
       effectiveRateBp: effectiveTdsRateBp(row.totalTdsPaise, row.totalGrossSubtotalPaise),
     }))
-    .sort(
-      (a, b) =>
-        a.partyLabel.localeCompare(b.partyLabel) || a.section.localeCompare(b.section),
-    );
+    .sort((a, b) => a.partyLabel.localeCompare(b.partyLabel) || a.section.localeCompare(b.section));
 
   return {
     partyRows,
@@ -844,7 +847,9 @@ export function buildTaxReport(input: BuildTaxReportInput): TaxReport {
       interState,
       supplyType: interState ? 'inter_state' : 'intra_state',
       inputTaxEligible,
-      inputTaxIneligibleReason: inputTaxEligible ? '' : (bill.inputTaxIneligibleReason ?? '').trim(),
+      inputTaxIneligibleReason: inputTaxEligible
+        ? ''
+        : (bill.inputTaxIneligibleReason ?? '').trim(),
       sign: 1,
       taxablePaise: bill.subtotalPaise,
       cgstPaise: split.cgstPaise,
@@ -870,10 +875,7 @@ export function buildTaxReport(input: BuildTaxReportInput): TaxReport {
     const inputTaxEligible = expense.inputTaxEligible ?? true;
     const totalPaise = expense.totalPaise ?? expense.amountPaise + expense.taxPaise;
     const partyName =
-      expense.payeeLabel?.trim() ||
-      expense.partyName?.trim() ||
-      expense.vendorName?.trim() ||
-      '—';
+      expense.payeeLabel?.trim() || expense.partyName?.trim() || expense.vendorName?.trim() || '—';
 
     recordInputRow({
       id: `office_expense:${expense.id}`,

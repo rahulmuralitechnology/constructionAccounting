@@ -568,7 +568,10 @@ describe('offline domain query projections', () => {
       summary: { ...data.summary, role: 'accountant' },
       assignedProjectIds: ['proj-1'],
     };
-    expect(buildOfflineProjects(pmData, 'user-pm').map((p) => p.code)).toEqual(['PRJ-01', 'PRJ-02']);
+    expect(buildOfflineProjects(pmData, 'user-pm').map((p) => p.code)).toEqual([
+      'PRJ-01',
+      'PRJ-02',
+    ]);
 
     // Add records on restricted proj-2 and verify scopeCompanyDataToProjects strips them completely.
     const withRestrictedRecords: SyncCompanyData = {
@@ -630,7 +633,9 @@ describe('offline domain query projections', () => {
     expect(scoped.projects.map((p) => p.id)).toEqual(['proj-1', 'proj-2']);
     expect(scoped.bills.map((b) => b.id)).toEqual(['bill-1', 'bill-restricted']);
     expect(scoped.invoices.map((i) => i.id)).toEqual(['inv-1', 'inv-restricted']);
-    expect(scoped.vouchers.map((v) => v.id)).toEqual(withRestrictedRecords.vouchers.map((v) => v.id));
+    expect(scoped.vouchers.map((v) => v.id)).toEqual(
+      withRestrictedRecords.vouchers.map((v) => v.id),
+    );
     expect(scoped.partyDocuments).toEqual(withRestrictedRecords.partyDocuments);
 
     const assignedSet = new Set(['proj-1']);

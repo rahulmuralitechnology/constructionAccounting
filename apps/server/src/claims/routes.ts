@@ -529,7 +529,9 @@ const siteDimAlias = alias(dimensionValues, 'claim_site_dim');
 const clientPartyAlias = alias(parties, 'claim_client_party');
 const billedInvoiceAlias = alias(invoices, 'claim_billed_invoice');
 
-const effectiveEmployeeGradeId = sql<string | null>`case when ${partyCompanySettings.partyId} is not null then ${partyCompanySettings.gradeId} when ${parties.companyId} = ${expenseClaims.companyId} then ${parties.gradeId} else null end`;
+const effectiveEmployeeGradeId = sql<
+  string | null
+>`case when ${partyCompanySettings.partyId} is not null then ${partyCompanySettings.gradeId} when ${parties.companyId} = ${expenseClaims.companyId} then ${parties.gradeId} else null end`;
 
 const headerColumns = {
   claim: expenseClaims,
@@ -1520,10 +1522,7 @@ export async function updateClaimInTx(
   let updated = (await loadExpenseClaim(tx, current.id))!;
 
   if (current.status === 'posted' && current.voucherId && current.paidFromLedgerId) {
-    const [voucher] = await tx
-      .select()
-      .from(vouchers)
-      .where(eq(vouchers.id, current.voucherId));
+    const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, current.voucherId));
     const [settlement] = await tx
       .select({ id: ledgers.id, nature: ledgers.nature })
       .from(ledgers)
@@ -1531,7 +1530,9 @@ export async function updateClaimInTx(
     const existingDebit = await tx
       .select({ ledgerId: voucherLines.ledgerId })
       .from(voucherLines)
-      .where(and(eq(voucherLines.voucherId, current.voucherId), sql`${voucherLines.debitPaise} > 0`))
+      .where(
+        and(eq(voucherLines.voucherId, current.voucherId), sql`${voucherLines.debitPaise} > 0`),
+      )
       .limit(1);
     const defaultExpenseLedgerId =
       existingDebit[0]?.ledgerId ??

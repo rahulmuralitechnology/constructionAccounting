@@ -100,8 +100,7 @@ const auditQuery = z.object({
 });
 
 type ExportOutcome =
-  | { kind: 'ok'; file: ExportFilePayload }
-  | { kind: 'error'; status: number; body: ApiErrorBody };
+  { kind: 'ok'; file: ExportFilePayload } | { kind: 'error'; status: number; body: ApiErrorBody };
 
 const COMPANY_NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Company not found.' };
 
@@ -451,8 +450,7 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
       if (!parsed.success) {
         return reply.code(400).send({
           code: 'VALIDATION_FAILED',
-          message:
-            'Specify document type (invoice, bill, voucher, claim) and a valid document ID.',
+          message: 'Specify document type (invoice, bill, voucher, claim) and a valid document ID.',
         } satisfies ApiErrorBody);
       }
 
@@ -513,9 +511,7 @@ export function registerExportRoutes(app: FastifyInstance, options: ReportRouteO
             bill.tdsSection ? listTdsSectionsInTx(tx) : Promise.resolve([]),
           ]);
           const matchedTds = bill.tdsSection
-            ? tdsConfigs.find(
-                (cfg) => cfg.section.toUpperCase() === bill.tdsSection!.toUpperCase(),
-              )
+            ? tdsConfigs.find((cfg) => cfg.section.toUpperCase() === bill.tdsSection!.toUpperCase())
             : null;
           const tdsSectionDisplay = bill.tdsSection
             ? matchedTds

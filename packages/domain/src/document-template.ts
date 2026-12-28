@@ -18,8 +18,7 @@ export const DOCUMENT_TEMPLATE_TYPE_LABELS: Record<DocumentTemplateType, string>
 
 export function isDocumentTemplateType(value: unknown): value is DocumentTemplateType {
   return (
-    typeof value === 'string' &&
-    (DOCUMENT_TEMPLATE_TYPES as readonly string[]).includes(value)
+    typeof value === 'string' && (DOCUMENT_TEMPLATE_TYPES as readonly string[]).includes(value)
   );
 }
 
@@ -222,9 +221,7 @@ export function mergeDocumentTemplateFields(
       typeof partial.showReference === 'boolean' ? partial.showReference : base.showReference,
     showDueDate: typeof partial.showDueDate === 'boolean' ? partial.showDueDate : base.showDueDate,
     showBankDetails:
-      typeof partial.showBankDetails === 'boolean'
-        ? partial.showBankDetails
-        : base.showBankDetails,
+      typeof partial.showBankDetails === 'boolean' ? partial.showBankDetails : base.showBankDetails,
   };
 }
 
@@ -324,7 +321,7 @@ export function parseLogoDataUrl(
   dataUrl: string | null | undefined,
 ): { contentType: string; bytes: Uint8Array } | null {
   if (!dataUrl) return null;
-  const match = /^data:([^;,]+);base64,(.+)$/.exec(dataUrl.trim());
+  const match = dataUrl.trim().match(/^data:([^;,]+);base64,(.+)$/);
   if (!match) return null;
   const bytes = decodeBase64Bytes(match[2]!);
   if (!bytes || bytes.length === 0) return null;
@@ -345,16 +342,13 @@ export function parsePngDimensions(bytes: Uint8Array): PngDimensions | null {
   for (let i = 0; i < sig.length; i += 1) {
     if (bytes[i] !== sig[i]) return null;
   }
-  const chunkLen =
-    ((bytes[8]! << 24) | (bytes[9]! << 16) | (bytes[10]! << 8) | bytes[11]!) >>> 0;
+  const chunkLen = ((bytes[8]! << 24) | (bytes[9]! << 16) | (bytes[10]! << 8) | bytes[11]!) >>> 0;
   const isIhdr =
     bytes[12] === 0x49 && bytes[13] === 0x48 && bytes[14] === 0x44 && bytes[15] === 0x52;
   if (chunkLen !== 13 || !isIhdr) return null;
 
-  const width =
-    ((bytes[16]! << 24) | (bytes[17]! << 16) | (bytes[18]! << 8) | bytes[19]!) >>> 0;
-  const height =
-    ((bytes[20]! << 24) | (bytes[21]! << 16) | (bytes[22]! << 8) | bytes[23]!) >>> 0;
+  const width = ((bytes[16]! << 24) | (bytes[17]! << 16) | (bytes[18]! << 8) | bytes[19]!) >>> 0;
+  const height = ((bytes[20]! << 24) | (bytes[21]! << 16) | (bytes[22]! << 8) | bytes[23]!) >>> 0;
   const bitDepth = bytes[24]!;
   const colorType = bytes[25]!;
   const compression = bytes[26]!;
@@ -405,11 +399,7 @@ export function parseJpegDimensions(bytes: Uint8Array): JpegDimensions | null {
       if (width === 0 || height === 0 || width > 10_000 || height > 10_000) return null;
       if (![1, 3, 4].includes(components)) return null;
       const colorSpace =
-        components === 1
-          ? '/DeviceGray'
-          : components === 4
-            ? '/DeviceCMYK'
-            : '/DeviceRGB';
+        components === 1 ? '/DeviceGray' : components === 4 ? '/DeviceCMYK' : '/DeviceRGB';
       return { width, height, colorSpace };
     }
     pos += segLen;
@@ -419,10 +409,8 @@ export function parseJpegDimensions(bytes: Uint8Array): JpegDimensions | null {
 
 export function parseWebpDimensions(bytes: Uint8Array): { width: number; height: number } | null {
   if (bytes.length < 30) return null;
-  const isRiff =
-    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
-  const isWebp =
-    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  const isRiff = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+  const isWebp = bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
   if (!isRiff || !isWebp) return null;
 
   const chunk = String.fromCharCode(bytes[12]!, bytes[13]!, bytes[14]!, bytes[15]!);
@@ -434,8 +422,7 @@ export function parseWebpDimensions(bytes: Uint8Array): { width: number; height:
     return null;
   }
   if (chunk === 'VP8L' && bytes.length >= 25 && bytes[20] === 0x2f) {
-    const bits =
-      (bytes[21]! | (bytes[22]! << 8) | (bytes[23]! << 16) | (bytes[24]! << 24)) >>> 0;
+    const bits = (bytes[21]! | (bytes[22]! << 8) | (bytes[23]! << 16) | (bytes[24]! << 24)) >>> 0;
     const width = (bits & 0x3fff) + 1;
     const height = ((bits >> 14) & 0x3fff) + 1;
     if (width > 0 && height > 0 && width <= 10_000 && height <= 10_000) return { width, height };

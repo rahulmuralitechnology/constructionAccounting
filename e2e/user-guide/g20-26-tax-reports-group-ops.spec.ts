@@ -72,11 +72,14 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
           'Tax Reports compares Output GST collected against claimable Input GST from vendor bills.',
       });
 
-      await guide.explainAndClick(page.getByRole('button', { name: 'Record CA sign-off' }).first(), {
-        label: 'Record CA sign-off',
-        why: 'Documents your Chartered Accountant review and clears pending tax warnings.',
-        narration: 'Click Record CA sign-off after your CA confirms GST and TDS settings.',
-      });
+      await guide.explainAndClick(
+        page.getByRole('button', { name: 'Record CA sign-off' }).first(),
+        {
+          label: 'Record CA sign-off',
+          why: 'Documents your Chartered Accountant review and clears pending tax warnings.',
+          narration: 'Click Record CA sign-off after your CA confirms GST and TDS settings.',
+        },
+      );
 
       const dlg = page.getByRole('dialog', { name: 'Record CA tax configuration sign-off' });
       await guide.explainAndFill(dlg.getByLabel(/^Chartered accountant name/), 'CA Meera Gokhale', {
@@ -225,7 +228,8 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
         {
           label: 'Projects import tab',
           why: 'Lets you import multiple construction sites and contract budgets at once.',
-          narration: 'Switch to Projects to upload site codes, client mappings, and budgets in bulk.',
+          narration:
+            'Switch to Projects to upload site codes, client mappings, and budgets in bulk.',
         },
       );
 
@@ -237,7 +241,10 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
       await openGuideRoute(page, `/c/${fx.company.id}/migration`);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await guide.highlightRegion(
-        page.getByRole('main').or(page.getByRole('heading', { level: 1 })).first(),
+        page
+          .getByRole('main')
+          .or(page.getByRole('heading', { level: 1 }))
+          .first(),
         {
           label: 'Tally / Legacy Migration Wizard',
           why: 'Safely previews and maps legacy ledger names into Kaveri InfraBuild without double posting.',
@@ -326,7 +333,10 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
         await openGuideRoute(page, `/c/${fx.company.id}/${item.slug}`);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await guide.highlightRegion(
-          page.getByRole('main').or(page.getByRole('heading', { level: 1 })).first(),
+          page
+            .getByRole('main')
+            .or(page.getByRole('heading', { level: 1 }))
+            .first(),
           {
             label: item.title,
             why: item.why,
@@ -382,7 +392,8 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
           path: '/owner-dashboard',
           label: 'Owner Group Dashboard',
           why: 'Side-by-side KPIs across every company owned by Rajesh Kulkarni.',
-          narration: 'Owner Dashboard shows live receivables, payables, and cash for both companies together.',
+          narration:
+            'Owner Dashboard shows live receivables, payables, and cash for both companies together.',
         },
         {
           path: '/group/account-mapping',
@@ -394,13 +405,15 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
           path: '/inter-company',
           label: 'Inter-Company Register',
           why: 'Records equipment sharing or working-capital transfers cleanly between sister companies.',
-          narration: 'Use Inter-Company whenever funds or materials move between Kaveri and Sahyadri.',
+          narration:
+            'Use Inter-Company whenever funds or materials move between Kaveri and Sahyadri.',
         },
         {
           path: '/group/consolidation',
           label: 'Consolidated Financial Reports',
           why: 'Combines Trial Balance and P&L across the entire construction group.',
-          narration: 'Consolidated Reports merges company statements cleanly with zero manual spreadsheets.',
+          narration:
+            'Consolidated Reports merges company statements cleanly with zero manual spreadsheets.',
         },
         {
           path: '/group/cash-flow',
@@ -458,7 +471,8 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
       await guide.highlightRegion(page.getByRole('main'), {
         label: 'Backups & Disaster Recovery',
         why: 'Displays live PostgreSQL PITR, S3, and encrypted restic backup health.',
-        narration: 'Check Backups & recovery anytime to verify encrypted offsite backups are green.',
+        narration:
+          'Check Backups & recovery anytime to verify encrypted offsite backups are green.',
       });
 
       await openGuideRoute(page, '/search');
@@ -468,7 +482,8 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
         {
           label: 'Global search query',
           why: 'Finds any invoice number, voucher, supplier, or project across all your companies instantly.',
-          narration: 'Type any invoice number like INV/ULT/SEARCH-904 into Global Search to jump right to it.',
+          narration:
+            'Type any invoice number like INV/ULT/SEARCH-904 into Global Search to jump right to it.',
         },
       );
       await expect(page.getByRole('main')).toContainText(bill.supplierInvoiceNumber);
@@ -493,11 +508,15 @@ test.describe('User Guides 20-26: Tax, Period Close, Import, Reports, Group, Ops
       });
 
       const dlg = page.getByRole('dialog', { name: 'Create MCP connection' });
-      await guide.explainAndFill(dlg.getByLabel(/^Connection name/), 'Cursor Construction Analyst', {
-        label: 'Connection name',
-        why: 'Identifies which AI assistant holds this token if you ever revoke it later.',
-        narration: 'Name your AI connection Cursor Construction Analyst.',
-      });
+      await guide.explainAndFill(
+        dlg.getByLabel(/^Connection name/),
+        'Cursor Construction Analyst',
+        {
+          label: 'Connection name',
+          why: 'Identifies which AI assistant holds this token if you ever revoke it later.',
+          narration: 'Name your AI connection Cursor Construction Analyst.',
+        },
+      );
       await guide.explainAndClick(dlg.getByRole('button', { name: 'Create token' }), {
         label: 'Create read-only token',
         why: 'Issues a one-time secret prefix lwmcp_ with read-only permissions.',

@@ -20,10 +20,7 @@ const PAGE_HELP: ReadonlyArray<readonly [pattern: string, text: string]> = [
     '/search',
     'Find anything by typing a name, number or amount: bills, invoices, contacts, projects.',
   ],
-  [
-    '/notifications',
-    'Messages for you, like overdue bills, budget overruns, or low petty cash.',
-  ],
+  ['/notifications', 'Messages for you, like overdue bills, budget overruns, or low petty cash.'],
   [
     '/c/:companyId/notifications',
     'Messages for you about this company, like overdue bills or low petty cash.',

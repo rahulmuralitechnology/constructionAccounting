@@ -123,9 +123,7 @@ describe('material tracking', () => {
       ratePaise: 0,
       valuePaise: 35_000,
     });
-    expect(
-      resolveMaterialReceiptAmounts({ quantityMilli: 2_000, valuePaise: 50_000 }),
-    ).toEqual({
+    expect(resolveMaterialReceiptAmounts({ quantityMilli: 2_000, valuePaise: 50_000 })).toEqual({
       quantityMilli: 2_000,
       ratePaise: 25_000,
       valuePaise: 50_000,

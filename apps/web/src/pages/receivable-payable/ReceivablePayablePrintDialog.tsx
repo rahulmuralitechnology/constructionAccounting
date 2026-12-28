@@ -260,11 +260,7 @@ export function ReceivablePayablePrintDialog(props: ReceivablePayablePrintDialog
   );
 }
 
-function ReceivableReportBody({
-  clients,
-}: {
-  clients: readonly ClientReceivableRow[];
-}) {
+function ReceivableReportBody({ clients }: { clients: readonly ClientReceivableRow[] }) {
   const totalOpenInvoices = clients.reduce((sum, row) => sum + row.openInvoiceCount, 0);
   const totalOpening = clients.reduce((sum, row) => sum + row.openingBalancePaise, 0);
   const totalBilled = clients.reduce((sum, row) => sum + row.totalBilledPaise, 0);
@@ -409,11 +405,7 @@ function ReceivableReportBody({
   );
 }
 
-function PayableReportBody({
-  parties,
-}: {
-  parties: readonly PartyPayableRow[];
-}) {
+function PayableReportBody({ parties }: { parties: readonly PartyPayableRow[] }) {
   const totalOpenItems = parties.reduce((sum, row) => sum + row.openItemCount, 0);
   const totalPayableOpening = parties.reduce((sum, row) => sum + row.openingBalancePaise, 0);
   const totalOverdue = parties.reduce((sum, row) => sum + row.overduePaise, 0);

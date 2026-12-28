@@ -104,12 +104,9 @@ test.describe('F2.07 Supplier bill entry', () => {
     const withSite1 = (await siteResponse.json()) as { sites: DimensionValue[] };
     site = withSite1.sites.find((s) => s.code === 'WKD')!;
     expect(site).toBeTruthy();
-    const site2Response = await ownerApi.post(
-      `/api/c/${company.id}/projects/${project.id}/sites`,
-      {
-        data: { code: 'WKD-E', name: 'Wakad East' },
-      },
-    );
+    const site2Response = await ownerApi.post(`/api/c/${company.id}/projects/${project.id}/sites`, {
+      data: { code: 'WKD-E', name: 'Wakad East' },
+    });
     expect(site2Response.status()).toBe(201);
 
     const party = async (code: string, name: string, type: string, terms: number | null) => {

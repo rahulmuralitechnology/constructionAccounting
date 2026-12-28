@@ -25,7 +25,10 @@ const money = (amount: number) => formatPaise(rupees(amount));
 
 async function openProjectDetail(page: Page, company: Company, code: string, name: string) {
   await openCompanySection(page, company, 'Projects');
-  await page.getByRole('grid', { name: 'Projects' }).getByRole('row', { name: new RegExp(code) }).click();
+  await page
+    .getByRole('grid', { name: 'Projects' })
+    .getByRole('row', { name: new RegExp(code) })
+    .click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
 }
 
@@ -66,10 +69,7 @@ async function chooseFrom(scope: Page | Locator, page: Page, label: string, text
 }
 
 test.describe('F5.02 — Project cost tracking', () => {
-  test.skip(
-    ({ target }) => target !== 'web',
-    'Project cost tracking is verified in the web app.',
-  );
+  test.skip(({ target }) => target !== 'web', 'Project cost tracking is verified in the web app.');
   test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
   let ownerApi: APIRequestContext;
@@ -403,9 +403,7 @@ test.describe('F5.02 — Project cost tracking', () => {
     await expect(costSection.getByText('0 posted entries')).toBeVisible();
 
     const categoryTable = costSection.getByRole('table', { name: 'Costs by category' });
-    await expect(categoryTable.getByRole('row', { name: /Total/ })).toContainText(
-      money(2_750_000),
-    );
+    await expect(categoryTable.getByRole('row', { name: /Total/ })).toContainText(money(2_750_000));
     await expect(categoryTable.getByRole('row', { name: /Total/ })).toContainText(money(0));
     await expect(
       costSection.getByText('No posted costs recorded for this project yet.'),
@@ -529,12 +527,7 @@ test.describe('F5.02 — Project cost tracking', () => {
     await chooseFrom(appPage, appPage, 'Ledger for line 1', generalPlantLedger.name);
     await appPage.getByLabel('Quantity for line 1').fill('1');
     await appPage.getByLabel('Rate for line 1').fill('40000');
-    await selectOption(
-      appPage,
-      appPage,
-      'Project for line 1',
-      /BRG-01 · Riverfront Cable Bridge/,
-    );
+    await selectOption(appPage, appPage, 'Project for line 1', /BRG-01 · Riverfront Cable Bridge/);
     await selectOption(appPage, appPage, 'Site for line 1', /PIER-S · South Pier/);
     await selectOption(appPage, appPage, 'Cost category for line 1', 'Equipment');
     await appPage.getByRole('button', { name: 'Save bill' }).click();
@@ -616,11 +609,7 @@ test.describe('F5.02 — Project cost tracking', () => {
     await expect(costSection.getByText('7 posted entries')).toBeVisible();
 
     const categoryTable = costSection.getByRole('table', { name: 'Costs by category' });
-    const expectCategoryRow = async (
-      label: string,
-      budgetRupees: number,
-      actualRupees: number,
-    ) => {
+    const expectCategoryRow = async (label: string, budgetRupees: number, actualRupees: number) => {
       const row = categoryTable.getByRole('row', { name: new RegExp(`^${label}\\b`) });
       await expect(row).toContainText(money(budgetRupees));
       await expect(row).toContainText(money(actualRupees));
@@ -724,11 +713,12 @@ test.describe('F5.02 — Project cost tracking', () => {
     await expect(costSection.getByLabel('Total actual cost')).toHaveText(money(405_300));
 
     // 5. Click the TA/DA claim row in the cost register to drill down to its source document.
-    await entriesGrid
-      .getByRole('row', { name: new RegExp(postedClaim.claimNumber) })
-      .click();
+    await entriesGrid.getByRole('row', { name: new RegExp(postedClaim.claimNumber) }).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: `Travel & site claim ${postedClaim.claimNumber}` }),
+      appPage.getByRole('heading', {
+        level: 1,
+        name: `Travel & site claim ${postedClaim.claimNumber}`,
+      }),
     ).toBeVisible();
   });
 });

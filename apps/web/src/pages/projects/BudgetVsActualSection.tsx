@@ -45,11 +45,7 @@ function formatPercent(value: number | null): string {
 function VarianceChip({ row }: { row: BudgetVsActualRow }) {
   if (row.status === 'over') {
     return (
-      <Chip
-        size="small"
-        color="error"
-        label={`${formatPercent(row.variancePercent)} overspend`}
-      />
+      <Chip size="small" color="error" label={`${formatPercent(row.variancePercent)} overspend`} />
     );
   }
   if (row.status === 'under') {

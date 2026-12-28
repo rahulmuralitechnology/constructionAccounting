@@ -140,7 +140,9 @@ test.describe('F0.08 User and two-role management (Owner & Accountant)', () => {
     await invitee.context().close();
   });
 
-  test('owner grants and revokes company Accountant access across companies', async ({ appPage }) => {
+  test('owner grants and revokes company Accountant access across companies', async ({
+    appPage,
+  }) => {
     const member = createUser('multi-acct');
     grantCompany(member.email, company.code, 'accountant');
 

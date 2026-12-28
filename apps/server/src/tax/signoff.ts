@@ -186,15 +186,11 @@ export function registerTaxSignoffRoutes(app: FastifyInstance, options: TaxSigno
   };
 
   app.get(base, allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, (tx) =>
-      getTaxSignoffStateInTx(tx, request.company!.id),
-    ),
+    withCompany(db, request.company!.id, (tx) => getTaxSignoffStateInTx(tx, request.company!.id)),
   );
 
   app.get(`${base}/history`, allowed('view'), async (request) =>
-    withCompany(db, request.company!.id, (tx) =>
-      listAudit(tx, 'tax_signoff', request.company!.id),
-    ),
+    withCompany(db, request.company!.id, (tx) => listAudit(tx, 'tax_signoff', request.company!.id)),
   );
 
   app.post(base, allowed('admin'), async (request, reply) => {

@@ -103,7 +103,9 @@ test.describe('F2.01 Party master records', () => {
     await appPage.getByLabel('Contact name').fill('Shree Cement Traders');
     await choose(appPage, /^Contact type/, 'Supplier');
     await expect(appPage.getByLabel(/^Opening balance \(₹\)/)).toHaveValue('');
-    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText('Credit (Cr)');
+    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText(
+      'Credit (Cr)',
+    );
     await appPage.getByLabel('Contact person').fill('Anil Shah');
     await appPage.getByLabel('Phone').fill('+91 98200 12345');
     await appPage.getByLabel('Email').fill('Accounts@ShreeCement.in');
@@ -187,7 +189,9 @@ test.describe('F2.01 Party master records', () => {
     await appPage.getByRole('button', { name: 'New contact' }).click();
     await appPage.getByLabel('Contact name').fill('Opening Balance Steel Supplier');
     await choose(appPage, /^Contact type/, 'Supplier');
-    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText('Credit (Cr)');
+    await expect(appPage.getByRole('combobox', { name: /^Balance type/ })).toHaveText(
+      'Credit (Cr)',
+    );
     await appPage.getByLabel(/^Opening balance \(₹\)/).fill('25000');
     await appPage.getByRole('button', { name: 'Create party' }).click();
 

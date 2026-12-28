@@ -76,7 +76,17 @@ export const TASK_SCENARIOS: readonly TaskScenario[] = [
     happened: 'Staff paid from their own pocket (travel or site expense)',
     targetLabel: 'Travel & Site Claim',
     description: 'Log employee taxi, hotel, meal, or per-km allowance to reimburse later.',
-    keywords: ['taxi', 'hotel', 'food', 'km', 'allowance', 'tada', 'ta/da', 'reimbursement', 'travel'],
+    keywords: [
+      'taxi',
+      'hotel',
+      'food',
+      'km',
+      'allowance',
+      'tada',
+      'ta/da',
+      'reimbursement',
+      'travel',
+    ],
     requiresAccountingCreate: true,
     resolvePath: (companyId) => `/c/${companyId}/claims/new`,
   },
@@ -119,8 +129,19 @@ export const TASK_SCENARIOS: readonly TaskScenario[] = [
     groupLabel: 'Construction Site Work',
     happened: 'Mark daily labour attendance, site materials, or equipment hire',
     targetLabel: 'Project Site Operations',
-    description: 'Open your project Site Operations tab for attendance, GRN/issues, and machine hire.',
-    keywords: ['workers', 'muster', 'grn', 'stock', 'machine', 'crane', 'excavator', 'attendance', 'labour'],
+    description:
+      'Open your project Site Operations tab for attendance, GRN/issues, and machine hire.',
+    keywords: [
+      'workers',
+      'muster',
+      'grn',
+      'stock',
+      'machine',
+      'crane',
+      'excavator',
+      'attendance',
+      'labour',
+    ],
     requiresProjectsView: true,
     resolvePath: (companyId, activeProjects) =>
       activeProjects.length === 1
@@ -203,9 +224,7 @@ export function TaskChooserDialog({
   const grouped = useMemo(() => {
     return GROUP_ORDER.map((groupKey) => {
       const items = filteredScenarios.filter((s) => s.group === groupKey);
-      return items.length > 0
-        ? { key: groupKey, label: items[0]!.groupLabel, items }
-        : null;
+      return items.length > 0 ? { key: groupKey, label: items[0]!.groupLabel, items } : null;
     }).filter((g): g is NonNullable<typeof g> => g !== null);
   }, [filteredScenarios]);
 
@@ -230,7 +249,8 @@ export function TaskChooserDialog({
       <DialogTitle id="task-chooser-title" sx={{ pb: 0.5 }}>
         What happened today?
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontWeight: 400 }}>
-          Pick what actually happened in plain English and we’ll take you straight to the right screen.
+          Pick what actually happened in plain English and we’ll take you straight to the right
+          screen.
         </Typography>
       </DialogTitle>
       <DialogContent dividers>
@@ -257,7 +277,8 @@ export function TaskChooserDialog({
           {grouped.length === 0 ? (
             <Box sx={{ py: 4, textAlign: 'center' }}>
               <Typography color="text.secondary">
-                No matching tasks found for “{query}”. Try words like bill, fuel, taxi, client, or attendance.
+                No matching tasks found for “{query}”. Try words like bill, fuel, taxi, client, or
+                attendance.
               </Typography>
             </Box>
           ) : (

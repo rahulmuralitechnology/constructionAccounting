@@ -67,10 +67,7 @@ import {
   updateEmployeeAdvance,
 } from '../../api';
 import { ensureDefaultLedgers } from '../../api';
-import {
-  isCashOrBankLedger,
-  resolveCashOrBankLedger,
-} from '../../components/defaultLedgers';
+import { isCashOrBankLedger, resolveCashOrBankLedger } from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import {
   ADVANCE_LIFECYCLE_STEPS,
@@ -393,7 +390,9 @@ export function EmployeeAdvancePage() {
                     <TableCell align="right">Amount to return</TableCell>
                     <TableCell align="right">Reimbursement payable</TableCell>
                     <TableCell>Voucher</TableCell>
-                    {can(company.role, 'accounting', 'edit') && <TableCell align="right">Actions</TableCell>}
+                    {can(company.role, 'accounting', 'edit') && (
+                      <TableCell align="right">Actions</TableCell>
+                    )}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -457,7 +456,9 @@ export function EmployeeAdvancePage() {
                     <TableCell>Deposited to</TableCell>
                     <TableCell>Voucher</TableCell>
                     <TableCell align="right">Amount returned</TableCell>
-                    {can(company.role, 'accounting', 'edit') && <TableCell align="right">Actions</TableCell>}
+                    {can(company.role, 'accounting', 'edit') && (
+                      <TableCell align="right">Actions</TableCell>
+                    )}
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -522,7 +523,12 @@ export function EmployeeAdvancePage() {
         />
       )}
 
-      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={editing}
+        onClose={() => !savingEdit && setEditing(false)}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>Edit employee advance</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -598,10 +604,7 @@ export function EmployeeAdvancePage() {
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={confirmDeleteOpen}
-        onClose={() => !deleting && setConfirmDeleteOpen(false)}
-      >
+      <Dialog open={confirmDeleteOpen} onClose={() => !deleting && setConfirmDeleteOpen(false)}>
         <DialogTitle>Delete employee advance {advance.advanceNumber}?</DialogTitle>
         <DialogContent>
           <DialogContentText>

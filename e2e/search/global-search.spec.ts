@@ -244,9 +244,12 @@ test.describe('F7.09 Global search', () => {
     });
     expect(inv1DraftRes.status(), await inv1DraftRes.text()).toBe(201);
     const inv1Draft = (await inv1DraftRes.json()) as Invoice;
-    const inv1PostRes = await accountantApi.post(`/api/c/${companyA.id}/invoices/${inv1Draft.id}/post`, {
-      data: { receivableLedgerId: arLedgerA.id, taxLedgerId: null },
-    });
+    const inv1PostRes = await accountantApi.post(
+      `/api/c/${companyA.id}/invoices/${inv1Draft.id}/post`,
+      {
+        data: { receivableLedgerId: arLedgerA.id, taxLedgerId: null },
+      },
+    );
     expect(inv1PostRes.status(), await inv1PostRes.text()).toBe(200);
     invoiceA1 = (await inv1PostRes.json()) as Invoice;
 
@@ -340,7 +343,9 @@ test.describe('F7.09 Global search', () => {
     voucherA = (await vchPostRes.json()) as Voucher;
 
     // Seed matching + secret records in non-permitted Company B (Owner creates them)
-    const yearsB = (await (await ownerApi.get(`/api/c/${companyB.id}/financial-years`)).json()) as FinancialYear[];
+    const yearsB = (await (
+      await ownerApi.get(`/api/c/${companyB.id}/financial-years`)
+    ).json()) as FinancialYear[];
     const fyB = currentPeriod(yearsB, today)?.year ?? yearsB[0]!;
     const docDateB = fyB.periods[0]?.startDate ?? today;
 
@@ -483,9 +488,7 @@ test.describe('F7.09 Global search', () => {
     test.skip(target !== 'web', 'Web global search test runs in the web project.');
 
     // 1. Explicit companyId for non-permitted Company B returns 403 FORBIDDEN
-    const forbiddenRes = await accountantApi.get(
-      `/api/search?q=Sahyadri&companyId=${companyB.id}`,
-    );
+    const forbiddenRes = await accountantApi.get(`/api/search?q=Sahyadri&companyId=${companyB.id}`);
     expect(forbiddenRes.status()).toBe(403);
 
     // 2. Sign in as User U (Company A accountant ONLY)
@@ -536,10 +539,16 @@ test.describe('F7.09 Global search', () => {
     await expect(resultsList).not.toContainText('INV-SECRET-B');
 
     // Category filter chip narrows to Bills only
-    await dialog.getByRole('group', { name: 'Filter by entity type' }).getByRole('button', { name: 'Bills' }).click();
+    await dialog
+      .getByRole('group', { name: 'Filter by entity type' })
+      .getByRole('button', { name: 'Bills' })
+      .click();
     await expect(resultsList).toContainText(billA.supplierInvoiceNumber);
     await expect(resultsList).not.toContainText('PRJ-1 · Skybridge Tower Sahyadri');
-    await dialog.getByRole('group', { name: 'Filter by entity type' }).getByRole('button', { name: 'All' }).click();
+    await dialog
+      .getByRole('group', { name: 'Filter by entity type' })
+      .getByRole('button', { name: 'All' })
+      .click();
 
     // Searching exclusively for Company B Client or Company B invoice finds nothing
     await searchInput.fill('Sahyadri Secret Client B');

@@ -79,7 +79,8 @@ interface TemplateDraft {
   clearLogo: boolean;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 function toDraft(template: DocumentTemplate): TemplateDraft {
   return {
@@ -116,10 +117,12 @@ export function DocumentTemplatesPage() {
   const [activeType, setActiveType] = useState<DocumentTemplateType>('invoice');
   const [templatesByType, setTemplatesByType] = useState<
     Record<DocumentTemplateType, DocumentTemplate>
-  >(() =>
-    Object.fromEntries(
-      data.templates.map((tpl) => [tpl.documentType, tpl]),
-    ) as Record<DocumentTemplateType, DocumentTemplate>,
+  >(
+    () =>
+      Object.fromEntries(data.templates.map((tpl) => [tpl.documentType, tpl])) as Record<
+        DocumentTemplateType,
+        DocumentTemplate
+      >,
   );
   const [historiesByType, setHistoriesByType] = useState<
     Record<DocumentTemplateType, AuditEntry[]>
@@ -127,9 +130,10 @@ export function DocumentTemplatesPage() {
 
   useEffect(() => {
     setTemplatesByType(
-      Object.fromEntries(
-        data.templates.map((tpl) => [tpl.documentType, tpl]),
-      ) as Record<DocumentTemplateType, DocumentTemplate>,
+      Object.fromEntries(data.templates.map((tpl) => [tpl.documentType, tpl])) as Record<
+        DocumentTemplateType,
+        DocumentTemplate
+      >,
     );
     setHistoriesByType(data.histories);
   }, [data.templates, data.histories]);
@@ -156,11 +160,7 @@ export function DocumentTemplatesPage() {
             scrollButtons="auto"
           >
             {DOCUMENT_TEMPLATE_TYPES.map((docType) => (
-              <Tab
-                key={docType}
-                value={docType}
-                label={DOCUMENT_TEMPLATE_TYPE_LABELS[docType]}
-              />
+              <Tab key={docType} value={docType} label={DOCUMENT_TEMPLATE_TYPE_LABELS[docType]} />
             ))}
           </Tabs>
         </Paper>
@@ -296,9 +296,7 @@ function TemplateEditor({
       setNotice(`${DOCUMENT_TEMPLATE_TYPE_LABELS[template.documentType]} template saved.`);
     } catch (err) {
       setErrors(
-        err instanceof ApiError
-          ? { ...err.fieldErrors, form: err.message }
-          : { form: UNREACHABLE },
+        err instanceof ApiError ? { ...err.fieldErrors, form: err.message } : { form: UNREACHABLE },
       );
     } finally {
       setSaving(false);
@@ -313,10 +311,7 @@ function TemplateEditor({
       return next;
     });
     try {
-      const { blob, filename } = await exportTemplatePreviewPdf(
-        company.id,
-        template.documentType,
-      );
+      const { blob, filename } = await exportTemplatePreviewPdf(company.id, template.documentType);
       triggerBlobDownload(blob, filename);
     } catch (err) {
       setErrors((prev) => ({
@@ -411,7 +406,11 @@ function TemplateEditor({
                       </Typography>
                     </Paper>
                   )}
-                  <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Stack
+                    direction="row"
+                    spacing={1.5}
+                    sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+                  >
                     <Button
                       component="label"
                       variant="outlined"
@@ -763,9 +762,7 @@ function TemplatePreviewCard({
                 <Typography variant="caption" color="text.secondary" display="block">
                   Narration
                 </Typography>
-                <Typography variant="caption">
-                  Sample narration for layout verification.
-                </Typography>
+                <Typography variant="caption">Sample narration for layout verification.</Typography>
               </Box>
             )}
 

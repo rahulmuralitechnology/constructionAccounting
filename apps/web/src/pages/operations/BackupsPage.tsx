@@ -140,7 +140,9 @@ const HISTORY_COLUMNS: GridColDef<BackupRunRecord>[] = [
     renderCell: ({ row }) => (
       <Chip
         size="small"
-        label={row.status === 'succeeded' ? 'Succeeded' : row.status === 'failed' ? 'Failed' : 'Running'}
+        label={
+          row.status === 'succeeded' ? 'Succeeded' : row.status === 'failed' ? 'Failed' : 'Running'
+        }
         color={row.status === 'succeeded' ? 'success' : row.status === 'failed' ? 'error' : 'info'}
         variant="outlined"
       />
@@ -165,7 +167,11 @@ const HISTORY_COLUMNS: GridColDef<BackupRunRecord>[] = [
     headerName: 'S3 copy',
     minWidth: 120,
     valueGetter: (_value, row) =>
-      row.s3Synced ? `${row.s3ObjectCount ?? 0} objs` : row.runKind === 'staging_restore' ? '—' : 'No',
+      row.s3Synced
+        ? `${row.s3ObjectCount ?? 0} objs`
+        : row.runKind === 'staging_restore'
+          ? '—'
+          : 'No',
   },
   {
     field: 'resticSnapshotId',
@@ -334,7 +340,8 @@ export function BackupsPage() {
             </Stack>
             <PageHelpLine />
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              pgBackRest point-in-time recovery, nightly S3 / SeaweedFS mirror, encrypted restic offsite snapshots, and staging restore verification.
+              pgBackRest point-in-time recovery, nightly S3 / SeaweedFS mirror, encrypted restic
+              offsite snapshots, and staging restore verification.
             </Typography>
           </Box>
           <Stack direction="row" spacing={1.5}>
@@ -444,7 +451,12 @@ export function BackupsPage() {
                   <Typography variant="body2" sx={{ mt: 1 }}>
                     {tier.summary}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    display="block"
+                    sx={{ mt: 0.5 }}
+                  >
                     {tier.detail}
                   </Typography>
                 </CardContent>
@@ -669,10 +681,7 @@ export function BackupsPage() {
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button
-            onClick={() => setRestoreDialogBranch(null)}
-            disabled={restoreSubmitting}
-          >
+          <Button onClick={() => setRestoreDialogBranch(null)} disabled={restoreSubmitting}>
             Cancel
           </Button>
           <Button

@@ -58,7 +58,8 @@ export interface InterCompanyPageData {
   filterStatus: string;
 }
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : UNREACHABLE);
 
 function statusChipColor(status: IntercompanyStatus) {
@@ -702,17 +703,19 @@ function InterCompanyDetailDialog({
           <DialogContent>
             <DialogContentText>
               Permanently delete {detail.documentNumber}
-              {detail.status === 'posted'
-                ? ' and its posted vouchers in both companies'
-                : ''}
-              ?
+              {detail.status === 'posted' ? ' and its posted vouchers in both companies' : ''}?
             </DialogContentText>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setConfirmDelete(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button color="error" variant="contained" disabled={busy} onClick={() => void handleDelete()}>
+            <Button
+              color="error"
+              variant="contained"
+              disabled={busy}
+              onClick={() => void handleDelete()}
+            >
               {busy ? 'Deleting…' : 'Delete'}
             </Button>
           </DialogActions>

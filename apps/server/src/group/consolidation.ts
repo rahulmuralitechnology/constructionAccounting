@@ -23,11 +23,7 @@ import {
 import type { Database } from '../services';
 import { mapCompaniesWithConcurrency, withCompany } from '../companies/context';
 import { listFinancialYears } from '../financial-years/years';
-import {
-  GroupMappingError,
-  loadGroupMappingState,
-  parseCompanyIdsFilter,
-} from './account-mapping';
+import { GroupMappingError, loadGroupMappingState, parseCompanyIdsFilter } from './account-mapping';
 
 export interface ConsolidationRouteOptions {
   db: Database;
@@ -320,10 +316,7 @@ export function registerConsolidationRoutes(
               ]);
 
               const allVoucherIds = [
-                ...new Set([
-                  ...referencedVoucherIds,
-                  ...reversalVoucherRows.map((row) => row.id),
-                ]),
+                ...new Set([...referencedVoucherIds, ...reversalVoucherRows.map((row) => row.id)]),
               ];
 
               const icLineRows = await tx

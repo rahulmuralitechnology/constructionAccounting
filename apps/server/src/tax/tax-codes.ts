@@ -219,9 +219,7 @@ export async function resolveDocumentLinesTaxInTx<
 ): Promise<{ lines: T[]; errors: Record<string, string> }> {
   const errors: Record<string, string> = {};
   const requestedIds = [
-    ...new Set(
-      lines.map((line) => line.taxCodeId).filter((id): id is string => Boolean(id)),
-    ),
+    ...new Set(lines.map((line) => line.taxCodeId).filter((id): id is string => Boolean(id))),
   ];
   if (requestedIds.length === 0) {
     return {
@@ -472,8 +470,7 @@ export async function updateTaxCodeInTx(
   const before = taxCodeAuditView(current);
   const nextName = input.name !== undefined ? input.name : current.name;
   const nextTaxType = input.taxType !== undefined ? input.taxType : current.taxType;
-  const nextDescription =
-    input.description !== undefined ? input.description : current.description;
+  const nextDescription = input.description !== undefined ? input.description : current.description;
   const nextActive = input.active !== undefined ? input.active : current.active;
 
   const [updatedRow] = await tx
@@ -492,11 +489,7 @@ export async function updateTaxCodeInTx(
   const changes = diffRecords(before, after, TAX_CODE_AUDIT_FIELDS);
   if (changes.length > 0) {
     const action =
-      before.status !== after.status
-        ? updatedRow!.active
-          ? 'reactivate'
-          : 'deactivate'
-        : 'edit';
+      before.status !== after.status ? (updatedRow!.active ? 'reactivate' : 'deactivate') : 'edit';
     await recordAudit(tx, {
       companyId,
       entityType: 'tax_code',
@@ -685,7 +678,12 @@ const DEFAULT_GST_SLABS: ReadonlyArray<{
   rateBp: number;
   description: string;
 }> = [
-  { code: 'GST0', name: 'GST 0% (Exempt / Nil)', rateBp: 0, description: 'Exempt or nil-rated GST supply' },
+  {
+    code: 'GST0',
+    name: 'GST 0% (Exempt / Nil)',
+    rateBp: 0,
+    description: 'Exempt or nil-rated GST supply',
+  },
   { code: 'GST5', name: 'GST 5%', rateBp: 500, description: 'Standard 5% GST slab' },
   { code: 'GST12', name: 'GST 12%', rateBp: 1200, description: 'Standard 12% GST slab' },
   { code: 'GST18', name: 'GST 18%', rateBp: 1800, description: 'Standard 18% GST slab' },

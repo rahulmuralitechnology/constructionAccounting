@@ -12,11 +12,7 @@ import {
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import type {
-  McpCatalogResponse,
-  McpExamplePrompt,
-  McpToolDescriptor,
-} from '@ledgerworks/domain';
+import type { McpCatalogResponse, McpExamplePrompt, McpToolDescriptor } from '@ledgerworks/domain';
 
 export interface McpCatalogSectionProps {
   catalog: McpCatalogResponse;

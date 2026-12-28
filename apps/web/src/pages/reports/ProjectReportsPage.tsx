@@ -57,11 +57,7 @@ import { projectCostEntryPath } from '../projects/ProjectPage';
 import { UnsyncedReportBanner } from './UnsyncedReportBanner';
 
 export type ProjectReportTabKey =
-  | 'costs'
-  | 'variance'
-  | 'billing'
-  | 'contractors'
-  | 'profitability';
+  'costs' | 'variance' | 'billing' | 'contractors' | 'profitability';
 
 export interface ProjectReportsPageData {
   company: CompanySummary;
@@ -154,11 +150,7 @@ function SummaryStat({
 function BudgetStatusChip({ row }: { row: BudgetVsActualRow }) {
   if (row.status === 'over') {
     return (
-      <Chip
-        size="small"
-        color="error"
-        label={`${formatPercent(row.variancePercent)} overspend`}
-      />
+      <Chip size="small" color="error" label={`${formatPercent(row.variancePercent)} overspend`} />
     );
   }
   if (row.status === 'under') {
@@ -182,16 +174,19 @@ function BudgetStatusChip({ row }: { row: BudgetVsActualRow }) {
  * Client Billing & Unbilled Backlog, Contractor Costs & Payable Retention, and Profitability.
  */
 export function ProjectReportsPage() {
-  const { company, years, projects, report: initialReport, initialTab } =
-    useLoaderData() as ProjectReportsPageData;
+  const {
+    company,
+    years,
+    projects,
+    report: initialReport,
+    initialTab,
+  } = useLoaderData() as ProjectReportsPageData;
   const [overrideReport, setOverrideReport] = useState<{
     base: ProjectReportPack;
     value: ProjectReportPack;
   } | null>(null);
   const report =
-    overrideReport && overrideReport.base === initialReport
-      ? overrideReport.value
-      : initialReport;
+    overrideReport && overrideReport.base === initialReport ? overrideReport.value : initialReport;
 
   const [tab, setTab] = useState<ProjectReportTabKey>(initialTab);
   const [projectId, setProjectId] = useState<string | null>(initialReport.filters.projectId);
@@ -366,7 +361,11 @@ export function ProjectReportsPage() {
         headerName: 'Bill #',
         width: 145,
         renderCell: ({ row }) => (
-          <Link component={RouterLink} to={`/c/${company.id}/bills/${row.billId}`} underline="hover">
+          <Link
+            component={RouterLink}
+            to={`/c/${company.id}/bills/${row.billId}`}
+            underline="hover"
+          >
             {row.billNumber}
           </Link>
         ),
@@ -486,7 +485,11 @@ export function ProjectReportsPage() {
         headerName: 'Bill #',
         width: 140,
         renderCell: ({ row }) => (
-          <Link component={RouterLink} to={`/c/${company.id}/bills/${row.billId}`} underline="hover">
+          <Link
+            component={RouterLink}
+            to={`/c/${company.id}/bills/${row.billId}`}
+            underline="hover"
+          >
             {row.supplierInvoiceNumber}
           </Link>
         ),
@@ -502,7 +505,8 @@ export function ProjectReportsPage() {
         field: 'partyType',
         headerName: 'Type',
         width: 140,
-        valueFormatter: (value: ProjectReportContractorBillRow['partyType']) => partyTypeLabel(value),
+        valueFormatter: (value: ProjectReportContractorBillRow['partyType']) =>
+          partyTypeLabel(value),
       },
       {
         field: 'siteLabels',
@@ -577,7 +581,7 @@ export function ProjectReportsPage() {
             <TextField
               select
               label="Project"
-              value={projectId ?? (projects[0]?.id ?? NONE_PROJECT)}
+              value={projectId ?? projects[0]?.id ?? NONE_PROJECT}
               disabled={projects.length === 0}
               onChange={(event) => {
                 const next = event.target.value;
@@ -586,7 +590,12 @@ export function ProjectReportsPage() {
                   setSiteId(null);
                 }
               }}
-              sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 250 }, maxWidth: '100%', flex: { md: 1.2 } }}
+              sx={{
+                width: { xs: '100%', md: 'auto' },
+                minWidth: { xs: 0, md: 250 },
+                maxWidth: '100%',
+                flex: { md: 1.2 },
+              }}
             >
               {projects.length === 0 ? (
                 <MenuItem value={NONE_PROJECT}>No projects available</MenuItem>
@@ -607,7 +616,12 @@ export function ProjectReportsPage() {
               onChange={(event) =>
                 setSiteId(event.target.value === ALL_VALUE ? null : event.target.value)
               }
-              sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 210 }, maxWidth: '100%', flex: { md: 1 } }}
+              sx={{
+                width: { xs: '100%', md: 'auto' },
+                minWidth: { xs: 0, md: 210 },
+                maxWidth: '100%',
+                flex: { md: 1 },
+              }}
             >
               <MenuItem value={ALL_VALUE}>All sites</MenuItem>
               {activeSites.map((site) => (
@@ -639,7 +653,12 @@ export function ProjectReportsPage() {
                   }
                 }
               }}
-              sx={{ width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 210 }, maxWidth: '100%', flex: { md: 1 } }}
+              sx={{
+                width: { xs: '100%', md: 'auto' },
+                minWidth: { xs: 0, md: 210 },
+                maxWidth: '100%',
+                flex: { md: 1 },
+              }}
             >
               <MenuItem value={ALL_VALUE}>All periods</MenuItem>
               {periodSelectValue === CUSTOM_PERIOD && (
@@ -660,7 +679,12 @@ export function ProjectReportsPage() {
                 setFromDate(next);
               }}
               format="DD/MM/YYYY"
-              slotProps={{ textField: { label: 'From date', sx: { width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 165 } } } }}
+              slotProps={{
+                textField: {
+                  label: 'From date',
+                  sx: { width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 165 } },
+                },
+              }}
             />
 
             <DatePicker
@@ -671,7 +695,12 @@ export function ProjectReportsPage() {
                 setToDate(next);
               }}
               format="DD/MM/YYYY"
-              slotProps={{ textField: { label: 'To date', sx: { width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 165 } } } }}
+              slotProps={{
+                textField: {
+                  label: 'To date',
+                  sx: { width: { xs: '100%', md: 'auto' }, minWidth: { xs: 0, md: 165 } },
+                },
+              }}
             />
 
             <Button
@@ -688,9 +717,7 @@ export function ProjectReportsPage() {
           </Stack>
         </Paper>
 
-        {rangeInvalid && (
-          <Alert severity="warning">To date must be on or after From date.</Alert>
-        )}
+        {rangeInvalid && <Alert severity="warning">To date must be on or after From date.</Alert>}
         {error && <Alert severity="error">{error}</Alert>}
 
         {!projectInfo ? (
@@ -705,12 +732,18 @@ export function ProjectReportsPage() {
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={2}
-                sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, flexWrap: 'wrap' }}
+                sx={{
+                  justifyContent: 'space-between',
+                  alignItems: { sm: 'center' },
+                  flexWrap: 'wrap',
+                }}
               >
-                <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-                  <Typography variant="h6">
-                    {projectInfo.name}
-                  </Typography>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                >
+                  <Typography variant="h6">{projectInfo.name}</Typography>
                   <Chip
                     size="small"
                     color={PROJECT_STATUS_COLORS[projectInfo.status]}
@@ -1403,7 +1436,10 @@ export function ProjectReportsPage() {
                           </TableBody>
                           <TableFooter>
                             <TableRow>
-                              <TableCell colSpan={2} sx={{ fontWeight: 700, color: 'text.primary' }}>
+                              <TableCell
+                                colSpan={2}
+                                sx={{ fontWeight: 700, color: 'text.primary' }}
+                              >
                                 Total contractor costs
                               </TableCell>
                               <TableCell align="right" sx={boldNumSx}>
@@ -1568,9 +1604,7 @@ export function ProjectReportsPage() {
                                   sx={{
                                     ...boldNumSx,
                                     color:
-                                      profitability.marginPaise < 0
-                                        ? 'error.main'
-                                        : 'success.main',
+                                      profitability.marginPaise < 0 ? 'error.main' : 'success.main',
                                   }}
                                 >
                                   {formatPaise(profitability.marginPaise)}

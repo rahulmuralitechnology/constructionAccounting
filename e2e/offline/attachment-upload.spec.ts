@@ -118,7 +118,7 @@ async function startAttachmentProxy(options: {
     uploadStatuses: [],
     capturedUploads: [],
     holdUploads: Boolean(options.holdAfterFailure),
-    close: async () => { },
+    close: async () => {},
   };
 
   const server = http.createServer((clientReq, clientRes) => {

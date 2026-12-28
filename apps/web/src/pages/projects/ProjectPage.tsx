@@ -514,7 +514,11 @@ export function ProjectPage() {
             sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}
           >
             <Box sx={{ minWidth: 0 }}>
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5, flexWrap: 'wrap' }}>
+              <Stack
+                direction="row"
+                spacing={1.5}
+                sx={{ alignItems: 'center', mb: 0.5, flexWrap: 'wrap' }}
+              >
                 <Button
                   size="small"
                   startIcon={<ArrowBackIcon />}
@@ -544,16 +548,15 @@ export function ProjectPage() {
                 <ProjectStatusChip status={project.status} ariaLabel="Project status" />
               </Stack>
               <PageHelpLine />
-              <Stack
-                direction="row"
-                spacing={3}
-                useFlexGap
-                sx={{ flexWrap: 'wrap', mt: 1 }}
-              >
+              <Stack direction="row" spacing={3} useFlexGap sx={{ flexWrap: 'wrap', mt: 1 }}>
                 <Typography variant="body2" color="text.secondary" aria-label="Header client">
                   Client: <strong>{project.clientName ?? 'Internal'}</strong>
                 </Typography>
-                <Typography variant="body2" color="text.secondary" aria-label="Header contract value">
+                <Typography
+                  variant="body2"
+                  color="text.secondary"
+                  aria-label="Header contract value"
+                >
                   Contract:{' '}
                   <strong>
                     {adjustedContractValuePaise > 0 ? formatPaise(adjustedContractValuePaise) : '—'}
@@ -789,751 +792,780 @@ export function ProjectPage() {
         {activeTab === 'overview' && (
           <Stack spacing={3} role="tabpanel" aria-label="Overview & Costs">
             <Paper variant="outlined" aria-label="Project details" sx={{ p: 3 }}>
-          <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
-            Project details
-          </Typography>
-          <Grid container spacing={2.5}>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <DetailField label="Client" value={project.clientName ?? '—'} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <DetailField label="Location" value={project.location || '—'} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
-              <DetailField label="Project manager" value={project.managerName ?? 'Unassigned'} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField
-                label="Contract value (base)"
-                value={
-                  project.contractValuePaise > 0 ? formatPaise(project.contractValuePaise) : '—'
-                }
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField
-                label="Variations"
-                value={formatPaise(approvedVariationsPaise)}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField
-                label="Effective contract value"
-                value={
-                  adjustedContractValuePaise > 0 ? formatPaise(adjustedContractValuePaise) : '—'
-                }
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField
-                label="Total budget"
-                value={project.totalBudgetPaise > 0 ? formatPaise(project.totalBudgetPaise) : '—'}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField label="Billing markup" value={formatProjectBillingMarkup(project)} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField label="Start date" value={formatProjectDate(project.startDate)} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <DetailField label="End date" value={formatProjectDate(project.endDate)} />
-            </Grid>
-            {project.notes && (
-              <Grid size={{ xs: 12 }}>
-                <DetailField label="Notes" value={project.notes} />
-              </Grid>
-            )}
-          </Grid>
-        </Paper>
-
-        <Paper variant="outlined" aria-label="Project budget">
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1}
-            sx={{
-              px: 3,
-              pt: 2.5,
-              pb: 1.5,
-              justifyContent: 'space-between',
-              alignItems: { sm: 'baseline' },
-            }}
-          >
-            <Typography variant="h6" component="h2">
-              Budget by cost category
-            </Typography>
-            {budgetVariancePaise !== null && (
-              <Typography
-                variant="body2"
-                color={budgetVariancePaise < 0 ? 'error.main' : 'text.secondary'}
-              >
-                {budgetVariancePaise >= 0
-                  ? `Estimated margin vs contract: ${formatPaise(budgetVariancePaise)}`
-                  : `Budget exceeds contract by ${formatPaise(Math.abs(budgetVariancePaise))}`}
+              <Typography variant="h6" component="h2" sx={{ mb: 2 }}>
+                Project details
               </Typography>
-            )}
-          </Stack>
-          <TableContainer>
-            <Table size="small" aria-label="Budget by cost category">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Cost category</TableCell>
-                  <TableCell align="right">Budget</TableCell>
-                  <TableCell align="right">Share of budget</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {PROJECT_COST_CATEGORIES.map(({ value: category, label }) => {
-                  const amount = project.budgets[category] ?? 0;
-                  const share =
-                    project.totalBudgetPaise > 0 && amount > 0
-                      ? `${((amount / project.totalBudgetPaise) * 100).toFixed(1)}%`
-                      : '—';
-                  return (
-                    <TableRow key={category}>
-                      <TableCell>{label}</TableCell>
-                      <TableCell align="right">{formatPaise(amount)}</TableCell>
-                      <TableCell align="right">{share}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 600, color: 'text.primary' }}>
-                    Total budget
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                    {formatPaise(project.totalBudgetPaise)}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
-                    {project.totalBudgetPaise > 0 ? '100.0%' : '—'}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </TableContainer>
-        </Paper>
-
-        <Paper
-          variant="outlined"
-          component="section"
-          aria-label="Project cost tracking"
-          sx={{ overflow: 'hidden' }}
-        >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={2}
-            sx={{
-              px: { xs: 2, sm: 3 },
-              pt: 2.5,
-              pb: 2,
-              justifyContent: 'space-between',
-              alignItems: { sm: 'flex-start' },
-            }}
-          >
-            <Box>
-              <Typography variant="h6" component="h2">
-                Project cost tracking
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Posted costs collected across bills, debit notes, office expenses, TA/DA claims,
-                petty cash, and standalone vouchers.
-              </Typography>
-            </Box>
-            <Box sx={{ textAlign: { sm: 'right' } }}>
-              <Typography variant="caption" color="text.secondary" component="p">
-                Total actual cost
-              </Typography>
-              <Typography
-                variant="h5"
-                component="p"
-                aria-label="Total actual cost"
-                sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
-              >
-                {formatPaise(activeCosts.totalCostPaise)}
-              </Typography>
-              <Typography variant="caption" color="text.secondary" component="p">
-                {activeCosts.transactionCount}{' '}
-                {activeCosts.transactionCount === 1 ? 'posted entry' : 'posted entries'}
-              </Typography>
-            </Box>
-          </Stack>
-
-          <Box aria-label="Project cost filters" sx={{ px: 3, pb: 2 }}>
-            <Grid container spacing={2} sx={{ alignItems: 'center' }}>
-              {project.sites.length >= 2 && (
-                <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                  <TextField
-                    select
-                    fullWidth
-                    size="small"
-                    label="Site"
-                    value={costSiteId ?? ALL_FILTER}
-                    onChange={(event) =>
-                      setCostSiteId(event.target.value === ALL_FILTER ? null : event.target.value)
+              <Grid container spacing={2.5}>
+                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+                  <DetailField label="Client" value={project.clientName ?? '—'} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+                  <DetailField label="Location" value={project.location || '—'} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+                  <DetailField
+                    label="Project manager"
+                    value={project.managerName ?? 'Unassigned'}
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField
+                    label="Contract value (base)"
+                    value={
+                      project.contractValuePaise > 0 ? formatPaise(project.contractValuePaise) : '—'
                     }
-                  >
-                    <MenuItem value={ALL_FILTER}>All sites</MenuItem>
-                    {project.sites.map((site) => (
-                      <MenuItem key={site.id} value={site.id}>
-                        {`${site.code} · ${site.name}`}
-                      </MenuItem>
-                    ))}
-                    <MenuItem value={UNASSIGNED_PROJECT_SITE_FILTER}>
-                      Project-wide (no site)
-                    </MenuItem>
-                  </TextField>
+                  />
                 </Grid>
-              )}
-
-              <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
-                <TextField
-                  select
-                  fullWidth
-                  size="small"
-                  label="Cost category"
-                  value={costCategory ?? ALL_FILTER}
-                  onChange={(event) =>
-                    setCostCategory(
-                      event.target.value === ALL_FILTER
-                        ? null
-                        : (event.target.value as ProjectCostCategory),
-                    )
-                  }
-                >
-                  <MenuItem value={ALL_FILTER}>All categories</MenuItem>
-                  {PROJECT_COST_CATEGORIES.map((option) => (
-                    <MenuItem key={option.value} value={option.value}>
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </TextField>
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 6, lg: 2.5 }}>
-                <DatePicker
-                  label="From date"
-                  value={costFromDate}
-                  onChange={(next) => setCostFromDate(next)}
-                  format="DD/MM/YYYY"
-                  slotProps={{ textField: { size: 'small', fullWidth: true } }}
-                />
-              </Grid>
-
-              <Grid size={{ xs: 12, sm: 6, lg: 2.5 }}>
-                <DatePicker
-                  label="To date"
-                  value={costToDate}
-                  onChange={(next) => setCostToDate(next)}
-                  format="DD/MM/YYYY"
-                  slotProps={{ textField: { size: 'small', fullWidth: true } }}
-                />
-              </Grid>
-
-              {hasCostFilters && (
-                <Grid size={{ xs: 12, lg: 1 }}>
-                  <Button variant="text" size="small" onClick={clearCostFilters}>
-                    Clear filters
-                  </Button>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField label="Variations" value={formatPaise(approvedVariationsPaise)} />
                 </Grid>
-              )}
-            </Grid>
-          </Box>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField
+                    label="Effective contract value"
+                    value={
+                      adjustedContractValuePaise > 0 ? formatPaise(adjustedContractValuePaise) : '—'
+                    }
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField
+                    label="Total budget"
+                    value={
+                      project.totalBudgetPaise > 0 ? formatPaise(project.totalBudgetPaise) : '—'
+                    }
+                  />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField label="Billing markup" value={formatProjectBillingMarkup(project)} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField label="Start date" value={formatProjectDate(project.startDate)} />
+                </Grid>
+                <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+                  <DetailField label="End date" value={formatProjectDate(project.endDate)} />
+                </Grid>
+                {project.notes && (
+                  <Grid size={{ xs: 12 }}>
+                    <DetailField label="Notes" value={project.notes} />
+                  </Grid>
+                )}
+              </Grid>
+            </Paper>
 
-          {costRangeInvalid && (
-            <Alert severity="error" sx={{ mx: 3, mb: 2 }}>
-              From date must be on or before To date.
-            </Alert>
-          )}
-          {costError && (
-            <Alert severity="error" sx={{ mx: 3, mb: 2 }}>
-              {costError}
-            </Alert>
-          )}
-
-          <Divider />
-
-          <TableContainer>
-            <Table size="small" aria-label="Costs by category">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Category</TableCell>
-                  <TableCell align="right">Budget</TableCell>
-                  <TableCell align="right">Actual cost</TableCell>
-                  <TableCell align="right">Entries</TableCell>
-                  <TableCell align="right">Share of cost</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {activeCosts.categories.map((cat) => (
-                  <TableRow key={cat.category}>
-                    <TableCell>{cat.label}</TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatPaise(cat.budgetPaise)}
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatPaise(cat.actualPaise)}
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {cat.transactionCount}
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {cat.sharePercent !== null ? `${cat.sharePercent.toFixed(1)}%` : '—'}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-              <TableFooter>
-                <TableRow>
-                  <TableCell sx={{ fontWeight: 600, color: 'text.primary' }}>Total</TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(activeCosts.totalBudgetPaise)}
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {formatPaise(activeCosts.totalCostPaise)}
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {activeCosts.transactionCount}
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{
-                      fontWeight: 600,
-                      color: 'text.primary',
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
-                  >
-                    {activeCosts.totalCostPaise > 0 ? '100.0%' : '—'}
-                  </TableCell>
-                </TableRow>
-              </TableFooter>
-            </Table>
-          </TableContainer>
-
-          {activeCosts.bySite.length > 0 && (
-            <>
-              <Divider />
-              <Typography
-                variant="subtitle2"
-                component="h3"
-                sx={{ px: 3, pt: 2, pb: 1, fontWeight: 600 }}
+            <Paper variant="outlined" aria-label="Project budget">
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                sx={{
+                  px: 3,
+                  pt: 2.5,
+                  pb: 1.5,
+                  justifyContent: 'space-between',
+                  alignItems: { sm: 'baseline' },
+                }}
               >
-                Costs by site
-              </Typography>
+                <Typography variant="h6" component="h2">
+                  Budget by cost category
+                </Typography>
+                {budgetVariancePaise !== null && (
+                  <Typography
+                    variant="body2"
+                    color={budgetVariancePaise < 0 ? 'error.main' : 'text.secondary'}
+                  >
+                    {budgetVariancePaise >= 0
+                      ? `Estimated margin vs contract: ${formatPaise(budgetVariancePaise)}`
+                      : `Budget exceeds contract by ${formatPaise(Math.abs(budgetVariancePaise))}`}
+                  </Typography>
+                )}
+              </Stack>
               <TableContainer>
-                <Table size="small" aria-label="Costs by site">
+                <Table size="small" aria-label="Budget by cost category">
                   <TableHead>
                     <TableRow>
-                      <TableCell>Site</TableCell>
-                      <TableCell align="right">Entries</TableCell>
-                      <TableCell align="right">Actual cost</TableCell>
+                      <TableCell>Cost category</TableCell>
+                      <TableCell align="right">Budget</TableCell>
+                      <TableCell align="right">Share of budget</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {activeCosts.bySite.map((siteRow) => (
-                      <TableRow key={siteRow.siteId ?? UNASSIGNED_PROJECT_SITE_FILTER}>
-                        <TableCell>{siteRow.siteLabel}</TableCell>
+                    {PROJECT_COST_CATEGORIES.map(({ value: category, label }) => {
+                      const amount = project.budgets[category] ?? 0;
+                      const share =
+                        project.totalBudgetPaise > 0 && amount > 0
+                          ? `${((amount / project.totalBudgetPaise) * 100).toFixed(1)}%`
+                          : '—';
+                      return (
+                        <TableRow key={category}>
+                          <TableCell>{label}</TableCell>
+                          <TableCell align="right">{formatPaise(amount)}</TableCell>
+                          <TableCell align="right">{share}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 600, color: 'text.primary' }}>
+                        Total budget
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                        {formatPaise(project.totalBudgetPaise)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                        {project.totalBudgetPaise > 0 ? '100.0%' : '—'}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </TableContainer>
+            </Paper>
+
+            <Paper
+              variant="outlined"
+              component="section"
+              aria-label="Project cost tracking"
+              sx={{ overflow: 'hidden' }}
+            >
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={2}
+                sx={{
+                  px: { xs: 2, sm: 3 },
+                  pt: 2.5,
+                  pb: 2,
+                  justifyContent: 'space-between',
+                  alignItems: { sm: 'flex-start' },
+                }}
+              >
+                <Box>
+                  <Typography variant="h6" component="h2">
+                    Project cost tracking
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Posted costs collected across bills, debit notes, office expenses, TA/DA claims,
+                    petty cash, and standalone vouchers.
+                  </Typography>
+                </Box>
+                <Box sx={{ textAlign: { sm: 'right' } }}>
+                  <Typography variant="caption" color="text.secondary" component="p">
+                    Total actual cost
+                  </Typography>
+                  <Typography
+                    variant="h5"
+                    component="p"
+                    aria-label="Total actual cost"
+                    sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
+                  >
+                    {formatPaise(activeCosts.totalCostPaise)}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary" component="p">
+                    {activeCosts.transactionCount}{' '}
+                    {activeCosts.transactionCount === 1 ? 'posted entry' : 'posted entries'}
+                  </Typography>
+                </Box>
+              </Stack>
+
+              <Box aria-label="Project cost filters" sx={{ px: 3, pb: 2 }}>
+                <Grid container spacing={2} sx={{ alignItems: 'center' }}>
+                  {project.sites.length >= 2 && (
+                    <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                      <TextField
+                        select
+                        fullWidth
+                        size="small"
+                        label="Site"
+                        value={costSiteId ?? ALL_FILTER}
+                        onChange={(event) =>
+                          setCostSiteId(
+                            event.target.value === ALL_FILTER ? null : event.target.value,
+                          )
+                        }
+                      >
+                        <MenuItem value={ALL_FILTER}>All sites</MenuItem>
+                        {project.sites.map((site) => (
+                          <MenuItem key={site.id} value={site.id}>
+                            {`${site.code} · ${site.name}`}
+                          </MenuItem>
+                        ))}
+                        <MenuItem value={UNASSIGNED_PROJECT_SITE_FILTER}>
+                          Project-wide (no site)
+                        </MenuItem>
+                      </TextField>
+                    </Grid>
+                  )}
+
+                  <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+                    <TextField
+                      select
+                      fullWidth
+                      size="small"
+                      label="Cost category"
+                      value={costCategory ?? ALL_FILTER}
+                      onChange={(event) =>
+                        setCostCategory(
+                          event.target.value === ALL_FILTER
+                            ? null
+                            : (event.target.value as ProjectCostCategory),
+                        )
+                      }
+                    >
+                      <MenuItem value={ALL_FILTER}>All categories</MenuItem>
+                      {PROJECT_COST_CATEGORIES.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  </Grid>
+
+                  <Grid size={{ xs: 12, sm: 6, lg: 2.5 }}>
+                    <DatePicker
+                      label="From date"
+                      value={costFromDate}
+                      onChange={(next) => setCostFromDate(next)}
+                      format="DD/MM/YYYY"
+                      slotProps={{ textField: { size: 'small', fullWidth: true } }}
+                    />
+                  </Grid>
+
+                  <Grid size={{ xs: 12, sm: 6, lg: 2.5 }}>
+                    <DatePicker
+                      label="To date"
+                      value={costToDate}
+                      onChange={(next) => setCostToDate(next)}
+                      format="DD/MM/YYYY"
+                      slotProps={{ textField: { size: 'small', fullWidth: true } }}
+                    />
+                  </Grid>
+
+                  {hasCostFilters && (
+                    <Grid size={{ xs: 12, lg: 1 }}>
+                      <Button variant="text" size="small" onClick={clearCostFilters}>
+                        Clear filters
+                      </Button>
+                    </Grid>
+                  )}
+                </Grid>
+              </Box>
+
+              {costRangeInvalid && (
+                <Alert severity="error" sx={{ mx: 3, mb: 2 }}>
+                  From date must be on or before To date.
+                </Alert>
+              )}
+              {costError && (
+                <Alert severity="error" sx={{ mx: 3, mb: 2 }}>
+                  {costError}
+                </Alert>
+              )}
+
+              <Divider />
+
+              <TableContainer>
+                <Table size="small" aria-label="Costs by category">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Category</TableCell>
+                      <TableCell align="right">Budget</TableCell>
+                      <TableCell align="right">Actual cost</TableCell>
+                      <TableCell align="right">Entries</TableCell>
+                      <TableCell align="right">Share of cost</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {activeCosts.categories.map((cat) => (
+                      <TableRow key={cat.category}>
+                        <TableCell>{cat.label}</TableCell>
                         <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                          {siteRow.transactionCount}
+                          {formatPaise(cat.budgetPaise)}
                         </TableCell>
                         <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                          {formatPaise(siteRow.totalPaise)}
+                          {formatPaise(cat.actualPaise)}
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {cat.transactionCount}
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                          {cat.sharePercent !== null ? `${cat.sharePercent.toFixed(1)}%` : '—'}
                         </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 600, color: 'text.primary' }}>Total</TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 600,
+                          color: 'text.primary',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {formatPaise(activeCosts.totalBudgetPaise)}
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 600,
+                          color: 'text.primary',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {formatPaise(activeCosts.totalCostPaise)}
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 600,
+                          color: 'text.primary',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {activeCosts.transactionCount}
+                      </TableCell>
+                      <TableCell
+                        align="right"
+                        sx={{
+                          fontWeight: 600,
+                          color: 'text.primary',
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {activeCosts.totalCostPaise > 0 ? '100.0%' : '—'}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
                 </Table>
               </TableContainer>
-            </>
-          )}
 
-          <Divider />
-          <Box sx={{ py: 2 }}>
-            <Typography variant="subtitle2" component="h3" sx={{ px: 3, pb: 1, fontWeight: 600 }}>
-              Posted cost entries
-            </Typography>
-            <DataGrid
-              aria-label="Project cost entries"
-              rows={activeCosts.entries}
-              columns={costColumns}
-              autoHeight
-              disableVirtualization
-              disableRowSelectionOnClick
-              hideFooter={activeCosts.entries.length <= 50}
-              onRowClick={({ row }) => navigate(projectCostEntryPath(company.id, row, project.id))}
-              localeText={{
-                noRowsLabel: hasCostFilters
-                  ? 'No posted project costs match these filters.'
-                  : 'No posted costs recorded for this project yet.',
-              }}
-              sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+              {activeCosts.bySite.length > 0 && (
+                <>
+                  <Divider />
+                  <Typography
+                    variant="subtitle2"
+                    component="h3"
+                    sx={{ px: 3, pt: 2, pb: 1, fontWeight: 600 }}
+                  >
+                    Costs by site
+                  </Typography>
+                  <TableContainer>
+                    <Table size="small" aria-label="Costs by site">
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Site</TableCell>
+                          <TableCell align="right">Entries</TableCell>
+                          <TableCell align="right">Actual cost</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {activeCosts.bySite.map((siteRow) => (
+                          <TableRow key={siteRow.siteId ?? UNASSIGNED_PROJECT_SITE_FILTER}>
+                            <TableCell>{siteRow.siteLabel}</TableCell>
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {siteRow.transactionCount}
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                              {formatPaise(siteRow.totalPaise)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                </>
+              )}
+
+              <Divider />
+              <Box sx={{ py: 2 }}>
+                <Typography
+                  variant="subtitle2"
+                  component="h3"
+                  sx={{ px: 3, pb: 1, fontWeight: 600 }}
+                >
+                  Posted cost entries
+                </Typography>
+                <DataGrid
+                  aria-label="Project cost entries"
+                  rows={activeCosts.entries}
+                  columns={costColumns}
+                  autoHeight
+                  disableVirtualization
+                  disableRowSelectionOnClick
+                  hideFooter={activeCosts.entries.length <= 50}
+                  onRowClick={({ row }) =>
+                    navigate(projectCostEntryPath(company.id, row, project.id))
+                  }
+                  localeText={{
+                    noRowsLabel: hasCostFilters
+                      ? 'No posted project costs match these filters.'
+                      : 'No posted costs recorded for this project yet.',
+                  }}
+                  sx={{ border: 0, '& .MuiDataGrid-row': { cursor: 'pointer' } }}
+                />
+              </Box>
+            </Paper>
+
+            <BudgetVsActualSection
+              budgets={project.budgets}
+              entries={activeCosts.entries}
+              entryPath={(entry) => projectCostEntryPath(company.id, entry, project.id)}
             />
-          </Box>
-        </Paper>
 
-        <BudgetVsActualSection
-          budgets={project.budgets}
-          entries={activeCosts.entries}
-          entryPath={(entry) => projectCostEntryPath(company.id, entry, project.id)}
-        />
-
-        <ProfitabilitySection
-          companyId={company.id}
-          project={project}
-          profitability={profitability}
-          canAllocate={canEdit}
-          onAllocated={() => revalidator.revalidate()}
-        />
+            <ProfitabilitySection
+              companyId={company.id}
+              project={project}
+              profitability={profitability}
+              canAllocate={canEdit}
+              onAllocated={() => revalidator.revalidate()}
+            />
           </Stack>
         )}
 
         {activeTab === 'billing' && (
           <Stack spacing={3} role="tabpanel" aria-label="Billing & Revenue">
-        <ProjectPeriodBillingSection
-          companyId={company.id}
-          companyCode={company.code}
-          companyLegalName={company.legalName}
-          project={project}
-          customers={customers}
-          incomeLedgers={incomeLedgers ?? []}
-          assetLedgers={assetLedgers ?? []}
-          companyStateCode={companyStateCode ?? ''}
-          canView={can(company.role, 'accounting', 'view')}
-          canBill={can(company.role, 'accounting', 'create')}
-          canExport={can(company.role, 'accounting', 'export')}
-          canRecordPayment={can(company.role, 'accounting', 'post')}
-          onUpdated={() => void revalidator.revalidate()}
-        />
+            <ProjectPeriodBillingSection
+              companyId={company.id}
+              companyCode={company.code}
+              companyLegalName={company.legalName}
+              project={project}
+              customers={customers}
+              incomeLedgers={incomeLedgers ?? []}
+              assetLedgers={assetLedgers ?? []}
+              companyStateCode={companyStateCode ?? ''}
+              canView={can(company.role, 'accounting', 'view')}
+              canBill={can(company.role, 'accounting', 'create')}
+              canExport={can(company.role, 'accounting', 'export')}
+              canRecordPayment={can(company.role, 'accounting', 'post')}
+              onUpdated={() => void revalidator.revalidate()}
+            />
 
-        <MilestonesSection
-          companyId={company.id}
-          project={project}
-          customers={customers}
-          incomeLedgers={incomeLedgers ?? []}
-          companyStateCode={companyStateCode ?? ''}
-          canEdit={canEdit}
-          canBill={can(company.role, 'accounting', 'create')}
-          onUpdated={() => void revalidator.revalidate()}
-        />
+            <MilestonesSection
+              companyId={company.id}
+              project={project}
+              customers={customers}
+              incomeLedgers={incomeLedgers ?? []}
+              companyStateCode={companyStateCode ?? ''}
+              canEdit={canEdit}
+              canBill={can(company.role, 'accounting', 'create')}
+              onUpdated={() => void revalidator.revalidate()}
+            />
 
-        <VariationsSection
-          companyId={company.id}
-          project={project}
-          customers={customers}
-          incomeLedgers={incomeLedgers ?? []}
-          companyStateCode={companyStateCode ?? ''}
-          canEdit={canEdit}
-          canBill={can(company.role, 'accounting', 'create')}
-          onUpdated={() => void revalidator.revalidate()}
-        />
+            <VariationsSection
+              companyId={company.id}
+              project={project}
+              customers={customers}
+              incomeLedgers={incomeLedgers ?? []}
+              companyStateCode={companyStateCode ?? ''}
+              canEdit={canEdit}
+              canBill={can(company.role, 'accounting', 'create')}
+              onUpdated={() => void revalidator.revalidate()}
+            />
 
-        <AgreedRateSection
-          companyId={company.id}
-          project={project}
-          customers={customers}
-          incomeLedgers={incomeLedgers ?? []}
-          companyStateCode={companyStateCode ?? ''}
-          canEdit={canEdit}
-          canBill={can(company.role, 'accounting', 'create')}
-          onUpdated={() => void revalidator.revalidate()}
-        />
+            <AgreedRateSection
+              companyId={company.id}
+              project={project}
+              customers={customers}
+              incomeLedgers={incomeLedgers ?? []}
+              companyStateCode={companyStateCode ?? ''}
+              canEdit={canEdit}
+              canBill={can(company.role, 'accounting', 'create')}
+              onUpdated={() => void revalidator.revalidate()}
+            />
 
-        {(() => {
-          const nonBillableItems = collectNonBillableProjectItems(project);
-          return (
-            <Paper
-              variant="outlined"
-              component="section"
-              aria-label="Non-billable costs and activities"
-            >
-              <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
-                <Typography variant="h6" component="h2">
-                  Non-billable costs and activities
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Excluded from all client billing selections. Posted direct costs remain included
-                  in project cost tracking and profitability.
-                </Typography>
-              </Box>
-              <Box sx={{ px: 3, pb: 3 }}>
-                <TableContainer>
-                  <Table size="small" aria-label="Non-billable project work">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Date</TableCell>
-                        <TableCell>Type</TableCell>
-                        <TableCell>Site</TableCell>
-                        <TableCell>Activity / description</TableCell>
-                        <TableCell>Quantity / metric</TableCell>
-                        <TableCell align="right">Direct cost</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {nonBillableItems.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={6}>
-                            <Typography variant="body2" color="text.secondary">
-                              No non-billable project costs or activities recorded yet.
-                            </Typography>
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        nonBillableItems.map((item) => (
-                          <TableRow key={item.id}>
-                            <TableCell>{formatIsoDate(item.itemDate)}</TableCell>
-                            <TableCell>{item.kindLabel}</TableCell>
-                            <TableCell>{item.siteLabel}</TableCell>
-                            <TableCell>{item.description}</TableCell>
-                            <TableCell>{item.metricLabel}</TableCell>
-                            <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                              {item.amountPaise !== null ? formatPaise(item.amountPaise) : '—'}
-                            </TableCell>
+            {(() => {
+              const nonBillableItems = collectNonBillableProjectItems(project);
+              return (
+                <Paper
+                  variant="outlined"
+                  component="section"
+                  aria-label="Non-billable costs and activities"
+                >
+                  <Box sx={{ px: 3, pt: 2.5, pb: 1.5 }}>
+                    <Typography variant="h6" component="h2">
+                      Non-billable costs and activities
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Excluded from all client billing selections. Posted direct costs remain
+                      included in project cost tracking and profitability.
+                    </Typography>
+                  </Box>
+                  <Box sx={{ px: 3, pb: 3 }}>
+                    <TableContainer>
+                      <Table size="small" aria-label="Non-billable project work">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Date</TableCell>
+                            <TableCell>Type</TableCell>
+                            <TableCell>Site</TableCell>
+                            <TableCell>Activity / description</TableCell>
+                            <TableCell>Quantity / metric</TableCell>
+                            <TableCell align="right">Direct cost</TableCell>
                           </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              </Box>
-            </Paper>
-          );
-        })()}
+                        </TableHead>
+                        <TableBody>
+                          {nonBillableItems.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={6}>
+                                <Typography variant="body2" color="text.secondary">
+                                  No non-billable project costs or activities recorded yet.
+                                </Typography>
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            nonBillableItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell>{formatIsoDate(item.itemDate)}</TableCell>
+                                <TableCell>{item.kindLabel}</TableCell>
+                                <TableCell>{item.siteLabel}</TableCell>
+                                <TableCell>{item.description}</TableCell>
+                                <TableCell>{item.metricLabel}</TableCell>
+                                <TableCell
+                                  align="right"
+                                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                                >
+                                  {item.amountPaise !== null ? formatPaise(item.amountPaise) : '—'}
+                                </TableCell>
+                              </TableRow>
+                            ))
+                          )}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  </Box>
+                </Paper>
+              );
+            })()}
           </Stack>
         )}
 
         {activeTab === 'operations' && (
           <Stack spacing={3} role="tabpanel" aria-label="Site Operations">
-        <AttendanceSection
-          companyId={company.id}
-          project={project}
-          contractors={contractors ?? []}
-          expenseLedgers={expenseLedgers ?? []}
-          canRecord={canEdit}
-          canBill={can(company.role, 'accounting', 'create')}
-          onRecorded={() => revalidator.revalidate()}
-        />
+            <AttendanceSection
+              companyId={company.id}
+              project={project}
+              contractors={contractors ?? []}
+              expenseLedgers={expenseLedgers ?? []}
+              canRecord={canEdit}
+              canBill={can(company.role, 'accounting', 'create')}
+              onRecorded={() => revalidator.revalidate()}
+            />
 
-        <MaterialsSection
-          companyId={company.id}
-          project={project}
-          materials={materials ?? []}
-          suppliers={suppliers ?? []}
-          assetLedgers={assetLedgers ?? []}
-          ledgerGroups={ledgerGroups ?? []}
-          bankAccounts={bankAccounts ?? []}
-          pettyCashFunds={pettyCashFunds ?? []}
-          bills={bills ?? []}
-          taxCodes={taxCodes ?? []}
-          canRecord={canEdit}
-          onRecorded={() => revalidator.revalidate()}
-        />
+            <MaterialsSection
+              companyId={company.id}
+              project={project}
+              materials={materials ?? []}
+              suppliers={suppliers ?? []}
+              assetLedgers={assetLedgers ?? []}
+              ledgerGroups={ledgerGroups ?? []}
+              bankAccounts={bankAccounts ?? []}
+              pettyCashFunds={pettyCashFunds ?? []}
+              bills={bills ?? []}
+              taxCodes={taxCodes ?? []}
+              canRecord={canEdit}
+              onRecorded={() => revalidator.revalidate()}
+            />
 
-        <EquipmentHireSection
-          companyId={company.id}
-          project={project}
-          suppliers={suppliers ?? []}
-          bills={bills ?? []}
-          canRecord={canEdit}
-          onRecorded={() => revalidator.revalidate()}
-        />
+            <EquipmentHireSection
+              companyId={company.id}
+              project={project}
+              suppliers={suppliers ?? []}
+              bills={bills ?? []}
+              canRecord={canEdit}
+              onRecorded={() => revalidator.revalidate()}
+            />
           </Stack>
         )}
 
         {activeTab === 'setup' && (
           <Stack spacing={3} role="tabpanel" aria-label="Sub-sites, Team & History">
-        <Paper variant="outlined" aria-label="Project sites">
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{ px: 3, pt: 2.5, pb: 1.5, justifyContent: 'space-between', alignItems: 'center' }}
-          >
-            <Box>
-              <Typography variant="h6" component="h2">
-                Sub-sites
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Optional — single-location projects work seamlessly without adding any sub-sites.
-                Add sub-sites only if this project has multiple blocks, phases, or locations.
-              </Typography>
-            </Box>
-            {canEdit && (
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<AddIcon />}
-                disabled={busy}
-                onClick={() => {
-                  setEditingSite(null);
-                  setSiteDialogOpen(true);
+            <Paper variant="outlined" aria-label="Project sites">
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  px: 3,
+                  pt: 2.5,
+                  pb: 1.5,
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
                 }}
               >
-                Add site
-              </Button>
-            )}
-          </Stack>
+                <Box>
+                  <Typography variant="h6" component="h2">
+                    Sub-sites
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Optional — single-location projects work seamlessly without adding any
+                    sub-sites. Add sub-sites only if this project has multiple blocks, phases, or
+                    locations.
+                  </Typography>
+                </Box>
+                {canEdit && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<AddIcon />}
+                    disabled={busy}
+                    onClick={() => {
+                      setEditingSite(null);
+                      setSiteDialogOpen(true);
+                    }}
+                  >
+                    Add site
+                  </Button>
+                )}
+              </Stack>
 
-          {project.sites.length === 0 ? (
-            <Typography color="text.secondary" sx={{ px: 3, pb: 2.5, pt: 0.5 }}>
-              No sub-sites added — single-location mode active.
-            </Typography>
-          ) : (
-            <TableContainer>
-              <Table size="small" aria-label="Project sites table">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Code</TableCell>
-                    <TableCell>Site</TableCell>
-                    <TableCell>Location</TableCell>
-                    <TableCell>Site manager</TableCell>
-                    <TableCell>Status</TableCell>
-                    {canEdit && <TableCell align="right">Actions</TableCell>}
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {project.sites.map((site) => (
-                    <TableRow key={site.id}>
-                      <TableCell>{site.code}</TableCell>
-                      <TableCell>{site.name}</TableCell>
-                      <TableCell>{site.location || '—'}</TableCell>
-                      <TableCell>{site.managerName ?? 'Unassigned'}</TableCell>
-                      <TableCell>
-                        <ProjectStatusChip status={site.status} />
-                      </TableCell>
-                      {canEdit && (
-                        <TableCell align="right">
-                          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
-                            <IconButton
-                              size="small"
-                              aria-label={`Edit site ${site.code}`}
-                              onClick={() => {
-                                setEditingSite(site);
-                                setSiteDialogOpen(true);
-                              }}
-                            >
-                              <EditOutlinedIcon fontSize="small" />
-                            </IconButton>
-                            <IconButton
-                              size="small"
-                              color="error"
-                              aria-label={`Delete site ${site.code}`}
-                              disabled={busy}
-                              onClick={() => {
-                                const otherActive = project.sites.filter(
-                                  (candidate) =>
-                                    candidate.id !== site.id && candidate.status !== 'closed',
-                                );
-                                const mainSite = otherActive.find((candidate) =>
-                                  candidate.code.toUpperCase().endsWith('-MAIN'),
-                                );
-                                setReassignSiteId(mainSite?.id ?? otherActive[0]?.id ?? '');
-                                setDeleteSiteError(null);
-                                setDeletingSite(site);
-                              }}
-                            >
-                              <DeleteOutlineIcon fontSize="small" />
-                            </IconButton>
-                          </Stack>
-                        </TableCell>
-                      )}
-                    </TableRow>
+              {project.sites.length === 0 ? (
+                <Typography color="text.secondary" sx={{ px: 3, pb: 2.5, pt: 0.5 }}>
+                  No sub-sites added — single-location mode active.
+                </Typography>
+              ) : (
+                <TableContainer>
+                  <Table size="small" aria-label="Project sites table">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Code</TableCell>
+                        <TableCell>Site</TableCell>
+                        <TableCell>Location</TableCell>
+                        <TableCell>Site manager</TableCell>
+                        <TableCell>Status</TableCell>
+                        {canEdit && <TableCell align="right">Actions</TableCell>}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {project.sites.map((site) => (
+                        <TableRow key={site.id}>
+                          <TableCell>{site.code}</TableCell>
+                          <TableCell>{site.name}</TableCell>
+                          <TableCell>{site.location || '—'}</TableCell>
+                          <TableCell>{site.managerName ?? 'Unassigned'}</TableCell>
+                          <TableCell>
+                            <ProjectStatusChip status={site.status} />
+                          </TableCell>
+                          {canEdit && (
+                            <TableCell align="right">
+                              <Stack
+                                direction="row"
+                                spacing={0.5}
+                                sx={{ justifyContent: 'flex-end' }}
+                              >
+                                <IconButton
+                                  size="small"
+                                  aria-label={`Edit site ${site.code}`}
+                                  onClick={() => {
+                                    setEditingSite(site);
+                                    setSiteDialogOpen(true);
+                                  }}
+                                >
+                                  <EditOutlinedIcon fontSize="small" />
+                                </IconButton>
+                                <IconButton
+                                  size="small"
+                                  color="error"
+                                  aria-label={`Delete site ${site.code}`}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    const otherActive = project.sites.filter(
+                                      (candidate) =>
+                                        candidate.id !== site.id && candidate.status !== 'closed',
+                                    );
+                                    const mainSite = otherActive.find((candidate) =>
+                                      candidate.code.toUpperCase().endsWith('-MAIN'),
+                                    );
+                                    setReassignSiteId(mainSite?.id ?? otherActive[0]?.id ?? '');
+                                    setDeleteSiteError(null);
+                                    setDeletingSite(site);
+                                  }}
+                                >
+                                  <DeleteOutlineIcon fontSize="small" />
+                                </IconButton>
+                              </Stack>
+                            </TableCell>
+                          )}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </Paper>
+
+            <Paper variant="outlined">
+              <Typography variant="h6" component="h2" sx={{ px: 3, pt: 2.5 }}>
+                Project team
+              </Typography>
+              {project.members.length === 0 ? (
+                <Typography color="text.secondary" sx={{ px: 3, py: 2 }}>
+                  Nobody is assigned to this project yet.
+                </Typography>
+              ) : (
+                <List aria-label="Project team">
+                  {project.members.map((member) => (
+                    <ListItem
+                      key={member.userId}
+                      sx={{ px: 3 }}
+                      secondaryAction={
+                        canManageTeam && (
+                          <IconButton
+                            edge="end"
+                            aria-label={`Remove ${member.displayName} from the project`}
+                            disabled={busy}
+                            onClick={() =>
+                              run(() => removeProjectMember(company.id, project.id, member.userId))
+                            }
+                          >
+                            <PersonRemoveIcon />
+                          </IconButton>
+                        )
+                      }
+                    >
+                      <ListItemText
+                        primary={member.displayName}
+                        secondary={`${member.email} · ${roleLabel(member.role)}`}
+                      />
+                    </ListItem>
                   ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          )}
-        </Paper>
-
-        <Paper variant="outlined">
-          <Typography variant="h6" component="h2" sx={{ px: 3, pt: 2.5 }}>
-            Project team
-          </Typography>
-          {project.members.length === 0 ? (
-            <Typography color="text.secondary" sx={{ px: 3, py: 2 }}>
-              Nobody is assigned to this project yet.
-            </Typography>
-          ) : (
-            <List aria-label="Project team">
-              {project.members.map((member) => (
-                <ListItem
-                  key={member.userId}
-                  sx={{ px: 3 }}
-                  secondaryAction={
-                    canManageTeam && (
-                      <IconButton
-                        edge="end"
-                        aria-label={`Remove ${member.displayName} from the project`}
-                        disabled={busy}
-                        onClick={() =>
-                          run(() => removeProjectMember(company.id, project.id, member.userId))
-                        }
-                      >
-                        <PersonRemoveIcon />
-                      </IconButton>
-                    )
-                  }
+                </List>
+              )}
+              {canManageTeam && (
+                <Stack
+                  component="form"
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  onSubmit={handleAdd}
+                  sx={{ px: 3, pb: 3, pt: 1, alignItems: { sm: 'flex-start' } }}
                 >
-                  <ListItemText
-                    primary={member.displayName}
-                    secondary={`${member.email} · ${roleLabel(member.role)}`}
-                  />
-                </ListItem>
-              ))}
-            </List>
-          )}
-          {canManageTeam && (
-            <Stack
-              component="form"
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={2}
-              onSubmit={handleAdd}
-              sx={{ px: 3, pb: 3, pt: 1, alignItems: { sm: 'flex-start' } }}
-            >
-              <TextField
-                select
-                label="Person"
-                value={personId}
-                onChange={(event) => setPersonId(event.target.value)}
-                sx={{ minWidth: { sm: 300 } }}
-                helperText={
-                  candidates.length === 0 ? 'Everyone with access is already on the team.' : ' '
-                }
-              >
-                {candidates.map((person) => (
-                  <MenuItem key={person.userId} value={person.userId}>
-                    {person.displayName} ({roleLabel(person.role)})
-                  </MenuItem>
-                ))}
-              </TextField>
-              <Button type="submit" variant="outlined" disabled={busy} sx={{ height: { sm: 56 } }}>
-                Add to project
-              </Button>
-            </Stack>
-          )}
-        </Paper>
+                  <TextField
+                    select
+                    label="Person"
+                    value={personId}
+                    onChange={(event) => setPersonId(event.target.value)}
+                    sx={{ minWidth: { sm: 300 } }}
+                    helperText={
+                      candidates.length === 0 ? 'Everyone with access is already on the team.' : ' '
+                    }
+                  >
+                    {candidates.map((person) => (
+                      <MenuItem key={person.userId} value={person.userId}>
+                        {person.displayName} ({roleLabel(person.role)})
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <Button
+                    type="submit"
+                    variant="outlined"
+                    disabled={busy}
+                    sx={{ height: { sm: 56 } }}
+                  >
+                    Add to project
+                  </Button>
+                </Stack>
+              )}
+            </Paper>
 
-        <RecordHistory entries={history} />
+            <RecordHistory entries={history} />
           </Stack>
         )}
       </Stack>
@@ -1616,10 +1648,7 @@ export function ProjectPage() {
                   </Stack>
                 </DialogContent>
                 <DialogActions>
-                  <Button
-                    onClick={() => setDeletingSite(null)}
-                    disabled={deletingSiteBusy}
-                  >
+                  <Button onClick={() => setDeletingSite(null)} disabled={deletingSiteBusy}>
                     Cancel
                   </Button>
                   <Button
@@ -1670,11 +1699,9 @@ export function ProjectPage() {
         <DialogTitle>Close project?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Closing{' '}
-            <strong>{project.name}</strong>{' '}
-            blocks new supplier bills, vouchers, office expenses, claims, petty cash vouchers, and
-            advances from being tagged to this project or its sites. You can reopen the project
-            later if needed.
+            Closing <strong>{project.name}</strong> blocks new supplier bills, vouchers, office
+            expenses, claims, petty cash vouchers, and advances from being tagged to this project or
+            its sites. You can reopen the project later if needed.
           </DialogContentText>
         </DialogContent>
         <DialogActions>

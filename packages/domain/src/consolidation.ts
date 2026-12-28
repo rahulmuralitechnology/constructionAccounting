@@ -305,9 +305,7 @@ function distributeElimination(
   });
 
   let remaining = effectiveTarget - shares.reduce((sum, share) => sum + share.allocated, 0);
-  const byRemainder = [...shares].sort(
-    (a, b) => b.remainder - a.remainder || a.index - b.index,
-  );
+  const byRemainder = [...shares].sort((a, b) => b.remainder - a.remainder || a.index - b.index);
   for (const share of byRemainder) {
     if (remaining <= 0) break;
     if (share.allocated < share.cap) {
@@ -456,7 +454,10 @@ export function buildConsolidatedReport(input: BuildConsolidatedReportInput): Co
 
   // --- P&L statement and eliminations ---
   const pnlLines = activeLines.filter((line) => line.statement === 'pnl');
-  const pnlRawByLine = new Map<string, { line: GroupReportLine; companyAmounts: Record<string, number>; combinedPaise: number }>();
+  const pnlRawByLine = new Map<
+    string,
+    { line: GroupReportLine; companyAmounts: Record<string, number>; combinedPaise: number }
+  >();
   let icIncomeTotal = 0;
   let icExpenseTotal = 0;
   const icIncomeItems: { lineId: string; rawTotalPaise: number }[] = [];
@@ -487,9 +488,7 @@ export function buildConsolidatedReport(input: BuildConsolidatedReportInput): Co
   for (const line of pnlLines) {
     const raw = pnlRawByLine.get(line.id)!;
     const elimRaw =
-      line.nature === 'income'
-        ? (incomeElims.get(line.id) ?? 0)
-        : (expenseElims.get(line.id) ?? 0);
+      line.nature === 'income' ? (incomeElims.get(line.id) ?? 0) : (expenseElims.get(line.id) ?? 0);
     const eliminationPaise = normalizeZero(-elimRaw);
     if (!hasRowActivity(companyIds, raw.companyAmounts, eliminationPaise)) continue;
     const row: ConsolidatedReportLineRow = {
@@ -519,7 +518,10 @@ export function buildConsolidatedReport(input: BuildConsolidatedReportInput): Co
 
   // --- Balance Sheet statement and eliminations ---
   const bsLines = activeLines.filter((line) => line.statement === 'balance_sheet');
-  const bsRawByLine = new Map<string, { line: GroupReportLine; companyAmounts: Record<string, number>; combinedPaise: number }>();
+  const bsRawByLine = new Map<
+    string,
+    { line: GroupReportLine; companyAmounts: Record<string, number>; combinedPaise: number }
+  >();
   let icAssetTotal = 0;
   let icLiabilityTotal = 0;
   const icAssetItems: { lineId: string; rawTotalPaise: number }[] = [];
@@ -693,21 +695,22 @@ export function buildConsolidatedReport(input: BuildConsolidatedReportInput): Co
       const targetCompany = companyById.get(txn.targetCompanyId)!;
       const sourceValid = Boolean(txn.sourceVoucherId && txn.sourceVoucherStatus === 'posted');
       const targetValid = Boolean(txn.targetVoucherId && txn.targetVoucherStatus === 'posted');
-      const mismatchPaise = normalizeZero(txn.sourcePostedAmountPaise - txn.targetPostedAmountPaise);
+      const mismatchPaise = normalizeZero(
+        txn.sourcePostedAmountPaise - txn.targetPostedAmountPaise,
+      );
 
       let status: 'matched' | 'mismatch' = 'matched';
       let reason =
-        txn.sourceVoucherReversed && txn.targetVoucherReversed
-          ? 'Both sides reversed'
-          : 'Matched';
+        txn.sourceVoucherReversed && txn.targetVoucherReversed ? 'Both sides reversed' : 'Matched';
 
       if (!sourceValid || !targetValid) {
         status = 'mismatch';
-        reason = !sourceValid && !targetValid
-          ? 'Source and target vouchers are missing or unposted.'
-          : !sourceValid
-            ? `${sourceCompany.code} voucher is missing or unposted.`
-            : `${targetCompany.code} voucher is missing or unposted.`;
+        reason =
+          !sourceValid && !targetValid
+            ? 'Source and target vouchers are missing or unposted.'
+            : !sourceValid
+              ? `${sourceCompany.code} voucher is missing or unposted.`
+              : `${targetCompany.code} voucher is missing or unposted.`;
       } else if (txn.sourceVoucherReversed !== txn.targetVoucherReversed) {
         status = 'mismatch';
         reason = txn.sourceVoucherReversed

@@ -355,13 +355,17 @@ describe('global search domain', () => {
   it('returns full company scope across all 7 entity types for Accountant and Owner', () => {
     for (const role of ['accountant', null] as const) {
       const roleRecords = sampleCompanyRecords({ ...COMPANY_A, role });
-      expect(searchCompanyRecords(roleRecords, { query: 'Metro Depot', types: ['project'] })).toHaveLength(1);
-      expect(searchCompanyRecords(roleRecords, { query: 'Central Yard', types: ['site'] })).toHaveLength(1);
+      expect(
+        searchCompanyRecords(roleRecords, { query: 'Metro Depot', types: ['project'] }),
+      ).toHaveLength(1);
+      expect(
+        searchCompanyRecords(roleRecords, { query: 'Central Yard', types: ['site'] }),
+      ).toHaveLength(1);
       expect(searchCompanyRecords(roleRecords, { query: 'INV-000012' })).toHaveLength(1);
       expect(searchCompanyRecords(roleRecords, { query: 'BILL-MIXED-7' })).toHaveLength(1);
-      expect(searchCompanyRecords(roleRecords, { query: 'Ramesh Kulkarni' }).map((r) => r.id)).toEqual([
-        'pty-emp',
-      ]);
+      expect(
+        searchCompanyRecords(roleRecords, { query: 'Ramesh Kulkarni' }).map((r) => r.id),
+      ).toEqual(['pty-emp']);
     }
   });
 
@@ -387,7 +391,10 @@ describe('global search domain', () => {
       query: 'Sahyadri Aggregates',
       types: ['party'],
     });
-    const mergedShared = mergeGlobalSearchResults([sharedSupplierA, sharedSupplierB], 'Sahyadri Aggregates');
+    const mergedShared = mergeGlobalSearchResults(
+      [sharedSupplierA, sharedSupplierB],
+      'Sahyadri Aggregates',
+    );
     expect(mergedShared).toHaveLength(1);
     expect(mergedShared[0]!.id).toBe('pty-sup');
 

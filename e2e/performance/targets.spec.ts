@@ -253,12 +253,19 @@ test.describe('F8.01 Performance and capacity targets', () => {
     {
       const t0 = performance.now();
       await sideNav(appPage).getByRole('link', { name: 'Purchases', exact: true }).click();
-      await expect(appPage.getByRole('heading', { level: 1, name: 'Purchase Bills' })).toBeVisible();
+      await expect(
+        appPage.getByRole('heading', { level: 1, name: 'Purchase Bills' }),
+      ).toBeVisible();
       await expect(
         appPage.getByRole('grid', { name: 'Bills' }).getByRole('row').nth(1),
       ).toBeVisible();
       const durationMs = Math.round(performance.now() - t0);
-      record('screenOpen', 'Screen open: Purchase Bills (PERF-01)', durationMs, SLA_THRESHOLDS_MS.screenOpen);
+      record(
+        'screenOpen',
+        'Screen open: Purchase Bills (PERF-01)',
+        durationMs,
+        SLA_THRESHOLDS_MS.screenOpen,
+      );
     }
 
     // 2. Screen open < 1.5 s: Money In / Out & Journals on heavy PERF-01
@@ -274,7 +281,12 @@ test.describe('F8.01 Performance and capacity targets', () => {
         appPage.getByRole('grid', { name: 'Vouchers' }).getByRole('row').nth(1),
       ).toBeVisible();
       const durationMs = Math.round(performance.now() - t0);
-      record('screenOpen', 'Screen open: Vouchers (PERF-01)', durationMs, SLA_THRESHOLDS_MS.screenOpen);
+      record(
+        'screenOpen',
+        'Screen open: Vouchers (PERF-01)',
+        durationMs,
+        SLA_THRESHOLDS_MS.screenOpen,
+      );
     }
 
     // 3. Screen open < 1.5 s: Projects on heavy PERF-01
@@ -284,7 +296,12 @@ test.describe('F8.01 Performance and capacity targets', () => {
       await expect(appPage.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
       await expect(appPage.getByText('Perf01 Metro Flyover Phase 1')).toBeVisible();
       const durationMs = Math.round(performance.now() - t0);
-      record('screenOpen', 'Screen open: Projects (PERF-01)', durationMs, SLA_THRESHOLDS_MS.screenOpen);
+      record(
+        'screenOpen',
+        'Screen open: Projects (PERF-01)',
+        durationMs,
+        SLA_THRESHOLDS_MS.screenOpen,
+      );
     }
 
     // 4. Save < 0.5 s: Create and save a balanced draft voucher in UI

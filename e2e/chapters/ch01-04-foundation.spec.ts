@@ -35,7 +35,14 @@ test.describe('Chapters 01-04: Foundation, Onboarding, Users & Party Master', ()
       number: 1,
       title: 'Auth, MFA, Password Reset & Invitations',
       category: 'Foundation',
-      routes: ['/', '/forgot-password', '/reset-password', '/accept-invite', '/security', '/status'],
+      routes: [
+        '/',
+        '/forgot-password',
+        '/reset-password',
+        '/accept-invite',
+        '/security',
+        '/status',
+      ],
     });
     const { page } = rec;
 
@@ -80,12 +87,16 @@ test.describe('Chapters 01-04: Foundation, Onboarding, Users & Party Master', ()
           await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
 
           await page.getByRole('button', { name: 'Set up two-step verification' }).click();
-          await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+          await expect(
+            page.getByRole('img', { name: 'QR code for your authenticator app' }),
+          ).toBeVisible();
           secret = (await page.getByLabel('Setup key').textContent())!.trim();
 
           await page.getByLabel(/^6-digit code/).fill(totpCode(secret));
           await page.getByRole('button', { name: 'Turn on' }).click();
-          const codesList = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+          const codesList = page
+            .getByRole('list', { name: 'Recovery codes' })
+            .getByRole('listitem');
           await expect(codesList).toHaveCount(10);
           recoveryCodes = (await codesList.allTextContents()).map((c) => c.trim());
           await page.getByRole('button', { name: 'I have saved my recovery codes' }).click();
@@ -196,7 +207,15 @@ test.describe('Chapters 01-04: Foundation, Onboarding, Users & Party Master', ()
       number: 2,
       title: 'Onboarding, Beginner Tour & Workspace Navigation',
       category: 'Onboarding & UX',
-      routes: ['/home', '/companies', '/companies/new', '/companies/:id', '/c/:id/overview', '/help', '/about'],
+      routes: [
+        '/home',
+        '/companies',
+        '/companies/new',
+        '/companies/:id',
+        '/c/:id/overview',
+        '/help',
+        '/about',
+      ],
     });
     const { page } = rec;
 
@@ -269,7 +288,9 @@ test.describe('Chapters 01-04: Foundation, Onboarding, Users & Party Master', ()
           await chooser.getByRole('button', { name: 'Close' }).click();
 
           await openRoute(page, `/c/${createdCompanyId}/overview`);
-          await expect(page.getByRole('region', { name: 'How daily work flows here' })).toBeVisible();
+          await expect(
+            page.getByRole('region', { name: 'How daily work flows here' }),
+          ).toBeVisible();
           await openRoute(page, '/help');
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           await openRoute(page, '/about');

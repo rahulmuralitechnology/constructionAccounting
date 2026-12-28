@@ -92,7 +92,15 @@ function synthesizeSpeechCached(text: string): { audioPath: string; durationMs: 
   });
   const durRaw = execFileSync(
     'ffprobe',
-    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', audioPath],
+    [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'default=noprint_wrappers=1:nokey=1',
+      audioPath,
+    ],
     { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] },
   ).trim();
   const durationMs = Math.max(800, Math.ceil(Number.parseFloat(durRaw || '1') * 1000));
@@ -117,10 +125,14 @@ function writeSubtitles(id: string, cues: Cue[]): { srtPath: string; vttPath: st
   const srtPath = path.join(SUBS_DIR, `${id}.srt`);
   const vttPath = path.join(SUBS_DIR, `${id}.vtt`);
 
-  const srtBlocks = cues.map((cue, idx) => `${idx + 1}\n${fmtSrt(cue.startMs)} --> ${fmtSrt(cue.endMs)}\n${cue.text}\n`);
+  const srtBlocks = cues.map(
+    (cue, idx) => `${idx + 1}\n${fmtSrt(cue.startMs)} --> ${fmtSrt(cue.endMs)}\n${cue.text}\n`,
+  );
   writeFileSync(srtPath, srtBlocks.join('\n'), 'utf8');
 
-  const vttBlocks = cues.map((cue) => `${fmtVtt(cue.startMs)} --> ${fmtVtt(cue.endMs)}\n${cue.text}\n`);
+  const vttBlocks = cues.map(
+    (cue) => `${fmtVtt(cue.startMs)} --> ${fmtVtt(cue.endMs)}\n${cue.text}\n`,
+  );
   writeFileSync(vttPath, `WEBVTT\n\n${vttBlocks.join('\n')}`, 'utf8');
 
   return { srtPath, vttPath };
@@ -286,12 +298,7 @@ export async function startChapterRecording(
     }
   }
 
-  async function step(
-    kind: StepKind,
-    title: string,
-    narration: string,
-    fn: () => Promise<void>,
-  ) {
+  async function step(kind: StepKind, title: string, narration: string, fn: () => Promise<void>) {
     const chTag = `CH ${String(options.number).padStart(2, '0')} · ${kind.toUpperCase()} · ${title}`;
     currentBadge = chTag;
     currentKind = kind;
@@ -365,7 +372,9 @@ export async function startChapterRecording(
     filterParts.push(
       `aevalsrc=0.28*sin(2*PI*130.81*t)+0.22*sin(2*PI*196.00*t)+0.22*sin(2*PI*246.94*t)+0.16*sin(2*PI*293.66*t)+0.12*sin(2*PI*329.63*t):s=44100:d=${durStr},aformat=sample_fmts=fltp:channel_layouts=stereo,lowpass=f=720,volume=0.04,afade=t=in:ss=0:d=1.0,afade=t=out:st=${fadeOutStart}:d=1.2[bgm]`,
     );
-    filterParts.push(`[voice][bgm]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[aout]`);
+    filterParts.push(
+      `[voice][bgm]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[aout]`,
+    );
 
     execFileSync(
       'ffmpeg',
@@ -425,7 +434,8 @@ export async function startChapterRecording(
       title: options.title,
       category: options.category,
       routes: options.routes,
-      durationSec: Math.round((Number.parseFloat(finalDurRaw || String(elapsedSec)) || elapsedSec) * 10) / 10,
+      durationSec:
+        Math.round((Number.parseFloat(finalDurRaw || String(elapsedSec)) || elapsedSec) * 10) / 10,
       videoFile: `videos/${options.id}.mp4`,
       vttFile: `subtitles/${options.id}.vtt`,
       srtFile: `subtitles/${options.id}.srt`,

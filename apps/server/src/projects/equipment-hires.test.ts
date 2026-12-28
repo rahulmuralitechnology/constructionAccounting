@@ -223,8 +223,7 @@ function makeFakeTx(state: FakeState): Transaction {
             state.bills.filter(
               (b) =>
                 paramSet.has(String(b.id)) ||
-                (Boolean(b.supplierInvoiceNumber) &&
-                  paramSet.has(String(b.supplierInvoiceNumber))),
+                (Boolean(b.supplierInvoiceNumber) && paramSet.has(String(b.supplierInvoiceNumber))),
             ),
           );
         }

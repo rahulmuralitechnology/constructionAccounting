@@ -19,7 +19,7 @@ const OWNER: AuthUser = {
 };
 
 describe('backup operations routes', () => {
-  it('blocks non-owners with 403 and allows owners to inspect backup status', async () => {
+  it('[SEC-006] [evidence:unit_test] blocks non-owners with 403 and allows owners to inspect backup status', async () => {
     let activeUser = NON_OWNER;
     const fakeDb = {
       select: vi.fn(() => ({
@@ -81,10 +81,12 @@ describe('backup operations routes', () => {
 
   it('blocks non-owners and validates branch names for Git restore routes', async () => {
     let activeUser = NON_OWNER;
-    const triggerRestore = vi.fn(async ({ branch, mode }: { branch: string; mode: 'db' | 'full' }) => ({
-      statusCode: 202,
-      body: { ok: true, status: 'started' as const, branch, mode },
-    }));
+    const triggerRestore = vi.fn(
+      async ({ branch, mode }: { branch: string; mode: 'db' | 'full' }) => ({
+        statusCode: 202,
+        body: { ok: true, status: 'started' as const, branch, mode },
+      }),
+    );
     const listBranches = vi.fn(async () => ({
       available: true,
       remote: 'origin',

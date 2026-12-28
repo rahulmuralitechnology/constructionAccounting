@@ -8,7 +8,7 @@ export interface SemverVersion {
 const SEMVER_REGEX = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
 export function parseSemver(raw: string): SemverVersion | null {
-  const match = SEMVER_REGEX.exec(raw.trim());
+  const match = raw.trim().match(SEMVER_REGEX);
   if (!match) return null;
   return {
     major: Number(match[1]),
@@ -135,22 +135,32 @@ export function parseGenericUpdateManifest(yamlText: string): GenericUpdateManif
     version,
     path: resolvedPath,
     sha512: resolvedSha,
-    ...(size !== undefined ? { size } : primaryFile?.size !== undefined ? { size: primaryFile.size } : {}),
+    ...(size !== undefined
+      ? { size }
+      : primaryFile?.size !== undefined
+        ? { size: primaryFile.size }
+        : {}),
     releaseDate: releaseDate || new Date().toISOString(),
     ...(releaseNotes ? { releaseNotes } : {}),
-    files: files.length > 0 ? files : [{ url: resolvedPath, sha512: resolvedSha, ...(size !== undefined ? { size } : {}) }],
+    files:
+      files.length > 0
+        ? files
+        : [{ url: resolvedPath, sha512: resolvedSha, ...(size !== undefined ? { size } : {}) }],
   };
 }
 
 export function formatGenericUpdateManifest(manifest: GenericUpdateManifest): string {
-  const lines: string[] = [
-    `version: ${manifest.version}`,
-    'files:',
-  ];
+  const lines: string[] = [`version: ${manifest.version}`, 'files:'];
   const files =
     manifest.files.length > 0
       ? manifest.files
-      : [{ url: manifest.path, sha512: manifest.sha512, ...(manifest.size !== undefined ? { size: manifest.size } : {}) }];
+      : [
+          {
+            url: manifest.path,
+            sha512: manifest.sha512,
+            ...(manifest.size !== undefined ? { size: manifest.size } : {}),
+          },
+        ];
   for (const file of files) {
     lines.push(`  - url: ${file.url}`);
     lines.push(`    sha512: ${file.sha512}`);

@@ -179,7 +179,12 @@ export function CashFlowPage() {
           title="Cash Flow"
           subtitle="How cash moved in and out across operations, investments, and financing"
           actions={
-            <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <Stack
+              direction="row"
+              spacing={1.5}
+              useFlexGap
+              sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+            >
               <ReportExportButtons
                 company={company}
                 report="cash-flow"
@@ -293,7 +298,14 @@ export function CashFlowPage() {
         <Paper variant="outlined">
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
-            sx={{ px: 2.5, pt: 2.5, pb: 1.5, justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 1 }}
+            sx={{
+              px: 2.5,
+              pt: 2.5,
+              pb: 1.5,
+              justifyContent: 'space-between',
+              alignItems: { sm: 'center' },
+              gap: 1,
+            }}
           >
             <Box>
               <Typography variant="h6" component="h2">
@@ -364,7 +376,10 @@ export function CashFlowPage() {
                   <TableCell component="th" scope="row" colSpan={2} sx={{ fontWeight: 700 }}>
                     Closing cash &amp; bank balance (as at {formatIsoDate(report.toDate)})
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, color: 'primary.main', ...numSx }}>
+                  <TableCell
+                    align="right"
+                    sx={{ fontWeight: 700, color: 'primary.main', ...numSx }}
+                  >
                     {formatCashAmount(report.closingCashAndBankPaise)}
                   </TableCell>
                 </TableRow>
@@ -450,7 +465,10 @@ export function CashFlowPage() {
                   <TableCell align="right" sx={{ fontWeight: 700, ...numSx }}>
                     {formatCashAmount(report.cashBalanceChangePaise)}
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 700, color: 'primary.main', ...numSx }}>
+                  <TableCell
+                    align="right"
+                    sx={{ fontWeight: 700, color: 'primary.main', ...numSx }}
+                  >
                     {formatCashAmount(report.closingCashAndBankPaise)}
                   </TableCell>
                 </TableRow>

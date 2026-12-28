@@ -131,17 +131,26 @@ test.describe('F5.07 — Equipment and hire costs', () => {
 
       // Validation then record a JCB hire for 10 days × ₹4,500/day at North Wing.
       await section.getByRole('button', { name: 'Save hires' }).click();
-      await expect(section).toContainText('Fix the highlighted equipment rows — nothing was saved yet.');
+      await expect(section).toContainText(
+        'Fix the highlighted equipment rows — nothing was saved yet.',
+      );
       await expect(section).toContainText('Enter equipment');
 
       await section.getByLabel('Equipment row 1').fill('JCB 3DX excavator');
       await chooseOption(page, section, 'Hire site row 1', north);
-      await chooseOption(page, section, 'Hire supplier row 1', `${supplier.code} · ${supplier.name}`);
+      await chooseOption(
+        page,
+        section,
+        'Hire supplier row 1',
+        `${supplier.code} · ${supplier.name}`,
+      );
       await chooseOption(page, section, 'Basis row 1', 'Per day');
       await section.getByLabel('Hire rate row 1').fill('4500');
       await section.getByLabel('Hire duration row 1').fill('10');
       await section.getByRole('button', { name: 'Save hires' }).click();
-      await expect(page.getByText('Recorded 1 equipment hire entry.', { exact: true })).toBeVisible();
+      await expect(
+        page.getByText('Recorded 1 equipment hire entry.', { exact: true }),
+      ).toBeVisible();
 
       const grid = section.getByRole('grid', { name: 'Equipment hires' });
       const row = grid.getByRole('row', { name: /JCB 3DX excavator/ });

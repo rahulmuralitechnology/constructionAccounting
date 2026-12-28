@@ -734,7 +734,8 @@ async function loadBilledCostsForInvoiceInTx(
       fundId: null,
       billId: null,
       projectId: m.projectId,
-      documentNumber: m.kind === 'receipt' ? '' : m.reference || `${m.materialCode} · ${m.siteCode}`,
+      documentNumber:
+        m.kind === 'receipt' ? '' : m.reference || `${m.materialCode} · ${m.siteCode}`,
       costDate: m.movementDate,
       description:
         m.kind === 'receipt'
@@ -1306,8 +1307,7 @@ async function loadPeriodBillingForInvoiceInTx(
     );
   const thisBillIndex = chronologicalBills.findIndex((b) => b.id === invoiceRow.id);
   const periodBillNo = thisBillIndex >= 0 ? thisBillIndex + 1 : undefined;
-  const billsUpToNow =
-    thisBillIndex >= 0 ? chronologicalBills.slice(0, thisBillIndex + 1) : [];
+  const billsUpToNow = thisBillIndex >= 0 ? chronologicalBills.slice(0, thisBillIndex + 1) : [];
   const cumulativeBilledPaise = billsUpToNow.length
     ? billsUpToNow.reduce((sum, b) => sum + b.totalPaise, 0)
     : invoiceRow.totalPaise;
@@ -1929,10 +1929,7 @@ export async function updateInvoiceInTx(
   let updated = (await loadInvoice(tx, current.id))!;
 
   if (current.status === 'posted' && current.voucherId) {
-    const [voucher] = await tx
-      .select()
-      .from(vouchers)
-      .where(eq(vouchers.id, current.voucherId));
+    const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, current.voucherId));
     if (voucher) {
       await validatePeriodAndYearForPosting(
         tx,
@@ -2490,14 +2487,18 @@ export function registerInvoiceRoutes(app: FastifyInstance, options: InvoiceRout
                 tx
                   .select({
                     allocatedPaise:
-                      sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(Number),
+                      sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(
+                        Number,
+                      ),
                   })
                   .from(receiptAllocations)
                   .where(eq(receiptAllocations.receiptId, row.receiptId)),
                 tx
                   .select({
                     allocatedPaise:
-                      sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(Number),
+                      sql<number>`coalesce(sum(${receiptAllocations.amountPaise}), 0)`.mapWith(
+                        Number,
+                      ),
                   })
                   .from(receiptAllocations)
                   .innerJoin(invoices, eq(invoices.id, receiptAllocations.invoiceId))

@@ -1,12 +1,5 @@
 import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import {
-  bills,
-  billLines,
-  debitNotes,
-  dimensionValues,
-  ledgers,
-  parties,
-} from '@ledgerworks/db';
+import { bills, billLines, debitNotes, dimensionValues, ledgers, parties } from '@ledgerworks/db';
 import {
   collectProjectCosts,
   partyLabel,
@@ -48,10 +41,7 @@ export async function loadProjectCategoryEntriesByProjectInTx(
     .select({ id: dimensionValues.id })
     .from(dimensionValues)
     .where(
-      and(
-        eq(dimensionValues.kind, 'site'),
-        inArray(dimensionValues.projectId, [...projectIds]),
-      ),
+      and(eq(dimensionValues.kind, 'site'), inArray(dimensionValues.projectId, [...projectIds])),
     );
   const siteIdListSql =
     siteRows.length > 0

@@ -27,7 +27,12 @@ import {
   type IsoDate,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { mapWithConcurrency, requirePermission, withCompany, type Transaction } from '../companies/context';
+import {
+  mapWithConcurrency,
+  requirePermission,
+  withCompany,
+  type Transaction,
+} from '../companies/context';
 import { listFinancialYears } from '../financial-years/years';
 import { parseCompanyIdsFilter } from '../group/account-mapping';
 
@@ -86,9 +91,7 @@ export async function loadCompanyCashFlowInTx(
       })
       .from(ledgers)
       .orderBy(asc(ledgers.name)),
-    tx
-      .select({ ledgerId: bankAccounts.ledgerId, active: bankAccounts.active })
-      .from(bankAccounts),
+    tx.select({ ledgerId: bankAccounts.ledgerId, active: bankAccounts.active }).from(bankAccounts),
     tx
       .select({ ledgerId: pettyCashFunds.ledgerId, active: pettyCashFunds.active })
       .from(pettyCashFunds),
@@ -185,10 +188,12 @@ export async function loadCompanyCashFlowInTx(
   const bankByLedger = new Map(bankRows.map((row) => [row.ledgerId, row.active]));
   const pettyByLedger = new Map(pettyRows.map((row) => [row.ledgerId, row.active]));
 
-  const warnings = [...midPeriodOpeningDates].sort().map(
-    (date) =>
-      `Opening balances dated ${date} fall inside the selected range; start the report on or after ${date} for an exact movement match.`,
-  );
+  const warnings = [...midPeriodOpeningDates]
+    .sort()
+    .map(
+      (date) =>
+        `Opening balances dated ${date} fall inside the selected range; start the report on or after ${date} for an exact movement match.`,
+    );
 
   return buildCompanyCashFlow({
     company,
@@ -386,17 +391,14 @@ export function registerCashFlowRoutes(app: FastifyInstance, options: CashFlowRo
       }
 
       // Query up to 4 companies concurrently, each in its own RLS-isolated withCompany transaction.
-      const companyCashFlows = await mapWithConcurrency(
-        targetCompanies,
-        8,
-        (company) =>
-          withCompany(db, company.id, (tx) =>
-            loadCompanyCashFlowInTx(tx, company, {
-              fromDate: range.fromDate,
-              toDate: range.toDate,
-              groupLineCodeByLedgerId: mappingsByCompany.get(company.id) ?? new Map(),
-            }),
-          ),
+      const companyCashFlows = await mapWithConcurrency(targetCompanies, 8, (company) =>
+        withCompany(db, company.id, (tx) =>
+          loadCompanyCashFlowInTx(tx, company, {
+            fromDate: range.fromDate,
+            toDate: range.toDate,
+            groupLineCodeByLedgerId: mappingsByCompany.get(company.id) ?? new Map(),
+          }),
+        ),
       );
 
       return buildConsolidatedCashFlow({

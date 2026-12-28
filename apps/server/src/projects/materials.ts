@@ -331,7 +331,13 @@ async function createPostedMaterialPaymentInTx(
     );
 
     const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
-    const voucherNumber = await postDraft(tx, draft!, params.actor, { number: '' }, { system: true });
+    const voucherNumber = await postDraft(
+      tx,
+      draft!,
+      params.actor,
+      { number: '' },
+      { system: true },
+    );
 
     if (params.pettyCashFund && entryNumber) {
       entryId = uuidv7();
@@ -690,8 +696,7 @@ export async function listBillableMaterialIssueItemsInTx(
     const item = materialIssueToBillableCostItem(movement, {
       name: r.projectName,
       clientId: r.clientId,
-      clientName:
-        r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
+      clientName: r.clientCode && r.clientName ? `${r.clientCode} · ${r.clientName}` : null,
     });
     if (item) items.push(item);
   }
@@ -1017,7 +1022,8 @@ export async function recordMaterialIssueInTx(
   );
   const fieldErrors = validateMaterialIssue(input, resolvedSite.sites, stock);
   if (input.isBillable && !project.clientId) {
-    fieldErrors.isBillable = 'Link a client to this project before marking material issues billable.';
+    fieldErrors.isBillable =
+      'Link a client to this project before marking material issues billable.';
   }
   if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
 
@@ -1237,7 +1243,11 @@ export async function updateMaterialMovementInTx(
   if (row.kind === 'receipt' && (!Number.isInteger(nextQty) || nextQty < 0)) {
     validationFailed({ quantityMilli: 'Enter a valid quantity of zero or more.' });
   }
-  if (row.kind === 'receipt' && nextSupplierId && (requestedPaidFromLedgerId || requestedPettyCashFundId)) {
+  if (
+    row.kind === 'receipt' &&
+    nextSupplierId &&
+    (requestedPaidFromLedgerId || requestedPettyCashFundId)
+  ) {
     validationFailed({
       supplierId: 'Choose either a supplier or a cash/bank account, not both.',
     });
@@ -1253,7 +1263,12 @@ export async function updateMaterialMovementInTx(
   if (row.kind === 'receipt') {
     const resolvedAmounts = resolveMaterialReceiptAmounts({
       quantityMilli: nextQty,
-      ratePaise: body.ratePaise !== undefined ? body.ratePaise : body.valuePaise !== undefined ? null : row.ratePaise,
+      ratePaise:
+        body.ratePaise !== undefined
+          ? body.ratePaise
+          : body.valuePaise !== undefined
+            ? null
+            : row.ratePaise,
       valuePaise:
         body.valuePaise !== undefined
           ? body.valuePaise
@@ -1301,11 +1316,7 @@ export async function updateMaterialMovementInTx(
     return sum - m.quantityMilli;
   }, 0);
   const rowStockDelta =
-    row.kind === 'receipt'
-      ? nextQty > 0 && !nextIsBillable
-        ? nextQty
-        : 0
-      : -nextQty;
+    row.kind === 'receipt' ? (nextQty > 0 && !nextIsBillable ? nextQty : 0) : -nextQty;
   const nextBalance = balanceWithout + rowStockDelta;
   if (nextBalance < 0) {
     throw new MaterialError(409, {
@@ -1327,10 +1338,26 @@ export async function updateMaterialMovementInTx(
     // If switching away from existing bill or clearing supplier
     if (row.billId && !wantsSupplier) {
       const [alloc, dn, netting, rel] = await Promise.all([
-        tx.select({ id: paymentAllocations.id }).from(paymentAllocations).where(eq(paymentAllocations.billId, row.billId)).limit(1),
-        tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, row.billId)).limit(1),
-        tx.select({ id: partyNettings.id }).from(partyNettings).where(eq(partyNettings.billId, row.billId)).limit(1),
-        tx.select({ id: payableRetentionReleases.id }).from(payableRetentionReleases).where(eq(payableRetentionReleases.billId, row.billId)).limit(1),
+        tx
+          .select({ id: paymentAllocations.id })
+          .from(paymentAllocations)
+          .where(eq(paymentAllocations.billId, row.billId))
+          .limit(1),
+        tx
+          .select({ id: debitNotes.id })
+          .from(debitNotes)
+          .where(eq(debitNotes.billId, row.billId))
+          .limit(1),
+        tx
+          .select({ id: partyNettings.id })
+          .from(partyNettings)
+          .where(eq(partyNettings.billId, row.billId))
+          .limit(1),
+        tx
+          .select({ id: payableRetentionReleases.id })
+          .from(payableRetentionReleases)
+          .where(eq(payableRetentionReleases.billId, row.billId))
+          .limit(1),
       ]);
       if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
         throw new MaterialError(409, {
@@ -1389,10 +1416,26 @@ export async function updateMaterialMovementInTx(
         : [];
       if (nextBillId && sup) {
         const [alloc, dn, netting, rel] = await Promise.all([
-          tx.select({ id: paymentAllocations.id }).from(paymentAllocations).where(eq(paymentAllocations.billId, nextBillId)).limit(1),
-          tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, nextBillId)).limit(1),
-          tx.select({ id: partyNettings.id }).from(partyNettings).where(eq(partyNettings.billId, nextBillId)).limit(1),
-          tx.select({ id: payableRetentionReleases.id }).from(payableRetentionReleases).where(eq(payableRetentionReleases.billId, nextBillId)).limit(1),
+          tx
+            .select({ id: paymentAllocations.id })
+            .from(paymentAllocations)
+            .where(eq(paymentAllocations.billId, nextBillId))
+            .limit(1),
+          tx
+            .select({ id: debitNotes.id })
+            .from(debitNotes)
+            .where(eq(debitNotes.billId, nextBillId))
+            .limit(1),
+          tx
+            .select({ id: partyNettings.id })
+            .from(partyNettings)
+            .where(eq(partyNettings.billId, nextBillId))
+            .limit(1),
+          tx
+            .select({ id: payableRetentionReleases.id })
+            .from(payableRetentionReleases)
+            .where(eq(payableRetentionReleases.billId, nextBillId))
+            .limit(1),
         ]);
         if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
           throw new MaterialError(409, {
@@ -1405,7 +1448,10 @@ export async function updateMaterialMovementInTx(
         if (bill && bill.voucherId) {
           try {
             await assertLinkedVoucherEditableInTx(tx, bill.voucherId, nextDate);
-            const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, bill.voucherId));
+            const [voucher] = await tx
+              .select()
+              .from(vouchers)
+              .where(eq(vouchers.id, bill.voucherId));
             if (voucher) {
               await validatePeriodAndYearForPosting(
                 tx,
@@ -1426,7 +1472,9 @@ export async function updateMaterialMovementInTx(
               ]);
               const dueDate = dueDateFor(nextDate as IsoDate, sup.paymentTermsDays ?? null);
               const useQtyRate =
-                nextQty > 0 && nextRate > 0 && receiptValuePaise(nextQty, nextRate) === nextValuePaise;
+                nextQty > 0 &&
+                nextRate > 0 &&
+                receiptValuePaise(nextQty, nextRate) === nextValuePaise;
               const lineQty = useQtyRate ? nextQty : 1000;
               const lineRate = useQtyRate ? nextRate : nextValuePaise;
               const label = materialLabel(material);
@@ -1437,7 +1485,9 @@ export async function updateMaterialMovementInTx(
               const description = `${label}${nextNotes ? ` — ${nextNotes}` : ''}${detailPart}`;
               const refText = nextRef ? ` (GRN ${nextRef})` : '';
               const narration = `Material purchase${refText}: ${material.name}${nextNotes ? ` — ${nextNotes}` : ''}${detailPart} — ${project.name}`;
-              await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+              await tx.execute(
+                sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+              );
               await tx
                 .update(bills)
                 .set({
@@ -1564,7 +1614,9 @@ export async function updateMaterialMovementInTx(
             const voucherNarration = fundObj
               ? `Petty cash (${fundObj.name}): ${desc} — ${project.name}`
               : `Material purchase: ${desc}${nextRef ? ` (${nextRef})` : ''} — ${project.name}`;
-            await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+            await tx.execute(
+              sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`,
+            );
             await tx
               .update(vouchers)
               .set({ voucherDate: nextDate, narration: voucherNarration, updatedAt: new Date() })
@@ -1703,7 +1755,8 @@ export async function deleteMaterialMovementInTx(
     );
     throw new MaterialError(409, {
       code: 'CONFLICT',
-      message: 'This material movement is already billed to a client invoice and cannot be deleted.',
+      message:
+        'This material movement is already billed to a client invoice and cannot be deleted.',
     });
   }
   if (row.kind === 'receipt' && row.quantityMilli > 0 && !row.isBillable) {

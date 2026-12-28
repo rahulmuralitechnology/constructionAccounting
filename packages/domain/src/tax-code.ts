@@ -99,9 +99,10 @@ export function sortTaxCodeRates<T extends Pick<TaxCodeRate, 'effectiveFrom'>>(
  * Resolves the effective tax rate for a document date: returns the rate entry with the latest
  * `effectiveFrom <= documentDate`, or `null` when `documentDate` precedes every configured rate.
  */
-export function resolveEffectiveTaxRate<
-  T extends Pick<TaxCodeRate, 'effectiveFrom' | 'rateBp'>,
->(rates: readonly T[], documentDate: IsoDate): T | null {
+export function resolveEffectiveTaxRate<T extends Pick<TaxCodeRate, 'effectiveFrom' | 'rateBp'>>(
+  rates: readonly T[],
+  documentDate: IsoDate,
+): T | null {
   if (!isIsoDate(documentDate) || rates.length === 0) return null;
   let match: T | null = null;
   for (const rate of rates) {
@@ -173,11 +174,7 @@ export function validateCreateTaxCode(
   if (description.length > 500) errors.description = 'Use at most 500 characters.';
 
   if (!isIsoDate(input.effectiveFrom)) errors.effectiveFrom = 'Enter the effective date.';
-  if (
-    !Number.isSafeInteger(input.rateBp) ||
-    input.rateBp < 0 ||
-    input.rateBp > MAX_TAX_RATE_BP
-  ) {
+  if (!Number.isSafeInteger(input.rateBp) || input.rateBp < 0 || input.rateBp > MAX_TAX_RATE_BP) {
     errors.rateBp = 'Enter a tax rate between 0% and 100%.';
   }
   return errors;
@@ -209,11 +206,7 @@ export function validateAddTaxCodeRate(
   } else if (existingEffectiveDates.includes(input.effectiveFrom)) {
     errors.effectiveFrom = 'A rate already exists for this effective date.';
   }
-  if (
-    !Number.isSafeInteger(input.rateBp) ||
-    input.rateBp < 0 ||
-    input.rateBp > MAX_TAX_RATE_BP
-  ) {
+  if (!Number.isSafeInteger(input.rateBp) || input.rateBp < 0 || input.rateBp > MAX_TAX_RATE_BP) {
     errors.rateBp = 'Enter a tax rate between 0% and 100%.';
   }
   return errors;

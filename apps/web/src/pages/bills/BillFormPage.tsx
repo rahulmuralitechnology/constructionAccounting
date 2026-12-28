@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+} from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Accordion from '@mui/material/Accordion';
@@ -98,10 +106,7 @@ import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 import { QuickAddContactDialog, QuickAddProjectDialog } from '../../components/QuickAddDialogs';
 import { StickyActionBar } from '../../components/StickyActionBar';
-import {
-  shouldShowSiteSelector,
-  sitesForProject,
-} from '../../components/smartClassification';
+import { shouldShowSiteSelector, sitesForProject } from '../../components/smartClassification';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 // import { resolveFormTax } from '../tax/taxCodeUtils';
 // import { TaxSignoffBanner } from '../tax/TaxSignoffBanner';
@@ -155,7 +160,8 @@ const emptyLine = (defaultProjectId = ''): LineDraft => ({
   clientId: '',
 });
 
-const UNREACHABLE = 'Could not reach the SAAMS Accountings server. Check your connection and try again.';
+const UNREACHABLE =
+  'Could not reach the SAAMS Accountings server. Check your connection and try again.';
 
 const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : Number.NaN);
 const deductionPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
@@ -262,8 +268,7 @@ export function BillFormPage() {
     inferHeaderProjectId(initialSource),
   );
   const [invoiceNumber, setInvoiceNumber] = useState(
-    draft?.supplierInvoiceNumber ??
-      (copyOfBill ? `${copyOfBill.supplierInvoiceNumber}-FIX` : ''),
+    draft?.supplierInvoiceNumber ?? (copyOfBill ? `${copyOfBill.supplierInvoiceNumber}-FIX` : ''),
   );
   const [invoiceDate, setInvoiceDate] = useState<Dayjs | null>(
     dayjs(draft?.invoiceDate ?? todayInIndia()),
@@ -334,11 +339,11 @@ export function BillFormPage() {
 
   const initialHasDeductions = Boolean(
     initialSource?.deductions &&
-      (initialSource.deductions.advanceRecoveryPaise > 0 ||
-        initialSource.deductions.retentionPaise > 0 ||
-        initialSource.deductions.recoveryPaise > 0 ||
-        initialSource.deductions.otherDeductionPaise > 0 ||
-        initialSource.deductions.otherDeductionNote),
+    (initialSource.deductions.advanceRecoveryPaise > 0 ||
+      initialSource.deductions.retentionPaise > 0 ||
+      initialSource.deductions.recoveryPaise > 0 ||
+      initialSource.deductions.otherDeductionPaise > 0 ||
+      initialSource.deductions.otherDeductionNote),
   );
 
   // const [gstExpanded, setGstExpanded] = useState(initialHasGstDetails);
@@ -410,8 +415,7 @@ export function BillFormPage() {
 
   function duplicateLastBill() {
     if (!lastBill) return;
-    const matchedSupplier =
-      supplierOptions.find((party) => party.id === lastBill.partyId) ?? null;
+    const matchedSupplier = supplierOptions.find((party) => party.id === lastBill.partyId) ?? null;
     setSupplier(matchedSupplier);
     setPlaceOfSupply(lastBill.placeOfSupply ?? companyStateCode ?? '');
     // Safe Duplicate Last clears unique/one-off fields!
@@ -664,7 +668,12 @@ export function BillFormPage() {
                   { label: 'Purchases', to: `/c/${company.id}/bills` },
                   { label: 'Purchase Bills', to: `/c/${company.id}/bills` },
                   ...(draft
-                    ? [{ label: `Bill ${draft.supplierInvoiceNumber}`, to: `/c/${company.id}/bills/${draft.id}` }]
+                    ? [
+                        {
+                          label: `Bill ${draft.supplierInvoiceNumber}`,
+                          to: `/c/${company.id}/bills/${draft.id}`,
+                        },
+                      ]
                     : []),
                   { label: draft ? 'Edit' : copyOfBill ? 'Corrected copy' : 'New Purchase Bill' },
                 ]}
@@ -697,8 +706,8 @@ export function BillFormPage() {
 
           {copyOfBill && (
             <Alert severity="info">
-              Corrected copy of Bill {copyOfBill.supplierInvoiceNumber}. The previous confirmed entry
-              was reversed in the audit trail — fix what changed below and save.
+              Corrected copy of Bill {copyOfBill.supplierInvoiceNumber}. The previous confirmed
+              entry was reversed in the audit trail — fix what changed below and save.
             </Alert>
           )}
 
@@ -745,8 +754,20 @@ export function BillFormPage() {
                 title="Who & when"
                 subtitle="Pick the supplier, bill number, and date."
               />
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 }, alignItems: { sm: 'flex-start' } }}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { md: 'flex-start' } }}
+              >
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{
+                    flexGrow: 1,
+                    minWidth: { xs: 0, sm: 280 },
+                    alignItems: { sm: 'flex-start' },
+                  }}
+                >
                   <Autocomplete
                     options={supplierOptions}
                     value={supplier}
@@ -772,7 +793,11 @@ export function BillFormPage() {
                       startIcon={<AddIcon />}
                       disabled={saving || isOfflineReadOnly}
                       onClick={() => setQuickAddContactOpen(true)}
-                      sx={{ mt: { sm: 1 }, whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
+                      sx={{
+                        mt: { sm: 1 },
+                        whiteSpace: 'nowrap',
+                        alignSelf: { xs: 'flex-start', sm: 'auto' },
+                      }}
                     >
                       Quick add contact
                     </Button>
@@ -786,12 +811,19 @@ export function BillFormPage() {
                   value={invoiceNumber}
                   onChange={(event) => setInvoiceNumber(event.target.value)}
                   error={Boolean(errors.supplierInvoiceNumber)}
-                  helperText={errors.supplierInvoiceNumber ?? 'Exact invoice/bill reference on the vendor bill.'}
+                  helperText={
+                    errors.supplierInvoiceNumber ??
+                    'Exact invoice/bill reference on the vendor bill.'
+                  }
                   sx={{ minWidth: { xs: 0, sm: 220 } }}
                 />
               </Stack>
 
-              <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'flex-start' } }}>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { md: 'flex-start' } }}
+              >
                 <DatePicker
                   label="Invoice date"
                   value={invoiceDate}
@@ -810,7 +842,15 @@ export function BillFormPage() {
                     },
                   }}
                 />
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 260 }, alignItems: { sm: 'flex-start' } }}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1}
+                  sx={{
+                    flexGrow: 1,
+                    minWidth: { xs: 0, sm: 260 },
+                    alignItems: { sm: 'flex-start' },
+                  }}
+                >
                   <TextField
                     select
                     label="Project"
@@ -836,7 +876,11 @@ export function BillFormPage() {
                       startIcon={<AddIcon />}
                       disabled={saving || isOfflineReadOnly}
                       onClick={() => setQuickAddProjectOpen(true)}
-                      sx={{ mt: { sm: 1 }, whiteSpace: 'nowrap', alignSelf: { xs: 'flex-start', sm: 'auto' } }}
+                      sx={{
+                        mt: { sm: 1 },
+                        whiteSpace: 'nowrap',
+                        alignSelf: { xs: 'flex-start', sm: 'auto' },
+                      }}
                     >
                       Quick add project
                     </Button>
@@ -863,7 +907,13 @@ export function BillFormPage() {
           <Paper variant="outlined" onPaste={handleLinesPaste}>
             <Stack
               direction={{ xs: 'column', sm: 'row' }}
-              sx={{ px: 2, pt: 1.5, pb: 0.5, justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+              sx={{
+                px: 2,
+                pt: 1.5,
+                pb: 0.5,
+                justifyContent: 'space-between',
+                alignItems: { sm: 'center' },
+              }}
             >
               <Typography variant="caption" color="text.secondary">
                 Tip: Paste rows directly from Excel / Google Sheets (Description, Qty, Rate).
@@ -874,214 +924,231 @@ export function BillFormPage() {
                 <TableHead>
                   <TableRow>
                     <TableCell sx={{ minWidth: 240 }}>Item</TableCell>
-                    <TableCell align="right" sx={{ minWidth: 100 }}>Quantity</TableCell>
-                    <TableCell align="right" sx={{ minWidth: 116 }}>Rate (₹)</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>
+                      Quantity
+                    </TableCell>
+                    <TableCell align="right" sx={{ minWidth: 116 }}>
+                      Rate (₹)
+                    </TableCell>
                     {/* Tax code & GST columns hidden — tax features disabled */}
-                    <TableCell align="right" sx={{ minWidth: 100 }}>Amount</TableCell>
+                    <TableCell align="right" sx={{ minWidth: 100 }}>
+                      Amount
+                    </TableCell>
                     <TableCell aria-label="Actions" sx={{ width: 48 }} />
                   </TableRow>
                 </TableHead>
-              <TableBody>
-                {lines.map((line, index) => {
-                  const n = index + 1;
-                  const error = (field: string) => errors[`lines.${index}.${field}`];
-                  const lineProject = projectOptions.find((p) => p.id === line.projectId) ?? null;
-                  const showSiteField = shouldShowSiteSelector(line.projectId, sites, line.siteId);
-                  const availableSites = line.projectId ? sitesForProject(line.projectId, sites) : [];
+                <TableBody>
+                  {lines.map((line, index) => {
+                    const n = index + 1;
+                    const error = (field: string) => errors[`lines.${index}.${field}`];
+                    const lineProject = projectOptions.find((p) => p.id === line.projectId) ?? null;
+                    const showSiteField = shouldShowSiteSelector(
+                      line.projectId,
+                      sites,
+                      line.siteId,
+                    );
+                    const availableSites = line.projectId
+                      ? sitesForProject(line.projectId, sites)
+                      : [];
 
-                  return (
-                    <Fragment key={line.key}>
-                      <TableRow sx={{ '& > td': { borderBottom: 0 } }}>
-                        <TableCell sx={{ verticalAlign: 'top' }}>
-                          <TextField
-                            size="small"
-                            fullWidth
-                            label={`Description for line ${n}`}
-                            placeholder="e.g. 50 bags OPC 53 cement"
-                            value={line.description}
-                            onChange={(event) =>
-                              update(line.key, { description: event.target.value })
-                            }
-                            error={Boolean(error('description'))}
-                            helperText={error('description')}
-                          />
-                        </TableCell>
-                        <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                          <TextField
-                            size="small"
-                            label={`Quantity for line ${n}`}
-                            value={line.quantity}
-                            onChange={(event) => update(line.key, { quantity: event.target.value })}
-                            error={Boolean(error('quantity'))}
-                            helperText={error('quantity')}
-                            slotProps={{
-                              htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                            }}
-                            sx={{ width: 105 }}
-                          />
-                        </TableCell>
-                        <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                          <TextField
-                            size="small"
-                            label={`Rate for line ${n}`}
-                            value={line.rate}
-                            onChange={(event) => update(line.key, { rate: event.target.value })}
-                            error={Boolean(error('rate'))}
-                            helperText={error('rate')}
-                            slotProps={{
-                              htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
-                            }}
-                            sx={{ width: 125 }}
-                          />
-                        </TableCell>
-                        {/* Tax code & GST cells hidden — tax features disabled */}
-                        <TableCell
-                          align="right"
-                          aria-label={`Amount for line ${n}`}
-                          sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
-                        >
-                          {formatPaise(lineAmount(counted[index]!))}
-                        </TableCell>
-                        <TableCell align="right" sx={{ verticalAlign: 'top' }}>
-                          <IconButton
-                            aria-label={`Remove line ${n}`}
-                            disabled={lines.length <= 1}
-                            onClick={() =>
-                              setLines((current) => current.filter((l) => l.key !== line.key))
-                            }
-                          >
-                            <DeleteIcon fontSize="small" />
-                          </IconButton>
-                        </TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell colSpan={5} sx={{ pt: 0 }}>
-                          <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                    return (
+                      <Fragment key={line.key}>
+                        <TableRow sx={{ '& > td': { borderBottom: 0 } }}>
+                          <TableCell sx={{ verticalAlign: 'top' }}>
                             <TextField
-                              select
                               size="small"
-                              label={`Project for line ${n}`}
-                              value={line.projectId}
-                              onChange={(event) => {
-                                const nextProjectId = event.target.value;
-                                const nextProject = projectOptions.find(
-                                  (p) => p.id === nextProjectId,
-                                );
-                                const currentSite = sites.find((s) => s.id === line.siteId);
-                                const clearSite =
-                                  Boolean(nextProjectId) &&
-                                  Boolean(currentSite?.projectId) &&
-                                  currentSite?.projectId !== nextProjectId;
-                                update(line.key, {
-                                  projectId: nextProjectId,
-                                  ...(clearSite ? { siteId: '' } : {}),
-                                  clientId:
-                                    line.billableStatus !== 'non_billable'
-                                      ? (nextProject?.clientId ?? '')
-                                      : '',
-                                });
+                              fullWidth
+                              label={`Description for line ${n}`}
+                              placeholder="e.g. 50 bags OPC 53 cement"
+                              value={line.description}
+                              onChange={(event) =>
+                                update(line.key, { description: event.target.value })
+                              }
+                              error={Boolean(error('description'))}
+                              helperText={error('description')}
+                            />
+                          </TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top' }}>
+                            <TextField
+                              size="small"
+                              label={`Quantity for line ${n}`}
+                              value={line.quantity}
+                              onChange={(event) =>
+                                update(line.key, { quantity: event.target.value })
+                              }
+                              error={Boolean(error('quantity'))}
+                              helperText={error('quantity')}
+                              slotProps={{
+                                htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
                               }}
-                              error={Boolean(error('projectId'))}
-                              helperText={error('projectId')}
-                              sx={{ minWidth: 200 }}
+                              sx={{ width: 105 }}
+                            />
+                          </TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top' }}>
+                            <TextField
+                              size="small"
+                              label={`Rate for line ${n}`}
+                              value={line.rate}
+                              onChange={(event) => update(line.key, { rate: event.target.value })}
+                              error={Boolean(error('rate'))}
+                              helperText={error('rate')}
+                              slotProps={{
+                                htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
+                              }}
+                              sx={{ width: 125 }}
+                            />
+                          </TableCell>
+                          {/* Tax code & GST cells hidden — tax features disabled */}
+                          <TableCell
+                            align="right"
+                            aria-label={`Amount for line ${n}`}
+                            sx={{ whiteSpace: 'nowrap', verticalAlign: 'top', pt: 2 }}
+                          >
+                            {formatPaise(lineAmount(counted[index]!))}
+                          </TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top' }}>
+                            <IconButton
+                              aria-label={`Remove line ${n}`}
+                              disabled={lines.length <= 1}
+                              onClick={() =>
+                                setLines((current) => current.filter((l) => l.key !== line.key))
+                              }
                             >
-                              <MenuItem value="">
-                                <em>None</em>
-                              </MenuItem>
-                              {projectOptions.map((project) => (
-                                <MenuItem key={project.id} value={project.id}>
-                                  {projectOptionLabel(project)}
-                                </MenuItem>
-                              ))}
-                            </TextField>
-                            {showSiteField && (
+                              <DeleteIcon fontSize="small" />
+                            </IconButton>
+                          </TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell colSpan={5} sx={{ pt: 0 }}>
+                            <Stack
+                              direction="row"
+                              spacing={1.5}
+                              useFlexGap
+                              sx={{ flexWrap: 'wrap', alignItems: 'flex-start' }}
+                            >
                               <TextField
                                 select
                                 size="small"
-                                label={`Site for line ${n}`}
-                                value={line.siteId}
-                                onChange={(event) =>
-                                  update(line.key, { siteId: event.target.value })
-                                }
-                                error={Boolean(error('siteId'))}
-                                helperText={error('siteId')}
-                                sx={{ minWidth: 180 }}
+                                label={`Project for line ${n}`}
+                                value={line.projectId}
+                                onChange={(event) => {
+                                  const nextProjectId = event.target.value;
+                                  const nextProject = projectOptions.find(
+                                    (p) => p.id === nextProjectId,
+                                  );
+                                  const currentSite = sites.find((s) => s.id === line.siteId);
+                                  const clearSite =
+                                    Boolean(nextProjectId) &&
+                                    Boolean(currentSite?.projectId) &&
+                                    currentSite?.projectId !== nextProjectId;
+                                  update(line.key, {
+                                    projectId: nextProjectId,
+                                    ...(clearSite ? { siteId: '' } : {}),
+                                    clientId:
+                                      line.billableStatus !== 'non_billable'
+                                        ? (nextProject?.clientId ?? '')
+                                        : '',
+                                  });
+                                }}
+                                error={Boolean(error('projectId'))}
+                                helperText={error('projectId')}
+                                sx={{ minWidth: 200 }}
                               >
                                 <MenuItem value="">
                                   <em>None</em>
                                 </MenuItem>
-                                {availableSites.map((site) => (
-                                  <MenuItem key={site.id} value={site.id}>
-                                    {site.code} · {site.name}
+                                {projectOptions.map((project) => (
+                                  <MenuItem key={project.id} value={project.id}>
+                                    {projectOptionLabel(project)}
                                   </MenuItem>
                                 ))}
                               </TextField>
-                            )}
-                            <TextField
-                              select
-                              size="small"
-                              label={`Cost category for line ${n}`}
-                              value={line.costCategory}
-                              onChange={(event) =>
-                                update(line.key, {
-                                  costCategory: event.target.value as ProjectCostCategory | '',
-                                  ledger: null,
-                                })
-                              }
-                              error={Boolean(error('costCategory'))}
-                              helperText={error('costCategory')}
-                              sx={{ minWidth: 185 }}
-                            >
-                              <MenuItem value="">
-                                <em>Auto</em>
-                              </MenuItem>
-                              {PROJECT_COST_CATEGORIES.map((option) => (
-                                <MenuItem key={option.value} value={option.value}>
-                                  {option.label}
+                              {showSiteField && (
+                                <TextField
+                                  select
+                                  size="small"
+                                  label={`Site for line ${n}`}
+                                  value={line.siteId}
+                                  onChange={(event) =>
+                                    update(line.key, { siteId: event.target.value })
+                                  }
+                                  error={Boolean(error('siteId'))}
+                                  helperText={error('siteId')}
+                                  sx={{ minWidth: 180 }}
+                                >
+                                  <MenuItem value="">
+                                    <em>None</em>
+                                  </MenuItem>
+                                  {availableSites.map((site) => (
+                                    <MenuItem key={site.id} value={site.id}>
+                                      {site.code} · {site.name}
+                                    </MenuItem>
+                                  ))}
+                                </TextField>
+                              )}
+                              <TextField
+                                select
+                                size="small"
+                                label={`Cost category for line ${n}`}
+                                value={line.costCategory}
+                                onChange={(event) =>
+                                  update(line.key, {
+                                    costCategory: event.target.value as ProjectCostCategory | '',
+                                    ledger: null,
+                                  })
+                                }
+                                error={Boolean(error('costCategory'))}
+                                helperText={error('costCategory')}
+                                sx={{ minWidth: 185 }}
+                              >
+                                <MenuItem value="">
+                                  <em>Auto</em>
                                 </MenuItem>
-                              ))}
-                            </TextField>
-                            <TextField
-                              select
-                              size="small"
-                              label={`Billable status for line ${n}`}
-                              value={line.billableStatus}
-                              onChange={(event) => {
-                                const nextStatus = event.target.value as BillableStatus;
-                                update(line.key, {
-                                  billableStatus: nextStatus,
-                                  clientId:
-                                    nextStatus === 'non_billable'
-                                      ? ''
-                                      : lineProject?.clientId || line.clientId || '',
-                                });
-                              }}
-                              error={Boolean(error('billableStatus'))}
-                              helperText={error('billableStatus')}
-                              sx={{ minWidth: 175 }}
-                            >
-                              {BILLABLE_STATUS_OPTIONS.map((option) => (
-                                <MenuItem key={option.value} value={option.value}>
-                                  {option.label}
-                                </MenuItem>
-                              ))}
-                            </TextField>
-                          </Stack>
-                        </TableCell>
-                      </TableRow>
-                    </Fragment>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                                {PROJECT_COST_CATEGORIES.map((option) => (
+                                  <MenuItem key={option.value} value={option.value}>
+                                    {option.label}
+                                  </MenuItem>
+                                ))}
+                              </TextField>
+                              <TextField
+                                select
+                                size="small"
+                                label={`Billable status for line ${n}`}
+                                value={line.billableStatus}
+                                onChange={(event) => {
+                                  const nextStatus = event.target.value as BillableStatus;
+                                  update(line.key, {
+                                    billableStatus: nextStatus,
+                                    clientId:
+                                      nextStatus === 'non_billable'
+                                        ? ''
+                                        : lineProject?.clientId || line.clientId || '',
+                                  });
+                                }}
+                                error={Boolean(error('billableStatus'))}
+                                helperText={error('billableStatus')}
+                                sx={{ minWidth: 175 }}
+                              >
+                                {BILLABLE_STATUS_OPTIONS.map((option) => (
+                                  <MenuItem key={option.value} value={option.value}>
+                                    {option.label}
+                                  </MenuItem>
+                                ))}
+                              </TextField>
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
             </TableContainer>
             <Box sx={{ p: 2 }}>
               <Button
                 startIcon={<AddIcon />}
                 disabled={saving || isOfflineReadOnly}
-                onClick={() =>
-                  setLines((current) => [...current, emptyLine(headerProjectId)])
-                }
+                onClick={() => setLines((current) => [...current, emptyLine(headerProjectId)])}
               >
                 Add line
               </Button>
@@ -1199,7 +1266,9 @@ export function BillFormPage() {
                       onChange={(event) => {
                         const nextLedgerId = event.target.value;
                         setPaidFromLedgerId(nextLedgerId);
-                        const selected = activeBankAccounts.find((a) => a.ledgerId === nextLedgerId);
+                        const selected = activeBankAccounts.find(
+                          (a) => a.ledgerId === nextLedgerId,
+                        );
                         const suggested = defaultModeForAccount(selected);
                         if (suggested === 'cash') {
                           setPaymentMode('cash');

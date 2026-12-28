@@ -174,11 +174,7 @@ export function QuickEntryGrid<TRow extends QuickEntryRowBase>({
                 data-row-index={rowIndex}
                 variant="outlined"
                 sx={{
-                  borderColor: hasErr
-                    ? 'error.main'
-                    : needsReview
-                      ? 'warning.main'
-                      : 'divider',
+                  borderColor: hasErr ? 'error.main' : needsReview ? 'warning.main' : 'divider',
                   bgcolor: hasErr
                     ? alpha(theme.palette.error.main, 0.04)
                     : needsReview
@@ -194,9 +190,7 @@ export function QuickEntryGrid<TRow extends QuickEntryRowBase>({
                     >
                       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                         <Typography variant="subtitle2">Row {rowIndex + 1}</Typography>
-                        {needsReview && (
-                          <Chip size="small" color="warning" label="Needs review" />
-                        )}
+                        {needsReview && <Chip size="small" color="warning" label="Needs review" />}
                       </Stack>
                       {onRemoveRow && (
                         <IconButton
@@ -300,9 +294,7 @@ export function QuickEntryGrid<TRow extends QuickEntryRowBase>({
                         <Typography variant="caption" color="text.secondary">
                           {rowIndex + 1}
                         </Typography>
-                        {needsReview && (
-                          <Chip size="small" color="warning" label="Needs review" />
-                        )}
+                        {needsReview && <Chip size="small" color="warning" label="Needs review" />}
                       </Stack>
                     </TableCell>
                     {columns.map((column) => (

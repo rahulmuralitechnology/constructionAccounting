@@ -231,7 +231,12 @@ test.describe('F4.13 Expense and advance reports', () => {
     expect(gradeRes.status(), await gradeRes.text()).toBe(201);
     const grade = (await gradeRes.json()) as EmployeeGrade;
 
-    const createEmployee = async (coId: string, code: string, name: string, gradeId: string | null) => {
+    const createEmployee = async (
+      coId: string,
+      code: string,
+      name: string,
+      gradeId: string | null,
+    ) => {
       const res = await accountantApi.post(`/api/c/${coId}/parties`, {
         data: {
           ...EMPTY_PARTY,
@@ -285,9 +290,12 @@ test.describe('F4.13 Expense and advance reports', () => {
       projectId: proj1.id,
       siteId: site1.id,
     });
-    const exp1PostRes = await accountantApi.post(`/api/c/${companyA.id}/expenses/${exp1Draft.id}/post`, {
-      data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
-    });
+    const exp1PostRes = await accountantApi.post(
+      `/api/c/${companyA.id}/expenses/${exp1Draft.id}/post`,
+      {
+        data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
+      },
+    );
     expect(exp1PostRes.ok(), await exp1PostRes.text()).toBe(true);
     exp1 = (await exp1PostRes.json()) as OfficeExpense;
 
@@ -316,9 +324,12 @@ test.describe('F4.13 Expense and advance reports', () => {
       projectId: proj1.id,
       siteId: site2.id,
     });
-    const exp3PostRes = await accountantApi.post(`/api/c/${companyA.id}/expenses/${exp3Draft.id}/post`, {
-      data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
-    });
+    const exp3PostRes = await accountantApi.post(
+      `/api/c/${companyA.id}/expenses/${exp3Draft.id}/post`,
+      {
+        data: { paidFromLedgerId: bankLedger.id, taxLedgerId: null },
+      },
+    );
     expect(exp3PostRes.ok(), await exp3PostRes.text()).toBe(true);
     exp3 = (await exp3PostRes.json()) as OfficeExpense;
 
@@ -705,15 +716,15 @@ test.describe('F4.13 Expense and advance reports', () => {
     );
 
     const officeGrid = appPage.getByRole('grid', { name: 'Office expenses report' });
-    await expect(officeGrid.getByRole('row', { name: new RegExp(exp1.expenseNumber) })).toContainText(
-      rupees(10_000),
-    );
-    await expect(officeGrid.getByRole('row', { name: new RegExp(exp2.expenseNumber) })).toContainText(
-      rupees(2_500),
-    );
-    await expect(officeGrid.getByRole('row', { name: new RegExp(exp3.expenseNumber) })).toContainText(
-      rupees(4_000),
-    );
+    await expect(
+      officeGrid.getByRole('row', { name: new RegExp(exp1.expenseNumber) }),
+    ).toContainText(rupees(10_000));
+    await expect(
+      officeGrid.getByRole('row', { name: new RegExp(exp2.expenseNumber) }),
+    ).toContainText(rupees(2_500));
+    await expect(
+      officeGrid.getByRole('row', { name: new RegExp(exp3.expenseNumber) }),
+    ).toContainText(rupees(4_000));
 
     await appPage.getByRole('tab', { name: 'TA/DA claims' }).click();
     const claimsGrid = appPage.getByRole('grid', { name: 'TA/DA claims report' });
@@ -764,14 +775,18 @@ test.describe('F4.13 Expense and advance reports', () => {
     await appPage.getByRole('tab', { name: 'Office expenses' }).click();
     await choose(appPage, 'Employee', `${emp1.code} · ${emp1.name}`);
     await expectSummaryTotals(appPage, [2_500, 8_200, 5_000, 0, 3_200, 0, 1_200]);
-    await expect(officeGrid.getByRole('row', { name: new RegExp(exp2.expenseNumber) })).toBeVisible();
+    await expect(
+      officeGrid.getByRole('row', { name: new RegExp(exp2.expenseNumber) }),
+    ).toBeVisible();
     await expect(officeGrid.getByRole('row', { name: new RegExp(exp1.expenseNumber) })).toHaveCount(
       0,
     );
 
     await choose(appPage, 'Employee', `${emp2.code} · ${emp2.name}`);
     await expectSummaryTotals(appPage, [4_000, 6_000, 8_000, 8_000, 0, 4_500, 750]);
-    await expect(officeGrid.getByRole('row', { name: new RegExp(exp3.expenseNumber) })).toBeVisible();
+    await expect(
+      officeGrid.getByRole('row', { name: new RegExp(exp3.expenseNumber) }),
+    ).toBeVisible();
     await expect(officeGrid.getByRole('row', { name: new RegExp(exp2.expenseNumber) })).toHaveCount(
       0,
     );
@@ -857,9 +872,9 @@ test.describe('F4.13 Expense and advance reports', () => {
         .getByRole('grid', { name: 'Office expenses report' })
         .getByRole('row', { name: /BEST Power Mumbai/ }),
     ).toContainText(rupees(6_600));
-    await expect(
-      appPage.getByRole('grid', { name: 'Office expenses report' }),
-    ).not.toContainText('MSEDCL Grid Supply');
+    await expect(appPage.getByRole('grid', { name: 'Office expenses report' })).not.toContainText(
+      'MSEDCL Grid Supply',
+    );
 
     // Switch back to Company A and verify drill-down navigation on row click.
     await appPage.getByRole('combobox', { name: 'Current company' }).click();

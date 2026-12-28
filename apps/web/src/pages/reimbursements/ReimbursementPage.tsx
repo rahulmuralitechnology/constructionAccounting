@@ -1,5 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Link as RouterLink, useLoaderData, useLocation, useNavigate, useRevalidator } from 'react-router';
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useLocation,
+  useNavigate,
+  useRevalidator,
+} from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -45,10 +51,7 @@ import {
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
 import { ApiError, deleteReimbursement, listLedgers, updateReimbursement } from '../../api';
-import {
-  DocumentFlowStepper,
-  type LinkedDocLink,
-} from '../../components/DocumentFlowStepper';
+import { DocumentFlowStepper, type LinkedDocLink } from '../../components/DocumentFlowStepper';
 import { PageBreadcrumbs } from '../../components/PageBreadcrumbs';
 import { PageHelpLine } from '../../components/PageHelpLine';
 
@@ -193,7 +196,12 @@ export function ReimbursementPage() {
           <Typography variant="overline" color="secondary" component="p">
             {company.legalName}
           </Typography>
-          <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+          >
             <Typography variant="h4" component="h1">
               Reimbursement {reimbursement.reimbursementNumber}
             </Typography>
@@ -337,7 +345,12 @@ export function ReimbursementPage() {
         onClose={() => setNotice(null)}
         message={notice}
       />
-      <Dialog open={editing} onClose={() => !savingEdit && setEditing(false)} fullWidth maxWidth="sm">
+      <Dialog
+        open={editing}
+        onClose={() => !savingEdit && setEditing(false)}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>Edit employee reimbursement</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
@@ -407,13 +420,13 @@ export function ReimbursementPage() {
         </DialogActions>
       </Dialog>
 
-      <Dialog
-        open={confirmDeleteOpen}
-        onClose={() => !deleting && setConfirmDeleteOpen(false)}
-      >
+      <Dialog open={confirmDeleteOpen} onClose={() => !deleting && setConfirmDeleteOpen(false)}>
         <DialogTitle>Delete employee reimbursement?</DialogTitle>
         <DialogContent>
-          <DialogContentText>This permanently removes this reimbursement, re-opens any settled claims back to posted status, and deletes its linked accounting voucher.</DialogContentText>
+          <DialogContentText>
+            This permanently removes this reimbursement, re-opens any settled claims back to posted
+            status, and deletes its linked accounting voucher.
+          </DialogContentText>
         </DialogContent>
         <DialogActions>
           <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>

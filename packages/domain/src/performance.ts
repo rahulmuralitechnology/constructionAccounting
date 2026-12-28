@@ -169,7 +169,10 @@ export function planScaleDistribution(
   const basePerOther = Math.floor(remainingTransactions / otherCount);
   const extraTxCount = remainingTransactions % otherCount;
 
-  const primaryClaims = Math.min(totalClaims, Math.round((primaryTransactions / totalTransactions) * totalClaims));
+  const primaryClaims = Math.min(
+    totalClaims,
+    Math.round((primaryTransactions / totalTransactions) * totalClaims),
+  );
   const remainingClaims = totalClaims - primaryClaims;
   const baseClaimsPerOther = Math.floor(remainingClaims / otherCount);
   const extraClaimsCount = remainingClaims % otherCount;
@@ -177,8 +180,7 @@ export function planScaleDistribution(
   const slices: CompanyTransactionSlice[] = [];
   for (let i = 1; i <= companyCount; i++) {
     const suffix = String(i).padStart(2, '0');
-    const txCount =
-      i === 1 ? primaryTransactions : basePerOther + (i - 2 < extraTxCount ? 1 : 0);
+    const txCount = i === 1 ? primaryTransactions : basePerOther + (i - 2 < extraTxCount ? 1 : 0);
     const claims =
       i === 1 ? primaryClaims : baseClaimsPerOther + (i - 2 < extraClaimsCount ? 1 : 0);
     const split = splitProportions(txCount, [0.5, 0.25, 0.15, 0.1]);
@@ -275,7 +277,10 @@ function roundMs(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function summarizeGroup(endpoint: string, samples: readonly LatencySample[]): EndpointLatencySummary {
+function summarizeGroup(
+  endpoint: string,
+  samples: readonly LatencySample[],
+): EndpointLatencySummary {
   if (samples.length === 0) {
     return {
       endpoint,

@@ -19,7 +19,11 @@ async function chooseFrom(page: Page, label: string, text: string) {
   await page.getByRole('option', { name: new RegExp(text) }).click();
 }
 
-async function selectOption(scope: Page | Locator, label: string | RegExp, option: string | RegExp) {
+async function selectOption(
+  scope: Page | Locator,
+  label: string | RegExp,
+  option: string | RegExp,
+) {
   const matcher = typeof label === 'string' ? new RegExp(`^${label}`) : label;
   await scope.getByRole('combobox', { name: matcher }).click();
   await pageOf(scope)
@@ -37,7 +41,10 @@ async function fillDate(scope: Page | Locator, label: RegExp, iso: string) {
 const rupees = (amount: number) => formatPaise(amount * 100);
 
 test.describe('F6.08 TDS configuration and summaries', () => {
-  test.skip(({ target }) => target !== 'web', 'TDS configuration and summaries run in the web app.');
+  test.skip(
+    ({ target }) => target !== 'web',
+    'TDS configuration and summaries run in the web app.',
+  );
   test.describe.configure({ mode: 'serial' });
 
   let ownerApi: APIRequestContext;
@@ -165,24 +172,29 @@ test.describe('F6.08 TDS configuration and summaries', () => {
       .getByRole('grid', { name: 'Contacts' })
       .getByRole('row', { name: new RegExp(`^${alphaContractor.code}`) })
       .click();
-    await expect(appPage.getByRole('heading', { level: 1, name: alphaContractor.name })).toBeVisible();
+    await expect(
+      appPage.getByRole('heading', { level: 1, name: alphaContractor.name }),
+    ).toBeVisible();
     await selectOption(appPage, 'Default TDS section', /^194C/);
     await appPage.getByRole('button', { name: 'Save changes' }).click();
     await expect(appPage.getByText('Party details saved.')).toBeVisible();
 
     // Assign 194C on Beta Earthmovers via API as well.
-    const updateBeta = await accountantApi.put(`/api/c/${company.id}/parties/${betaContractor.id}`, {
-      data: {
-        ...EMPTY_PARTY,
-        code: betaContractor.code,
-        name: betaContractor.name,
-        type: betaContractor.type,
-        stateCode: betaContractor.stateCode,
-        pan: betaContractor.pan,
-        paymentTermsDays: betaContractor.paymentTermsDays,
-        defaultTdsSection: '194C',
+    const updateBeta = await accountantApi.put(
+      `/api/c/${company.id}/parties/${betaContractor.id}`,
+      {
+        data: {
+          ...EMPTY_PARTY,
+          code: betaContractor.code,
+          name: betaContractor.name,
+          type: betaContractor.type,
+          stateCode: betaContractor.stateCode,
+          pan: betaContractor.pan,
+          paymentTermsDays: betaContractor.paymentTermsDays,
+          defaultTdsSection: '194C',
+        },
       },
-    });
+    );
     expect(updateBeta.status(), await updateBeta.text()).toBe(200);
   });
 
@@ -297,7 +309,9 @@ test.describe('F6.08 TDS configuration and summaries', () => {
     await appPage.getByLabel('Rate for line 1').fill('40000');
 
     await expect(thresholdAlert).toContainText('TDS threshold crossed');
-    await expect(thresholdAlert).toContainText(`Single bill ${rupees(40_000)} exceeds ${rupees(30_000)}`);
+    await expect(thresholdAlert).toContainText(
+      `Single bill ${rupees(40_000)} exceeds ${rupees(30_000)}`,
+    );
     await expect(appPage.getByLabel(/^TDS rate/)).toHaveValue('2');
     await expect(totals.getByLabel('Bill total')).toHaveText(rupees(47_200));
     await expect(totals.getByLabel('TDS deducted')).toHaveText(rupees(800));

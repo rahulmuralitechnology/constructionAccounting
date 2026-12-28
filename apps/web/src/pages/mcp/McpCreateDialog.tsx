@@ -18,10 +18,7 @@ import Select from '@mui/material/Select';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import type {
-  CompanySummary,
-  CreatedMcpTokenResponse,
-} from '@ledgerworks/domain';
+import type { CompanySummary, CreatedMcpTokenResponse } from '@ledgerworks/domain';
 import { ApiError, createMcpToken } from '../../api';
 
 export interface McpCreateDialogProps {
@@ -34,12 +31,7 @@ export interface McpCreateDialogProps {
 type ScopeMode = 'all' | 'selected';
 type ExpiryOption = 'never' | '30' | '90' | '365';
 
-export function McpCreateDialog({
-  open,
-  companies,
-  onClose,
-  onCreated,
-}: McpCreateDialogProps) {
+export function McpCreateDialog({ open, companies, onClose, onCreated }: McpCreateDialogProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [scopeMode, setScopeMode] = useState<ScopeMode>('all');
@@ -84,7 +76,9 @@ export function McpCreateDialog({
         setError(caught.message);
         setFieldErrors(caught.fieldErrors ?? {});
       } else {
-        setError('Could not reach the SAAMS Accountings server. Check your connection and try again.');
+        setError(
+          'Could not reach the SAAMS Accountings server. Check your connection and try again.',
+        );
       }
     } finally {
       setBusy(false);
@@ -142,14 +136,10 @@ export function McpCreateDialog({
                 value={scopeMode}
                 onChange={(event) => setScopeMode(event.target.value as ScopeMode)}
               >
-                <MenuItem value="all">
-                  All my accessible companies ({companies.length})
-                </MenuItem>
+                <MenuItem value="all">All my accessible companies ({companies.length})</MenuItem>
                 <MenuItem value="selected">Selected companies only</MenuItem>
               </Select>
-              {fieldErrors.companyIds && (
-                <FormHelperText>{fieldErrors.companyIds}</FormHelperText>
-              )}
+              {fieldErrors.companyIds && <FormHelperText>{fieldErrors.companyIds}</FormHelperText>}
             </FormControl>
 
             {scopeMode === 'selected' && (

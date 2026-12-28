@@ -7,7 +7,7 @@ import {
 } from './period-close';
 
 describe('period close', () => {
-  it('summarises the pending checklist items', () => {
+  it('[FR-002] [evidence:unit_test] summarises the pending checklist items', () => {
     const checks: CloseCheck[] = [
       {
         key: 'drafts',

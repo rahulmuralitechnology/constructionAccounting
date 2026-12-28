@@ -81,12 +81,7 @@ export function partyLedgerTotals(ledger: PartyLedger): PartyLedgerTotals {
 
 export const PARTY_LEDGER_UNASSIGNED_PROJECT = '__unassigned__' as const;
 
-export const PARTY_LEDGER_SORTS = [
-  'date_asc',
-  'date_desc',
-  'project_asc',
-  'project_desc',
-] as const;
+export const PARTY_LEDGER_SORTS = ['date_asc', 'date_desc', 'project_asc', 'project_desc'] as const;
 
 export type PartyLedgerSort = (typeof PARTY_LEDGER_SORTS)[number];
 

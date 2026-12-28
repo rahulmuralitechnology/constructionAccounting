@@ -33,7 +33,7 @@ describe('Desktop auto-updater generic provider (F8.05)', () => {
     };
   }
 
-  it('detects newer version, verifies SHA-512 installer payload, relaunches, and persists new version', async () => {
+  it('[FR-012] [evidence:unit_test] detects newer version, verifies SHA-512 installer payload, relaunches, and persists new version', async () => {
     const profileDir = mkdtempSync(path.join(os.tmpdir(), 'lw-updater-'));
     dirs.push(profileDir);
 

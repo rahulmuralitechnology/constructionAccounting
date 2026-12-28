@@ -1,0 +1,302 @@
+{
+  "schema": "baseline/1",
+  "status": "approved",
+  "approved_by": "owner (autonomous mode)",
+  "approved_date": "2026-12-28",
+  "mode": "B",
+  "recommended_profile": "production-saas",
+  "ratings": [
+    {
+      "area": "Requirements and traceability",
+      "rating": "Not implemented",
+      "evidence": "No docs/requirements.yml or docs/requirements.md; 0 LedgerWorks test files contain requirement IDs or [evidence:...] tags (discover.py post-connect count of 18 came from vendored engineering-framework/)"
+    },
+    {
+      "area": "Software architecture",
+      "rating": "Partial",
+      "evidence": "pnpm monorepo (apps/*, packages/*), Fastify + Drizzle + PostgreSQL RLS; missing OpenAPI spec and ADRs"
+    },
+    {
+      "area": "Code quality",
+      "rating": "Partial",
+      "evidence": "pnpm typecheck PASS (7/7); pnpm lint FAIL (38 errors, 49 warnings); pnpm format:check FAIL (477 files); engineering-framework/ not ignored in eslint.config.js or .prettierignore"
+    },
+    {
+      "area": "Database quality",
+      "rating": "Partial",
+      "evidence": "98 SQL migrations (0000-0097) with RLS app.company_id; no committed rehearsal/rollback record"
+    },
+    {
+      "area": "API quality",
+      "rating": "Partial",
+      "evidence": "Zod validation and structured ApiErrorBody; no OpenAPI spec; 4 tax route registrations commented out in apps/server/src/app.ts"
+    },
+    {
+      "area": "Security and supply chain",
+      "rating": "Partial",
+      "evidence": "Strong core auth/MFA/RLS/MCP internal-auth nonce; gaps: unverified JWT signature in inspectCloudflareAccessJwt, missing CSP, no SAST/SCA/secret-scan/SBOM, no SECURITY.md"
+    },
+    {
+      "area": "Functional and unit testing",
+      "rating": "Compliant",
+      "evidence": "pnpm test PASS: 7/7 packages, 109 test files, 707 tests passed, 0 failed (2026-12-28)"
+    },
+    {
+      "area": "Integration and E2E testing",
+      "rating": "Unable to verify",
+      "evidence": "Playwright specs exist under e2e/, not re-executed in this read-only baseline audit"
+    },
+    {
+      "area": "Coverage",
+      "rating": "Unable to verify",
+      "evidence": "Vitest is not yet configured to emit reports/lcov.info or reports/junit.xml"
+    },
+    {
+      "area": "CI gates",
+      "rating": "Partial",
+      "evidence": ".github/workflows/ci.yml targets main instead of production; framework-update.yml and merge-authority.yml added in PR #3"
+    },
+    {
+      "area": "Containers",
+      "rating": "Unable to verify",
+      "evidence": "3 Dockerfiles and 1 compose file present; image scanning and non-root user not verified"
+    },
+    {
+      "area": "Documentation",
+      "rating": "Compliant",
+      "evidence": "README.md, ROADMAP.md, and 29+ docs files present; missing CHANGELOG.md, LICENSE, SECURITY.md, ADRs"
+    },
+    {
+      "area": "AI/LLM",
+      "rating": "Partial",
+      "evidence": "Read-only MCP server in apps/server/src/mcp/ (no LLM SDK); no evaluation suite or threat model"
+    },
+    {
+      "area": "Framework adoption",
+      "rating": "Compliant",
+      "evidence": "Connected to v2.10.1 (2bd3b607730c) in PR #3; framework_check.py OK"
+    }
+  ],
+  "findings": [
+    {
+      "id": "LW-SEC-001",
+      "area": "Security",
+      "condition": "inspectCloudflareAccessJwt base64url-decodes the JWT payload and checks exp/aud/iss without verifying the cryptographic signature against Cloudflare Access JWKS (CWE-347).",
+      "expected": "Verify RS256/ES256 signature against Cloudflare Access JWKS before trusting JWT claims.",
+      "risk": "high",
+      "priority": "P1",
+      "recommendation": "Verify Cf-Access-Jwt-Assertion signature against https://<team>.cloudflareaccess.com/cdn-cgi/access/certs with cached JWKS and add unit/security tests rejecting forged signatures.",
+      "effort": "M",
+      "evidence": "packages/domain/src/remote-access.ts:209-255; apps/server/src/operations/remote-access.ts:68"
+    },
+    {
+      "id": "LW-CI-001",
+      "area": "CI/CD",
+      "condition": ".github/workflows/ci.yml triggers push runs on branches: [main], while the default branch is production.",
+      "expected": "CI runs on pushes and pull requests targeting production.",
+      "risk": "high",
+      "priority": "P1",
+      "recommendation": "Update ci.yml branches trigger from [main] to [production] and add workflow_dispatch so automatic framework updates can trigger CI.",
+      "effort": "S",
+      "evidence": ".github/workflows/ci.yml:5"
+    },
+    {
+      "id": "LW-QUAL-001",
+      "area": "Code quality",
+      "condition": "pnpm lint fails with 87 problems (38 errors, 49 warnings) and pnpm format:check fails on 477 files.",
+      "expected": "pnpm lint and pnpm format:check pass with zero errors.",
+      "risk": "medium",
+      "priority": "P1",
+      "recommendation": "Fix all 38 ESLint errors (prefer-const, no-useless-escape, no-useless-assignment, unused vars, no-regex-spaces, empty blocks) and run Prettier across formatted scope (excluding engineering-framework/).",
+      "effort": "M",
+      "evidence": "Baseline winps run 2026-12-28 (apps/server/src/netting/routes.ts:1309, demo/scripts/*, deploy/scripts/*, deploy/windows/*, e2e/offline/offline-login.spec.ts:14)"
+    },
+    {
+      "id": "LW-CI-002",
+      "area": "CI/CD",
+      "condition": "eslint.config.js and .prettierignore do not exclude the vendored engineering-framework/ subtree.",
+      "expected": "Linters and formatters never modify or fail on vendored engineering-framework/ files.",
+      "risk": "medium",
+      "priority": "P1",
+      "recommendation": "Add engineering-framework/** to eslint.config.js ignores and engineering-framework/ to .prettierignore (plus .agents/ or other vendored paths only if documented).",
+      "effort": "S",
+      "evidence": "eslint.config.js:8-15; .prettierignore:1-7"
+    },
+    {
+      "id": "LW-CI-003",
+      "area": "CI/CD",
+      "condition": "Framework scripts/gates/node.sh assumes npm ci and package-lock.json, whereas LedgerWorks is a pnpm@9.15.0 + Turborepo monorepo with pnpm-lock.yaml.",
+      "expected": "CI executes the full framework gate sequence (framework-version, secret-scan, format, lint, typecheck, Semgrep SAST, Vitest tests with JUnit+LCOV, pnpm audit, CycloneDX SBOM, traceability.py --strict, verification_gate.py, evidence bundle).",
+      "risk": "medium",
+      "priority": "P1",
+      "recommendation": "Add a pnpm-native CI workflow (or wrapper invoking the exact framework scripts: framework_check.py, evidence_manifest.py, Semgrep pinned rules, traceability.py --strict, verification_gate.py, evidence_bundle.py) alongside reusable-secret-scan.yml.",
+      "effort": "M",
+      "evidence": "engineering-framework/scripts/gates/node.sh:1-50; pnpm-lock.yaml; package.json:5"
+    },
+    {
+      "id": "LW-SEC-002",
+      "area": "Security and supply chain",
+      "condition": "No automated secret scan (Gitleaks), SAST (Semgrep), SCA (pnpm audit), or CycloneDX SBOM runs in CI.",
+      "expected": "Every PR runs Gitleaks, pinned Semgrep JS/TS security rules, pnpm audit, and generates a CycloneDX SBOM.",
+      "risk": "high",
+      "priority": "P2",
+      "recommendation": "Enable reusable-secret-scan.yml (Stage 1) and add Semgrep, pnpm audit, and CycloneDX SBOM steps in Stage 3 CI.",
+      "effort": "M",
+      "evidence": ".github/workflows/ci.yml:1-32"
+    },
+    {
+      "id": "BL-REQ-001",
+      "area": "Requirements and traceability",
+      "condition": "No docs/requirements.yml; 0 LedgerWorks test files contain requirement IDs or [evidence:...] tags.",
+      "expected": "docs/requirements.yml (schema_version 1, profile production-saas) listing requirements, risks, and verification contracts, linked to tagged tests.",
+      "risk": "medium",
+      "priority": "P2",
+      "recommendation": "Create docs/requirements.yml from existing features, routes, ROADMAP.md, and tests; tag existing tests with requirement IDs and [evidence:TYPE].",
+      "effort": "L",
+      "evidence": "no docs/requirements.yml or docs/requirements.md"
+    },
+    {
+      "id": "LW-TEST-001",
+      "area": "Testing",
+      "condition": "Vitest runs across 7 workspace packages without emitting reports/junit.xml or reports/lcov.info.",
+      "expected": "Test runs emit machine-readable JUnit XML and LCOV coverage reports for traceability.py.",
+      "risk": "medium",
+      "priority": "P2",
+      "recommendation": "Configure Vitest JUnit and V8 LCOV coverage reporters across workspace packages (merge or aggregate into reports/junit.xml and reports/lcov.info).",
+      "effort": "S",
+      "evidence": "package.json; apps/*/package.json; packages/*/package.json"
+    },
+    {
+      "id": "LW-SEC-003",
+      "area": "Security",
+      "condition": "Neither Fastify (apps/server/src/app.ts) nor Caddy (deploy/Caddyfile) emits a Content-Security-Policy header.",
+      "expected": "CSP header restricts script/object/frame/base-uri sources to reduce XSS impact.",
+      "risk": "medium",
+      "priority": "P2",
+      "recommendation": "Add a baseline Content-Security-Policy header in deploy/Caddyfile (and/or Fastify API responses) compatible with Vite/MUI.",
+      "effort": "S",
+      "evidence": "apps/server/src/app.ts:112-119; deploy/Caddyfile:8-17"
+    },
+    {
+      "id": "BL-DATA-001",
+      "area": "Data",
+      "condition": "98 SQL migrations exist without a committed migration rehearsal and rollback record.",
+      "expected": "Rehearsal record with timing, data integrity checks, and rollback steps (framework Section 9.2).",
+      "risk": "medium",
+      "priority": "P2",
+      "recommendation": "Record rehearsal verification for migrations and enforce Backup:/Rollback: lines on schema PRs via merge-authority.",
+      "effort": "M",
+      "evidence": "packages/db/migrations (0000-0097)"
+    },
+    {
+      "id": "LW-ARCH-001",
+      "area": "Architecture",
+      "condition": "Four tax route modules (registerTaxCodeRoutes, registerTdsRoutes, registerTaxSignoffRoutes, registerTaxReportRoutes) are commented out in apps/server/src/app.ts.",
+      "expected": "Feature flag or ADR documents why tax routes are disabled, preventing confusion with GST/TDS claims in README/docs.",
+      "risk": "low",
+      "priority": "P2",
+      "recommendation": "Record an ADR in docs/decisions.md explaining the disabled state (or re-enable behind an explicit config flag if intended) and align README/requirements accordingly.",
+      "effort": "S",
+      "evidence": "apps/server/src/app.ts:42,48-50,173-175,187"
+    },
+    {
+      "id": "BL-API-001",
+      "area": "Architecture",
+      "condition": "HTTP API has no OpenAPI specification.",
+      "expected": "OpenAPI contract checked in CI.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Generate/author OpenAPI specification from Fastify routes and validate in CI.",
+      "effort": "M",
+      "evidence": "apps/server/src/app.ts"
+    },
+    {
+      "id": "BL-SEC-001",
+      "area": "Supply chain",
+      "condition": "No automated dependency update configuration.",
+      "expected": "Dependabot or Renovate configured.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Add .github/dependabot.yml for npm/pnpm and github-actions ecosystems.",
+      "effort": "S",
+      "evidence": "no .github/dependabot.yml or renovate.json"
+    },
+    {
+      "id": "BL-SEC-002",
+      "area": "Security",
+      "condition": "No SECURITY.md vulnerability reporting policy.",
+      "expected": "SECURITY.md with reporting route and response target.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Add SECURITY.md.",
+      "effort": "S",
+      "evidence": "SECURITY.md missing"
+    },
+    {
+      "id": "BL-LIC-001",
+      "area": "Governance",
+      "condition": "No LICENSE file.",
+      "expected": "Explicit licence or proprietary notice.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Add LICENSE (proprietary notice or owner-chosen OSS license).",
+      "effort": "S",
+      "evidence": "no LICENSE"
+    },
+    {
+      "id": "LW-DOC-001",
+      "area": "Documentation",
+      "condition": "No CHANGELOG.md in Keep-a-Changelog format (`## [X.Y.Z]`) required by scripts/release.py.",
+      "expected": "CHANGELOG.md synced with docs/release-notes-and-changelog.md and release tags.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Add CHANGELOG.md matching release.py heading format and keep docs/release-notes-and-changelog.md linked/synced.",
+      "effort": "S",
+      "evidence": "no CHANGELOG.md; docs/release-notes-and-changelog.md present"
+    },
+    {
+      "id": "LW-SEC-004",
+      "area": "Security",
+      "condition": "/health emits x-ledgerworks-slot header revealing active deployment slot (blue/green).",
+      "expected": "Internal slot header omitted or restricted to loopback/authenticated admin checks.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Strip or restrict x-ledgerworks-slot header to internal supervisor probes if not required publicly.",
+      "effort": "S",
+      "evidence": "apps/server/src/app.ts:150"
+    },
+    {
+      "id": "LW-SEC-005",
+      "area": "Security",
+      "condition": "/mcp sets access-control-allow-origin: *.",
+      "expected": "Documented rationale (stateless Bearer-token endpoint, no cookies) or explicit allowlist.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Document Bearer-only CORS rationale in threat model; consider optional origin allowlist.",
+      "effort": "S",
+      "evidence": "apps/server/src/mcp/routes.ts:50-58"
+    },
+    {
+      "id": "LW-DOC-002",
+      "area": "Architecture",
+      "condition": "No ADRs committed under docs/.",
+      "expected": "Key architectural decisions recorded in docs/decisions.md or docs/03-architecture/adr/.",
+      "risk": "low",
+      "priority": "P3",
+      "recommendation": "Maintain docs/decisions.md for all ongoing architecture and governance decisions.",
+      "effort": "S",
+      "evidence": "discover.py: ADRs: 0"
+    },
+    {
+      "id": "BL-REPO-001",
+      "area": "Maintainability",
+      "condition": "One binary asset over 1 MB is tracked in Git.",
+      "expected": "Large binaries stored in releases or Git LFS.",
+      "risk": "low",
+      "priority": "P4",
+      "recommendation": "Consider moving LedgerWorks-Installation-and-Deployment-Guide.pdf to releases or LFS.",
+      "effort": "S",
+      "evidence": "docs/deployment-guide/LedgerWorks-Installation-and-Deployment-Guide.pdf"
+    }
+  ]
+}

@@ -70,19 +70,25 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
       await guide.explainAndClick(page.getByRole('button', { name: 'Security settings' }), {
         label: 'Security settings',
         why: 'Opens password management, authenticator MFA, and recovery backup codes.',
-        narration: 'Click Security settings from your Home screen to set up authenticator protection.',
+        narration:
+          'Click Security settings from your Home screen to set up authenticator protection.',
       });
 
       await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
 
-      await guide.explainAndClick(page.getByRole('button', { name: 'Set up two-step verification' }), {
-        label: 'Set up two-step verification',
-        why: 'Generates a unique 32-character QR secret for Google Authenticator or Authy.',
-        narration:
-          'Click Set up two-step verification. Scan the QR code with your phone authenticator app, or copy the setup key.',
-      });
+      await guide.explainAndClick(
+        page.getByRole('button', { name: 'Set up two-step verification' }),
+        {
+          label: 'Set up two-step verification',
+          why: 'Generates a unique 32-character QR secret for Google Authenticator or Authy.',
+          narration:
+            'Click Set up two-step verification. Scan the QR code with your phone authenticator app, or copy the setup key.',
+        },
+      );
 
-      await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+      await expect(
+        page.getByRole('img', { name: 'QR code for your authenticator app' }),
+      ).toBeVisible();
       const secret = (await page.getByLabel('Setup key').textContent())!.trim();
 
       await guide.explainAndFill(page.getByLabel(/^6-digit code/), generateTotp(secret), {
@@ -105,12 +111,15 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
           'Save all ten recovery codes in a safe folder. Each code works once if your phone is ever unavailable.',
       });
 
-      await guide.explainAndClick(page.getByRole('button', { name: 'I have saved my recovery codes' }), {
-        label: 'I have saved my recovery codes',
-        why: 'Completes MFA activation and returns your Security status badge to On.',
-        narration:
-          'Once stored safely, click I have saved my recovery codes. Two-step verification is now active.',
-      });
+      await guide.explainAndClick(
+        page.getByRole('button', { name: 'I have saved my recovery codes' }),
+        {
+          label: 'I have saved my recovery codes',
+          why: 'Completes MFA activation and returns your Security status badge to On.',
+          narration:
+            'Once stored safely, click I have saved my recovery codes. Two-step verification is now active.',
+        },
+      );
 
       await expect(page.getByText('On', { exact: true })).toBeVisible();
     } finally {
@@ -233,18 +242,23 @@ test.describe('User Guides 01-04: Getting Started, Company Setup, Team & Contact
           'Click Create company. SAAMS Accountings creates your starter Indian construction Chart of Accounts automatically.',
       });
 
-      await expect(page.getByRole('button', { name: 'Open company overview' }).first()).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Open company overview' }).first(),
+      ).toBeVisible();
 
       await guide.section(
         'Step 3 · Overview, Simple Sidebar & Help',
         'Let us open Company Overview and see how beginners simplify the sidebar menu.',
       );
 
-      await guide.explainAndClick(page.getByRole('button', { name: 'Open company overview' }).first(), {
-        label: 'Open company overview',
-        why: 'Opens the main daily command centre showing cash, receivables, payables, and quick links.',
-        narration: 'Click Open company overview to enter the company workspace.',
-      });
+      await guide.explainAndClick(
+        page.getByRole('button', { name: 'Open company overview' }).first(),
+        {
+          label: 'Open company overview',
+          why: 'Opens the main daily command centre showing cash, receivables, payables, and quick links.',
+          narration: 'Click Open company overview to enter the company workspace.',
+        },
+      );
 
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 

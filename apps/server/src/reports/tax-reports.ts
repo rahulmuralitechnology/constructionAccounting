@@ -531,10 +531,7 @@ export function registerTaxReportRoutes(app: FastifyInstance, options: ReportRou
 
       const xlsxBytes = Buffer.from(taxReportToXlsx(outcome.report));
       return reply
-        .header(
-          'content-type',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        )
+        .header('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
         .header('content-disposition', `attachment; filename="${filename}"`)
         .header('cache-control', 'no-store')
         .send(xlsxBytes);

@@ -6,10 +6,7 @@ import { invoiceOutstanding, type InvoiceStatus } from './invoice';
 import { formatPaise } from './money';
 import { daysBetween } from './payables';
 import { can, isProjectScoped } from './permissions';
-import {
-  isPettyCashFundInProjectScope,
-  type PettyCashFundSummary,
-} from './petty-cash';
+import { isPettyCashFundInProjectScope, type PettyCashFundSummary } from './petty-cash';
 import { type ProjectCategoryBudgets, type ProjectStatus } from './project';
 import { type ProjectCostEntry } from './project-cost';
 import { type CompanyRole } from './users';
@@ -512,9 +509,7 @@ export function evaluatePeriodBillUnlockAlerts(input: {
 }
 
 const SEVERITY_RANK: Record<AlertSeverity, number> = { error: 0, warning: 1, info: 2 };
-const ALERT_TYPE_RANK = new Map<AlertType, number>(
-  ALERT_TYPES.map((type, index) => [type, index]),
-);
+const ALERT_TYPE_RANK = new Map<AlertType, number>(ALERT_TYPES.map((type, index) => [type, index]));
 
 function compareAlerts(a: AlertItem, b: AlertItem): number {
   return (

@@ -20,7 +20,7 @@ const reachable =
 const tempDir = () => mkdtempSync(path.join(os.tmpdir(), 'lw-server-'));
 
 describe('detectServer', () => {
-  it('prefers the office network when it answers', async () => {
+  it('[FR-012] [evidence:unit_test] prefers the office network when it answers', async () => {
     expect(
       await detectServer({ lan: LAN, tailscale: TAILSCALE }, reachable(LAN, TAILSCALE)),
     ).toEqual({ state: 'connected', url: LAN, network: 'lan' });
@@ -137,7 +137,11 @@ describe('live LAN -> Tailscale failover', () => {
       }),
     });
 
-    const results = await Promise.all([manager.reconnect(), manager.reconnect(), manager.reconnect()]);
+    const results = await Promise.all([
+      manager.reconnect(),
+      manager.reconnect(),
+      manager.reconnect(),
+    ]);
     expect(results.every((r) => r.state === 'connected' && r.network === 'tailscale')).toBe(true);
     // One probe for LAN (false) + one probe for Tailscale (true) across all three callers.
     expect(probeCalls).toBe(2);

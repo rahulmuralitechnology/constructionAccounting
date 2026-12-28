@@ -195,10 +195,7 @@ describe('party ledger project filtering and sorting', () => {
       'Alpha Tower',
       'Zenith Plaza',
     ]);
-    expect(partyLedgerProjectNames(sampleLedger.entries)).toEqual([
-      'Alpha Tower',
-      'Zenith Plaza',
-    ]);
+    expect(partyLedgerProjectNames(sampleLedger.entries)).toEqual(['Alpha Tower', 'Zenith Plaza']);
     expect(partyLedgerHasUnassignedProject(sampleLedger.entries)).toBe(true);
     expect(partyLedgerHasUnassignedProject(sampleLedger.entries.slice(0, 2))).toBe(false);
     expect(partyLedgerProjectFilterLabel(null)).toBeNull();

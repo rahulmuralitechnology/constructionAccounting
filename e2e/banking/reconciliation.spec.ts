@@ -227,7 +227,10 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     ).toBeVisible();
     await appPage.getByRole('button', { name: 'Reconcile statement' }).click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Bank reconciliation · HDFC Current Account' }),
+      appPage.getByRole('heading', {
+        level: 1,
+        name: 'Bank reconciliation · HDFC Current Account',
+      }),
     ).toBeVisible();
 
     // Import HDFC CSV statement (Ex 17): ₹24,000 withdrawal + ₹590 unmatched bank charges, closing ₹75,410
@@ -299,7 +302,10 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
     ).toBeVisible();
     await appPage.goBack();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Bank reconciliation · HDFC Current Account' }),
+      appPage.getByRole('heading', {
+        level: 1,
+        name: 'Bank reconciliation · HDFC Current Account',
+      }),
     ).toBeVisible();
 
     // Switch back to Unmatched tab -> ₹590 line still visible -> create adjustment entry
@@ -358,7 +364,10 @@ test.describe('F6.04 Bank statement import and reconciliation', () => {
       .getByRole('button', { name: 'Reconcile statement' })
       .click();
     await expect(
-      appPage.getByRole('heading', { level: 1, name: 'Bank reconciliation · ICICI Project Account' }),
+      appPage.getByRole('heading', {
+        level: 1,
+        name: 'Bank reconciliation · ICICI Project Account',
+      }),
     ).toBeVisible();
 
     // Build an .xlsx file in memory with Excel Date cell & ICICI headers

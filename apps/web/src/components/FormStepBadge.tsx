@@ -36,7 +36,12 @@ export function FormStepBadge({ step, title, subtitle, optional }: FormStepBadge
         {step}
       </Box>
       <Box>
-        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+        >
           <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, lineHeight: 1.25 }}>
             {title}
           </Typography>

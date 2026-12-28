@@ -81,7 +81,10 @@ const exportQuery = z.object({
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
 
-function decodeUploadBytes(body: z.infer<typeof uploadBody>, reply: FastifyReply): Uint8Array | null {
+function decodeUploadBytes(
+  body: z.infer<typeof uploadBody>,
+  reply: FastifyReply,
+): Uint8Array | null {
   const rawBase64 = body.contentBase64 ?? body.fileBase64;
   if (rawBase64 !== undefined) {
     const cleaned = rawBase64.replace(/\s+/g, '');
@@ -168,14 +171,12 @@ async function loadMigrationContextInTx(
           active: taxCodes.active,
         })
         .from(taxCodes),
-      tx
-        .select({ section: tdsSections.section, active: tdsSections.active })
-        .from(tdsSections),
+      tx.select({ section: tdsSections.section, active: tdsSections.active }).from(tdsSections),
       companyPeople(tx, companyId),
     ]);
 
   const activeYear = financialYearId
-    ? years.find((y) => y.id === financialYearId) ?? null
+    ? (years.find((y) => y.id === financialYearId) ?? null)
     : (currentPeriod(years, todayInIndia())?.year ?? years[0] ?? null);
 
   return {
@@ -231,7 +232,10 @@ function toBatchSummary(
   };
 }
 
-export function registerDataMigrationRoutes(app: FastifyInstance, options: DataMigrationRouteOptions) {
+export function registerDataMigrationRoutes(
+  app: FastifyInstance,
+  options: DataMigrationRouteOptions,
+) {
   const { db, companyAccess } = options;
 
   app.get(
@@ -306,7 +310,11 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
 
       const companyId = request.company!.id;
       return withCompany(db, companyId, async (tx) => {
-        const context = await loadMigrationContextInTx(tx, companyId, parsedBody.data.financialYearId);
+        const context = await loadMigrationContextInTx(
+          tx,
+          companyId,
+          parsedBody.data.financialYearId,
+        );
         context.canCreateProjects = can(request.company!.role, 'projects', 'create');
         return parseAndValidateDataMigration({
           format: parsedBody.data.format,
@@ -346,7 +354,11 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
 
       try {
         const outcome = await withCompany(db, companyId, async (tx) => {
-          const context = await loadMigrationContextInTx(tx, companyId, parsedBody.data.financialYearId);
+          const context = await loadMigrationContextInTx(
+            tx,
+            companyId,
+            parsedBody.data.financialYearId,
+          );
           const preview = parseAndValidateDataMigration({
             format: parsedBody.data.format,
             fileName: parsedBody.data.fileName,
@@ -358,14 +370,20 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
             return { ok: false as const, preview };
           }
 
-          if (preview.projects.some((p) => !p.existingProjectId) && !can(role, 'projects', 'create')) {
+          if (
+            preview.projects.some((p) => !p.existingProjectId) &&
+            !can(role, 'projects', 'create')
+          ) {
             throw new PostingError(403, 'FORBIDDEN', forbiddenMessage(role!, 'projects', 'create'));
           }
 
           // 1. Insert new Ledgers
           const newLedgerSpecs = preview.ledgers.filter((l) => !l.existingLedgerId);
           const ledgerByNormName = new Map<string, string>(
-            context.existingLedgers.map((l) => [l.name.trim().replace(/\s+/g, ' ').toLowerCase(), l.id]),
+            context.existingLedgers.map((l) => [
+              l.name.trim().replace(/\s+/g, ' ').toLowerCase(),
+              l.id,
+            ]),
           );
           if (newLedgerSpecs.length > 0) {
             const payload: BulkImportNormalizedLedger[] = newLedgerSpecs.map((l) => ({
@@ -409,7 +427,8 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
               code: pr.code,
               name: pr.name,
               status: pr.status,
-              clientId: pr.clientId ?? (pr.clientCode ? (partyByCode.get(pr.clientCode) ?? null) : null),
+              clientId:
+                pr.clientId ?? (pr.clientCode ? (partyByCode.get(pr.clientCode) ?? null) : null),
               location: pr.location,
               managerUserId: pr.managerUserId,
               contractValuePaise: pr.contractValuePaise,
@@ -434,17 +453,22 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
                 `Opening balances can only be imported into the company's open first financial year (${openYr?.label ?? 'none'}).`,
               );
             }
-            const obRows: BulkImportNormalizedOpeningBalance[] = preview.openingBalances.map((ob) => ({
-              ledgerId:
-                ob.ledgerId ??
-                ledgerByNormName.get(ob.ledgerName.trim().replace(/\s+/g, ' ').toLowerCase())!,
-              ledgerName: ob.ledgerName,
-              projectId:
-                ob.projectId ?? (ob.projectCode ? (projectByCode.get(ob.projectCode.toUpperCase()) ?? null) : null),
-              projectCode: ob.projectCode,
-              debitPaise: ob.debitPaise,
-              creditPaise: ob.creditPaise,
-            }));
+            const obRows: BulkImportNormalizedOpeningBalance[] = preview.openingBalances.map(
+              (ob) => ({
+                ledgerId:
+                  ob.ledgerId ??
+                  ledgerByNormName.get(ob.ledgerName.trim().replace(/\s+/g, ' ').toLowerCase())!,
+                ledgerName: ob.ledgerName,
+                projectId:
+                  ob.projectId ??
+                  (ob.projectCode
+                    ? (projectByCode.get(ob.projectCode.toUpperCase()) ?? null)
+                    : null),
+                projectCode: ob.projectCode,
+                debitPaise: ob.debitPaise,
+                creditPaise: ob.creditPaise,
+              }),
+            );
             await commitOpeningBalancesInTx(tx, companyId, actor, obRows);
           }
 
@@ -467,7 +491,9 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
                 ledgerByNormName.get(line.ledgerName.trim().replace(/\s+/g, ' ').toLowerCase())!;
               const projectId =
                 line.projectId ??
-                (line.projectCode ? (projectByCode.get(line.projectCode.toUpperCase()) ?? undefined) : undefined);
+                (line.projectCode
+                  ? (projectByCode.get(line.projectCode.toUpperCase()) ?? undefined)
+                  : undefined);
               const partyId =
                 line.partyId ??
                 (line.partyCode ? (partyByCode.get(line.partyCode.toUpperCase()) ?? null) : null);
@@ -487,7 +513,11 @@ export function registerDataMigrationRoutes(app: FastifyInstance, options: DataM
           // 6. Reconcile post-commit Trial Balance against source totals
           const tb = await loadTrialBalanceInTx(tx, { yearId: context.financialYear.id });
           if (!tb) {
-            throw new PostingError(409, 'YEAR_CLOSED', 'Unable to load Trial Balance for reconciliation.');
+            throw new PostingError(
+              409,
+              'YEAR_CLOSED',
+              'Unable to load Trial Balance for reconciliation.',
+            );
           }
           const batchId = uuidv7();
           const committedAt = new Date();

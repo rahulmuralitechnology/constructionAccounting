@@ -147,11 +147,7 @@ export function resolveMaterialReceiptAmounts(
   input: Pick<MaterialReceiptInput, 'quantityMilli' | 'ratePaise' | 'valuePaise'>,
 ): { quantityMilli: number; ratePaise: number; valuePaise: number } {
   const hasQty = input.quantityMilli !== undefined && input.quantityMilli !== null;
-  const quantityMilli = hasQty
-    ? input.quantityMilli === 0
-      ? 0
-      : Number(input.quantityMilli)
-    : 0;
+  const quantityMilli = hasQty ? (input.quantityMilli === 0 ? 0 : Number(input.quantityMilli)) : 0;
   if (input.valuePaise !== undefined && input.valuePaise !== null) {
     const valuePaise = Number(input.valuePaise);
     const ratePaise =

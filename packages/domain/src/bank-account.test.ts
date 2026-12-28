@@ -283,9 +283,7 @@ describe('bank-account domain', () => {
       expect(history.totalWithdrawalsPaise).toBe(1_800_000);
       expect(history.closingBalancePaise).toBe(15_000_000);
       expect(history.transactions.map((row) => row.runningBalancePaise)).toEqual([
-        14_500_000,
-        12_700_000,
-        15_000_000,
+        14_500_000, 12_700_000, 15_000_000,
       ]);
       expect(history.transactions.map((row) => row.id)).toEqual(['v-1-1', 'v-2-2', 'v-3-1']);
     });

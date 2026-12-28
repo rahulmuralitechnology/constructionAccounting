@@ -501,8 +501,7 @@ function ProjectFormContent({
                       }}
                       error={Boolean(errors.billingMarkupRateBp)}
                       helperText={
-                        errors.billingMarkupRateBp ??
-                        'Applied on recoverable costs (e.g. 10).'
+                        errors.billingMarkupRateBp ?? 'Applied on recoverable costs (e.g. 10).'
                       }
                     />
                   </Grid>
@@ -519,10 +518,7 @@ function ProjectFormContent({
                         htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } },
                       }}
                       error={Boolean(errors.billingMarkupFixedPaise)}
-                      helperText={
-                        errors.billingMarkupFixedPaise ??
-                        'Added to recoverable costs.'
-                      }
+                      helperText={errors.billingMarkupFixedPaise ?? 'Added to recoverable costs.'}
                     />
                   </Grid>
                 )}

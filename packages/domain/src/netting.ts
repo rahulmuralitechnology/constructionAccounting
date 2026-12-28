@@ -174,7 +174,7 @@ export const formatNettingNumber = (sequence: number) => `NET-${String(sequence)
 export function nextNettingNumber(existing: string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^NET-(\d+)$/.exec(number);
+    const match = number.match(/^NET-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatNettingNumber(highest + 1);

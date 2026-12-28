@@ -103,7 +103,8 @@ export function AboutPage() {
             </Stack>
             <PageHelpLine />
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-              Application version, Windows NSIS installer channel, and on-premise auto-update status.
+              Application version, Windows NSIS installer channel, and on-premise auto-update
+              status.
             </Typography>
           </Box>
           <BrandLogo variant="compact" />
@@ -130,7 +131,8 @@ export function AboutPage() {
                 </Stack>
                 {about && (
                   <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    Channel: NSIS signed installer (generic provider) · {about.platform} ({about.arch})
+                    Channel: NSIS signed installer (generic provider) · {about.platform} (
+                    {about.arch})
                   </Typography>
                 )}
               </CardContent>
@@ -143,7 +145,11 @@ export function AboutPage() {
                 <Typography variant="overline" color="text.secondary">
                   Update server feed
                 </Typography>
-                <Typography variant="body1" fontWeight={500} sx={{ mt: 0.5, wordBreak: 'break-all' }}>
+                <Typography
+                  variant="body1"
+                  fontWeight={500}
+                  sx={{ mt: 0.5, wordBreak: 'break-all' }}
+                >
                   {about?.updateFeedUrl ?? 'Served from connected on-prem host (/updates)'}
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -168,14 +174,21 @@ export function AboutPage() {
                     Desktop software updates
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    Check your on-premise SAAMS Accountings server for newer signed Windows releases.
+                    Check your on-premise SAAMS Accountings server for newer signed Windows
+                    releases.
                   </Typography>
                 </Box>
 
                 <Stack direction="row" spacing={1.5} useFlexGap flexWrap="wrap">
                   <Button
                     variant="outlined"
-                    startIcon={busy && update?.state === 'checking' ? <CircularProgress size={16} /> : <SystemUpdateAltIcon />}
+                    startIcon={
+                      busy && update?.state === 'checking' ? (
+                        <CircularProgress size={16} />
+                      ) : (
+                        <SystemUpdateAltIcon />
+                      )
+                    }
                     disabled={busy}
                     onClick={() => void handleCheckUpdates()}
                   >
@@ -220,7 +233,8 @@ export function AboutPage() {
 
               {update?.state === 'downloaded' && (
                 <Alert severity="success" icon={<CheckCircleOutlineIcon />}>
-                  Update v{update.availableVersion} verified and ready to install (SHA-512 verified).
+                  Update v{update.availableVersion} verified and ready to install (SHA-512
+                  verified).
                 </Alert>
               )}
 
@@ -237,8 +251,9 @@ export function AboutPage() {
           </Paper>
         ) : (
           <Alert severity="info">
-            You are using the SAAMS Accountings web application. Automatic NSIS installer updates run inside the
-            Windows Desktop client connected to this server’s <code>/updates</code> feed.
+            You are using the SAAMS Accountings web application. Automatic NSIS installer updates
+            run inside the Windows Desktop client connected to this server’s <code>/updates</code>{' '}
+            feed.
           </Alert>
         )}
       </Stack>

@@ -119,7 +119,10 @@ describe('git-backup-lib', () => {
       toWslPath('C:\\Users\\User\\AppData\\Local\\LedgerWorks\\server'),
       '/mnt/c/Users/User/AppData/Local/LedgerWorks/server',
     );
-    assert.equal(toWslPath('D:\\LedgerWorks-Backups\\staging'), '/mnt/d/LedgerWorks-Backups/staging');
+    assert.equal(
+      toWslPath('D:\\LedgerWorks-Backups\\staging'),
+      '/mnt/d/LedgerWorks-Backups/staging',
+    );
     assert.equal(toWslPath('/tmp/already-posix'), '/tmp/already-posix');
   });
 
@@ -186,7 +189,11 @@ describe('git-backup-lib', () => {
     const packed = packEntriesToEncryptedBuffer(
       [
         { key: 'server/.env', contentType: 'text/plain', data: Buffer.from('FOO=bar\n') },
-        { key: 'receipts/a.bin', contentType: 'application/octet-stream', data: Buffer.from([1, 2, 3, 4, 255]) },
+        {
+          key: 'receipts/a.bin',
+          contentType: 'application/octet-stream',
+          data: Buffer.from([1, 2, 3, 4, 255]),
+        },
       ],
       key,
     );

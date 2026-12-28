@@ -130,9 +130,7 @@ test.describe('F4.11 Billable expense flag', () => {
 
     // Link Project only -> Client is still required.
     await appPage.getByLabel(/^Project/).click();
-    await appPage
-      .getByRole('option', { name: `${project.code} · ${project.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${project.code} · ${project.name}` }).click();
     await appPage.getByRole('button', { name: 'Save expense' }).click();
     await expect(appPage.getByText('Select a project for a billable expense.')).toHaveCount(0);
     await expect(appPage.getByText('Select a client for a billable expense.')).toBeVisible();
@@ -140,9 +138,7 @@ test.describe('F4.11 Billable expense flag', () => {
     // Link Client -> saving succeeds.
     await expandAccordion(appPage, /Billable to Client/);
     await appPage.getByRole('combobox', { name: /^Client/ }).click();
-    await appPage
-      .getByRole('option', { name: `${client.code} · ${client.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${client.code} · ${client.name}` }).click();
     await appPage.getByRole('button', { name: 'Save expense' }).click();
 
     await expect(
@@ -176,9 +172,7 @@ test.describe('F4.11 Billable expense flag', () => {
 
     // Tag to the same project, keeping Billable status as Non-billable (default).
     await appPage.getByLabel(/^Project/).click();
-    await appPage
-      .getByRole('option', { name: `${project.code} · ${project.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${project.code} · ${project.name}` }).click();
     await expandAccordion(appPage, /Billable to Client/);
     await expect(appPage.getByLabel(/^Billable status/)).toHaveText('Non-billable');
 
@@ -226,9 +220,7 @@ test.describe('F4.11 Billable expense flag', () => {
     await appPage.getByRole('button', { name: 'New travel claim' }).click();
 
     await appPage.getByRole('combobox', { name: /^Employee/ }).click();
-    await appPage
-      .getByRole('option', { name: `${employee.code} · ${employee.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${employee.code} · ${employee.name}` }).click();
     await appPage.getByLabel(/^Origin/).fill('Head Office');
     await appPage.getByLabel(/^Destination/).fill('Metro Viaduct Site');
     await appPage.getByLabel(/^Purpose/).fill('Client joint site inspection');
@@ -248,13 +240,9 @@ test.describe('F4.11 Billable expense flag', () => {
     await expect(appPage.getByText('Select a client for a billable expense.')).toBeVisible();
 
     await appPage.getByLabel(/^Project/).click();
-    await appPage
-      .getByRole('option', { name: `${project.code} · ${project.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${project.code} · ${project.name}` }).click();
     await appPage.getByRole('combobox', { name: /^Client/ }).click();
-    await appPage
-      .getByRole('option', { name: `${client.code} · ${client.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${client.code} · ${client.name}` }).click();
 
     await appPage.getByRole('button', { name: 'Save claim' }).click();
     await expect(
@@ -309,9 +297,9 @@ test.describe('F4.11 Billable expense flag', () => {
     await expect(billableGrid.getByRole('row', { name: /Site blueprint printouts/ })).toHaveCount(
       0,
     );
-    await expect(
-      billableGrid.getByRole('row', { name: /Office pantry refreshments/ }),
-    ).toHaveCount(0);
+    await expect(billableGrid.getByRole('row', { name: /Office pantry refreshments/ })).toHaveCount(
+      0,
+    );
 
     // 4. Switch to Pending review tab and classify items.
     await appPage.getByRole('tab', { name: /^Pending review/ }).click();
@@ -319,9 +307,9 @@ test.describe('F4.11 Billable expense flag', () => {
 
     // Non-billable ₹3,000 meeting expense is excluded from Pending review too.
     await expect(pendingGrid).not.toContainText('Internal team review meeting');
-    await expect(
-      pendingGrid.getByRole('row', { name: /Site blueprint printouts/ }),
-    ).toContainText(formatPaise(1_800_00));
+    await expect(pendingGrid.getByRole('row', { name: /Site blueprint printouts/ })).toContainText(
+      formatPaise(1_800_00),
+    );
     await expect(
       pendingGrid.getByRole('row', { name: /Office pantry refreshments/ }),
     ).toContainText(formatPaise(950_00));
@@ -335,17 +323,15 @@ test.describe('F4.11 Billable expense flag', () => {
     await expect(classifyDialog).toBeVisible();
 
     await classifyDialog.getByRole('button', { name: 'Save classification' }).click();
-    await expect(classifyDialog.getByText('Select a project for a billable expense.')).toBeVisible();
+    await expect(
+      classifyDialog.getByText('Select a project for a billable expense.'),
+    ).toBeVisible();
     await expect(classifyDialog.getByText('Select a client for a billable expense.')).toBeVisible();
 
     await classifyDialog.getByRole('combobox', { name: /^Project/ }).click();
-    await appPage
-      .getByRole('option', { name: `${project.code} · ${project.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${project.code} · ${project.name}` }).click();
     await classifyDialog.getByRole('combobox', { name: /^Client/ }).click();
-    await appPage
-      .getByRole('option', { name: `${client.code} · ${client.name}` })
-      .click();
+    await appPage.getByRole('option', { name: `${client.code} · ${client.name}` }).click();
     await classifyDialog.getByRole('button', { name: 'Save classification' }).click();
     await expect(classifyDialog).toHaveCount(0);
 
@@ -355,9 +341,7 @@ test.describe('F4.11 Billable expense flag', () => {
     await expect(appPage.getByLabel('Pending review', { exact: true })).toHaveText(
       formatPaise(950_00),
     );
-    await expect(pendingGrid.getByRole('row', { name: /Site blueprint printouts/ })).toHaveCount(
-      0,
-    );
+    await expect(pendingGrid.getByRole('row', { name: /Site blueprint printouts/ })).toHaveCount(0);
 
     // Classify ₹950 Office pantry refreshments -> Non-billable (excluded from both tabs).
     await pendingGrid
@@ -370,9 +354,7 @@ test.describe('F4.11 Billable expense flag', () => {
     await classifyNonBillableDialog.getByRole('button', { name: 'Save classification' }).click();
     await expect(classifyNonBillableDialog).toHaveCount(0);
 
-    await expect(appPage.getByLabel('Pending review', { exact: true })).toHaveText(
-      formatPaise(0),
-    );
+    await expect(appPage.getByLabel('Pending review', { exact: true })).toHaveText(formatPaise(0));
     await expect(
       appPage.getByText('No expenses or claims pending billability review.'),
     ).toBeVisible();
@@ -390,9 +372,7 @@ test.describe('F4.11 Billable expense flag', () => {
     await expect(updatedBillableGrid).not.toContainText('Office pantry refreshments');
 
     // Drill down from Billable cost list into the underlying expense record.
-    await updatedBillableGrid
-      .getByRole('row', { name: /Site soil and cube testing/ })
-      .click();
+    await updatedBillableGrid.getByRole('row', { name: /Site soil and cube testing/ }).click();
     await expect(
       appPage.getByRole('heading', { level: 1, name: /^Office expense EXP-/ }),
     ).toBeVisible();

@@ -198,12 +198,8 @@
           "name": "account_transfers_company_id_companies_id_fk",
           "tableFrom": "account_transfers",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -211,12 +207,8 @@
           "name": "account_transfers_from_account_id_bank_accounts_id_fk",
           "tableFrom": "account_transfers",
           "tableTo": "bank_accounts",
-          "columnsFrom": [
-            "from_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["from_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -224,12 +216,8 @@
           "name": "account_transfers_to_account_id_bank_accounts_id_fk",
           "tableFrom": "account_transfers",
           "tableTo": "bank_accounts",
-          "columnsFrom": [
-            "to_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["to_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -237,12 +225,8 @@
           "name": "account_transfers_voucher_id_vouchers_id_fk",
           "tableFrom": "account_transfers",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -250,12 +234,8 @@
           "name": "account_transfers_created_by_users_id_fk",
           "tableFrom": "account_transfers",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -267,9 +247,7 @@
           "name": "account_transfers_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -409,12 +387,8 @@
           "name": "accounting_periods_company_id_companies_id_fk",
           "tableFrom": "accounting_periods",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -422,12 +396,8 @@
           "name": "accounting_periods_financial_year_id_financial_years_id_fk",
           "tableFrom": "accounting_periods",
           "tableTo": "financial_years",
-          "columnsFrom": [
-            "financial_year_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["financial_year_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -439,9 +409,7 @@
           "name": "accounting_periods_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -573,12 +541,8 @@
           "name": "advance_returns_company_id_companies_id_fk",
           "tableFrom": "advance_returns",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -586,12 +550,8 @@
           "name": "advance_returns_advance_id_employee_advances_id_fk",
           "tableFrom": "advance_returns",
           "tableTo": "employee_advances",
-          "columnsFrom": [
-            "advance_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["advance_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -599,12 +559,8 @@
           "name": "advance_returns_employee_id_parties_id_fk",
           "tableFrom": "advance_returns",
           "tableTo": "parties",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["employee_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -612,12 +568,8 @@
           "name": "advance_returns_deposited_to_ledger_id_ledgers_id_fk",
           "tableFrom": "advance_returns",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "deposited_to_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deposited_to_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -625,12 +577,8 @@
           "name": "advance_returns_voucher_id_vouchers_id_fk",
           "tableFrom": "advance_returns",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -638,12 +586,8 @@
           "name": "advance_returns_created_by_users_id_fk",
           "tableFrom": "advance_returns",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -655,9 +599,7 @@
           "name": "advance_returns_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -796,12 +738,8 @@
           "name": "advance_settlements_company_id_companies_id_fk",
           "tableFrom": "advance_settlements",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -809,12 +747,8 @@
           "name": "advance_settlements_advance_id_employee_advances_id_fk",
           "tableFrom": "advance_settlements",
           "tableTo": "employee_advances",
-          "columnsFrom": [
-            "advance_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["advance_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -822,12 +756,8 @@
           "name": "advance_settlements_claim_id_expense_claims_id_fk",
           "tableFrom": "advance_settlements",
           "tableTo": "expense_claims",
-          "columnsFrom": [
-            "claim_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["claim_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -835,12 +765,8 @@
           "name": "advance_settlements_employee_id_parties_id_fk",
           "tableFrom": "advance_settlements",
           "tableTo": "parties",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["employee_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -848,12 +774,8 @@
           "name": "advance_settlements_voucher_id_vouchers_id_fk",
           "tableFrom": "advance_settlements",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -861,12 +783,8 @@
           "name": "advance_settlements_created_by_users_id_fk",
           "tableFrom": "advance_settlements",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -878,9 +796,7 @@
           "name": "advance_settlements_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -977,12 +893,8 @@
           "name": "approval_events_company_id_companies_id_fk",
           "tableFrom": "approval_events",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -990,12 +902,8 @@
           "name": "approval_events_request_id_approval_requests_id_fk",
           "tableFrom": "approval_events",
           "tableTo": "approval_requests",
-          "columnsFrom": [
-            "request_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["request_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1003,12 +911,8 @@
           "name": "approval_events_actor_id_users_id_fk",
           "tableFrom": "approval_events",
           "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1020,9 +924,7 @@
           "name": "approval_events_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -1184,12 +1086,8 @@
           "name": "approval_requests_company_id_companies_id_fk",
           "tableFrom": "approval_requests",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1197,12 +1095,8 @@
           "name": "approval_requests_submitted_by_users_id_fk",
           "tableFrom": "approval_requests",
           "tableTo": "users",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["submitted_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1214,9 +1108,7 @@
           "name": "approval_requests_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -1289,12 +1181,8 @@
           "name": "approval_workflows_company_id_companies_id_fk",
           "tableFrom": "approval_workflows",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1306,9 +1194,7 @@
           "name": "approval_workflows_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -1417,12 +1303,8 @@
           "name": "attachments_company_id_companies_id_fk",
           "tableFrom": "attachments",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1430,12 +1312,8 @@
           "name": "attachments_uploaded_by_id_users_id_fk",
           "tableFrom": "attachments",
           "tableTo": "users",
-          "columnsFrom": [
-            "uploaded_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["uploaded_by_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1447,9 +1325,7 @@
           "name": "attachments_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -1559,12 +1435,8 @@
           "name": "audit_log_company_id_companies_id_fk",
           "tableFrom": "audit_log",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1576,9 +1448,7 @@
           "name": "audit_log_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -1754,12 +1624,8 @@
           "name": "bank_accounts_company_id_companies_id_fk",
           "tableFrom": "bank_accounts",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1767,12 +1633,8 @@
           "name": "bank_accounts_ledger_id_ledgers_id_fk",
           "tableFrom": "bank_accounts",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1780,12 +1642,8 @@
           "name": "bank_accounts_created_by_users_id_fk",
           "tableFrom": "bank_accounts",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1797,9 +1655,7 @@
           "name": "bank_accounts_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -1919,12 +1775,8 @@
           "name": "bank_statement_imports_company_id_companies_id_fk",
           "tableFrom": "bank_statement_imports",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -1932,12 +1784,8 @@
           "name": "bank_statement_imports_bank_account_id_bank_accounts_id_fk",
           "tableFrom": "bank_statement_imports",
           "tableTo": "bank_accounts",
-          "columnsFrom": [
-            "bank_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bank_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1945,12 +1793,8 @@
           "name": "bank_statement_imports_imported_by_users_id_fk",
           "tableFrom": "bank_statement_imports",
           "tableTo": "users",
-          "columnsFrom": [
-            "imported_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["imported_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1962,9 +1806,7 @@
           "name": "bank_statement_imports_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -2172,12 +2014,8 @@
           "name": "bank_statement_lines_company_id_companies_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2185,12 +2023,8 @@
           "name": "bank_statement_lines_import_id_bank_statement_imports_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "bank_statement_imports",
-          "columnsFrom": [
-            "import_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["import_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2198,12 +2032,8 @@
           "name": "bank_statement_lines_bank_account_id_bank_accounts_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "bank_accounts",
-          "columnsFrom": [
-            "bank_account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bank_account_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2211,12 +2041,8 @@
           "name": "bank_statement_lines_matched_voucher_id_vouchers_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "matched_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["matched_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2224,12 +2050,8 @@
           "name": "bank_statement_lines_matched_voucher_line_id_voucher_lines_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "voucher_lines",
-          "columnsFrom": [
-            "matched_voucher_line_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["matched_voucher_line_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2237,12 +2059,8 @@
           "name": "bank_statement_lines_adjustment_voucher_id_vouchers_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "adjustment_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["adjustment_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2250,12 +2068,8 @@
           "name": "bank_statement_lines_matched_by_users_id_fk",
           "tableFrom": "bank_statement_lines",
           "tableTo": "users",
-          "columnsFrom": [
-            "matched_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["matched_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2267,9 +2081,7 @@
           "name": "bank_statement_lines_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -2483,12 +2295,8 @@
           "name": "bill_lines_company_id_companies_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2496,12 +2304,8 @@
           "name": "bill_lines_bill_id_bills_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2509,12 +2313,8 @@
           "name": "bill_lines_ledger_id_ledgers_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2522,12 +2322,8 @@
           "name": "bill_lines_tax_code_id_tax_codes_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2535,12 +2331,8 @@
           "name": "bill_lines_project_id_projects_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2548,12 +2340,8 @@
           "name": "bill_lines_site_id_dimension_values_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2561,12 +2349,8 @@
           "name": "bill_lines_client_id_parties_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "parties",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["client_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2574,12 +2358,8 @@
           "name": "bill_lines_billed_invoice_id_invoices_id_fk",
           "tableFrom": "bill_lines",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2591,9 +2371,7 @@
           "name": "bill_lines_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -2893,12 +2671,8 @@
           "name": "bills_company_id_companies_id_fk",
           "tableFrom": "bills",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -2906,12 +2680,8 @@
           "name": "bills_party_id_parties_id_fk",
           "tableFrom": "bills",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2919,12 +2689,8 @@
           "name": "bills_retention_ledger_id_ledgers_id_fk",
           "tableFrom": "bills",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "retention_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["retention_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2932,12 +2698,8 @@
           "name": "bills_voucher_id_vouchers_id_fk",
           "tableFrom": "bills",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2945,12 +2707,8 @@
           "name": "bills_recurring_bill_id_recurring_bills_id_fk",
           "tableFrom": "bills",
           "tableTo": "recurring_bills",
-          "columnsFrom": [
-            "recurring_bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["recurring_bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2958,12 +2716,8 @@
           "name": "bills_created_by_users_id_fk",
           "tableFrom": "bills",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2975,9 +2729,7 @@
           "name": "bills_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -3250,12 +3002,8 @@
           "name": "company_members_user_id_users_id_fk",
           "tableFrom": "company_members",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3263,12 +3011,8 @@
           "name": "company_members_company_id_companies_id_fk",
           "tableFrom": "company_members",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3276,10 +3020,7 @@
       "compositePrimaryKeys": {
         "company_members_user_id_company_id_pk": {
           "name": "company_members_user_id_company_id_pk",
-          "columns": [
-            "user_id",
-            "company_id"
-          ]
+          "columns": ["user_id", "company_id"]
         }
       },
       "uniqueConstraints": {},
@@ -3420,12 +3161,8 @@
           "name": "credit_notes_company_id_companies_id_fk",
           "tableFrom": "credit_notes",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3433,12 +3170,8 @@
           "name": "credit_notes_invoice_id_invoices_id_fk",
           "tableFrom": "credit_notes",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3446,12 +3179,8 @@
           "name": "credit_notes_return_ledger_id_ledgers_id_fk",
           "tableFrom": "credit_notes",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "return_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["return_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3459,12 +3188,8 @@
           "name": "credit_notes_voucher_id_vouchers_id_fk",
           "tableFrom": "credit_notes",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3472,12 +3197,8 @@
           "name": "credit_notes_created_by_users_id_fk",
           "tableFrom": "credit_notes",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3489,9 +3210,7 @@
           "name": "credit_notes_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -3626,12 +3345,8 @@
           "name": "customer_receipts_company_id_companies_id_fk",
           "tableFrom": "customer_receipts",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3639,12 +3354,8 @@
           "name": "customer_receipts_party_id_parties_id_fk",
           "tableFrom": "customer_receipts",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3652,12 +3363,8 @@
           "name": "customer_receipts_received_into_ledger_id_ledgers_id_fk",
           "tableFrom": "customer_receipts",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "received_into_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["received_into_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3665,12 +3372,8 @@
           "name": "customer_receipts_receivable_ledger_id_ledgers_id_fk",
           "tableFrom": "customer_receipts",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "receivable_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["receivable_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3678,12 +3381,8 @@
           "name": "customer_receipts_voucher_id_vouchers_id_fk",
           "tableFrom": "customer_receipts",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3691,12 +3390,8 @@
           "name": "customer_receipts_created_by_users_id_fk",
           "tableFrom": "customer_receipts",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3708,9 +3403,7 @@
           "name": "customer_receipts_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -3829,12 +3522,8 @@
           "name": "debit_notes_company_id_companies_id_fk",
           "tableFrom": "debit_notes",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -3842,12 +3531,8 @@
           "name": "debit_notes_bill_id_bills_id_fk",
           "tableFrom": "debit_notes",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3855,12 +3540,8 @@
           "name": "debit_notes_return_ledger_id_ledgers_id_fk",
           "tableFrom": "debit_notes",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "return_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["return_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3868,12 +3549,8 @@
           "name": "debit_notes_voucher_id_vouchers_id_fk",
           "tableFrom": "debit_notes",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3881,12 +3558,8 @@
           "name": "debit_notes_created_by_users_id_fk",
           "tableFrom": "debit_notes",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -3898,9 +3571,7 @@
           "name": "debit_notes_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -4034,12 +3705,8 @@
           "name": "devices_requested_by_users_id_fk",
           "tableFrom": "devices",
           "tableTo": "users",
-          "columnsFrom": [
-            "requested_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -4047,12 +3714,8 @@
           "name": "devices_approved_by_users_id_fk",
           "tableFrom": "devices",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -4060,12 +3723,8 @@
           "name": "devices_deregistered_by_users_id_fk",
           "tableFrom": "devices",
           "tableTo": "users",
-          "columnsFrom": [
-            "deregistered_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["deregistered_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -4209,12 +3868,8 @@
           "name": "dimension_values_company_id_companies_id_fk",
           "tableFrom": "dimension_values",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4222,12 +3877,8 @@
           "name": "dimension_values_project_id_projects_id_fk",
           "tableFrom": "dimension_values",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4235,12 +3886,8 @@
           "name": "dimension_values_manager_user_id_users_id_fk",
           "tableFrom": "dimension_values",
           "tableTo": "users",
-          "columnsFrom": [
-            "manager_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["manager_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -4252,9 +3899,7 @@
           "name": "dimension_values_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -4455,12 +4100,8 @@
           "name": "employee_advances_company_id_companies_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4468,12 +4109,8 @@
           "name": "employee_advances_employee_id_parties_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "parties",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["employee_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4481,12 +4118,8 @@
           "name": "employee_advances_paid_from_ledger_id_ledgers_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "paid_from_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paid_from_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4494,12 +4127,8 @@
           "name": "employee_advances_advance_ledger_id_ledgers_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "advance_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["advance_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4507,12 +4136,8 @@
           "name": "employee_advances_department_id_dimension_values_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4520,12 +4145,8 @@
           "name": "employee_advances_project_id_projects_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4533,12 +4154,8 @@
           "name": "employee_advances_site_id_dimension_values_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4546,12 +4163,8 @@
           "name": "employee_advances_voucher_id_vouchers_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4559,12 +4172,8 @@
           "name": "employee_advances_created_by_users_id_fk",
           "tableFrom": "employee_advances",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4576,9 +4185,7 @@
           "name": "employee_advances_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -4701,12 +4308,8 @@
           "name": "employee_grades_company_id_companies_id_fk",
           "tableFrom": "employee_grades",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4718,9 +4321,7 @@
           "name": "employee_grades_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -4918,12 +4519,8 @@
           "name": "equipment_hires_company_id_companies_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4931,12 +4528,8 @@
           "name": "equipment_hires_project_id_projects_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -4944,12 +4537,8 @@
           "name": "equipment_hires_site_id_dimension_values_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4957,12 +4546,8 @@
           "name": "equipment_hires_supplier_id_parties_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "parties",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["supplier_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4970,12 +4555,8 @@
           "name": "equipment_hires_bill_id_bills_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -4983,12 +4564,8 @@
           "name": "equipment_hires_billed_invoice_id_invoices_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -4996,12 +4573,8 @@
           "name": "equipment_hires_created_by_users_id_fk",
           "tableFrom": "equipment_hires",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5013,9 +4586,7 @@
           "name": "equipment_hires_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -5170,12 +4741,8 @@
           "name": "expense_categories_company_id_companies_id_fk",
           "tableFrom": "expense_categories",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5183,12 +4750,8 @@
           "name": "expense_categories_default_ledger_id_ledgers_id_fk",
           "tableFrom": "expense_categories",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "default_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5196,12 +4759,8 @@
           "name": "expense_categories_default_department_id_dimension_values_id_fk",
           "tableFrom": "expense_categories",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "default_department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5209,12 +4768,8 @@
           "name": "expense_categories_default_project_id_projects_id_fk",
           "tableFrom": "expense_categories",
           "tableTo": "projects",
-          "columnsFrom": [
-            "default_project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5222,12 +4777,8 @@
           "name": "expense_categories_default_site_id_dimension_values_id_fk",
           "tableFrom": "expense_categories",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "default_site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5235,12 +4786,8 @@
           "name": "expense_categories_default_tax_code_id_tax_codes_id_fk",
           "tableFrom": "expense_categories",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "default_tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -5252,9 +4799,7 @@
           "name": "expense_categories_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -5378,12 +4923,8 @@
           "name": "expense_claim_lines_company_id_companies_id_fk",
           "tableFrom": "expense_claim_lines",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5391,12 +4932,8 @@
           "name": "expense_claim_lines_claim_id_expense_claims_id_fk",
           "tableFrom": "expense_claim_lines",
           "tableTo": "expense_claims",
-          "columnsFrom": [
-            "claim_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["claim_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -5404,12 +4941,8 @@
           "name": "expense_claim_lines_ledger_id_ledgers_id_fk",
           "tableFrom": "expense_claim_lines",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -5421,9 +4954,7 @@
           "name": "expense_claim_lines_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -5775,12 +5306,8 @@
           "name": "expense_claims_company_id_companies_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5788,12 +5315,8 @@
           "name": "expense_claims_employee_id_parties_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "parties",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["employee_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5801,12 +5324,8 @@
           "name": "expense_claims_department_id_dimension_values_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5814,12 +5333,8 @@
           "name": "expense_claims_project_id_projects_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5827,12 +5342,8 @@
           "name": "expense_claims_site_id_dimension_values_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5840,12 +5351,8 @@
           "name": "expense_claims_client_id_parties_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "parties",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["client_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5853,12 +5360,8 @@
           "name": "expense_claims_billed_invoice_id_invoices_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5866,12 +5369,8 @@
           "name": "expense_claims_paid_from_ledger_id_ledgers_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "paid_from_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paid_from_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5879,12 +5378,8 @@
           "name": "expense_claims_voucher_id_vouchers_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5892,12 +5387,8 @@
           "name": "expense_claims_settled_from_ledger_id_ledgers_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "settled_from_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["settled_from_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5905,12 +5396,8 @@
           "name": "expense_claims_settlement_voucher_id_vouchers_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "settlement_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["settlement_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -5918,12 +5405,8 @@
           "name": "expense_claims_created_by_users_id_fk",
           "tableFrom": "expense_claims",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5935,9 +5418,7 @@
           "name": "expense_claims_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -6074,12 +5555,8 @@
           "name": "expense_policy_rules_company_id_companies_id_fk",
           "tableFrom": "expense_policy_rules",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6087,12 +5564,8 @@
           "name": "expense_policy_rules_grade_id_employee_grades_id_fk",
           "tableFrom": "expense_policy_rules",
           "tableTo": "employee_grades",
-          "columnsFrom": [
-            "grade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["grade_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6100,12 +5573,8 @@
           "name": "expense_policy_rules_category_id_expense_categories_id_fk",
           "tableFrom": "expense_policy_rules",
           "tableTo": "expense_categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6113,12 +5582,8 @@
           "name": "expense_policy_rules_created_by_users_id_fk",
           "tableFrom": "expense_policy_rules",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6128,13 +5593,7 @@
         "expense_policy_rules_target_key": {
           "name": "expense_policy_rules_target_key",
           "nullsNotDistinct": true,
-          "columns": [
-            "company_id",
-            "scope_type",
-            "claim_line_type",
-            "grade_id",
-            "category_id"
-          ]
+          "columns": ["company_id", "scope_type", "claim_line_type", "grade_id", "category_id"]
         }
       },
       "policies": {
@@ -6142,9 +5601,7 @@
           "name": "expense_policy_rules_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -6257,12 +5714,8 @@
           "name": "financial_years_company_id_companies_id_fk",
           "tableFrom": "financial_years",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6270,12 +5723,8 @@
           "name": "financial_years_closing_voucher_id_vouchers_id_fk",
           "tableFrom": "financial_years",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "closing_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["closing_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6287,9 +5736,7 @@
           "name": "financial_years_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -6387,12 +5834,8 @@
           "name": "group_ledger_mappings_company_id_companies_id_fk",
           "tableFrom": "group_ledger_mappings",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6400,12 +5843,8 @@
           "name": "group_ledger_mappings_ledger_id_ledgers_id_fk",
           "tableFrom": "group_ledger_mappings",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6413,12 +5852,8 @@
           "name": "group_ledger_mappings_group_line_id_group_report_lines_id_fk",
           "tableFrom": "group_ledger_mappings",
           "tableTo": "group_report_lines",
-          "columnsFrom": [
-            "group_line_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_line_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6426,12 +5861,8 @@
           "name": "group_ledger_mappings_mapped_by_users_id_fk",
           "tableFrom": "group_ledger_mappings",
           "tableTo": "users",
-          "columnsFrom": [
-            "mapped_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["mapped_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6810,12 +6241,8 @@
           "name": "intercompany_transactions_source_company_id_companies_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "companies",
-          "columnsFrom": [
-            "source_company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6823,12 +6250,8 @@
           "name": "intercompany_transactions_target_company_id_companies_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "companies",
-          "columnsFrom": [
-            "target_company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["target_company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6836,12 +6259,8 @@
           "name": "intercompany_transactions_source_primary_ledger_id_ledgers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "source_primary_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_primary_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6849,12 +6268,8 @@
           "name": "intercompany_transactions_source_settlement_ledger_id_ledgers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "source_settlement_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_settlement_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6862,12 +6277,8 @@
           "name": "intercompany_transactions_source_intercompany_ledger_id_ledgers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "source_intercompany_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_intercompany_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6875,12 +6286,8 @@
           "name": "intercompany_transactions_target_primary_ledger_id_ledgers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "target_primary_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["target_primary_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6888,12 +6295,8 @@
           "name": "intercompany_transactions_target_intercompany_ledger_id_ledgers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "target_intercompany_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["target_intercompany_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6901,12 +6304,8 @@
           "name": "intercompany_transactions_source_voucher_id_vouchers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "source_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6914,12 +6313,8 @@
           "name": "intercompany_transactions_target_voucher_id_vouchers_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "target_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["target_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6927,12 +6322,8 @@
           "name": "intercompany_transactions_submitted_by_users_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "users",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["submitted_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -6940,12 +6331,8 @@
           "name": "intercompany_transactions_approved_by_users_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -6953,12 +6340,8 @@
           "name": "intercompany_transactions_created_by_users_id_fk",
           "tableFrom": "intercompany_transactions",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7097,12 +6480,8 @@
           "name": "invoice_lines_company_id_companies_id_fk",
           "tableFrom": "invoice_lines",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7110,12 +6489,8 @@
           "name": "invoice_lines_invoice_id_invoices_id_fk",
           "tableFrom": "invoice_lines",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7123,12 +6498,8 @@
           "name": "invoice_lines_ledger_id_ledgers_id_fk",
           "tableFrom": "invoice_lines",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7136,12 +6507,8 @@
           "name": "invoice_lines_tax_code_id_tax_codes_id_fk",
           "tableFrom": "invoice_lines",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7153,9 +6520,7 @@
           "name": "invoice_lines_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -7423,12 +6788,8 @@
           "name": "invoices_company_id_companies_id_fk",
           "tableFrom": "invoices",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7436,12 +6797,8 @@
           "name": "invoices_party_id_parties_id_fk",
           "tableFrom": "invoices",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7449,12 +6806,8 @@
           "name": "invoices_project_id_projects_id_fk",
           "tableFrom": "invoices",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7462,12 +6815,8 @@
           "name": "invoices_site_id_dimension_values_id_fk",
           "tableFrom": "invoices",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7475,12 +6824,8 @@
           "name": "invoices_retention_ledger_id_ledgers_id_fk",
           "tableFrom": "invoices",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "retention_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["retention_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7488,12 +6833,8 @@
           "name": "invoices_voucher_id_vouchers_id_fk",
           "tableFrom": "invoices",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7501,12 +6842,8 @@
           "name": "invoices_created_by_users_id_fk",
           "tableFrom": "invoices",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7518,9 +6855,7 @@
           "name": "invoices_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -7730,12 +7065,8 @@
           "name": "labour_attendance_company_id_companies_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7743,12 +7074,8 @@
           "name": "labour_attendance_project_id_projects_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7756,12 +7083,8 @@
           "name": "labour_attendance_site_id_dimension_values_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7769,12 +7092,8 @@
           "name": "labour_attendance_contractor_id_parties_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "parties",
-          "columnsFrom": [
-            "contractor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["contractor_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -7782,12 +7101,8 @@
           "name": "labour_attendance_approved_by_users_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -7795,12 +7110,8 @@
           "name": "labour_attendance_billed_bill_id_bills_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "bills",
-          "columnsFrom": [
-            "billed_bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -7808,12 +7119,8 @@
           "name": "labour_attendance_created_by_users_id_fk",
           "tableFrom": "labour_attendance",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7825,9 +7132,7 @@
           "name": "labour_attendance_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -7967,12 +7272,8 @@
           "name": "ledger_groups_company_id_companies_id_fk",
           "tableFrom": "ledger_groups",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -7980,12 +7281,8 @@
           "name": "ledger_groups_parent_id_ledger_groups_id_fk",
           "tableFrom": "ledger_groups",
           "tableTo": "ledger_groups",
-          "columnsFrom": [
-            "parent_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["parent_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -7997,9 +7294,7 @@
           "name": "ledger_groups_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -8125,12 +7420,8 @@
           "name": "ledgers_company_id_companies_id_fk",
           "tableFrom": "ledgers",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8138,12 +7429,8 @@
           "name": "ledgers_group_id_ledger_groups_id_fk",
           "tableFrom": "ledgers",
           "tableTo": "ledger_groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["group_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8151,12 +7438,8 @@
           "name": "ledgers_default_tax_code_id_tax_codes_id_fk",
           "tableFrom": "ledgers",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "default_tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8168,9 +7451,7 @@
           "name": "ledgers_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -8468,12 +7749,8 @@
           "name": "material_movements_company_id_companies_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8481,12 +7758,8 @@
           "name": "material_movements_project_id_projects_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -8494,12 +7767,8 @@
           "name": "material_movements_site_id_dimension_values_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -8507,12 +7776,8 @@
           "name": "material_movements_material_id_materials_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "materials",
-          "columnsFrom": [
-            "material_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["material_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -8520,12 +7785,8 @@
           "name": "material_movements_supplier_id_parties_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "parties",
-          "columnsFrom": [
-            "supplier_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["supplier_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -8533,12 +7794,8 @@
           "name": "material_movements_bill_id_bills_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -8546,12 +7803,8 @@
           "name": "material_movements_billed_invoice_id_invoices_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -8559,12 +7812,8 @@
           "name": "material_movements_created_by_users_id_fk",
           "tableFrom": "material_movements",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8576,9 +7825,7 @@
           "name": "material_movements_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -8690,12 +7937,8 @@
           "name": "materials_company_id_companies_id_fk",
           "tableFrom": "materials",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8703,12 +7946,8 @@
           "name": "materials_default_tax_code_id_tax_codes_id_fk",
           "tableFrom": "materials",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "default_tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8720,9 +7959,7 @@
           "name": "materials_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -8807,12 +8044,8 @@
           "name": "mfa_challenges_user_id_users_id_fk",
           "tableFrom": "mfa_challenges",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8887,12 +8120,8 @@
           "name": "mfa_recovery_codes_user_id_users_id_fk",
           "tableFrom": "mfa_recovery_codes",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9277,12 +8506,8 @@
           "name": "office_expenses_company_id_companies_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9290,12 +8515,8 @@
           "name": "office_expenses_category_id_expense_categories_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "expense_categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9303,12 +8524,8 @@
           "name": "office_expenses_expense_ledger_id_ledgers_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "expense_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["expense_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9316,12 +8533,8 @@
           "name": "office_expenses_party_id_parties_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9329,12 +8542,8 @@
           "name": "office_expenses_tax_code_id_tax_codes_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -9342,12 +8551,8 @@
           "name": "office_expenses_department_id_dimension_values_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9355,12 +8560,8 @@
           "name": "office_expenses_project_id_projects_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9368,12 +8569,8 @@
           "name": "office_expenses_site_id_dimension_values_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9381,12 +8578,8 @@
           "name": "office_expenses_client_id_parties_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "parties",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["client_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9394,12 +8587,8 @@
           "name": "office_expenses_billed_invoice_id_invoices_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9407,12 +8596,8 @@
           "name": "office_expenses_paid_from_ledger_id_ledgers_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "paid_from_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paid_from_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9420,12 +8605,8 @@
           "name": "office_expenses_tax_ledger_id_ledgers_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "tax_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tax_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9433,12 +8614,8 @@
           "name": "office_expenses_voucher_id_vouchers_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9446,12 +8623,8 @@
           "name": "office_expenses_created_by_users_id_fk",
           "tableFrom": "office_expenses",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -9463,9 +8636,7 @@
           "name": "office_expenses_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -9542,12 +8713,8 @@
           "name": "offline_settings_updated_by_users_id_fk",
           "tableFrom": "offline_settings",
           "tableTo": "users",
-          "columnsFrom": [
-            "updated_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["updated_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -9644,12 +8811,8 @@
           "name": "opening_balances_company_id_companies_id_fk",
           "tableFrom": "opening_balances",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9657,12 +8820,8 @@
           "name": "opening_balances_financial_year_id_financial_years_id_fk",
           "tableFrom": "opening_balances",
           "tableTo": "financial_years",
-          "columnsFrom": [
-            "financial_year_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["financial_year_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9670,12 +8829,8 @@
           "name": "opening_balances_ledger_id_ledgers_id_fk",
           "tableFrom": "opening_balances",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9683,12 +8838,8 @@
           "name": "opening_balances_project_id_projects_id_fk",
           "tableFrom": "opening_balances",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -9698,11 +8849,7 @@
         "opening_balances_year_ledger_project_key": {
           "name": "opening_balances_year_ledger_project_key",
           "nullsNotDistinct": true,
-          "columns": [
-            "financial_year_id",
-            "ledger_id",
-            "project_id"
-          ]
+          "columns": ["financial_year_id", "ledger_id", "project_id"]
         }
       },
       "policies": {
@@ -9710,9 +8857,7 @@
           "name": "opening_balances_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -9896,12 +9041,8 @@
           "name": "parties_company_id_companies_id_fk",
           "tableFrom": "parties",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -9909,12 +9050,8 @@
           "name": "parties_grade_id_employee_grades_id_fk",
           "tableFrom": "parties",
           "tableTo": "employee_grades",
-          "columnsFrom": [
-            "grade_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["grade_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -9922,12 +9059,8 @@
           "name": "parties_default_tax_code_id_tax_codes_id_fk",
           "tableFrom": "parties",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "default_tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["default_tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -9939,9 +9072,7 @@
           "name": "parties_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -10140,12 +9271,8 @@
           "name": "party_nettings_company_id_companies_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10153,12 +9280,8 @@
           "name": "party_nettings_party_id_parties_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10166,12 +9289,8 @@
           "name": "party_nettings_bill_id_bills_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10179,12 +9298,8 @@
           "name": "party_nettings_payable_voucher_id_vouchers_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "payable_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payable_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10192,12 +9307,8 @@
           "name": "party_nettings_payable_ledger_id_ledgers_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "payable_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payable_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10205,12 +9316,8 @@
           "name": "party_nettings_invoice_id_invoices_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10218,12 +9325,8 @@
           "name": "party_nettings_receivable_voucher_id_vouchers_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "receivable_voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["receivable_voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10231,12 +9334,8 @@
           "name": "party_nettings_receivable_ledger_id_ledgers_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "receivable_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["receivable_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10244,12 +9343,8 @@
           "name": "party_nettings_voucher_id_vouchers_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10257,12 +9352,8 @@
           "name": "party_nettings_created_by_users_id_fk",
           "tableFrom": "party_nettings",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10274,9 +9365,7 @@
           "name": "party_nettings_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -10388,12 +9477,8 @@
           "name": "password_reset_tokens_user_id_users_id_fk",
           "tableFrom": "password_reset_tokens",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10401,12 +9486,8 @@
           "name": "password_reset_tokens_requested_by_users_id_fk",
           "tableFrom": "password_reset_tokens",
           "tableTo": "users",
-          "columnsFrom": [
-            "requested_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -10500,12 +9581,8 @@
           "name": "payable_retention_releases_company_id_companies_id_fk",
           "tableFrom": "payable_retention_releases",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10513,12 +9590,8 @@
           "name": "payable_retention_releases_bill_id_bills_id_fk",
           "tableFrom": "payable_retention_releases",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10526,12 +9599,8 @@
           "name": "payable_retention_releases_voucher_id_vouchers_id_fk",
           "tableFrom": "payable_retention_releases",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -10539,12 +9608,8 @@
           "name": "payable_retention_releases_created_by_users_id_fk",
           "tableFrom": "payable_retention_releases",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10556,9 +9621,7 @@
           "name": "payable_retention_releases_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -10649,12 +9712,8 @@
           "name": "payment_allocations_company_id_companies_id_fk",
           "tableFrom": "payment_allocations",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10662,12 +9721,8 @@
           "name": "payment_allocations_payment_id_supplier_payments_id_fk",
           "tableFrom": "payment_allocations",
           "tableTo": "supplier_payments",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["payment_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10675,12 +9730,8 @@
           "name": "payment_allocations_bill_id_bills_id_fk",
           "tableFrom": "payment_allocations",
           "tableTo": "bills",
-          "columnsFrom": [
-            "bill_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["bill_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -10692,9 +9743,7 @@
           "name": "payment_allocations_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -10978,12 +10027,8 @@
           "name": "petty_cash_entries_company_id_companies_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -10991,12 +10036,8 @@
           "name": "petty_cash_entries_fund_id_petty_cash_funds_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "petty_cash_funds",
-          "columnsFrom": [
-            "fund_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["fund_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11004,12 +10045,8 @@
           "name": "petty_cash_entries_source_ledger_id_ledgers_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "source_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["source_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11017,12 +10054,8 @@
           "name": "petty_cash_entries_party_id_parties_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11030,12 +10063,8 @@
           "name": "petty_cash_entries_category_id_expense_categories_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "expense_categories",
-          "columnsFrom": [
-            "category_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["category_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11043,12 +10072,8 @@
           "name": "petty_cash_entries_expense_ledger_id_ledgers_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "expense_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["expense_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11056,12 +10081,8 @@
           "name": "petty_cash_entries_department_id_dimension_values_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11069,12 +10090,8 @@
           "name": "petty_cash_entries_project_id_projects_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11082,12 +10099,8 @@
           "name": "petty_cash_entries_site_id_dimension_values_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11095,12 +10108,8 @@
           "name": "petty_cash_entries_client_id_parties_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "parties",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["client_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11108,12 +10117,8 @@
           "name": "petty_cash_entries_billed_invoice_id_invoices_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11121,12 +10126,8 @@
           "name": "petty_cash_entries_voucher_id_vouchers_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11134,12 +10135,8 @@
           "name": "petty_cash_entries_created_by_users_id_fk",
           "tableFrom": "petty_cash_entries",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11151,9 +10148,7 @@
           "name": "petty_cash_entries_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -11320,12 +10315,8 @@
           "name": "petty_cash_funds_company_id_companies_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11333,12 +10324,8 @@
           "name": "petty_cash_funds_custodian_id_parties_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "parties",
-          "columnsFrom": [
-            "custodian_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["custodian_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11346,12 +10333,8 @@
           "name": "petty_cash_funds_ledger_id_ledgers_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11359,12 +10342,8 @@
           "name": "petty_cash_funds_department_id_dimension_values_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11372,12 +10351,8 @@
           "name": "petty_cash_funds_project_id_projects_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11385,12 +10360,8 @@
           "name": "petty_cash_funds_site_id_dimension_values_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11398,12 +10369,8 @@
           "name": "petty_cash_funds_created_by_users_id_fk",
           "tableFrom": "petty_cash_funds",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11415,9 +10382,7 @@
           "name": "petty_cash_funds_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -11564,12 +10529,8 @@
           "name": "petty_cash_reconciliations_company_id_companies_id_fk",
           "tableFrom": "petty_cash_reconciliations",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11577,12 +10538,8 @@
           "name": "petty_cash_reconciliations_fund_id_petty_cash_funds_id_fk",
           "tableFrom": "petty_cash_reconciliations",
           "tableTo": "petty_cash_funds",
-          "columnsFrom": [
-            "fund_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["fund_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11590,12 +10547,8 @@
           "name": "petty_cash_reconciliations_adjustment_ledger_id_ledgers_id_fk",
           "tableFrom": "petty_cash_reconciliations",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "adjustment_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["adjustment_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11603,12 +10556,8 @@
           "name": "petty_cash_reconciliations_voucher_id_vouchers_id_fk",
           "tableFrom": "petty_cash_reconciliations",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -11616,12 +10565,8 @@
           "name": "petty_cash_reconciliations_created_by_users_id_fk",
           "tableFrom": "petty_cash_reconciliations",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11633,9 +10578,7 @@
           "name": "petty_cash_reconciliations_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -11750,12 +10693,8 @@
           "name": "project_budgets_company_id_companies_id_fk",
           "tableFrom": "project_budgets",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -11763,12 +10702,8 @@
           "name": "project_budgets_project_id_projects_id_fk",
           "tableFrom": "project_budgets",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11780,9 +10715,7 @@
           "name": "project_budgets_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -11853,12 +10786,8 @@
           "name": "project_members_project_id_projects_id_fk",
           "tableFrom": "project_members",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -11866,12 +10795,8 @@
           "name": "project_members_user_id_users_id_fk",
           "tableFrom": "project_members",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -11879,12 +10804,8 @@
           "name": "project_members_company_id_companies_id_fk",
           "tableFrom": "project_members",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11892,10 +10813,7 @@
       "compositePrimaryKeys": {
         "project_members_project_id_user_id_pk": {
           "name": "project_members_project_id_user_id_pk",
-          "columns": [
-            "project_id",
-            "user_id"
-          ]
+          "columns": ["project_id", "user_id"]
         }
       },
       "uniqueConstraints": {},
@@ -11904,9 +10822,7 @@
           "name": "project_members_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -12099,12 +11015,8 @@
           "name": "project_milestones_company_id_companies_id_fk",
           "tableFrom": "project_milestones",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -12112,12 +11024,8 @@
           "name": "project_milestones_project_id_projects_id_fk",
           "tableFrom": "project_milestones",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -12125,12 +11033,8 @@
           "name": "project_milestones_approved_by_users_id_fk",
           "tableFrom": "project_milestones",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -12138,12 +11042,8 @@
           "name": "project_milestones_billed_invoice_id_invoices_id_fk",
           "tableFrom": "project_milestones",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -12151,12 +11051,8 @@
           "name": "project_milestones_created_by_users_id_fk",
           "tableFrom": "project_milestones",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -12168,9 +11064,7 @@
           "name": "project_milestones_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -12303,12 +11197,8 @@
           "name": "project_overheads_company_id_companies_id_fk",
           "tableFrom": "project_overheads",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -12316,12 +11206,8 @@
           "name": "project_overheads_project_id_projects_id_fk",
           "tableFrom": "project_overheads",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -12329,12 +11215,8 @@
           "name": "project_overheads_created_by_users_id_fk",
           "tableFrom": "project_overheads",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -12346,9 +11228,7 @@
           "name": "project_overheads_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -12500,12 +11380,8 @@
           "name": "project_rate_schedules_company_id_companies_id_fk",
           "tableFrom": "project_rate_schedules",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -12513,12 +11389,8 @@
           "name": "project_rate_schedules_project_id_projects_id_fk",
           "tableFrom": "project_rate_schedules",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -12526,12 +11398,8 @@
           "name": "project_rate_schedules_ledger_id_ledgers_id_fk",
           "tableFrom": "project_rate_schedules",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -12539,12 +11407,8 @@
           "name": "project_rate_schedules_created_by_users_id_fk",
           "tableFrom": "project_rate_schedules",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -12556,9 +11420,7 @@
           "name": "project_rate_schedules_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -12778,12 +11640,8 @@
           "name": "project_variations_company_id_companies_id_fk",
           "tableFrom": "project_variations",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -12791,12 +11649,8 @@
           "name": "project_variations_project_id_projects_id_fk",
           "tableFrom": "project_variations",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -12804,12 +11658,8 @@
           "name": "project_variations_approved_by_users_id_fk",
           "tableFrom": "project_variations",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -12817,12 +11667,8 @@
           "name": "project_variations_rejected_by_users_id_fk",
           "tableFrom": "project_variations",
           "tableTo": "users",
-          "columnsFrom": [
-            "rejected_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rejected_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -12830,12 +11676,8 @@
           "name": "project_variations_billed_invoice_id_invoices_id_fk",
           "tableFrom": "project_variations",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -12843,12 +11685,8 @@
           "name": "project_variations_created_by_users_id_fk",
           "tableFrom": "project_variations",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -12860,9 +11698,7 @@
           "name": "project_variations_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -13070,12 +11906,8 @@
           "name": "project_work_entries_company_id_companies_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -13083,12 +11915,8 @@
           "name": "project_work_entries_project_id_projects_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -13096,12 +11924,8 @@
           "name": "project_work_entries_site_id_dimension_values_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13109,12 +11933,8 @@
           "name": "project_work_entries_rate_schedule_id_project_rate_schedules_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "project_rate_schedules",
-          "columnsFrom": [
-            "rate_schedule_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["rate_schedule_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13122,12 +11942,8 @@
           "name": "project_work_entries_billed_invoice_id_invoices_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "billed_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["billed_invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13135,12 +11951,8 @@
           "name": "project_work_entries_approved_by_users_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -13148,12 +11960,8 @@
           "name": "project_work_entries_created_by_users_id_fk",
           "tableFrom": "project_work_entries",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -13165,9 +11973,7 @@
           "name": "project_work_entries_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -13363,12 +12169,8 @@
           "name": "projects_company_id_companies_id_fk",
           "tableFrom": "projects",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -13376,12 +12178,8 @@
           "name": "projects_client_id_parties_id_fk",
           "tableFrom": "projects",
           "tableTo": "parties",
-          "columnsFrom": [
-            "client_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["client_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13389,12 +12187,8 @@
           "name": "projects_manager_user_id_users_id_fk",
           "tableFrom": "projects",
           "tableTo": "users",
-          "columnsFrom": [
-            "manager_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["manager_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -13406,9 +12200,7 @@
           "name": "projects_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -13522,12 +12314,8 @@
           "name": "receipt_allocations_company_id_companies_id_fk",
           "tableFrom": "receipt_allocations",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -13535,12 +12323,8 @@
           "name": "receipt_allocations_receipt_id_customer_receipts_id_fk",
           "tableFrom": "receipt_allocations",
           "tableTo": "customer_receipts",
-          "columnsFrom": [
-            "receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["receipt_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -13548,12 +12332,8 @@
           "name": "receipt_allocations_invoice_id_invoices_id_fk",
           "tableFrom": "receipt_allocations",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -13565,9 +12345,7 @@
           "name": "receipt_allocations_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -13735,12 +12513,8 @@
           "name": "recurring_bills_company_id_companies_id_fk",
           "tableFrom": "recurring_bills",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -13748,12 +12522,8 @@
           "name": "recurring_bills_party_id_parties_id_fk",
           "tableFrom": "recurring_bills",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13761,12 +12531,8 @@
           "name": "recurring_bills_ledger_id_ledgers_id_fk",
           "tableFrom": "recurring_bills",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13774,12 +12540,8 @@
           "name": "recurring_bills_project_id_projects_id_fk",
           "tableFrom": "recurring_bills",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -13787,12 +12549,8 @@
           "name": "recurring_bills_created_by_users_id_fk",
           "tableFrom": "recurring_bills",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -13804,9 +12562,7 @@
           "name": "recurring_bills_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -13902,12 +12658,8 @@
           "name": "reimbursement_payment_claims_company_id_companies_id_fk",
           "tableFrom": "reimbursement_payment_claims",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -13915,12 +12667,8 @@
           "name": "reimbursement_payment_claims_reimbursement_id_reimbursement_payments_id_fk",
           "tableFrom": "reimbursement_payment_claims",
           "tableTo": "reimbursement_payments",
-          "columnsFrom": [
-            "reimbursement_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reimbursement_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -13928,12 +12676,8 @@
           "name": "reimbursement_payment_claims_claim_id_expense_claims_id_fk",
           "tableFrom": "reimbursement_payment_claims",
           "tableTo": "expense_claims",
-          "columnsFrom": [
-            "claim_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["claim_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -13945,9 +12689,7 @@
           "name": "reimbursement_payment_claims_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -14111,12 +12853,8 @@
           "name": "reimbursement_payments_company_id_companies_id_fk",
           "tableFrom": "reimbursement_payments",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -14124,12 +12862,8 @@
           "name": "reimbursement_payments_employee_id_parties_id_fk",
           "tableFrom": "reimbursement_payments",
           "tableTo": "parties",
-          "columnsFrom": [
-            "employee_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["employee_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14137,12 +12871,8 @@
           "name": "reimbursement_payments_paid_from_ledger_id_ledgers_id_fk",
           "tableFrom": "reimbursement_payments",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "paid_from_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paid_from_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14150,12 +12880,8 @@
           "name": "reimbursement_payments_voucher_id_vouchers_id_fk",
           "tableFrom": "reimbursement_payments",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14163,12 +12889,8 @@
           "name": "reimbursement_payments_created_by_users_id_fk",
           "tableFrom": "reimbursement_payments",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -14180,9 +12902,7 @@
           "name": "reimbursement_payments_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -14305,12 +13025,8 @@
           "name": "retention_releases_company_id_companies_id_fk",
           "tableFrom": "retention_releases",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -14318,12 +13034,8 @@
           "name": "retention_releases_invoice_id_invoices_id_fk",
           "tableFrom": "retention_releases",
           "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invoice_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14331,12 +13043,8 @@
           "name": "retention_releases_voucher_id_vouchers_id_fk",
           "tableFrom": "retention_releases",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14344,12 +13052,8 @@
           "name": "retention_releases_created_by_users_id_fk",
           "tableFrom": "retention_releases",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -14361,9 +13065,7 @@
           "name": "retention_releases_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -14508,12 +13210,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -14640,12 +13338,8 @@
           "name": "supplier_payments_company_id_companies_id_fk",
           "tableFrom": "supplier_payments",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -14653,12 +13347,8 @@
           "name": "supplier_payments_party_id_parties_id_fk",
           "tableFrom": "supplier_payments",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14666,12 +13356,8 @@
           "name": "supplier_payments_paid_from_ledger_id_ledgers_id_fk",
           "tableFrom": "supplier_payments",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "paid_from_ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["paid_from_ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14679,12 +13365,8 @@
           "name": "supplier_payments_voucher_id_vouchers_id_fk",
           "tableFrom": "supplier_payments",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -14692,12 +13374,8 @@
           "name": "supplier_payments_created_by_users_id_fk",
           "tableFrom": "supplier_payments",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -14709,9 +13387,7 @@
           "name": "supplier_payments_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -14795,12 +13471,8 @@
           "name": "sync_changes_company_id_companies_id_fk",
           "tableFrom": "sync_changes",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -14812,9 +13484,7 @@
           "name": "sync_changes_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -14962,12 +13632,8 @@
           "name": "sync_commands_company_id_companies_id_fk",
           "tableFrom": "sync_commands",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -14975,12 +13641,8 @@
           "name": "sync_commands_device_id_devices_id_fk",
           "tableFrom": "sync_commands",
           "tableTo": "devices",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -14988,12 +13650,8 @@
           "name": "sync_commands_user_id_users_id_fk",
           "tableFrom": "sync_commands",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -15005,9 +13663,7 @@
           "name": "sync_commands_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -15157,12 +13813,8 @@
           "name": "tax_code_rates_company_id_companies_id_fk",
           "tableFrom": "tax_code_rates",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -15170,12 +13822,8 @@
           "name": "tax_code_rates_tax_code_id_tax_codes_id_fk",
           "tableFrom": "tax_code_rates",
           "tableTo": "tax_codes",
-          "columnsFrom": [
-            "tax_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["tax_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -15183,12 +13831,8 @@
           "name": "tax_code_rates_created_by_users_id_fk",
           "tableFrom": "tax_code_rates",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -15200,9 +13844,7 @@
           "name": "tax_code_rates_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -15335,12 +13977,8 @@
           "name": "tax_codes_company_id_companies_id_fk",
           "tableFrom": "tax_codes",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -15348,12 +13986,8 @@
           "name": "tax_codes_created_by_users_id_fk",
           "tableFrom": "tax_codes",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -15365,9 +13999,7 @@
           "name": "tax_codes_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -15474,12 +14106,8 @@
           "name": "tax_config_signoffs_company_id_companies_id_fk",
           "tableFrom": "tax_config_signoffs",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -15487,12 +14115,8 @@
           "name": "tax_config_signoffs_signed_off_by_users_id_fk",
           "tableFrom": "tax_config_signoffs",
           "tableTo": "users",
-          "columnsFrom": [
-            "signed_off_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["signed_off_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -15504,9 +14128,7 @@
           "name": "tax_config_signoffs_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -15645,12 +14267,8 @@
           "name": "tds_sections_company_id_companies_id_fk",
           "tableFrom": "tds_sections",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -15658,12 +14276,8 @@
           "name": "tds_sections_created_by_users_id_fk",
           "tableFrom": "tds_sections",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -15675,9 +14289,7 @@
           "name": "tds_sections_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -15789,12 +14401,8 @@
           "name": "user_invitations_user_id_users_id_fk",
           "tableFrom": "user_invitations",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -15802,12 +14410,8 @@
           "name": "user_invitations_invited_by_users_id_fk",
           "tableFrom": "user_invitations",
           "tableTo": "users",
-          "columnsFrom": [
-            "invited_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invited_by"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -16066,12 +14670,8 @@
           "name": "voucher_lines_company_id_companies_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -16079,12 +14679,8 @@
           "name": "voucher_lines_voucher_id_vouchers_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "voucher_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["voucher_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -16092,12 +14688,8 @@
           "name": "voucher_lines_ledger_id_ledgers_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "ledgers",
-          "columnsFrom": [
-            "ledger_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["ledger_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -16105,12 +14697,8 @@
           "name": "voucher_lines_project_id_projects_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "projects",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["project_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -16118,12 +14706,8 @@
           "name": "voucher_lines_site_id_dimension_values_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "site_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["site_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -16131,12 +14715,8 @@
           "name": "voucher_lines_department_id_dimension_values_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "department_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["department_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -16144,12 +14724,8 @@
           "name": "voucher_lines_cost_code_id_dimension_values_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "cost_code_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["cost_code_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -16157,12 +14733,8 @@
           "name": "voucher_lines_cost_centre_id_dimension_values_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "dimension_values",
-          "columnsFrom": [
-            "cost_centre_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["cost_centre_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -16170,12 +14742,8 @@
           "name": "voucher_lines_party_id_parties_id_fk",
           "tableFrom": "voucher_lines",
           "tableTo": "parties",
-          "columnsFrom": [
-            "party_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["party_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -16187,9 +14755,7 @@
           "name": "voucher_lines_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -16292,12 +14858,8 @@
           "name": "voucher_number_series_company_id_companies_id_fk",
           "tableFrom": "voucher_number_series",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -16305,12 +14867,8 @@
           "name": "voucher_number_series_financial_year_id_financial_years_id_fk",
           "tableFrom": "voucher_number_series",
           "tableTo": "financial_years",
-          "columnsFrom": [
-            "financial_year_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["financial_year_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -16322,9 +14880,7 @@
           "name": "voucher_number_series_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -16528,12 +15084,8 @@
           "name": "vouchers_company_id_companies_id_fk",
           "tableFrom": "vouchers",
           "tableTo": "companies",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -16541,12 +15093,8 @@
           "name": "vouchers_device_id_devices_id_fk",
           "tableFrom": "vouchers",
           "tableTo": "devices",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["device_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -16554,12 +15102,8 @@
           "name": "vouchers_created_by_users_id_fk",
           "tableFrom": "vouchers",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -16567,12 +15111,8 @@
           "name": "vouchers_late_entry_requested_by_id_users_id_fk",
           "tableFrom": "vouchers",
           "tableTo": "users",
-          "columnsFrom": [
-            "late_entry_requested_by_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["late_entry_requested_by_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -16580,12 +15120,8 @@
           "name": "vouchers_reversal_of_id_vouchers_id_fk",
           "tableFrom": "vouchers",
           "tableTo": "vouchers",
-          "columnsFrom": [
-            "reversal_of_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reversal_of_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -16597,9 +15133,7 @@
           "name": "vouchers_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "public"
-          ],
+          "to": ["public"],
           "using": "company_id = nullif(current_setting('app.company_id', true), '')::uuid",
           "withCheck": "company_id = nullif(current_setting('app.company_id', true), '')::uuid"
         }
@@ -16612,49 +15146,22 @@
     "public.approval_action": {
       "name": "approval_action",
       "schema": "public",
-      "values": [
-        "submit",
-        "approve",
-        "reject",
-        "return"
-      ]
+      "values": ["submit", "approve", "reject", "return"]
     },
     "public.approval_document_type": {
       "name": "approval_document_type",
       "schema": "public",
-      "values": [
-        "bill",
-        "expense",
-        "payment",
-        "claim",
-        "journal",
-        "invoice",
-        "netting"
-      ]
+      "values": ["bill", "expense", "payment", "claim", "journal", "invoice", "netting"]
     },
     "public.approval_status": {
       "name": "approval_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "approved",
-        "rejected",
-        "returned"
-      ]
+      "values": ["pending", "approved", "rejected", "returned"]
     },
     "public.attachment_entity": {
       "name": "attachment_entity",
       "schema": "public",
-      "values": [
-        "party",
-        "bill",
-        "invoice",
-        "expense",
-        "claim",
-        "petty_cash",
-        "payment",
-        "receipt"
-      ]
+      "values": ["party", "bill", "invoice", "expense", "claim", "petty_cash", "payment", "receipt"]
     },
     "public.audit_action": {
       "name": "audit_action",
@@ -16690,50 +15197,27 @@
     "public.bank_account_type": {
       "name": "bank_account_type",
       "schema": "public",
-      "values": [
-        "bank",
-        "cash",
-        "petty_cash"
-      ]
+      "values": ["bank", "cash", "petty_cash"]
     },
     "public.bank_statement_format": {
       "name": "bank_statement_format",
       "schema": "public",
-      "values": [
-        "generic",
-        "hdfc",
-        "icici",
-        "sbi"
-      ]
+      "values": ["generic", "hdfc", "icici", "sbi"]
     },
     "public.bank_statement_line_status": {
       "name": "bank_statement_line_status",
       "schema": "public",
-      "values": [
-        "unmatched",
-        "matched",
-        "adjusted"
-      ]
+      "values": ["unmatched", "matched", "adjusted"]
     },
     "public.bill_status": {
       "name": "bill_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "approved",
-        "rejected",
-        "posted"
-      ]
+      "values": ["draft", "submitted", "approved", "rejected", "posted"]
     },
     "public.billable_status": {
       "name": "billable_status",
       "schema": "public",
-      "values": [
-        "non_billable",
-        "billable",
-        "pending_review"
-      ]
+      "values": ["non_billable", "billable", "pending_review"]
     },
     "public.claim_line_type": {
       "name": "claim_line_type",
@@ -16751,305 +15235,157 @@
     "public.claim_method": {
       "name": "claim_method",
       "schema": "public",
-      "values": [
-        "actual",
-        "rate"
-      ]
+      "values": ["actual", "rate"]
     },
     "public.claim_status": {
       "name": "claim_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "returned",
-        "approved",
-        "rejected",
-        "posted",
-        "settled"
-      ]
+      "values": ["draft", "submitted", "returned", "approved", "rejected", "posted", "settled"]
     },
     "public.company_role": {
       "name": "company_role",
       "schema": "public",
-      "values": [
-        "company_admin",
-        "accountant",
-        "project_manager",
-        "approver",
-        "cashier",
-        "auditor"
-      ]
+      "values": ["company_admin", "accountant", "project_manager", "approver", "cashier", "auditor"]
     },
     "public.company_status": {
       "name": "company_status",
       "schema": "public",
-      "values": [
-        "active",
-        "inactive"
-      ]
+      "values": ["active", "inactive"]
     },
     "public.device_status": {
       "name": "device_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "approved",
-        "revoked",
-        "deregistered"
-      ]
+      "values": ["pending", "approved", "revoked", "deregistered"]
     },
     "public.dimension_kind": {
       "name": "dimension_kind",
       "schema": "public",
-      "values": [
-        "site",
-        "department",
-        "cost_code",
-        "cost_centre"
-      ]
+      "values": ["site", "department", "cost_code", "cost_centre"]
     },
     "public.expense_policy_scope_type": {
       "name": "expense_policy_scope_type",
       "schema": "public",
-      "values": [
-        "claim_line",
-        "expense_category"
-      ]
+      "values": ["claim_line", "expense_category"]
     },
     "public.group_report_statement": {
       "name": "group_report_statement",
       "schema": "public",
-      "values": [
-        "pnl",
-        "balance_sheet"
-      ]
+      "values": ["pnl", "balance_sheet"]
     },
     "public.intercompany_status": {
       "name": "intercompany_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "approved",
-        "rejected",
-        "posted"
-      ]
+      "values": ["draft", "submitted", "approved", "rejected", "posted"]
     },
     "public.intercompany_type": {
       "name": "intercompany_type",
       "schema": "public",
-      "values": [
-        "shared_expense",
-        "loan",
-        "transfer",
-        "charge"
-      ]
+      "values": ["shared_expense", "loan", "transfer", "charge"]
     },
     "public.invoice_status": {
       "name": "invoice_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "approved",
-        "rejected",
-        "posted"
-      ]
+      "values": ["draft", "submitted", "approved", "rejected", "posted"]
     },
     "public.ledger_nature": {
       "name": "ledger_nature",
       "schema": "public",
-      "values": [
-        "asset",
-        "liability",
-        "equity",
-        "income",
-        "expense"
-      ]
+      "values": ["asset", "liability", "equity", "income", "expense"]
     },
     "public.netting_status": {
       "name": "netting_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "approved",
-        "rejected",
-        "posted"
-      ]
+      "values": ["draft", "submitted", "approved", "rejected", "posted"]
     },
     "public.office_expense_status": {
       "name": "office_expense_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "approved",
-        "rejected",
-        "posted"
-      ]
+      "values": ["draft", "submitted", "approved", "rejected", "posted"]
     },
     "public.party_type": {
       "name": "party_type",
       "schema": "public",
-      "values": [
-        "customer",
-        "supplier",
-        "subcontractor",
-        "labour_contractor",
-        "employee",
-        "other"
-      ]
+      "values": ["customer", "supplier", "subcontractor", "labour_contractor", "employee", "other"]
     },
     "public.payment_mode": {
       "name": "payment_mode",
       "schema": "public",
-      "values": [
-        "bank_transfer",
-        "cheque",
-        "cash",
-        "card",
-        "other"
-      ]
+      "values": ["bank_transfer", "cheque", "cash", "card", "other"]
     },
     "public.period_status": {
       "name": "period_status",
       "schema": "public",
-      "values": [
-        "open",
-        "soft_closed",
-        "closed"
-      ]
+      "values": ["open", "soft_closed", "closed"]
     },
     "public.petty_cash_entry_type": {
       "name": "petty_cash_entry_type",
       "schema": "public",
-      "values": [
-        "float",
-        "replenishment",
-        "expense"
-      ]
+      "values": ["float", "replenishment", "expense"]
     },
     "public.project_cost_category": {
       "name": "project_cost_category",
       "schema": "public",
-      "values": [
-        "labour",
-        "subcontractor",
-        "material",
-        "equipment",
-        "travel",
-        "other"
-      ]
+      "values": ["labour", "subcontractor", "material", "equipment", "travel", "other"]
     },
     "public.project_status": {
       "name": "project_status",
       "schema": "public",
-      "values": [
-        "active",
-        "on_hold",
-        "completed",
-        "closed"
-      ]
+      "values": ["active", "on_hold", "completed", "closed"]
     },
     "public.recurring_bill_action": {
       "name": "recurring_bill_action",
       "schema": "public",
-      "values": [
-        "draft",
-        "reminder"
-      ]
+      "values": ["draft", "reminder"]
     },
     "public.recurring_bill_category": {
       "name": "recurring_bill_category",
       "schema": "public",
-      "values": [
-        "rent",
-        "utilities",
-        "subscription",
-        "other"
-      ]
+      "values": ["rent", "utilities", "subscription", "other"]
     },
     "public.recurring_frequency": {
       "name": "recurring_frequency",
       "schema": "public",
-      "values": [
-        "monthly",
-        "quarterly",
-        "yearly"
-      ]
+      "values": ["monthly", "quarterly", "yearly"]
     },
     "public.session_client": {
       "name": "session_client",
       "schema": "public",
-      "values": [
-        "web",
-        "desktop"
-      ]
+      "values": ["web", "desktop"]
     },
     "public.sync_change_op": {
       "name": "sync_change_op",
       "schema": "public",
-      "values": [
-        "insert",
-        "update",
-        "delete"
-      ]
+      "values": ["insert", "update", "delete"]
     },
     "public.sync_command_status": {
       "name": "sync_command_status",
       "schema": "public",
-      "values": [
-        "applied",
-        "rejected"
-      ]
+      "values": ["applied", "rejected"]
     },
     "public.tax_type": {
       "name": "tax_type",
       "schema": "public",
-      "values": [
-        "gst",
-        "other"
-      ]
+      "values": ["gst", "other"]
     },
     "public.user_status": {
       "name": "user_status",
       "schema": "public",
-      "values": [
-        "active",
-        "disabled",
-        "invited"
-      ]
+      "values": ["active", "disabled", "invited"]
     },
     "public.voucher_status": {
       "name": "voucher_status",
       "schema": "public",
-      "values": [
-        "draft",
-        "submitted",
-        "approved",
-        "rejected",
-        "posted"
-      ]
+      "values": ["draft", "submitted", "approved", "rejected", "posted"]
     },
     "public.voucher_type": {
       "name": "voucher_type",
       "schema": "public",
-      "values": [
-        "receipt",
-        "payment",
-        "journal",
-        "adjustment"
-      ]
+      "values": ["receipt", "payment", "journal", "adjustment"]
     },
     "public.year_status": {
       "name": "year_status",
       "schema": "public",
-      "values": [
-        "open",
-        "closed"
-      ]
+      "values": ["open", "closed"]
     }
   },
   "schemas": {},

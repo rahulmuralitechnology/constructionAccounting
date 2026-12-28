@@ -207,10 +207,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     expect(invRes.status(), await invRes.text()).toBe(201);
     const createdInv = (await invRes.json()) as { id: string; invoiceNumber: string };
     postedInvoiceNumber = createdInv.invoiceNumber;
-    const postInvRes = await acctApi.post(
-      `/api/c/${company.id}/invoices/${createdInv.id}/post`,
-      { data: { receivableLedgerId: arLedger.id, taxLedgerId: null, retentionLedgerId: null } },
-    );
+    const postInvRes = await acctApi.post(`/api/c/${company.id}/invoices/${createdInv.id}/post`, {
+      data: { receivableLedgerId: arLedger.id, taxLedgerId: null, retentionLedgerId: null },
+    });
     expect(postInvRes.status(), await postInvRes.text()).toBe(200);
 
     await acctApi.dispose();
@@ -270,11 +269,15 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     await expect(deductionsAccordionBtn).toHaveAttribute('aria-expanded', 'false');
 
     // Type line description first, then Quick Add Contact & Quick Add Project without losing the line!
-    await appPage.getByRole('textbox', { name: /^Description for line 1/ }).fill('Earthwork excavation');
+    await appPage
+      .getByRole('textbox', { name: /^Description for line 1/ })
+      .fill('Earthwork excavation');
 
     await appPage.getByRole('button', { name: 'Quick add contact' }).click();
     const contactDialog = appPage.getByRole('dialog', { name: 'Quick add contact' });
-    await contactDialog.getByRole('textbox', { name: /^Contact name/ }).fill('Quick Earthworks Vendor');
+    await contactDialog
+      .getByRole('textbox', { name: /^Contact name/ })
+      .fill('Quick Earthworks Vendor');
     await contactDialog.getByRole('button', { name: 'Add contact' }).click();
     await expect(contactDialog).toHaveCount(0);
     await expect(appPage.getByRole('combobox', { name: /^Supplier/ })).toHaveValue(
@@ -283,7 +286,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
 
     await appPage.getByRole('button', { name: 'Quick add project' }).click();
     const projectDialog = appPage.getByRole('dialog', { name: 'Quick add project' });
-    await projectDialog.getByRole('textbox', { name: /^Project name/ }).fill('Quick Highway Package');
+    await projectDialog
+      .getByRole('textbox', { name: /^Project name/ })
+      .fill('Quick Highway Package');
     await projectDialog.getByRole('button', { name: 'Add project' }).click();
     await expect(projectDialog).toHaveCount(0);
     await expect(appPage.getByRole('textbox', { name: /^Description for line 1/ })).toHaveValue(
@@ -313,7 +318,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     await appPage.getByRole('textbox', { name: /^Supplier invoice number/ }).fill('QEV-001');
 
     await deductionsAccordionBtn.click();
-    await expect(appPage.getByRole('button', { name: 'Help: Held-back retention and deductions' })).toBeVisible();
+    await expect(
+      appPage.getByRole('button', { name: 'Help: Held-back retention and deductions' }),
+    ).toBeVisible();
     await appPage.getByRole('textbox', { name: /Retention \(₹\)/ }).fill('2500');
 
     const stickyActions = appPage.getByRole('region', { name: 'Form actions' });
@@ -336,7 +343,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     await expect(appPage.getByRole('combobox', { name: /^Supplier/ })).toHaveValue(
       /Quick Earthworks Vendor/,
     );
-    await expect(appPage.getByRole('textbox', { name: /^Supplier invoice number/ })).toHaveValue('');
+    await expect(appPage.getByRole('textbox', { name: /^Supplier invoice number/ })).toHaveValue(
+      '',
+    );
     await expect(appPage.getByRole('textbox', { name: /^Description for line 1/ })).toHaveValue(
       'Earthwork excavation',
     );
@@ -373,7 +382,9 @@ test.describe('F9.03 Smart, de-duplicated entry on existing transaction forms', 
     await firstDescInput.evaluate((el) => {
       const dt = new DataTransfer();
       dt.setData('text/plain', 'Site tea and snacks\t500\nMissing amount row\t');
-      el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+      el.dispatchEvent(
+        new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }),
+      );
     });
 
     await expect(firstDescInput).toHaveValue('Site tea and snacks');

@@ -22,7 +22,7 @@ import {
 import type { LedgerNature } from './ledger';
 
 describe('office expense domain rules (F4.01)', () => {
-  it('includes all 10 required built-in expense categories', () => {
+  it('[FR-008] [evidence:unit_test] includes all 10 required built-in expense categories', () => {
     expect(BUILT_IN_EXPENSE_CATEGORIES).toEqual([
       'Rent',
       'Electricity',

@@ -134,7 +134,12 @@ import {
 import type { OpeningBalances, TrialBalance, TrialBalanceRow } from './opening-balance';
 import { partyLabel, type Party } from './party';
 import type { DocumentCategory, StoredDocument } from './party-document';
-import { buildPartyLedger, partySide, type PartyAccountSide, type PartyLedger } from './party-ledger';
+import {
+  buildPartyLedger,
+  partySide,
+  type PartyAccountSide,
+  type PartyLedger,
+} from './party-ledger';
 import type { PayableBill } from './payables';
 import type { OpenBill, Payment, PaymentSummary } from './payment';
 import type { PeriodClose } from './period-close';
@@ -778,7 +783,8 @@ export function scopeCompanyDataToProjects(data: SyncCompanyData): SyncCompanyDa
     (payment) =>
       (payment.allocations.length > 0 &&
         payment.allocations.every((allocation) => inScopeBillIds.has(allocation.billId))) ||
-      (payment.allocations.length === 0 && (payment.advanceAdjustments ?? []).length > 0 &&
+      (payment.allocations.length === 0 &&
+        (payment.advanceAdjustments ?? []).length > 0 &&
         (payment.advanceAdjustments ?? []).every((adj) => inScopeBillIds.has(adj.billId))),
   );
   const inScopePaymentIds = new Set(payments.map((payment) => payment.id));
@@ -1341,7 +1347,11 @@ export function buildOfflinePartyLedger(
       .map((invoice) => [invoice.id, invoice.projectId]),
   );
 
-  const addUniqueText = (map: Map<string, string[]>, key: string, raw: string | null | undefined) => {
+  const addUniqueText = (
+    map: Map<string, string[]>,
+    key: string,
+    raw: string | null | undefined,
+  ) => {
     const value = (raw ?? '').trim();
     if (!value) return;
     const list = map.get(key) ?? [];
@@ -1368,7 +1378,10 @@ export function buildOfflinePartyLedger(
       if (!entry.billedBillId) continue;
       addBillProject(entry.billedBillId, project.name);
       addUniqueText(activitiesByBill, entry.billedBillId, entry.activity);
-      workersByBill.set(entry.billedBillId, (workersByBill.get(entry.billedBillId) ?? 0) + entry.workers);
+      workersByBill.set(
+        entry.billedBillId,
+        (workersByBill.get(entry.billedBillId) ?? 0) + entry.workers,
+      );
     }
   }
   for (const bill of data.bills) {
@@ -1389,7 +1402,11 @@ export function buildOfflinePartyLedger(
     set.add(name);
     projectNamesByVoucher.set(voucherId, set);
   };
-  const linkVoucherToBill = (voucherId: string | undefined | null, billId: string | null, includeWorkers: boolean) => {
+  const linkVoucherToBill = (
+    voucherId: string | undefined | null,
+    billId: string | null,
+    includeWorkers: boolean,
+  ) => {
     if (!voucherId || !billId) return;
     for (const name of projectNamesByBill.get(billId) ?? []) {
       addVoucherProject(voucherId, name);
@@ -1547,7 +1564,10 @@ export function attachOfflineVoucherPartyBalances(
       const side = partySide(nature);
       const key = `${line.partyId}:${side}`;
       if (!grouped.has(key)) continue;
-      oldBalanceByKey.set(key, (oldBalanceByKey.get(key) ?? 0) + line.debitPaise - line.creditPaise);
+      oldBalanceByKey.set(
+        key,
+        (oldBalanceByKey.get(key) ?? 0) + line.debitPaise - line.creditPaise,
+      );
     }
   }
 
@@ -1587,10 +1607,8 @@ export function buildOfflineBillSummaries(data: SyncCompanyData): BillSummary[] 
       ...resolveStoredGstSplit(bill.taxPaise, bill.interState ?? false, bill),
       inputTaxEligible: bill.inputTaxEligible ?? true,
       inputTaxIneligibleReason: bill.inputTaxIneligibleReason ?? '',
-      eligibleInputTaxPaise:
-        bill.inputTaxEligible === false ? 0 : bill.taxPaise,
-      ineligibleInputTaxPaise:
-        bill.inputTaxEligible === false ? bill.taxPaise : 0,
+      eligibleInputTaxPaise: bill.inputTaxEligible === false ? 0 : bill.taxPaise,
+      ineligibleInputTaxPaise: bill.inputTaxEligible === false ? bill.taxPaise : 0,
       subtotalPaise: bill.subtotalPaise,
       taxPaise: bill.taxPaise,
       totalPaise: bill.totalPaise,
@@ -1698,7 +1716,8 @@ export function buildOfflinePaymentSummaries(data: SyncCompanyData): PaymentSumm
       chequeDate: payment.chequeDate ?? null,
       attachmentCount: payment.attachmentCount ?? 0,
       amountPaise: payment.amountPaise,
-      billPaymentPaise: payment.billPaymentPaise ?? payment.amountPaise - (payment.advancePaise ?? 0),
+      billPaymentPaise:
+        payment.billPaymentPaise ?? payment.amountPaise - (payment.advancePaise ?? 0),
       advancePaise: payment.advancePaise ?? 0,
       advanceAdjustedPaise: payment.advanceAdjustedPaise ?? 0,
       advanceRemainingPaise: payment.advanceRemainingPaise ?? 0,
@@ -1949,9 +1968,7 @@ export function buildOfflineAgeingReport(
   query: { asAt: IsoDate; projectId?: string; partyId?: string },
   userId: string,
 ): { kind: 'ok'; report: AgeingReport } | { kind: 'not-found' } | { kind: 'forbidden' } {
-  const projectLabels = new Map(
-    data.projects.map((project) => [project.id, project.name]),
-  );
+  const projectLabels = new Map(data.projects.map((project) => [project.id, project.name]));
   if (query.projectId) {
     const project = data.projects.find((item) => item.id === query.projectId);
     if (!project) return { kind: 'not-found' };
@@ -2363,9 +2380,7 @@ export function buildOfflineBillableCosts(
   const pettyCash = (data.pettyCashFunds ?? []).flatMap((fund) =>
     fund.entries.map((entry) => pettyCashEntryToBillableCostItem(entry, fund)),
   );
-  const projectLabelById = new Map(
-    data.projects.map((project) => [project.id, project.name]),
-  );
+  const projectLabelById = new Map(data.projects.map((project) => [project.id, project.name]));
   const siteLabelById = new Map(
     data.dimensionValues
       .filter((item) => item.kind === 'site')
@@ -2434,9 +2449,7 @@ export function buildOfflineExpenseReport(
     return range;
   }
 
-  const projectLabels = new Map(
-    data.projects.map((project) => [project.id, project.name]),
-  );
+  const projectLabels = new Map(data.projects.map((project) => [project.id, project.name]));
   const siteLabels = new Map(
     data.dimensionValues
       .filter((item) => item.kind === 'site')
@@ -2840,7 +2853,10 @@ export function filterOfflineAudit(
     .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.id.localeCompare(a.id));
 }
 
-function collectGroupTreeIds(groups: readonly LedgerGroup[], rootNames: readonly string[]): Set<string> {
+function collectGroupTreeIds(
+  groups: readonly LedgerGroup[],
+  rootNames: readonly string[],
+): Set<string> {
   const normalizedRoots = new Set(rootNames.map((name) => name.trim().toLowerCase()));
   const childrenByParent = new Map<string, string[]>();
   const matched = new Set<string>();
@@ -2874,7 +2890,13 @@ function collectGroupTreeIds(groups: readonly LedgerGroup[], rootNames: readonly
 function computeOfflineCashBreakdown(
   data: SyncCompanyData,
   asAtDate: IsoDate,
-): { bankPaise: number; cashPaise: number; pettyCashPaise: number; totalPaise: number; accountCount: number } {
+): {
+  bankPaise: number;
+  cashPaise: number;
+  pettyCashPaise: number;
+  totalPaise: number;
+  accountCount: number;
+} {
   const bankGroupIds = collectGroupTreeIds(data.ledgerGroups, ['Bank Accounts']);
   const cashGroupIds = collectGroupTreeIds(data.ledgerGroups, ['Cash-in-Hand']);
   const pettyCashLedgerIds = new Set(
@@ -2950,9 +2972,10 @@ export function buildOfflineOwnerDashboard(
   | { kind: 'invalid-range'; message: string } {
   const activeCompaniesData = companyDataList
     .filter((data) => data.summary.status === 'active')
-    .sort((a, b) =>
-      a.summary.legalName.localeCompare(b.summary.legalName, 'en-IN', { sensitivity: 'base' }) ||
-      a.summary.code.localeCompare(b.summary.code, 'en-IN', { sensitivity: 'base' }),
+    .sort(
+      (a, b) =>
+        a.summary.legalName.localeCompare(b.summary.legalName, 'en-IN', { sensitivity: 'base' }) ||
+        a.summary.code.localeCompare(b.summary.code, 'en-IN', { sensitivity: 'base' }),
     );
 
   const companiesList: OwnerDashboardCompanyOption[] = activeCompaniesData.map((data) => ({
@@ -3091,9 +3114,7 @@ function buildOfflineCompanyCashFlowFromData(
 ): CompanyCashFlowReport {
   const groupById = new Map(data.ledgerGroups.map((group) => [group.id, group]));
   const groupPaths = computeGroupPathNames(data.ledgerGroups);
-  const pettyCashLedgerIds = new Set(
-    (data.pettyCashFunds ?? []).map((fund) => fund.ledgerId),
-  );
+  const pettyCashLedgerIds = new Set((data.pettyCashFunds ?? []).map((fund) => fund.ledgerId));
   const closingVoucherIds = new Set(
     data.financialYears
       .map((year) => year.closingVoucher?.id)
@@ -3240,11 +3261,7 @@ export function buildOfflineConsolidatedCashFlow(
     : activeData;
 
   const firstYears = targetData[0]?.financialYears ?? activeData[0]?.financialYears ?? [];
-  const range = resolveCashFlowDateRange(
-    firstYears,
-    { from: options.from, to: options.to },
-    today,
-  );
+  const range = resolveCashFlowDateRange(firstYears, { from: options.from, to: options.to }, today);
   if (range.kind === 'invalid-range') return range;
 
   const companyCashFlows = targetData.map((data) =>
@@ -3374,10 +3391,7 @@ export function buildOfflineGlobalSearch(
   },
 ): GlobalSearchResponse {
   const trimmedQuery = options.query.trim();
-  const limit = Math.max(
-    1,
-    Math.min(MAX_SEARCH_LIMIT, options.limit ?? DEFAULT_SEARCH_LIMIT),
-  );
+  const limit = Math.max(1, Math.min(MAX_SEARCH_LIMIT, options.limit ?? DEFAULT_SEARCH_LIMIT));
   if (trimmedQuery.length < MIN_SEARCH_QUERY_LENGTH) {
     return { query: trimmedQuery, results: [], totalCount: 0 };
   }
@@ -3390,7 +3404,9 @@ export function buildOfflineGlobalSearch(
         : isProjectScoped(data.summary.role)
           ? new Set(
               data.projects
-                .filter((project) => project.members.some((member) => member.userId === options.userId))
+                .filter((project) =>
+                  project.members.some((member) => member.userId === options.userId),
+                )
                 .map((project) => project.id),
             )
           : null;
