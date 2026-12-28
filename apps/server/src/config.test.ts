@@ -11,7 +11,7 @@ const validEnv = {
 };
 
 describe('loadConfig', () => {
-  it('applies defaults for optional settings', () => {
+  it('[NFR-001] [evidence:unit_test] applies defaults for optional settings', () => {
     const config = loadConfig(validEnv);
     expect(config.PORT).toBe(3000);
     expect(config.S3_REGION).toBe('us-east-1');

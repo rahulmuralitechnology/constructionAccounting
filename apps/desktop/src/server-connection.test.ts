@@ -20,7 +20,7 @@ const reachable =
 const tempDir = () => mkdtempSync(path.join(os.tmpdir(), 'lw-server-'));
 
 describe('detectServer', () => {
-  it('prefers the office network when it answers', async () => {
+  it('[FR-012] [evidence:unit_test] prefers the office network when it answers', async () => {
     expect(
       await detectServer({ lan: LAN, tailscale: TAILSCALE }, reachable(LAN, TAILSCALE)),
     ).toEqual({ state: 'connected', url: LAN, network: 'lan' });

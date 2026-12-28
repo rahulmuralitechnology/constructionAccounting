@@ -24,7 +24,7 @@ const baseItem = (
 });
 
 describe('applyRemainingPayableSettlements', () => {
-  it('applies remaining vendor settlement pool FIFO across expense items and leaves claims untouched', () => {
+  it('[FR-010] [evidence:unit_test] applies remaining vendor settlement pool FIFO across expense items and leaves claims untouched', () => {
     const items: AgeingBillInput[] = [
       baseItem('expense:1', 'p-1', 100_000, '2026-11-01'),
       baseItem('expense:2', 'p-1', 80_000, '2026-11-05'),

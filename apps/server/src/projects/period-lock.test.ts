@@ -372,7 +372,7 @@ function createFakeStore(initialStatus: PeriodEditLockStatus = 'locked') {
 }
 
 describe('period bill edit lock guards', () => {
-  it('blocks accountant on locked and unlock_requested period bills, allows unlocked, standard, and owner', async () => {
+  it('[SEC-004] [evidence:unit_test] blocks accountant on locked and unlock_requested period bills, allows unlocked, standard, and owner', async () => {
     const locked = createFakeStore('locked');
     await expect(
       assertInvoiceNotPeriodLockedInTx(

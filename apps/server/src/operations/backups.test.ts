@@ -19,7 +19,7 @@ const OWNER: AuthUser = {
 };
 
 describe('backup operations routes', () => {
-  it('blocks non-owners with 403 and allows owners to inspect backup status', async () => {
+  it('[SEC-006] [evidence:unit_test] blocks non-owners with 403 and allows owners to inspect backup status', async () => {
     let activeUser = NON_OWNER;
     const fakeDb = {
       select: vi.fn(() => ({

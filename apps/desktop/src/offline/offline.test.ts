@@ -308,7 +308,7 @@ async function makeBootstrap(
 }
 
 describe('Encrypted OfflineStore and LocalOfflineApi', () => {
-  it('encrypts all sensitive values on disk, authenticates offline after restart, and enforces company permissions', async () => {
+  it('[FR-011] [SEC-006] [evidence:unit_test] encrypts all sensitive values on disk, authenticates offline after restart, and enforces company permissions', async () => {
     const userDataDir = createTempDir();
     const bootstrap = await makeBootstrap('CorrectHorseBattery99!');
 

@@ -9,7 +9,7 @@ import {
 } from './financial-year';
 
 describe('financial years', () => {
-  it('runs April to March by default', () => {
+  it('[FR-002] [evidence:unit_test] runs April to March by default', () => {
     expect(financialYearDates(2026, 4)).toEqual({
       label: 'FY 2026-27',
       startDate: '2026-04-01',

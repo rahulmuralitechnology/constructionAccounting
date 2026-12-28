@@ -64,7 +64,7 @@ function createMockContext(): { ctx: McpToolExecutionContext; cleanup: () => Pro
 }
 
 describe('internal-auth', () => {
-  it('allows single-use GET consumption and rejects non-GET requests', async () => {
+  it('[SEC-005] [evidence:unit_test] allows single-use GET consumption and rejects non-GET requests', async () => {
     const app = Fastify({ logger: false });
     app.get('/probe', async (req) => ({ auth: consumeInternalMcpAuth(req)?.user.email ?? null }));
     app.post('/probe', async (req) => ({ auth: consumeInternalMcpAuth(req)?.user.email ?? null }));

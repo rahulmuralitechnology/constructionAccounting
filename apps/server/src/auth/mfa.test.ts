@@ -20,13 +20,13 @@ function codeAt(secret: string, timestamp: number) {
 }
 
 describe('secret encryption', () => {
-  it('round-trips and never stores the plaintext', () => {
+  it('[SEC-003] [evidence:unit_test] round-trips and never stores the plaintext', () => {
     const encrypted = encryptSecret(key, 'JBSWY3DPEHPK3PXP');
     expect(encrypted).not.toContain('JBSWY3DPEHPK3PXP');
     expect(decryptSecret(key, encrypted)).toBe('JBSWY3DPEHPK3PXP');
   });
 
-  it('fails with the wrong key', () => {
+  it('[SEC-003] [evidence:unit_test] fails with the wrong key', () => {
     const encrypted = encryptSecret(key, 'JBSWY3DPEHPK3PXP');
     expect(() => decryptSecret(deriveMfaKey('another-key'), encrypted)).toThrow();
   });

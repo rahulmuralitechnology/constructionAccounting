@@ -292,7 +292,7 @@ function createFakeTx(seed: {
 }
 
 describe('toggleAttendanceBillableInTx', () => {
-  it('syncs bill_lines billableStatus and clientId when toggling a billed attendance row', async () => {
+  it('[FR-009] [evidence:unit_test] syncs bill_lines billableStatus and clientId when toggling a billed attendance row', async () => {
     loadProjectDetailsMock.mockResolvedValue([PROJECT]);
     const state = createFakeTx({
       attendance: [

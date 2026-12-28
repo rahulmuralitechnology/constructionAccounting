@@ -3,7 +3,7 @@ import { TUNNEL_AUDITOR_VALUE, TUNNEL_HEADER } from '@ledgerworks/domain';
 import { buildApp } from '../app';
 
 describe('Cloudflare Auditor Tunnel read-only enforcement (F8.06)', () => {
-  it('blocks non-auth mutations with 403 TUNNEL_READ_ONLY when arriving over the auditor tunnel', async () => {
+  it('[SEC-005] [evidence:unit_test] blocks non-auth mutations with 403 TUNNEL_READ_ONLY when arriving over the auditor tunnel', async () => {
     const app = buildApp({
       healthChecks: { db: async () => {} },
       trustProxy: true,

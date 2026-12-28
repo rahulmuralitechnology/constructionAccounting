@@ -17,7 +17,7 @@ const cement = { quantityMilli: 100_000, ratePaise: 38_000, taxRate: 28 };
 const steel = { quantityMilli: 2_500, ratePaise: 6_200_000, taxRate: 18 };
 
 describe('billTotals', () => {
-  it('adds line amounts and GST', () => {
+  it('[FR-004] [evidence:unit_test] adds line amounts and GST', () => {
     expect(billTotals([cement, steel])).toEqual({
       subtotalPaise: 19_300_000,
       taxPaise: 3_854_000,

@@ -22,7 +22,7 @@ import {
 } from './voucher';
 
 describe('voucher numbering', () => {
-  it('builds the default prefix from the type and financial year', () => {
+  it('[FR-001] [evidence:unit_test] builds the default prefix from the type and financial year', () => {
     expect(defaultVoucherPrefix('receipt', '2026-04-01', '2027-03-31')).toBe('RV/26-27/');
     expect(defaultVoucherPrefix('journal', '2026-01-01', '2026-12-31')).toBe('JV/2026/');
   });

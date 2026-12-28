@@ -1,0 +1,144 @@
+# LedgerWorks structured requirements (Engineering Framework schema_version 1).
+# Profile: production-saas (see docs/decisions.md D-004, D-008).
+# Validate: python3 engineering-framework/scripts/requirements_model.py docs/requirements.yml
+schema_version: 1
+profile: production-saas
+
+requirements:
+  - id: FR-001
+    title: Chart of accounts and double-entry voucher validation and posting
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-002
+    title: Financial years and accounting period close controls
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-003
+    title: Party master validation, shared contacts, and duplicate handling
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-004
+    title: Supplier bills, advances, and supplier payment allocations
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-005
+    title: Sales invoices, GST line calculations, and client receipt allocations
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-006
+    title: Party netting and cross-settlement numbering and math
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-007
+    title: Bank statement import and bank reconciliation matching
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-008
+    title: Expense categories, claims, reimbursements, and petty cash imprest balance
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-009
+    title: Construction project costing, budgets, labour attendance, and material GRN posting
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-010
+    title: Multi-company group consolidation, inter-company eliminations, and ageing reports
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-011
+    title: Offline Electron desktop local store, outbox replay, and background sync
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: FR-012
+    title: Desktop LAN/Tailscale connection failover and SHA-512 auto-updater verification
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: SEC-001
+    title: Password hashing (Argon2id, 12+ char policy) and brute-force login throttling
+    risk: high
+    verification:
+      required: [unit_test]
+      supporting: [sast]
+
+  - id: SEC-002
+    title: Session token hashing, idle/absolute timeouts, and XSS-safe password reset links
+    risk: high
+    verification:
+      required: [unit_test]
+      supporting: [sast]
+
+  - id: SEC-003
+    title: TOTP MFA secret encryption (AES-256-GCM), replay protection, and recovery codes
+    risk: high
+    verification:
+      required: [unit_test]
+      supporting: [sast]
+
+  - id: SEC-004
+    title: Role-based access control and period-bill edit lock enforcement
+    risk: high
+    verification:
+      required: [unit_test]
+      supporting: [sast]
+
+  - id: SEC-005
+    title: Read-only MCP single-use internal GET auth and external auditor tunnel read-only enforcement
+    risk: high
+    verification:
+      required: [unit_test]
+      supporting: [sast]
+
+  - id: SEC-006
+    title: Encrypted offline desktop storage/attachments and owner-only backup route authorization
+    risk: high
+    verification:
+      required: [unit_test]
+      supporting: [sast]
+
+  - id: SEC-007
+    title: Static application security analysis (pinned Semgrep JS/TS security rules)
+    risk: high
+    verification:
+      required: [sast]
+
+  - id: SEC-008
+    title: Dependency vulnerability scan with no high or critical advisories
+    risk: high
+    verification:
+      required: [dependency_scan]
+
+  - id: NFR-001
+    title: Monotonic UUIDv7 identifiers, server configuration defaults, and core desktop bridge contracts
+    risk: medium
+    verification:
+      required: [unit_test]
+
+  - id: NFR-002
+    title: Document template asset embedding, bulk import templates, and Tally migration normalization
+    risk: medium
+    verification:
+      required: [unit_test]

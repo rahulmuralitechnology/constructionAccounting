@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { budgetVariancePercent, buildBudgetVsActual } from './budget-vs-actual';
 
 describe('buildBudgetVsActual', () => {
-  it('Ex 13: ₹5,00,000 budget vs ₹5,60,000 actual is ₹60,000 / 12% overspend', () => {
+  it('[FR-009] [evidence:unit_test] Ex 13: ₹5,00,000 budget vs ₹5,60,000 actual is ₹60,000 / 12% overspend', () => {
     const report = buildBudgetVsActual({
       budgets: { material: 50_000_000, labour: 20_000_000 },
       entries: [

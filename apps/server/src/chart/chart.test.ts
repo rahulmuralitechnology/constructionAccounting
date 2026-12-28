@@ -115,7 +115,7 @@ function createFakeTx(initial?: {
 }
 
 describe('starter chart self-healing defaults', () => {
-  it('maps every project cost category to a defined starter ledger', () => {
+  it('[FR-001] [evidence:unit_test] maps every project cost category to a defined starter ledger', () => {
     for (const [category, ledgerName] of Object.entries(DEFAULT_EXPENSE_LEDGER_BY_CATEGORY)) {
       const spec = STARTER_LEDGERS.find((s) => s.name === ledgerName);
       expect(spec, `missing spec for ${category}`).toBeDefined();

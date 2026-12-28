@@ -59,7 +59,7 @@ function sampleContext(): MigrationCompanyContext {
 }
 
 describe('Data migration domain (F8.03)', () => {
-  it('normalizes Tally Ledger Group aliases to LedgerWorks COA groups', () => {
+  it('[NFR-002] [evidence:unit_test] normalizes Tally Ledger Group aliases to LedgerWorks COA groups', () => {
     expect(normalizeTallyGroupAlias('Capital Account')).toBe('Share Capital');
     expect(normalizeTallyGroupAlias('Duties & Taxes')).toBe('Duties and Taxes');
     expect(normalizeTallyGroupAlias('Sales Accounts')).toBe('Contract Revenue');

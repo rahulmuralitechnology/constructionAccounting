@@ -71,7 +71,7 @@ const makeInput = (overrides: Partial<NettingInput> = {}): NettingInput => ({
 });
 
 describe('payable/receivable netting', () => {
-  it('assigns sequential NET-00001 numbers', () => {
+  it('[FR-006] [evidence:unit_test] assigns sequential NET-00001 numbers', () => {
     expect(nextNettingNumber([])).toBe('NET-00001');
     expect(nextNettingNumber(['NET-00001', 'NET-00004'])).toBe('NET-00005');
   });

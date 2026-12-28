@@ -65,7 +65,7 @@ const projectContext: BulkImportProjectContext = {
 };
 
 describe('bulk import templates', () => {
-  it('generates valid CSV and multi-sheet XLSX templates with Instructions sheet for every kind', () => {
+  it('[NFR-002] [evidence:unit_test] generates valid CSV and multi-sheet XLSX templates with Instructions sheet for every kind', () => {
     for (const kind of BULK_IMPORT_KINDS) {
       const csvFile = buildBulkImportTemplate(kind, 'csv');
       expect(csvFile.filename).toMatch(/\.csv$/);

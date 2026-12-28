@@ -4,7 +4,7 @@ import { uuidv7 } from './ids';
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 describe('uuidv7', () => {
-  it('produces a valid version 7 UUID', () => {
+  it('[NFR-001] [evidence:unit_test] produces a valid version 7 UUID', () => {
     expect(uuidv7()).toMatch(UUID_V7);
   });
 

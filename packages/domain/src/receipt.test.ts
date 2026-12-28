@@ -29,7 +29,7 @@ const input = (overrides: Partial<ReceiptInput> = {}): ReceiptInput => ({
 });
 
 describe('validateReceipt', () => {
-  it('accepts a part-receipt allocated to an open invoice (Ex 14)', () => {
+  it('[FR-005] [evidence:unit_test] accepts a part-receipt allocated to an open invoice (Ex 14)', () => {
     expect(validateReceipt(input({ receivableLedgerId: null }), open)).toEqual({});
   });
 

@@ -16,7 +16,7 @@ import { MAX_LINE_PAISE } from './voucher';
 const valid = { ...EMPTY_PARTY, code: 'SUP-001', name: 'Shree Cement' };
 
 describe('validateParty', () => {
-  it('accepts a minimal party without a code', () => {
+  it('[FR-003] [evidence:unit_test] accepts a minimal party without a code', () => {
     expect(validateParty({ ...EMPTY_PARTY, name: 'Shree Cement' })).toEqual({});
     expect(validateParty(valid)).toEqual({});
   });

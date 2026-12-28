@@ -263,7 +263,7 @@ describe('materials receipt auto supplier bill sync', () => {
     };
   }
 
-  it('auto-creates and posts a non-billable supplier bill when recording GRN with an active supplier', async () => {
+  it('[FR-009] [evidence:unit_test] auto-creates and posts a non-billable supplier bill when recording GRN with an active supplier', async () => {
     const state = baseState();
     const tx = makeFakeTx(state);
 
