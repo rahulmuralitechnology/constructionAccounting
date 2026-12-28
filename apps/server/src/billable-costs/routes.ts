@@ -587,7 +587,7 @@ export async function classifyBillableCostInTx(
       .from(materialMovements)
       .where(eq(materialMovements.id, sourceId))
       .for('update');
-    if (!locked || locked.kind !== 'issue') {
+    if (!locked) {
       throw new BillableCostError(404, NOT_FOUND);
     }
     ensureProjectAccess(locked.projectId, locked.projectId);
@@ -601,12 +601,12 @@ export async function classifyBillableCostInTx(
       throw new BillableCostError(409, {
         code: 'CONFLICT',
         message:
-          'This material issue has already been billed on a client invoice and its billable status cannot be changed.',
+          'This material entry has already been billed on a client invoice and its billable status cannot be changed.',
       });
     }
     if (rawStatus !== 'billable' && rawStatus !== 'non_billable') {
       throw invalid({
-        billableStatus: 'Choose Billable or Non-billable for material issues.',
+        billableStatus: 'Choose Billable or Non-billable for material entries.',
       });
     }
     const [beforeItem] = await listBillableMaterialIssueItemsInTx(tx, {
@@ -1226,7 +1226,6 @@ async function createBillableCostInvoiceInTx(
         and(
           inArray(materialMovements.id, materialIssueIds),
           isNull(materialMovements.billedInvoiceId),
-          eq(materialMovements.kind, 'issue'),
           eq(materialMovements.isBillable, true),
         ),
       )

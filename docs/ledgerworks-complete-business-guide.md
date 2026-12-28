@@ -71,10 +71,12 @@ Everything in daily accounting posts cleanly and keeps a full history:
 - **Supplier Bills & Payments:**
   - Record vendor and subcontractor bills with automatic **CGST + SGST** (same state) or **IGST** (other state), **TDS** deductions, and **retention** holdbacks.
   - Record **additional advance payments** to suppliers and adjust those advances later against their bills.
+  - Pick the exact **Pay from** account directly beside **Payment mode** — choosing `Bank transfer`, `Cheque`, or `Card` lists your bank accounts (e.g., HDFC, IDBI, KGB), while choosing `Cash` lists your cash and petty cash accounts (e.g., Main Cash, Petty Cash, or custom cash boxes). `Cheque number` appears when `Cheque` mode is selected.
   - Handle **Recurring bills** (like office rent) and **Debit notes** easily.
 - **Client Invoices & Receipts:**
   - Create professional invoices with GST, retention, and payment due dates.
   - Record customer receipts (even partial payments or advances) and allocate them against open invoices.
+  - Pick the exact **Receive into** account directly beside **Payment mode** (filtered automatically to bank accounts for bank modes or cash/petty cash accounts for `Cash`; `Cheque number` appears when `Cheque` mode is selected).
 - **Receivable / Payable Summary & Print:** Open **Receivable / Payable** for an instant, easy-to-read summary of who owes you and whom you owe—including a clean **summary-only printable report**.
 - **Office Expenses, Staff Advances & TA/DA Claims:**
   - Track everyday office expenses (paid immediately or recorded as payable liabilities).
@@ -87,9 +89,9 @@ Everything in daily accounting posts cleanly and keeps a full history:
 
 LedgerWorks connects what happens at your construction sites directly to your accounts:
 
-- **Projects, Sites & Budgets:** Set up each project with its client, contract value, site locations, and category budgets. Track **Budget vs. Actual** and **Profitability** live.
+- **Projects, Sites & Budgets:** Set up each project with its client, contract value, optional site locations, and category budgets. Single-location projects automatically use one main site without creating duplicates; extra sub-sites can be deleted safely by moving all linked entries (attendance, bills, vouchers, materials, equipment, and petty cash) to another active site in one step. Track **Budget vs. Actual** and **Profitability** live.
 - **Daily Labour Attendance:** Log worker attendance and **overtime (OT) hours** right against the project. Saving attendance keeps contractor bill lines and live amounts automatically updated.
-- **Site Materials:** Record material deliveries (**GRN**) and site usage/issues. Material receipts automatically create and post the matching supplier bill so Accounts never misses a vendor entry.
+- **Site Materials:** Record material deliveries (**GRN**) and quick site purchases (such as wires, bulbs, or small items paid directly from **Petty Cash**, **Cash**, or **Bank**). Pick an existing material or type a new one inline, add an optional **Narration** and optional **Qty**, enter the manual **Amount (₹)**, and choose a **Supplier**, **Petty Cash** custodian, **Cash**, or **Bank** account. Suppliers auto-post a matching supplier bill; Petty Cash / Cash / Bank auto-post a payment voucher (and petty cash expense). When marked **Billable**, client bills display only the material name, narration, amount, and optional quantity — keeping internal supplier, petty cash, and bank details private.
 - **Equipment & Hire:** Track hired machinery durations and **opening/closing meter readings**. Equipment hire entries automatically create and post matching supplier bills and update live totals.
 - **Flexible Client Billing:** Bill clients the way your contract works:
   - **Exact-cost** (pass-through costs)

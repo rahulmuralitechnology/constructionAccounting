@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NO_DEDUCTIONS, type Ledger, type LedgerGroup } from '@ledgerworks/domain';
+import { NO_DEDUCTIONS, type BankAccount, type Ledger, type LedgerGroup } from '@ledgerworks/domain';
 import {
+  cashOrBankHelperText,
+  cashOrBankOptionsForMode,
   filterAdvanceAssetLedgers,
   filterCashAndBankLedgers,
   filterInputGstLedgers,
@@ -10,6 +12,7 @@ import {
   findBankOrCashLedger,
   isCashOrBankLedger,
   ledgerRoleBadge,
+  listCategorizedCashAndBankOptions,
   resolveBillPostingLedgers,
   resolveCashOrBankLedger,
   resolveGuidedAccountSuggestions,
@@ -444,5 +447,223 @@ describe('resolveGuidedAccountSuggestions', () => {
     expect(ledgerRoleBadge(makeLedger('6', 'Site Labour Charges', 'expense'))).toBe('Expense');
     expect(ledgerRoleBadge(makeLedger('7', 'Contract Billing', 'income'))).toBe('Income');
     expect(ledgerRoleBadge(makeLedger('8', 'Share Capital', 'equity'))).toBe('Equity');
+  });
+});
+
+function makeBankAccount(
+  id: string,
+  ledgerId: string,
+  name: string,
+  accountType: BankAccount['accountType'],
+  active = true,
+): BankAccount {
+  return {
+    id,
+    companyId: 'co-1',
+    ledgerId,
+    ledgerName: name,
+    accountType,
+    name,
+    bankName: accountType === 'bank' ? name : '',
+    accountNumber: '',
+    ifsc: '',
+    branch: '',
+    notes: '',
+    active,
+    openingBalancePaise: 0,
+    currentBalancePaise: 0,
+    lastTransactionDate: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+describe('cashOrBankOptionsForMode', () => {
+  const groups: Pick<LedgerGroup, 'id' | 'name' | 'parentId'>[] = [
+    { id: 'grp-asset', name: 'Assets', parentId: null },
+    { id: 'grp-bank', name: 'Bank Accounts', parentId: 'grp-asset' },
+    { id: 'grp-cash', name: 'Cash-in-Hand', parentId: 'grp-asset' },
+    { id: 'grp-cash-sub', name: 'Site Cash Boxes', parentId: 'grp-cash' },
+    { id: 'grp-ar', name: 'Sundry Debtors', parentId: 'grp-asset' },
+  ];
+
+  const ledgers: Ledger[] = [
+    makeLedger('l-hdfc', 'HDFC Bank Ledger', 'asset', 'grp-bank'),
+    makeLedger('l-idbi', 'IDBI Current', 'asset', 'grp-bank'),
+    makeLedger('l-kgb', 'KGB Account', 'asset', 'grp-bank'),
+    makeLedger('l-old-bank', 'Old Closed Bank', 'asset', 'grp-bank'),
+    makeLedger('l-main-cash', 'Cash in Hand', 'asset', 'grp-cash'),
+    makeLedger('l-petty', 'Petty Cash', 'asset', 'grp-cash'),
+    makeLedger('l-site-cash', 'Kochi Site Drawer', 'asset', 'grp-cash-sub'),
+    makeLedger('l-ar', 'Trade Receivables', 'asset', 'grp-ar'),
+  ];
+
+  const bankAccounts: BankAccount[] = [
+    makeBankAccount('b-hdfc', 'l-hdfc', 'HDFC Current Account', 'bank', true),
+    makeBankAccount('b-idbi', 'l-idbi', 'IDBI Operations', 'bank', true),
+    makeBankAccount('b-old', 'l-old-bank', 'Closed Axis Bank', 'bank', false),
+    makeBankAccount('b-main-cash', 'l-main-cash', 'Main Cash', 'cash', true),
+    makeBankAccount('b-petty', 'l-petty', 'Petty Cash Box', 'petty_cash', true),
+  ];
+
+  it('filters bank modes to active bank accounts and unlinked Bank Accounts ledgers', () => {
+    for (const mode of ['bank_transfer', 'cheque', 'card'] as const) {
+      const options = cashOrBankOptionsForMode({
+        mode,
+        ledgers,
+        ledgerGroups: groups,
+        bankAccounts,
+      });
+      expect(options.map((o) => o.label)).toEqual([
+        'HDFC Current Account',
+        'IDBI Operations',
+        'KGB Account',
+      ]);
+      expect(options.every((o) => o.category === 'bank')).toBe(true);
+      expect(options.some((o) => o.ledgerId === 'l-old-bank')).toBe(false);
+    }
+  });
+
+  it('filters cash mode to cash/petty cash accounts and nested Cash-in-Hand ledgers', () => {
+    const options = cashOrBankOptionsForMode({
+      mode: 'cash',
+      ledgers,
+      ledgerGroups: groups,
+      bankAccounts,
+    });
+    expect(options.map((o) => o.label)).toEqual([
+      'Main Cash',
+      'Petty Cash Box',
+      'Kochi Site Drawer',
+    ]);
+    expect(options.every((o) => o.category === 'cash')).toBe(true);
+  });
+
+  it('returns all active cash and bank accounts for other mode, registered first and deduplicated', () => {
+    const options = cashOrBankOptionsForMode({
+      mode: 'other',
+      ledgers,
+      ledgerGroups: groups,
+      bankAccounts,
+    });
+    expect(options.map((o) => o.label)).toEqual([
+      'HDFC Current Account',
+      'IDBI Operations',
+      'Main Cash',
+      'Petty Cash Box',
+      'KGB Account',
+      'Kochi Site Drawer',
+    ]);
+    expect(new Set(options.map((o) => o.ledgerId)).size).toBe(options.length);
+  });
+
+  it('falls back to available cash/bank accounts when none exist for the selected mode', () => {
+    const onlyCash = [makeLedger('l-only-cash', 'Cash in Hand', 'asset', 'grp-cash')];
+    const options = cashOrBankOptionsForMode({
+      mode: 'bank_transfer',
+      ledgers: onlyCash,
+      ledgerGroups: groups,
+      bankAccounts: [],
+    });
+    expect(options.map((o) => o.ledgerId)).toEqual(['l-only-cash']);
+  });
+
+  it('preserves an inactive or cross-mode ledger via includeLedgerId', () => {
+    const options = cashOrBankOptionsForMode({
+      mode: 'cash',
+      ledgers,
+      ledgerGroups: groups,
+      bankAccounts,
+      includeLedgerId: 'l-old-bank',
+    });
+    expect(options.map((o) => o.label)).toEqual([
+      'Main Cash',
+      'Petty Cash Box',
+      'Kochi Site Drawer',
+      'Closed Axis Bank',
+    ]);
+  });
+
+  it('returns clear helper text per mode and direction', () => {
+    expect(cashOrBankHelperText('cash', 'in')).toContain('cash or petty cash');
+    expect(cashOrBankHelperText('cash', 'out')).toContain('cash or petty cash');
+    expect(cashOrBankHelperText('bank_transfer', 'in')).toContain('bank account');
+    expect(cashOrBankHelperText('cheque', 'out')).toContain('bank account');
+    expect(cashOrBankHelperText('other', 'in')).toContain('cash or bank account');
+  });
+
+  it('classifies user-created nested sub-groups and custom group names dynamically', () => {
+    const nestedGroups: Pick<LedgerGroup, 'id' | 'name' | 'parentId'>[] = [
+      { id: 'g-assets', name: 'Assets', parentId: null },
+      { id: 'g-bank', name: 'Bank Accounts', parentId: 'g-assets' },
+      { id: 'g-bank-sub', name: 'Project Banks', parentId: 'g-bank' },
+      { id: 'g-od', name: 'Bank OD Accounts', parentId: 'g-assets' },
+      { id: 'g-cash', name: 'Cash-in-Hand', parentId: 'g-assets' },
+      { id: 'g-site-cash', name: 'Site Cash', parentId: 'g-cash' },
+      { id: 'g-petty-grp', name: 'Petty Cash Float', parentId: 'g-cash' },
+      { id: 'g-exp-bank', name: 'Bank Charges', parentId: null },
+    ];
+    const nestedLedgers: Ledger[] = [
+      makeLedger('nl-bank', 'South Indian Treasury', 'asset', 'g-bank-sub'),
+      makeLedger('nl-od', 'Working Capital OD', 'asset', 'g-od'),
+      makeLedger('nl-cash', 'Ernakulam Office Wallet', 'asset', 'g-site-cash'),
+      makeLedger('nl-petty', 'Supervisor Float', 'asset', 'g-petty-grp'),
+      makeLedger('nl-charge', 'Wire Fee', 'expense', 'g-exp-bank'),
+    ];
+
+    expect(isCashOrBankLedger(nestedLedgers[0]!, nestedGroups)).toBe(true);
+    expect(isCashOrBankLedger(nestedLedgers[1]!, nestedGroups)).toBe(true);
+    expect(isCashOrBankLedger(nestedLedgers[2]!, nestedGroups)).toBe(true);
+    expect(isCashOrBankLedger(nestedLedgers[3]!, nestedGroups)).toBe(true);
+    expect(isCashOrBankLedger(nestedLedgers[4]!, nestedGroups)).toBe(false);
+
+    const categorized = listCategorizedCashAndBankOptions({
+      ledgers: nestedLedgers,
+      ledgerGroups: nestedGroups,
+      bankAccounts: [],
+    });
+    expect(categorized.map((o) => [o.ledgerId, o.category])).toEqual([
+      ['nl-cash', 'cash'],
+      ['nl-bank', 'bank'],
+      ['nl-petty', 'petty_cash'],
+      ['nl-od', 'bank'],
+    ]);
+
+    expect(
+      cashOrBankOptionsForMode({
+        mode: 'bank_transfer',
+        ledgers: nestedLedgers,
+        ledgerGroups: nestedGroups,
+      }).map((o) => o.ledgerId),
+    ).toEqual(['nl-bank', 'nl-od']);
+    expect(
+      cashOrBankOptionsForMode({
+        mode: 'cash',
+        ledgers: nestedLedgers,
+        ledgerGroups: nestedGroups,
+      }).map((o) => o.ledgerId),
+    ).toEqual(['nl-cash', 'nl-petty']);
+  });
+
+  it('never cross-contaminates bank into cash or cash into bank in listCategorizedCashAndBankOptions', () => {
+    const bankOnly = [makeLedger('b-1', 'HDFC Main', 'asset', 'grp-bank')];
+    const bankRes = listCategorizedCashAndBankOptions({
+      ledgers: bankOnly,
+      ledgerGroups: groups,
+      bankAccounts: [],
+    });
+    expect(bankRes.filter((o) => o.category === 'bank')).toHaveLength(1);
+    expect(bankRes.filter((o) => o.category === 'cash')).toHaveLength(0);
+    expect(bankRes.filter((o) => o.category === 'petty_cash')).toHaveLength(0);
+
+    const cashOnly = [makeLedger('c-1', 'Cash Drawer', 'asset', 'grp-cash')];
+    const cashRes = listCategorizedCashAndBankOptions({
+      ledgers: cashOnly,
+      ledgerGroups: groups,
+      bankAccounts: [],
+    });
+    expect(cashRes.filter((o) => o.category === 'cash')).toHaveLength(1);
+    expect(cashRes.filter((o) => o.category === 'bank')).toHaveLength(0);
+    expect(cashRes.filter((o) => o.category === 'petty_cash')).toHaveLength(0);
   });
 });
