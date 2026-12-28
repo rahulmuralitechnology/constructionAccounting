@@ -1,0 +1,11 @@
+# Projects whose rules are collected weekly by .github/workflows/collect-proposals.yml
+# (framework Section 44.6). Add a project only with its owner's agreement, and record where
+# they gave it. Public repositories need nothing; private ones need the framework secret
+# FRAMEWORK_COLLECT_TOKEN with read access to their Contents.
+#
+# sources:
+#   - name: hsn-office                    # lowercase-with-dashes, unique
+#     repository: HSN-Group/hsn-office    # owner/repo
+#     branch: main                        # optional; default branch if omitted
+#     consent: "owner, 2026-12-27"        # who agreed and when, or a link to where
+sources: []

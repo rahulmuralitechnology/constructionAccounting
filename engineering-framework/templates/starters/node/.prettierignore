@@ -1,0 +1,5 @@
+reports/
+node_modules/
+evidence-out/
+# Vendored framework (Git subtree), checked in its own repository
+engineering-framework/

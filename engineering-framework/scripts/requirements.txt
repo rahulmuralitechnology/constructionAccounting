@@ -1,0 +1,2 @@
+# Runtime dependencies of the framework scripts (v1.5). Pinned; update deliberately.
+pyyaml==6.0.5

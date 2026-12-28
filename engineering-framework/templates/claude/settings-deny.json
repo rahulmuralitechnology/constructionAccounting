@@ -1,0 +1,27 @@
+{
+  "_comment": "Read deny rules merged into the project's .claude/settings.json by scripts/claude_md.py. Rules are only added, never removed; delete one in the project file if the project needs it. engineering-framework/ is replaced by the vendored prefix.",
+  "deny": [
+    "Read(./engineering-framework/tests/**)",
+    "Read(./engineering-framework/examples/**)",
+    "Read(./engineering-framework/templates/starters/**)",
+    "Read(./engineering-framework/CHANGELOG.md)",
+    "Read(./engineering-framework/proposals/**)",
+    "Read(./**/node_modules/**)",
+    "Read(./**/.venv/**)",
+    "Read(./**/venv/**)",
+    "Read(./**/__pycache__/**)",
+    "Read(./**/dist/**)",
+    "Read(./**/build/**)",
+    "Read(./**/target/**)",
+    "Read(./**/coverage/**)",
+    "Read(./**/htmlcov/**)",
+    "Read(./**/*.min.js)",
+    "Read(./**/*.map)",
+    "Read(./**/*.log)",
+    "Read(./**/package-lock.json)",
+    "Read(./**/yarn.lock)",
+    "Read(./**/pnpm-lock.yaml)",
+    "Read(./**/poetry.lock)",
+    "Read(./**/uv.lock)"
+  ]
+}

@@ -1,0 +1,27 @@
+# This repository's own merge-authority check (Section 29.7). Changes to the framework's
+# scripts, templates, skills, workflows and framework text need an approving review from
+# someone other than the author (docs/merge-policy.yml); a sole owner merges them by hand.
+name: merge-authority
+
+on:
+  pull_request:
+    branches: [production]
+    types: [opened, synchronize, reopened, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-authority-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-authority:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/reusable-merge-authority.yml
+    with:
+      framework-scripts-dir: scripts

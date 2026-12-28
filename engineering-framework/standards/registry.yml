@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+# Focused standards registry (v1.7). Editions come from STANDARDS_REGISTER.md, which records
+# the official source and verification date of each; scripts/standards.py checks that the two
+# agree. A standard is listed only with what the framework actually does about it:
+#   implemented     the framework enforces it through automated controls
+#   partial         some controls are automated; the rest need people or are out of scope
+#   reference-only  guidance the framework points to; nothing here enforces it
+# Every control names a file in this repository that implements it, and automated controls
+# name the evidence type they produce. Conformance and certification always need assessment
+# outside this framework.
+schema_version: 1
+standards:
+  - id: nist-ssdf
+    register_name: NIST SSDF (SP 800-218)
+    edition: "1.1"
+    status: partial
+    scope: Secure development practices across the life cycle
+    controls:
+      - {id: PW.7, description: Review and analyse code for vulnerabilities, implemented_by: scripts/gates, evidence_type: sast, automated: true}
+      - {id: PW.8, description: Test executable code, implemented_by: scripts/traceability.py, evidence_type: unit_test, automated: true}
+      - {id: PS.3, description: Archive and protect release evidence, implemented_by: scripts/evidence_manifest.py, evidence_type: document, automated: true}
+      - {id: RV.1, description: Identify vulnerabilities in dependencies, implemented_by: scripts/gates, evidence_type: dependency_scan, automated: true}
+      - {id: PO.1-PO.5, description: Organisational roles, training and policies, implemented_by: FRAMEWORK.md, automated: false}
+  - id: owasp-asvs
+    register_name: OWASP ASVS
+    edition: "5.0.0"
+    status: reference-only
+    scope: Verifiable application security requirements
+    note: Cite ASVS requirement IDs in SEC requirement titles; verify them with security_test or integration_test evidence. The framework does not ship ASVS test cases.
+    controls: []
+  - id: slsa
+    register_name: SLSA
+    edition: "1.2"
+    status: partial
+    scope: Build provenance and supply-chain integrity
+    note: Evidence bundles carry signed GitHub/Sigstore provenance; release artefacts of adopting projects are out of scope.
+    controls:
+      - {id: Build-provenance, description: Signed provenance for CI evidence bundles, implemented_by: .github/workflows/reusable-python-quality-gates.yml, evidence_type: document, automated: true}
+      - {id: Pinned-dependencies, description: Actions pinned by commit SHA; Semgrep and PyYAML pinned, implemented_by: scripts/requirements.txt, automated: true}
+  - id: cyclonedx
+    register_name: CycloneDX
+    edition: "1.7"
+    status: implemented
+    scope: Software bill of materials format
+    note: Every stack gate writes a CycloneDX SBOM; the spec version is the one the pinned generator emits, which can trail the latest edition.
+    controls:
+      - {id: SBOM, description: SBOM generated on every gate run and recorded in the evidence manifest, implemented_by: scripts/gates, evidence_type: document, automated: true}
+  - id: spdx
+    register_name: SPDX
+    edition: "3.0"
+    status: reference-only
+    scope: SBOM and licence data format
+    note: The framework emits CycloneDX SBOMs and uses SPDX licence identifiers in file headers only.
+    controls: []
+  - id: cwe
+    register_name: CWE
+    edition: "5.0"
+    status: partial
+    scope: Weakness classification
+    controls:
+      - {id: Rule-mapping, description: Framework Semgrep rules carry CWE IDs; Bandit and SpotBugs findings report CWE IDs, implemented_by: templates/semgrep/javascript-security.yml, evidence_type: sast, automated: true}
+  - id: wcag
+    register_name: WCAG
+    edition: "2.2"
+    status: reference-only
+    scope: Web accessibility
+    note: No accessibility gate yet; record conformance evidence per framework Section 7.
+    controls: []
+  - id: iso-12207
+    register_name: ISO/IEC/IEEE 12207
+    edition: "2026"
+    status: reference-only
+    scope: Software life cycle processes
+    note: The framework's lifecycle sections are aligned with the process groups; alignment is not conformance.
+    controls: []
+  - id: iso-29148
+    register_name: ISO/IEC/IEEE 29148
+    edition: "2018"
+    status: partial
+    scope: Requirements engineering
+    controls:
+      - {id: Requirement-attributes, description: Unique IDs, risk and verification method per requirement, validated, implemented_by: scripts/requirements_model.py, evidence_type: document, automated: true}
+      - {id: Traceability, description: Requirement-to-test traceability with typed evidence, implemented_by: scripts/traceability.py, evidence_type: unit_test, automated: true}
+      - {id: Elicitation-validation, description: Stakeholder elicitation and validation, implemented_by: FRAMEWORK.md, automated: false}
+  - id: ieee-1012
+    register_name: IEEE 1012
+    edition: "2024"
+    status: partial
+    scope: Verification and validation
+    controls:
+      - {id: Verification-evidence, description: Each requirement verified by its declared evidence types, implemented_by: scripts/traceability.py, evidence_type: integration_test, automated: true}
+      - {id: Gate-validation, description: Negative tests prove each gate rejects the defect it targets, implemented_by: tests/negative/run.sh, automated: true}
+      - {id: Independent-VV, description: Independent V&V for high-integrity software, implemented_by: FRAMEWORK.md, automated: false}
+  - id: iso-25010
+    register_name: ISO/IEC 25010
+    edition: "2023"
+    status: reference-only
+    scope: Product quality model
+    note: Use its characteristics to name NFR requirements; measurement needs project-specific evidence.
+    controls: []
+  - id: iso-42001
+    register_name: ISO/IEC 42001
+    edition: "2023"
+    status: reference-only
+    scope: AI management system
+    note: A management-system standard for organisations; AI requirements with evaluation evidence support it technically. Certification needs an accredited body.
+    controls: []

@@ -1,0 +1,41 @@
+# Caller workflow for a Node.js project. scripts/adopt.sh copies this to .github/workflows/ci.yml.
+#
+# Before pushing:
+#   1. Replace <FRAMEWORK_COMMIT_SHA> with a full 40-character commit SHA of the framework repository.
+#   2. Replace "main" with your default branch if it differs.
+# The project must contain scripts/ from the framework (scripts/adopt.sh copies it).
+# Private repositories: artifact attestations need a GitHub plan that supports them for private
+# repositories; otherwise set attest: false and keep the evidence bundle unsigned.
+name: ci
+
+on:
+  workflow_dispatch: # lets the framework update job run CI on its branch before merging
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: rahulmuralitechnology/engineering-framework/.github/workflows/reusable-secret-scan.yml@<FRAMEWORK_COMMIT_SHA>
+
+  quality-gates:
+    permissions:
+      contents: read
+      pull-requests: read # waiver approvals are verified against reviews
+      id-token: write # signs the evidence bundle (Sigstore)
+      attestations: write
+    uses: rahulmuralitechnology/engineering-framework/.github/workflows/reusable-node-quality-gates.yml@<FRAMEWORK_COMMIT_SHA>
+    with:
+      app-dir: .
+      requirements-file: docs/requirements.yml
+      min-coverage: '90'
+      node-version: '22'
+      framework-scripts-dir: scripts
+      attest: true

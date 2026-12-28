@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Engineering profile: production SaaS (comprehensive).
+name: production-saas
+description: Customer-facing services with authentication, APIs and production operations.
+policy:
+  partial_blocking_risks: [high, critical]
+  control_failed_blocking_risks: [high, critical]
+  min_risk: {security: high}
+  approvers_required: 1
+  # 2.3: the repository owner may approve their own C4 tasks (method: owner) when this is true.
+  # Waivers always need someone other than the author.
+  owner_task_approval: true
+standards: [iso-29148, ieee-1012, cyclonedx, cwe, nist-ssdf, slsa, owasp-asvs, wcag]

@@ -1,0 +1,28 @@
+# Merge authority (Engineering Framework Section 29.7). scripts/connect.sh installs this file
+# pinned to the framework commit the project uses; updates repin it, so never edit the SHA.
+# It runs on every pull request and again on every review, and stays red until the change has
+# what its impact needs (a non-author approval; for schema and data changes, Backup and Rollback
+# lines too). AI agents never merge while it is red or pending.
+name: merge-authority
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-authority-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge-authority:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: rahulmuralitechnology/engineering-framework/.github/workflows/reusable-merge-authority.yml@2bd3b607730c57b8f0ea5c0449b21aeb14f93850
+    with:
+      approvers-required: 1
