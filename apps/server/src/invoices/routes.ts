@@ -638,9 +638,11 @@ async function loadBilledCostsForInvoiceInTx(
         .select({
           id: materialMovements.id,
           projectId: materialMovements.projectId,
+          kind: materialMovements.kind,
           movementDate: materialMovements.movementDate,
           reference: materialMovements.reference,
           activity: materialMovements.activity,
+          notes: materialMovements.notes,
           valuePaise: materialMovements.valuePaise,
           materialCode: materials.code,
           materialName: materials.name,
@@ -732,9 +734,16 @@ async function loadBilledCostsForInvoiceInTx(
       fundId: null,
       billId: null,
       projectId: m.projectId,
-      documentNumber: m.reference || `${m.materialCode} · ${m.siteCode}`,
+      documentNumber: m.kind === 'receipt' ? '' : m.reference || `${m.materialCode} · ${m.siteCode}`,
       costDate: m.movementDate,
-      description: m.activity ? `${m.materialName} — ${m.activity}` : m.materialName,
+      description:
+        m.kind === 'receipt'
+          ? m.notes?.trim()
+            ? `${m.materialName} — ${m.notes.trim()}`
+            : m.materialName
+          : m.activity
+            ? `${m.materialName} — ${m.activity}`
+            : m.materialName,
       amountPaise: m.valuePaise,
       projectName: m.projectName,
     })),

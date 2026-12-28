@@ -1,7 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { bills, materialMovements, materials, parties } from '@ledgerworks/db';
+import {
+  bills,
+  ledgers,
+  materialMovements,
+  materials,
+  parties,
+  pettyCashEntries,
+  pettyCashFunds,
+  vouchers,
+} from '@ledgerworks/db';
 import type { AuthUser } from '@ledgerworks/core';
 import type { ProjectDetail } from '@ledgerworks/domain';
 import type { Transaction } from '../companies/context';
@@ -13,6 +22,8 @@ const {
   ensureStarterLedgerMock,
   createDraftBillMock,
   postBillMock,
+  insertLinesMock,
+  postDraftMock,
   recordAuditMock,
   assertBilledInvoiceNotPeriodLockedMock,
 } = vi.hoisted(() => ({
@@ -22,6 +33,8 @@ const {
   ensureStarterLedgerMock: vi.fn(),
   createDraftBillMock: vi.fn(),
   postBillMock: vi.fn(),
+  insertLinesMock: vi.fn(),
+  postDraftMock: vi.fn(),
   recordAuditMock: vi.fn(),
   assertBilledInvoiceNotPeriodLockedMock: vi.fn(),
 }));
@@ -66,6 +79,24 @@ vi.mock('../vouchers/routes', () => ({
       super(message);
     }
   },
+  insertLines: insertLinesMock,
+  postDraft: postDraftMock,
+  validatePeriodAndYearForPosting: vi.fn(),
+}));
+
+vi.mock('../vouchers/reversals', () => ({
+  LinkedVoucherDeleteError: class LinkedVoucherDeleteError extends Error {
+    constructor(
+      readonly status: number,
+      readonly code: string,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
+  assertLinkedVoucherDeletableInTx: vi.fn(),
+  assertLinkedVoucherEditableInTx: vi.fn(),
+  deleteLinkedVoucherInTx: vi.fn(),
 }));
 
 vi.mock('../audit/audit', () => ({
@@ -83,6 +114,10 @@ const BILL_ID = '00000000-0000-4000-8000-000000000050';
 const EXISTING_BILL_ID = '00000000-0000-4000-8000-000000000051';
 const EXPENSE_LEDGER_ID = '00000000-0000-4000-8000-000000000070';
 const PAYABLE_LEDGER_ID = '00000000-0000-4000-8000-000000000071';
+const CASH_LEDGER_ID = '00000000-0000-4000-8000-000000000072';
+const PETTY_CASH_FUND_ID = '00000000-0000-4000-8000-000000000073';
+const PETTY_CASH_LEDGER_ID = '00000000-0000-4000-8000-000000000074';
+const CUSTODIAN_ID = '00000000-0000-4000-8000-000000000075';
 
 const ACTOR: AuthUser = {
   id: '00000000-0000-4000-8000-000000000099',
@@ -136,6 +171,10 @@ interface FakeState {
   movements: Array<Record<string, unknown>>;
   parties: Array<Record<string, unknown>>;
   bills: Array<Record<string, unknown>>;
+  ledgers: Array<Record<string, unknown>>;
+  pettyCashFunds: Array<Record<string, unknown>>;
+  pettyCashEntries: Array<Record<string, unknown>>;
+  vouchers: Array<Record<string, unknown>>;
 }
 
 const pgDialect = new PgDialect();
@@ -151,6 +190,10 @@ function makeFakeTx(state: FakeState): Transaction {
     if (table === materialMovements) return state.movements;
     if (table === parties) return state.parties;
     if (table === bills) return state.bills;
+    if (table === ledgers) return state.ledgers;
+    if (table === pettyCashFunds) return state.pettyCashFunds;
+    if (table === pettyCashEntries) return state.pettyCashEntries;
+    if (table === vouchers) return state.vouchers;
     return [];
   };
 
@@ -174,6 +217,15 @@ function makeFakeTx(state: FakeState): Transaction {
         }
         if (table === parties) {
           return makeResult(state.parties.filter((p) => paramSet.has(String(p.id))));
+        }
+        if (table === ledgers) {
+          return makeResult(state.ledgers.filter((l) => paramSet.has(String(l.id))));
+        }
+        if (table === pettyCashFunds) {
+          return makeResult(state.pettyCashFunds.filter((f) => paramSet.has(String(f.id))));
+        }
+        if (table === vouchers) {
+          return makeResult(state.vouchers.filter((v) => paramSet.has(String(v.id))));
         }
         if (table === bills) {
           return makeResult(
@@ -200,6 +252,7 @@ function makeFakeTx(state: FakeState): Transaction {
         rowsForTable(table).push({ ...val });
       },
     }),
+    execute: vi.fn().mockResolvedValue({ rows: [] }),
   } as unknown as Transaction;
 }
 
@@ -228,6 +281,8 @@ describe('materials receipt auto supplier bill sync', () => {
       id: BILL_ID,
       supplierInvoiceNumber: 'GRN-101',
     });
+    insertLinesMock.mockResolvedValue(undefined);
+    postDraftMock.mockResolvedValue('PV/2026-27/0001');
     recordAuditMock.mockResolvedValue(undefined);
     assertBilledInvoiceNotPeriodLockedMock.mockResolvedValue(undefined);
   });
@@ -261,6 +316,21 @@ describe('materials receipt auto supplier bill sync', () => {
           supplierInvoiceNumber: 'SUP-INV-99',
         },
       ],
+      ledgers: [
+        { id: CASH_LEDGER_ID, name: 'Main Cash', nature: 'asset' },
+        { id: PETTY_CASH_LEDGER_ID, name: 'Ravi Petty Cash', nature: 'asset' },
+      ],
+      pettyCashFunds: [
+        {
+          id: PETTY_CASH_FUND_ID,
+          name: 'Ravi Petty Cash',
+          ledgerId: PETTY_CASH_LEDGER_ID,
+          custodianId: CUSTODIAN_ID,
+          active: true,
+        },
+      ],
+      pettyCashEntries: [],
+      vouchers: [],
     };
   }
 
@@ -353,5 +423,85 @@ describe('materials receipt auto supplier bill sync', () => {
     expect(postBillMock).not.toHaveBeenCalled();
     expect(state.movements).toHaveLength(1);
     expect(state.movements[0]!.billId).toBe(EXISTING_BILL_ID);
+  });
+
+  it('posts a manual-amount lump-sum supplier bill when qty is omitted', async () => {
+    const state = baseState();
+    const tx = makeFakeTx(state);
+
+    await recordMaterialReceiptInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, {
+      siteId: SITE_ID,
+      materialId: MATERIAL_ID,
+      movementDate: '2026-12-01',
+      valuePaise: 25_000,
+      supplierId: SUPPLIER_ID,
+      notes: 'Wire and LED bulb',
+    });
+
+    expect(createDraftBillMock).toHaveBeenCalledTimes(1);
+    const lines = (createDraftBillMock.mock.calls[0]![3] as Record<string, unknown>)
+      .lines as Array<Record<string, unknown>>;
+    expect(lines[0]).toMatchObject({ quantityMilli: 1000, ratePaise: 25_000 });
+    expect(state.movements[0]).toMatchObject({
+      quantityMilli: 0,
+      valuePaise: 25_000,
+      billId: BILL_ID,
+      notes: 'Wire and LED bulb',
+    });
+  });
+
+  it('creates a posted payment voucher when paid from a cash/bank ledger', async () => {
+    const state = baseState();
+    const tx = makeFakeTx(state);
+
+    await recordMaterialReceiptInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, {
+      siteId: SITE_ID,
+      materialId: MATERIAL_ID,
+      movementDate: '2026-12-01',
+      valuePaise: 50_000,
+      paidFromLedgerId: CASH_LEDGER_ID,
+      notes: 'Urgent bulb purchase',
+    });
+
+    expect(createDraftBillMock).not.toHaveBeenCalled();
+    expect(postDraftMock).toHaveBeenCalledTimes(1);
+    expect(state.pettyCashEntries).toHaveLength(0);
+    expect(state.movements[0]).toMatchObject({
+      paidFromLedgerId: CASH_LEDGER_ID,
+      pettyCashFundId: null,
+      pettyCashEntryId: null,
+      valuePaise: 50_000,
+    });
+    expect(state.movements[0]!.voucherId).toBeTruthy();
+  });
+
+  it('creates a posted voucher and non-billable petty cash entry when paid from a petty cash fund', async () => {
+    const state = baseState();
+    const tx = makeFakeTx(state);
+
+    await recordMaterialReceiptInTx(tx, { id: COMPANY_ID }, ACTOR, PROJECT, {
+      siteId: SITE_ID,
+      materialId: MATERIAL_ID,
+      movementDate: '2026-12-01',
+      valuePaise: 30_000,
+      pettyCashFundId: PETTY_CASH_FUND_ID,
+      notes: 'Temporary lighting wire',
+    });
+
+    expect(createDraftBillMock).not.toHaveBeenCalled();
+    expect(postDraftMock).toHaveBeenCalledTimes(1);
+    expect(state.pettyCashEntries).toHaveLength(1);
+    expect(state.pettyCashEntries[0]).toMatchObject({
+      fundId: PETTY_CASH_FUND_ID,
+      entryType: 'expense',
+      amountPaise: 30_000,
+      costCategory: 'material',
+      billableStatus: 'non_billable',
+    });
+    expect(state.movements[0]).toMatchObject({
+      paidFromLedgerId: PETTY_CASH_LEDGER_ID,
+      pettyCashFundId: PETTY_CASH_FUND_ID,
+      valuePaise: 30_000,
+    });
   });
 });

@@ -1,13 +1,16 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import {
   bills,
   companies,
   dimensionValues,
   invoices,
+  ledgers,
   materialMovements,
   materials,
   parties,
+  pettyCashEntries,
+  pettyCashFunds,
   projects,
   taxCodes,
   users,
@@ -22,8 +25,11 @@ import {
   issueValuePaise,
   materialIssueToBillableCostItem,
   materialLabel,
+  nextPettyCashVoucherNumber,
   normalizeMaterialInput,
+  pettyCashVoucherPostingLines,
   receiptValuePaise,
+  resolveMaterialReceiptAmounts,
   validateMaterial,
   validateMaterialIssue,
   validateMaterialReceipt,
@@ -45,11 +51,14 @@ import { BillError, createDraftBillInTx, deleteBillInTx, postBillInTx } from '..
 import { ensureDefaultExpenseLedgerInTx, ensureStarterLedgerInTx } from '../chart/chart';
 import {
   insertLines,
+  postDraft,
   PostingError,
   validatePeriodAndYearForPosting,
 } from '../vouchers/routes';
 import {
+  assertLinkedVoucherDeletableInTx,
   assertLinkedVoucherEditableInTx,
+  deleteLinkedVoucherInTx,
   LinkedVoucherDeleteError,
 } from '../vouchers/reversals';
 import {
@@ -139,7 +148,9 @@ async function createAndPostMaterialReceiptBillInTx(
     movementDate: string;
     quantityMilli: number;
     ratePaise: number;
+    valuePaise?: number;
     reference: string;
+    notes?: string;
   },
 ): Promise<Bill> {
   try {
@@ -158,10 +169,26 @@ async function createAndPostMaterialReceiptBillInTx(
       params.movementDate as IsoDate,
       params.supplier.paymentTermsDays ?? null,
     );
+    const exactValuePaise =
+      params.valuePaise !== undefined
+        ? params.valuePaise
+        : receiptValuePaise(params.quantityMilli, params.ratePaise);
+    const useQuantityRate =
+      params.quantityMilli > 0 &&
+      params.ratePaise > 0 &&
+      receiptValuePaise(params.quantityMilli, params.ratePaise) === exactValuePaise;
+    const lineQuantityMilli = useQuantityRate ? params.quantityMilli : 1000;
+    const lineRatePaise = useQuantityRate ? params.ratePaise : exactValuePaise;
+
     const label = materialLabel(params.material);
-    const description = `${label} (${formatQuantity(params.quantityMilli)} ${params.material.unit} @ ${formatPaise(params.ratePaise)}/${params.material.unit})`;
+    const trimmedNotes = params.notes?.trim() ?? '';
+    const detailPart =
+      params.quantityMilli > 0
+        ? ` (${formatQuantity(params.quantityMilli)} ${params.material.unit}${useQuantityRate ? ` @ ${formatPaise(params.ratePaise)}/${params.material.unit}` : ''})`
+        : '';
+    const description = `${label}${trimmedNotes ? ` — ${trimmedNotes}` : ''}${detailPart}`;
     const refText = params.reference.trim() ? ` (GRN ${params.reference.trim()})` : '';
-    const narration = `Material receipt${refText}: ${label} (${formatQuantity(params.quantityMilli)} ${params.material.unit} × ${formatPaise(params.ratePaise)}) — ${params.projectName}`;
+    const narration = `Material purchase${refText}: ${params.material.name}${trimmedNotes ? ` — ${trimmedNotes}` : ''}${detailPart} — ${params.projectName}`;
 
     const draft = await createDraftBillInTx(tx, params.companyId, params.actor, {
       partyId: params.supplier.id,
@@ -176,8 +203,8 @@ async function createAndPostMaterialReceiptBillInTx(
         {
           description,
           ledgerId: expenseLedger.id,
-          quantityMilli: params.quantityMilli,
-          ratePaise: params.ratePaise,
+          quantityMilli: lineQuantityMilli,
+          ratePaise: lineRatePaise,
           taxRate: 0,
           projectId: params.projectId,
           siteId: params.siteId,
@@ -200,6 +227,148 @@ async function createAndPostMaterialReceiptBillInTx(
       { number: '' },
       { system: true, voucherNarration: narration },
     );
+  } catch (error) {
+    wrapMaterialAccountingError(error);
+  }
+}
+
+async function createPostedMaterialPaymentInTx(
+  tx: Transaction,
+  params: {
+    companyId: string;
+    actor: AuthUser;
+    projectId: string;
+    projectName: string;
+    siteId: string;
+    material: { code: string; name: string; unit: string };
+    movementDate: string;
+    valuePaise: number;
+    reference: string;
+    notes: string;
+    paidFromLedgerId: string | null;
+    pettyCashFund: {
+      id: string;
+      name: string;
+      ledgerId: string;
+      custodianId: string;
+    } | null;
+  },
+): Promise<{
+  paidFromLedgerId: string;
+  pettyCashFundId: string | null;
+  pettyCashEntryId: string | null;
+  voucherId: string;
+  voucherNumber: string | null;
+}> {
+  try {
+    const expenseLedger = await ensureDefaultExpenseLedgerInTx(tx, params.companyId, 'material');
+    const trimmedNotes = params.notes.trim();
+    const desc = trimmedNotes ? `${params.material.name} — ${trimmedNotes}` : params.material.name;
+    const targetLedgerId = params.pettyCashFund
+      ? params.pettyCashFund.ledgerId
+      : params.paidFromLedgerId!;
+
+    const voucherId = uuidv7();
+    let entryNumber: string | null = null;
+    let entryId: string | null = null;
+
+    if (params.pettyCashFund) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`petty-cash-voucher-seq:${params.companyId}`}))`,
+      );
+      const existingNumbers = await tx
+        .select({ entryNumber: pettyCashEntries.entryNumber })
+        .from(pettyCashEntries)
+        .where(eq(pettyCashEntries.entryType, 'expense'));
+      entryNumber = nextPettyCashVoucherNumber(existingNumbers.map((r) => r.entryNumber));
+    }
+
+    const voucherNarration = params.pettyCashFund
+      ? `${entryNumber} · Petty cash (${params.pettyCashFund.name}): ${desc} — ${params.projectName}`
+      : `Material purchase: ${desc}${params.reference ? ` (${params.reference})` : ''} — ${params.projectName}`;
+
+    await tx.insert(vouchers).values({
+      id: voucherId,
+      companyId: params.companyId,
+      type: 'payment',
+      status: 'draft',
+      voucherDate: params.movementDate,
+      narration: voucherNarration,
+      createdBy: params.actor.id,
+    });
+
+    await insertLines(
+      tx,
+      params.companyId,
+      voucherId,
+      params.pettyCashFund
+        ? pettyCashVoucherPostingLines({
+            fundLedgerId: params.pettyCashFund.ledgerId,
+            expenseLedgerId: expenseLedger.id,
+            amountPaise: params.valuePaise,
+            partyId: null,
+            custodianId: params.pettyCashFund.custodianId,
+            departmentId: null,
+            projectId: params.projectId,
+            siteId: params.siteId,
+          })
+        : [
+            {
+              ledgerId: expenseLedger.id,
+              debitPaise: params.valuePaise,
+              creditPaise: 0,
+              dimensions: { project: params.projectId, site: params.siteId },
+              partyId: null,
+            },
+            {
+              ledgerId: targetLedgerId,
+              debitPaise: 0,
+              creditPaise: params.valuePaise,
+              dimensions: {},
+              partyId: null,
+            },
+          ],
+    );
+
+    const [draft] = await tx.select().from(vouchers).where(eq(vouchers.id, voucherId));
+    const voucherNumber = await postDraft(tx, draft!, params.actor, { number: '' }, { system: true });
+
+    if (params.pettyCashFund && entryNumber) {
+      entryId = uuidv7();
+      await tx.insert(pettyCashEntries).values({
+        id: entryId,
+        companyId: params.companyId,
+        fundId: params.pettyCashFund.id,
+        entryType: 'expense',
+        spendKind: 'site_expense',
+        entryNumber,
+        entryDate: params.movementDate,
+        amountPaise: params.valuePaise,
+        reference: params.reference,
+        payeeName: '',
+        partyId: null,
+        categoryId: null,
+        expenseLedgerId: expenseLedger.id,
+        description: desc,
+        narration: voucherNarration,
+        departmentId: null,
+        projectId: params.projectId,
+        siteId: params.siteId,
+        costCategory: 'material',
+        billableStatus: 'non_billable',
+        clientId: null,
+        voucherId,
+        createdBy: params.actor.id,
+      });
+    }
+
+    return {
+      paidFromLedgerId: targetLedgerId,
+      pettyCashFundId: params.pettyCashFund?.id ?? null,
+      pettyCashEntryId: entryId,
+      voucherId,
+      voucherNumber,
+    };
   } catch (error) {
     wrapMaterialAccountingError(error);
   }
@@ -352,6 +521,9 @@ export async function updateMaterialInTx(
   return toMaterial(updated!, taxCode);
 }
 
+const materialPaidFromLedgerAlias = alias(ledgers, 'material_paid_from_ledger');
+const materialVoucherAlias = alias(vouchers, 'material_movement_voucher');
+
 /** Loads material movements for the given projects, newest first. */
 export async function loadMaterialMovementsByProjectInTx(
   tx: Transaction,
@@ -370,6 +542,9 @@ export async function loadMaterialMovementsByProjectInTx(
       supplierCode: parties.code,
       supplierName: parties.name,
       billNumber: bills.supplierInvoiceNumber,
+      paidFromLedgerName: materialPaidFromLedgerAlias.name,
+      pettyCashFundName: pettyCashFunds.name,
+      voucherNumber: materialVoucherAlias.number,
       billedInvoiceNumber: invoices.invoiceNumber,
     })
     .from(materialMovements)
@@ -377,6 +552,12 @@ export async function loadMaterialMovementsByProjectInTx(
     .innerJoin(materials, eq(materials.id, materialMovements.materialId))
     .leftJoin(parties, eq(parties.id, materialMovements.supplierId))
     .leftJoin(bills, eq(bills.id, materialMovements.billId))
+    .leftJoin(
+      materialPaidFromLedgerAlias,
+      eq(materialPaidFromLedgerAlias.id, materialMovements.paidFromLedgerId),
+    )
+    .leftJoin(pettyCashFunds, eq(pettyCashFunds.id, materialMovements.pettyCashFundId))
+    .leftJoin(materialVoucherAlias, eq(materialVoucherAlias.id, materialMovements.voucherId))
     .leftJoin(invoices, eq(invoices.id, materialMovements.billedInvoiceId))
     .where(inArray(materialMovements.projectId, [...projectIds]))
     .orderBy(
@@ -406,6 +587,13 @@ export async function loadMaterialMovementsByProjectInTx(
         r.supplierCode && r.supplierName ? `${r.supplierCode} · ${r.supplierName}` : null,
       billId: r.row.billId,
       billNumber: r.billNumber ?? null,
+      paidFromLedgerId: r.row.paidFromLedgerId ?? null,
+      paidFromLedgerName: r.paidFromLedgerName ?? null,
+      pettyCashFundId: r.row.pettyCashFundId ?? null,
+      pettyCashFundName: r.pettyCashFundName ?? null,
+      pettyCashEntryId: r.row.pettyCashEntryId ?? null,
+      voucherId: r.row.voucherId ?? null,
+      voucherNumber: r.voucherNumber ?? null,
       reference: r.row.reference,
       activity: r.row.activity,
       notes: r.row.notes,
@@ -421,13 +609,18 @@ export async function loadMaterialMovementsByProjectInTx(
 
 const materialClientAlias = alias(parties, 'material_project_client');
 
-/** Lists material issue items mapped for BillableCosts / Exact-cost / Cost-plus selection (F5.14). */
+/** Lists material issue items & billable direct receipts for BillableCosts / Period Billing. */
 export async function listBillableMaterialIssueItemsInTx(
   tx: Transaction,
   options?: { movementIds?: readonly string[]; assignedProjects?: ReadonlySet<string> | null },
 ): Promise<BillableCostItem[]> {
   if (options?.movementIds && options.movementIds.length === 0) return [];
-  const conditions = [eq(materialMovements.kind, 'issue')];
+  const conditions = [
+    or(
+      eq(materialMovements.kind, 'issue'),
+      and(eq(materialMovements.kind, 'receipt'), eq(materialMovements.isBillable, true)),
+    ),
+  ];
   if (options?.movementIds) {
     conditions.push(inArray(materialMovements.id, [...options.movementIds]));
   }
@@ -476,7 +669,7 @@ export async function listBillableMaterialIssueItemsInTx(
       materialCode: r.materialCode,
       materialName: r.materialName,
       unit: r.unit,
-      kind: 'issue',
+      kind: r.row.kind === 'issue' ? 'issue' : 'receipt',
       movementDate: r.row.movementDate as IsoDate,
       quantityMilli: r.row.quantityMilli,
       ratePaise: r.row.ratePaise,
@@ -522,7 +715,13 @@ function validationFailed(fieldErrors: Record<string, string>): never {
   });
 }
 
-/** Records a goods receipt (GRN) of material into site stock. Not a project cost by itself. */
+/**
+ * Records a material receipt or direct site purchase.
+ * - With an active supplier: auto-posts a linked supplier bill.
+ * - With a petty cash fund or cash/bank ledger: auto-posts a payment voucher (and petty cash entry).
+ * - With `quantityMilli = 0` or `isBillable = true`: treated as direct project cost / billable item
+ *   without accumulating unissued site stock.
+ */
 export async function recordMaterialReceiptInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,
@@ -538,24 +737,53 @@ export async function recordMaterialReceiptInTx(
     project,
     String(body.siteId ?? ''),
   );
+  const rawQty =
+    body.quantityMilli === undefined || body.quantityMilli === null
+      ? 0
+      : Number(body.quantityMilli);
   const input: MaterialReceiptInput = {
     siteId: resolvedSite.siteId,
     materialId: String(body.materialId ?? ''),
     movementDate: String(body.movementDate ?? ''),
-    quantityMilli: Number(body.quantityMilli),
-    ratePaise: Number(body.ratePaise),
+    quantityMilli: rawQty,
+    ratePaise:
+      body.ratePaise !== undefined && body.ratePaise !== null ? Number(body.ratePaise) : null,
+    valuePaise:
+      body.valuePaise !== undefined && body.valuePaise !== null ? Number(body.valuePaise) : null,
     supplierId: typeof body.supplierId === 'string' && body.supplierId ? body.supplierId : null,
+    paidFromLedgerId:
+      typeof body.paidFromLedgerId === 'string' && body.paidFromLedgerId
+        ? body.paidFromLedgerId
+        : null,
+    pettyCashFundId:
+      typeof body.pettyCashFundId === 'string' && body.pettyCashFundId
+        ? body.pettyCashFundId
+        : null,
     billId: typeof body.billId === 'string' && body.billId ? body.billId : null,
     reference: String(body.reference ?? '').trim(),
     notes: typeof body.notes === 'string' ? body.notes.trim() : '',
+    isBillable: Boolean(body.isBillable),
   };
   const materialRows = UUID_RE.test(input.materialId)
     ? await tx.select().from(materials).where(eq(materials.id, input.materialId))
     : [];
   const fieldErrors = validateMaterialReceipt(input, resolvedSite.sites, materialRows);
 
+  if (input.isBillable && !project.clientId) {
+    fieldErrors.isBillable = 'Link a client to this project before marking materials billable.';
+  }
+
   let supplier: MaterialSupplierRef | null = null;
   let bill: { id: string; partyId: string; supplierInvoiceNumber: string } | null = null;
+  let pettyCashFund: {
+    id: string;
+    name: string;
+    ledgerId: string;
+    custodianId: string;
+    active: boolean;
+  } | null = null;
+  let paidFromLedgerId: string | null = input.paidFromLedgerId ?? null;
+
   if (input.billId) {
     const [row] = UUID_RE.test(input.billId)
       ? await tx
@@ -593,13 +821,52 @@ export async function recordMaterialReceiptInTx(
     if (!row) fieldErrors.supplierId = 'Supplier not found.';
     else supplier = row;
   }
+  if (input.pettyCashFundId) {
+    const [fund] = UUID_RE.test(input.pettyCashFundId)
+      ? await tx
+          .select({
+            id: pettyCashFunds.id,
+            name: pettyCashFunds.name,
+            ledgerId: pettyCashFunds.ledgerId,
+            custodianId: pettyCashFunds.custodianId,
+            active: pettyCashFunds.active,
+          })
+          .from(pettyCashFunds)
+          .where(eq(pettyCashFunds.id, input.pettyCashFundId))
+      : [];
+    if (!fund) fieldErrors.pettyCashFundId = 'Petty cash fund not found.';
+    else if (!fund.active) fieldErrors.pettyCashFundId = 'This petty cash fund is inactive.';
+    else {
+      pettyCashFund = fund;
+      paidFromLedgerId = fund.ledgerId;
+    }
+  } else if (paidFromLedgerId) {
+    const [ledger] = UUID_RE.test(paidFromLedgerId)
+      ? await tx
+          .select({ id: ledgers.id, nature: ledgers.nature })
+          .from(ledgers)
+          .where(eq(ledgers.id, paidFromLedgerId))
+      : [];
+    if (!ledger || ledger.nature !== 'asset') {
+      fieldErrors.paidFromLedgerId = 'Choose a valid cash or bank account.';
+    }
+  }
+
   if (Object.keys(fieldErrors).length > 0) validationFailed(fieldErrors);
 
   const material = materialRows[0]!;
   const site = resolvedSite.sites.find((s) => s.id === input.siteId)!;
-  const valuePaise = receiptValuePaise(input.quantityMilli, input.ratePaise);
+  const resolved = resolveMaterialReceiptAmounts(input);
   const movementId = uuidv7();
   let linkedBill: { id: string; supplierInvoiceNumber: string } | null = bill;
+  let paymentMeta: {
+    paidFromLedgerId: string;
+    pettyCashFundId: string | null;
+    pettyCashEntryId: string | null;
+    voucherId: string;
+    voucherNumber: string | null;
+  } | null = null;
+
   if (!linkedBill && supplier && supplier.active && BILLABLE_SUPPLIER_TYPES.has(supplier.type)) {
     linkedBill = await createAndPostMaterialReceiptBillInTx(tx, {
       companyId: company.id,
@@ -611,11 +878,29 @@ export async function recordMaterialReceiptInTx(
       supplier,
       material: { code: material.code, name: material.name, unit: material.unit },
       movementDate: input.movementDate,
-      quantityMilli: input.quantityMilli,
-      ratePaise: input.ratePaise,
-      reference: input.reference,
+      quantityMilli: resolved.quantityMilli,
+      ratePaise: resolved.ratePaise,
+      valuePaise: resolved.valuePaise,
+      reference: input.reference ?? '',
+      notes: input.notes ?? '',
+    });
+  } else if (pettyCashFund || paidFromLedgerId) {
+    paymentMeta = await createPostedMaterialPaymentInTx(tx, {
+      companyId: company.id,
+      actor,
+      projectId: project.id,
+      projectName: project.name,
+      siteId: site.id,
+      material: { code: material.code, name: material.name, unit: material.unit },
+      movementDate: input.movementDate,
+      valuePaise: resolved.valuePaise,
+      reference: input.reference ?? '',
+      notes: input.notes ?? '',
+      paidFromLedgerId,
+      pettyCashFund,
     });
   }
+
   await tx.insert(materialMovements).values({
     id: movementId,
     companyId: company.id,
@@ -624,22 +909,39 @@ export async function recordMaterialReceiptInTx(
     materialId: material.id,
     kind: 'receipt',
     movementDate: input.movementDate,
-    quantityMilli: input.quantityMilli,
-    ratePaise: input.ratePaise,
-    valuePaise,
+    quantityMilli: resolved.quantityMilli,
+    ratePaise: resolved.ratePaise,
+    valuePaise: resolved.valuePaise,
     supplierId: supplier?.id ?? null,
     billId: linkedBill?.id ?? null,
-    reference: input.reference,
+    paidFromLedgerId: paymentMeta?.paidFromLedgerId ?? null,
+    pettyCashFundId: paymentMeta?.pettyCashFundId ?? null,
+    pettyCashEntryId: paymentMeta?.pettyCashEntryId ?? null,
+    voucherId: paymentMeta?.voucherId ?? null,
+    reference: input.reference ?? '',
     notes: input.notes ?? '',
+    isBillable: Boolean(input.isBillable),
     createdBy: actor.id,
   });
+
+  const qtyText =
+    resolved.quantityMilli > 0
+      ? `${formatQuantity(resolved.quantityMilli)} ${material.unit} of `
+      : '';
+  const sourceText = supplier
+    ? ` from ${supplier.name}`
+    : pettyCashFund
+      ? ` via petty cash ${pettyCashFund.name}`
+      : paymentMeta
+        ? ` via voucher ${paymentMeta.voucherNumber ?? ''}`
+        : '';
   await recordAudit(tx, {
     companyId: company.id,
     entityType: 'project',
     entityId: project.id,
     action: 'edit',
     actor,
-    summary: `Received ${formatQuantity(input.quantityMilli)} ${material.unit} of ${materialLabel(material)} at ${site.code} (GRN ${input.reference}) worth ${formatPaise(valuePaise)}${supplier ? ` from ${supplier.name}` : ''}${linkedBill ? ` against bill ${linkedBill.supplierInvoiceNumber}` : ''}.`,
+    summary: `Recorded ${qtyText}${materialLabel(material)} at ${site.code} worth ${formatPaise(resolved.valuePaise)}${sourceText}${linkedBill ? ` against bill ${linkedBill.supplierInvoiceNumber}` : ''}.`,
   });
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
   return detail!;
@@ -750,7 +1052,7 @@ export async function recordMaterialIssueInTx(
   return detail!;
 }
 
-/** Toggles whether an unbilled material issue is billable to the client (F5.14). */
+/** Toggles whether an unbilled material issue or receipt is billable to the client (F5.14). */
 export async function toggleMaterialIssueBillableInTx(
   tx: Transaction,
   company: Pick<CompanySummary, 'id'>,
@@ -761,7 +1063,7 @@ export async function toggleMaterialIssueBillableInTx(
 ): Promise<ProjectDetail> {
   const body = (rawBody ?? {}) as { isBillable?: unknown };
   if (typeof body.isBillable !== 'boolean') {
-    validationFailed({ isBillable: 'Specify whether this material issue is billable.' });
+    validationFailed({ isBillable: 'Specify whether this material entry is billable.' });
   }
   const [row] = UUID_RE.test(movementId)
     ? await tx
@@ -775,25 +1077,51 @@ export async function toggleMaterialIssueBillableInTx(
   if (!row) {
     throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material movement not found.' });
   }
-  if (row.kind !== 'issue') {
-    validationFailed({ isBillable: 'Only material issues can be marked billable or non-billable.' });
-  }
   if (row.billedInvoiceId) {
     await assertBilledInvoiceNotPeriodLockedInTx(
       tx,
       actor,
       [row.billedInvoiceId],
-      'change billable status of this material issue',
+      'change billable status of this material entry',
     );
     throw new MaterialError(409, {
       code: 'CONFLICT',
-      message: 'This material issue is already billed and its billable flag cannot be changed.',
+      message: 'This material entry is already billed and its billable flag cannot be changed.',
     });
   }
   if (body.isBillable && !project.clientId) {
     validationFailed({
-      isBillable: 'Link a client to this project before marking material issues billable.',
+      isBillable: 'Link a client to this project before marking materials billable.',
     });
+  }
+  if (row.kind === 'receipt' && body.isBillable && !row.isBillable && row.quantityMilli > 0) {
+    const others = await tx
+      .select({
+        kind: materialMovements.kind,
+        quantityMilli: materialMovements.quantityMilli,
+        isBillable: materialMovements.isBillable,
+      })
+      .from(materialMovements)
+      .where(
+        and(
+          eq(materialMovements.siteId, row.siteId),
+          eq(materialMovements.materialId, row.materialId),
+          ne(materialMovements.id, row.id),
+        ),
+      );
+    const remaining = others.reduce((sum, m) => {
+      if (m.kind === 'receipt') {
+        return sum + (m.quantityMilli > 0 && !m.isBillable ? m.quantityMilli : 0);
+      }
+      return sum - m.quantityMilli;
+    }, 0);
+    if (remaining < 0) {
+      throw new MaterialError(409, {
+        code: 'CONFLICT',
+        message:
+          'Cannot mark this receipt billable directly because some of its stock has already been issued. Mark the issued entries billable instead.',
+      });
+    }
   }
   if (Boolean(row.isBillable) !== body.isBillable) {
     await tx
@@ -806,7 +1134,7 @@ export async function toggleMaterialIssueBillableInTx(
       entityId: project.id,
       action: 'edit',
       actor,
-      summary: `Marked material issue "${row.activity}" on ${row.movementDate} as ${body.isBillable ? 'Billable' : 'Non-billable'}.`,
+      summary: `Marked material ${row.kind} "${row.activity || row.notes || row.movementDate}" on ${row.movementDate} as ${body.isBillable ? 'Billable' : 'Non-billable'}.`,
     });
   }
   const [detail] = await loadProjectDetailsInTx(tx, [project.id]);
@@ -850,34 +1178,96 @@ export async function updateMaterialMovementInTx(
 
   const body = (rawBody ?? {}) as {
     movementDate?: string;
-    quantityMilli?: number;
-    ratePaise?: number;
+    quantityMilli?: number | null;
+    ratePaise?: number | null;
+    valuePaise?: number | null;
     supplierId?: string | null;
+    paidFromLedgerId?: string | null;
+    pettyCashFundId?: string | null;
     reference?: string;
     activity?: string;
     notes?: string;
+    isBillable?: boolean;
   };
   const nextDate = body.movementDate?.trim() || row.movementDate;
-  const nextQty = Number(body.quantityMilli ?? row.quantityMilli);
-  const nextRate = row.kind === 'receipt' ? Number(body.ratePaise ?? row.ratePaise) : row.ratePaise;
+  const nextQty =
+    body.quantityMilli !== undefined
+      ? body.quantityMilli === null
+        ? 0
+        : Number(body.quantityMilli)
+      : row.quantityMilli;
   const nextSupplierId =
     row.kind === 'receipt'
       ? body.supplierId !== undefined
         ? body.supplierId || null
         : row.supplierId
       : null;
+  const requestedPettyCashFundId =
+    row.kind === 'receipt'
+      ? body.pettyCashFundId !== undefined
+        ? body.pettyCashFundId || null
+        : body.supplierId !== undefined && body.supplierId
+          ? null
+          : body.paidFromLedgerId !== undefined && body.paidFromLedgerId !== row.paidFromLedgerId
+            ? null
+            : row.pettyCashFundId
+      : null;
+  const requestedPaidFromLedgerId =
+    row.kind === 'receipt'
+      ? body.paidFromLedgerId !== undefined
+        ? body.paidFromLedgerId || null
+        : body.supplierId !== undefined && body.supplierId
+          ? null
+          : body.pettyCashFundId !== undefined && !body.pettyCashFundId
+            ? null
+            : row.paidFromLedgerId
+      : null;
   const nextRef = body.reference !== undefined ? body.reference.trim() : row.reference;
   const nextActivity = body.activity !== undefined ? body.activity.trim() : row.activity;
   const nextNotes = body.notes !== undefined ? body.notes.trim() : row.notes;
+  const nextIsBillable =
+    typeof body.isBillable === 'boolean' ? body.isBillable : Boolean(row.isBillable);
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
     validationFailed({ movementDate: 'Enter a valid date.' });
   }
-  if (!Number.isInteger(nextQty) || nextQty <= 0) {
+  if (row.kind === 'issue' && (!Number.isInteger(nextQty) || nextQty <= 0)) {
     validationFailed({ quantityMilli: 'Enter a quantity greater than zero.' });
   }
-  if (row.kind === 'receipt' && (!Number.isInteger(nextRate) || nextRate <= 0)) {
-    validationFailed({ ratePaise: 'Enter a rate greater than zero.' });
+  if (row.kind === 'receipt' && (!Number.isInteger(nextQty) || nextQty < 0)) {
+    validationFailed({ quantityMilli: 'Enter a valid quantity of zero or more.' });
+  }
+  if (row.kind === 'receipt' && nextSupplierId && (requestedPaidFromLedgerId || requestedPettyCashFundId)) {
+    validationFailed({
+      supplierId: 'Choose either a supplier or a cash/bank account, not both.',
+    });
+  }
+  if (nextIsBillable && !project.clientId) {
+    validationFailed({
+      isBillable: 'Link a client to this project before marking materials billable.',
+    });
+  }
+
+  let nextRate = row.ratePaise;
+  let nextValuePaise: number;
+  if (row.kind === 'receipt') {
+    const resolvedAmounts = resolveMaterialReceiptAmounts({
+      quantityMilli: nextQty,
+      ratePaise: body.ratePaise !== undefined ? body.ratePaise : body.valuePaise !== undefined ? null : row.ratePaise,
+      valuePaise:
+        body.valuePaise !== undefined
+          ? body.valuePaise
+          : body.ratePaise !== undefined
+            ? null
+            : row.valuePaise,
+    });
+    if (!Number.isSafeInteger(resolvedAmounts.valuePaise) || resolvedAmounts.valuePaise <= 0) {
+      validationFailed({ valuePaise: 'Enter an amount greater than zero.' });
+    }
+    nextRate = resolvedAmounts.ratePaise;
+    nextValuePaise = resolvedAmounts.valuePaise;
+  } else {
+    nextValuePaise = Math.round((nextQty * nextRate) / 1000);
   }
 
   const [material] = await tx
@@ -889,9 +1279,13 @@ export async function updateMaterialMovementInTx(
     throw new MaterialError(404, { code: 'NOT_FOUND', message: 'Material not found.' });
   }
 
-  // Verify stock does not go negative with the new quantity.
+  // Verify stock does not go negative with the new quantity / billability.
   const otherMovements = await tx
-    .select({ kind: materialMovements.kind, quantityMilli: materialMovements.quantityMilli })
+    .select({
+      kind: materialMovements.kind,
+      quantityMilli: materialMovements.quantityMilli,
+      isBillable: materialMovements.isBillable,
+    })
     .from(materialMovements)
     .where(
       and(
@@ -900,12 +1294,19 @@ export async function updateMaterialMovementInTx(
         ne(materialMovements.id, row.id),
       ),
     );
-  const balanceWithout = otherMovements.reduce(
-    (sum, m) => sum + (m.kind === 'receipt' ? m.quantityMilli : -m.quantityMilli),
-    0,
-  );
-  const nextBalance =
-    row.kind === 'receipt' ? balanceWithout + nextQty : balanceWithout - nextQty;
+  const balanceWithout = otherMovements.reduce((sum, m) => {
+    if (m.kind === 'receipt') {
+      return sum + (m.quantityMilli > 0 && !m.isBillable ? m.quantityMilli : 0);
+    }
+    return sum - m.quantityMilli;
+  }, 0);
+  const rowStockDelta =
+    row.kind === 'receipt'
+      ? nextQty > 0 && !nextIsBillable
+        ? nextQty
+        : 0
+      : -nextQty;
+  const nextBalance = balanceWithout + rowStockDelta;
   if (nextBalance < 0) {
     throw new MaterialError(409, {
       code: 'CONFLICT',
@@ -913,47 +1314,67 @@ export async function updateMaterialMovementInTx(
     });
   }
 
-  const nextValuePaise =
-    row.kind === 'receipt'
-      ? receiptValuePaise(nextQty, nextRate)
-      : Math.round((nextQty * nextRate) / 1000);
-
   let nextBillId = row.billId;
-  if (row.kind === 'receipt' && row.billId) {
-    const [alloc, dn, netting, rel] = await Promise.all([
-      tx
-        .select({ id: paymentAllocations.id })
-        .from(paymentAllocations)
-        .where(eq(paymentAllocations.billId, row.billId))
-        .limit(1),
-      tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, row.billId)).limit(1),
-      tx
-        .select({ id: partyNettings.id })
-        .from(partyNettings)
-        .where(eq(partyNettings.billId, row.billId))
-        .limit(1),
-      tx
-        .select({ id: payableRetentionReleases.id })
-        .from(payableRetentionReleases)
-        .where(eq(payableRetentionReleases.billId, row.billId))
-        .limit(1),
-    ]);
-    if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
-      throw new MaterialError(409, {
-        code: 'CONFLICT',
-        message:
-          "This material receipt's supplier bill already has payments or adjustments recorded against it and cannot be changed.",
-      });
-    }
-    if (!nextSupplierId) {
+  let nextPaidFromLedgerId = row.paidFromLedgerId;
+  let nextPettyCashFundId = row.pettyCashFundId;
+  let nextPettyCashEntryId = row.pettyCashEntryId;
+  let nextVoucherId = row.voucherId;
+
+  if (row.kind === 'receipt') {
+    const wantsPayment = Boolean(requestedPettyCashFundId || requestedPaidFromLedgerId);
+    const wantsSupplier = Boolean(nextSupplierId);
+
+    // If switching away from existing bill or clearing supplier
+    if (row.billId && !wantsSupplier) {
+      const [alloc, dn, netting, rel] = await Promise.all([
+        tx.select({ id: paymentAllocations.id }).from(paymentAllocations).where(eq(paymentAllocations.billId, row.billId)).limit(1),
+        tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, row.billId)).limit(1),
+        tx.select({ id: partyNettings.id }).from(partyNettings).where(eq(partyNettings.billId, row.billId)).limit(1),
+        tx.select({ id: payableRetentionReleases.id }).from(payableRetentionReleases).where(eq(payableRetentionReleases.billId, row.billId)).limit(1),
+      ]);
+      if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
+        throw new MaterialError(409, {
+          code: 'CONFLICT',
+          message:
+            "This material entry's supplier bill already has payments or adjustments recorded against it and cannot be removed.",
+        });
+      }
       try {
         await deleteBillInTx(tx, company.id, row.billId, actor);
       } catch (err) {
         wrapMaterialAccountingError(err);
       }
       nextBillId = null;
-    } else {
-      const [sup] = UUID_RE.test(nextSupplierId)
+    }
+
+    // If existing voucher/petty cash entry must be removed because source changed or cleared
+    const sourcePaymentChanged =
+      !wantsPayment ||
+      requestedPettyCashFundId !== row.pettyCashFundId ||
+      requestedPaidFromLedgerId !== row.paidFromLedgerId;
+    if ((row.voucherId || row.pettyCashEntryId) && sourcePaymentChanged) {
+      try {
+        if (row.voucherId) {
+          await assertLinkedVoucherDeletableInTx(tx, row.voucherId);
+        }
+        if (row.pettyCashEntryId) {
+          await tx.delete(pettyCashEntries).where(eq(pettyCashEntries.id, row.pettyCashEntryId));
+        }
+        if (row.voucherId) {
+          await deleteLinkedVoucherInTx(tx, row.voucherId);
+        }
+      } catch (err) {
+        wrapMaterialAccountingError(err);
+      }
+      nextPaidFromLedgerId = null;
+      nextPettyCashFundId = null;
+      nextPettyCashEntryId = null;
+      nextVoucherId = null;
+    }
+
+    // Update or create supplier bill
+    if (wantsSupplier) {
+      const [sup] = UUID_RE.test(nextSupplierId!)
         ? await tx
             .select({
               id: parties.id,
@@ -964,126 +1385,259 @@ export async function updateMaterialMovementInTx(
               paymentTermsDays: parties.paymentTermsDays,
             })
             .from(parties)
-            .where(eq(parties.id, nextSupplierId))
+            .where(eq(parties.id, nextSupplierId!))
         : [];
-      const [bill] = await tx.select().from(bills).where(eq(bills.id, row.billId)).for('update');
-      if (sup && bill && bill.voucherId) {
+      if (nextBillId && sup) {
+        const [alloc, dn, netting, rel] = await Promise.all([
+          tx.select({ id: paymentAllocations.id }).from(paymentAllocations).where(eq(paymentAllocations.billId, nextBillId)).limit(1),
+          tx.select({ id: debitNotes.id }).from(debitNotes).where(eq(debitNotes.billId, nextBillId)).limit(1),
+          tx.select({ id: partyNettings.id }).from(partyNettings).where(eq(partyNettings.billId, nextBillId)).limit(1),
+          tx.select({ id: payableRetentionReleases.id }).from(payableRetentionReleases).where(eq(payableRetentionReleases.billId, nextBillId)).limit(1),
+        ]);
+        if (alloc.length > 0 || dn.length > 0 || netting.length > 0 || rel.length > 0) {
+          throw new MaterialError(409, {
+            code: 'CONFLICT',
+            message:
+              "This material entry's supplier bill already has payments or adjustments recorded against it and cannot be changed.",
+          });
+        }
+        const [bill] = await tx.select().from(bills).where(eq(bills.id, nextBillId)).for('update');
+        if (bill && bill.voucherId) {
+          try {
+            await assertLinkedVoucherEditableInTx(tx, bill.voucherId, nextDate);
+            const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, bill.voucherId));
+            if (voucher) {
+              await validatePeriodAndYearForPosting(
+                tx,
+                { ...voucher, voucherDate: nextDate },
+                { system: true },
+              );
+              const [expenseLedger, payableLedger, supplierInvoiceNumber] = await Promise.all([
+                ensureDefaultExpenseLedgerInTx(tx, company.id, 'material'),
+                ensureStarterLedgerInTx(tx, company.id, 'Trade Payables'),
+                resolveMaterialReceiptBillNumberInTx(
+                  tx,
+                  sup.id,
+                  nextDate,
+                  row.id,
+                  nextRef,
+                  bill.id,
+                ),
+              ]);
+              const dueDate = dueDateFor(nextDate as IsoDate, sup.paymentTermsDays ?? null);
+              const useQtyRate =
+                nextQty > 0 && nextRate > 0 && receiptValuePaise(nextQty, nextRate) === nextValuePaise;
+              const lineQty = useQtyRate ? nextQty : 1000;
+              const lineRate = useQtyRate ? nextRate : nextValuePaise;
+              const label = materialLabel(material);
+              const detailPart =
+                nextQty > 0
+                  ? ` (${formatQuantity(nextQty)} ${material.unit}${useQtyRate ? ` @ ${formatPaise(nextRate)}/${material.unit}` : ''})`
+                  : '';
+              const description = `${label}${nextNotes ? ` — ${nextNotes}` : ''}${detailPart}`;
+              const refText = nextRef ? ` (GRN ${nextRef})` : '';
+              const narration = `Material purchase${refText}: ${material.name}${nextNotes ? ` — ${nextNotes}` : ''}${detailPart} — ${project.name}`;
+              await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
+              await tx
+                .update(bills)
+                .set({
+                  partyId: sup.id,
+                  supplierInvoiceNumber,
+                  invoiceDate: nextDate,
+                  dueDate,
+                  narration,
+                  subtotalPaise: nextValuePaise,
+                  taxPaise: 0,
+                  totalPaise: nextValuePaise,
+                  updatedAt: new Date(),
+                })
+                .where(eq(bills.id, bill.id));
+              await tx.delete(billLines).where(eq(billLines.billId, bill.id));
+              await tx.insert(billLines).values({
+                id: uuidv7(),
+                companyId: company.id,
+                billId: bill.id,
+                lineNo: 1,
+                description,
+                ledgerId: expenseLedger.id,
+                quantityMilli: lineQty,
+                ratePaise: lineRate,
+                taxRate: 0,
+                amountPaise: nextValuePaise,
+                taxPaise: 0,
+                projectId: project.id,
+                siteId: row.siteId,
+                costCategory: 'material',
+                billableStatus: 'non_billable',
+                clientId: null,
+              });
+              await tx
+                .update(vouchers)
+                .set({ voucherDate: nextDate, narration, updatedAt: new Date() })
+                .where(eq(vouchers.id, voucher.id));
+              await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
+              await insertLines(tx, company.id, voucher.id, [
+                {
+                  ledgerId: expenseLedger.id,
+                  debitPaise: nextValuePaise,
+                  creditPaise: 0,
+                  dimensions: { project: project.id, site: row.siteId },
+                  partyId: null,
+                },
+                {
+                  ledgerId: payableLedger.id,
+                  debitPaise: 0,
+                  creditPaise: nextValuePaise,
+                  partyId: sup.id,
+                },
+              ]);
+            }
+          } catch (err) {
+            wrapMaterialAccountingError(err);
+          }
+        }
+      } else if (!nextBillId && sup && sup.active && BILLABLE_SUPPLIER_TYPES.has(sup.type)) {
+        const posted = await createAndPostMaterialReceiptBillInTx(tx, {
+          companyId: company.id,
+          actor,
+          projectId: project.id,
+          projectName: project.name,
+          siteId: row.siteId,
+          movementId: row.id,
+          supplier: sup,
+          material: { code: material.code, name: material.name, unit: material.unit },
+          movementDate: nextDate,
+          quantityMilli: nextQty,
+          ratePaise: nextRate,
+          valuePaise: nextValuePaise,
+          reference: nextRef,
+          notes: nextNotes,
+        });
+        nextBillId = posted.id;
+      }
+    } else if (wantsPayment) {
+      let fundObj: { id: string; name: string; ledgerId: string; custodianId: string } | null =
+        null;
+      let targetLedgerId = requestedPaidFromLedgerId;
+      if (requestedPettyCashFundId) {
+        const [fund] = UUID_RE.test(requestedPettyCashFundId)
+          ? await tx
+              .select({
+                id: pettyCashFunds.id,
+                name: pettyCashFunds.name,
+                ledgerId: pettyCashFunds.ledgerId,
+                custodianId: pettyCashFunds.custodianId,
+                active: pettyCashFunds.active,
+              })
+              .from(pettyCashFunds)
+              .where(eq(pettyCashFunds.id, requestedPettyCashFundId))
+          : [];
+        if (!fund || (!fund.active && fund.id !== row.pettyCashFundId)) {
+          validationFailed({ pettyCashFundId: 'Choose an active petty cash fund.' });
+        }
+        fundObj = fund;
+        targetLedgerId = fund.ledgerId;
+      } else if (targetLedgerId) {
+        const [ledger] = UUID_RE.test(targetLedgerId)
+          ? await tx
+              .select({ id: ledgers.id, nature: ledgers.nature })
+              .from(ledgers)
+              .where(eq(ledgers.id, targetLedgerId))
+          : [];
+        if (!ledger || ledger.nature !== 'asset') {
+          validationFailed({ paidFromLedgerId: 'Choose a valid cash or bank account.' });
+        }
+      }
+
+      if (nextVoucherId && !sourcePaymentChanged) {
         try {
-          await assertLinkedVoucherEditableInTx(tx, bill.voucherId, nextDate);
-          const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, bill.voucherId));
+          await assertLinkedVoucherEditableInTx(tx, nextVoucherId, nextDate);
+          const [voucher] = await tx.select().from(vouchers).where(eq(vouchers.id, nextVoucherId));
           if (voucher) {
             await validatePeriodAndYearForPosting(
               tx,
               { ...voucher, voucherDate: nextDate },
               { system: true },
             );
-            const [expenseLedger, payableLedger, supplierInvoiceNumber] = await Promise.all([
-              ensureDefaultExpenseLedgerInTx(tx, company.id, 'material'),
-              ensureStarterLedgerInTx(tx, company.id, 'Trade Payables'),
-              resolveMaterialReceiptBillNumberInTx(
-                tx,
-                sup.id,
-                nextDate,
-                row.id,
-                nextRef,
-                bill.id,
-              ),
-            ]);
-            const dueDate = dueDateFor(nextDate as IsoDate, sup.paymentTermsDays ?? null);
-            const label = materialLabel(material);
-            const description = `${label} (${formatQuantity(nextQty)} ${material.unit} @ ${formatPaise(nextRate)}/${material.unit})`;
-            const refText = nextRef ? ` (GRN ${nextRef})` : '';
-            const narration = `Material receipt${refText}: ${label} (${formatQuantity(nextQty)} ${material.unit} × ${formatPaise(nextRate)}) — ${project.name}`;
+            const expenseLedger = await ensureDefaultExpenseLedgerInTx(tx, company.id, 'material');
+            const desc = nextNotes ? `${material.name} — ${nextNotes}` : material.name;
+            const voucherNarration = fundObj
+              ? `Petty cash (${fundObj.name}): ${desc} — ${project.name}`
+              : `Material purchase: ${desc}${nextRef ? ` (${nextRef})` : ''} — ${project.name}`;
             await tx.execute(sql`select set_config('app.allow_posted_voucher_mutation', 'true', true)`);
             await tx
-              .update(bills)
-              .set({
-                partyId: sup.id,
-                supplierInvoiceNumber,
-                invoiceDate: nextDate,
-                dueDate,
-                narration,
-                subtotalPaise: nextValuePaise,
-                taxPaise: 0,
-                totalPaise: nextValuePaise,
-                updatedAt: new Date(),
-              })
-              .where(eq(bills.id, bill.id));
-            await tx.delete(billLines).where(eq(billLines.billId, bill.id));
-            await tx.insert(billLines).values({
-              id: uuidv7(),
-              companyId: company.id,
-              billId: bill.id,
-              lineNo: 1,
-              description,
-              ledgerId: expenseLedger.id,
-              quantityMilli: nextQty,
-              ratePaise: nextRate,
-              taxRate: 0,
-              amountPaise: nextValuePaise,
-              taxPaise: 0,
-              projectId: project.id,
-              siteId: row.siteId,
-              costCategory: 'material',
-              billableStatus: 'non_billable',
-              clientId: null,
-            });
-            await tx
               .update(vouchers)
-              .set({ voucherDate: nextDate, narration, updatedAt: new Date() })
+              .set({ voucherDate: nextDate, narration: voucherNarration, updatedAt: new Date() })
               .where(eq(vouchers.id, voucher.id));
             await tx.delete(voucherLines).where(eq(voucherLines.voucherId, voucher.id));
-            await insertLines(tx, company.id, voucher.id, [
-              {
-                ledgerId: expenseLedger.id,
-                debitPaise: nextValuePaise,
-                creditPaise: 0,
-                dimensions: { project: project.id, site: row.siteId },
-                partyId: null,
-              },
-              {
-                ledgerId: payableLedger.id,
-                debitPaise: 0,
-                creditPaise: nextValuePaise,
-                partyId: sup.id,
-              },
-            ]);
+            await insertLines(
+              tx,
+              company.id,
+              voucher.id,
+              fundObj
+                ? pettyCashVoucherPostingLines({
+                    fundLedgerId: fundObj.ledgerId,
+                    expenseLedgerId: expenseLedger.id,
+                    amountPaise: nextValuePaise,
+                    partyId: null,
+                    custodianId: fundObj.custodianId,
+                    departmentId: null,
+                    projectId: project.id,
+                    siteId: row.siteId,
+                  })
+                : [
+                    {
+                      ledgerId: expenseLedger.id,
+                      debitPaise: nextValuePaise,
+                      creditPaise: 0,
+                      dimensions: { project: project.id, site: row.siteId },
+                      partyId: null,
+                    },
+                    {
+                      ledgerId: targetLedgerId!,
+                      debitPaise: 0,
+                      creditPaise: nextValuePaise,
+                      dimensions: {},
+                      partyId: null,
+                    },
+                  ],
+            );
+            if (nextPettyCashEntryId) {
+              await tx
+                .update(pettyCashEntries)
+                .set({
+                  entryDate: nextDate,
+                  amountPaise: nextValuePaise,
+                  reference: nextRef,
+                  description: desc,
+                  narration: voucherNarration,
+                })
+                .where(eq(pettyCashEntries.id, nextPettyCashEntryId));
+            }
           }
         } catch (err) {
           wrapMaterialAccountingError(err);
         }
+      } else {
+        const paymentMeta = await createPostedMaterialPaymentInTx(tx, {
+          companyId: company.id,
+          actor,
+          projectId: project.id,
+          projectName: project.name,
+          siteId: row.siteId,
+          material: { code: material.code, name: material.name, unit: material.unit },
+          movementDate: nextDate,
+          valuePaise: nextValuePaise,
+          reference: nextRef,
+          notes: nextNotes,
+          paidFromLedgerId: targetLedgerId,
+          pettyCashFund: fundObj,
+        });
+        nextPaidFromLedgerId = paymentMeta.paidFromLedgerId;
+        nextPettyCashFundId = paymentMeta.pettyCashFundId;
+        nextPettyCashEntryId = paymentMeta.pettyCashEntryId;
+        nextVoucherId = paymentMeta.voucherId;
       }
-    }
-  } else if (row.kind === 'receipt' && !row.billId && nextSupplierId) {
-    const [sup] = UUID_RE.test(nextSupplierId)
-      ? await tx
-          .select({
-            id: parties.id,
-            code: parties.code,
-            name: parties.name,
-            type: parties.type,
-            active: parties.active,
-            paymentTermsDays: parties.paymentTermsDays,
-          })
-          .from(parties)
-          .where(eq(parties.id, nextSupplierId))
-      : [];
-    if (sup && sup.active && BILLABLE_SUPPLIER_TYPES.has(sup.type)) {
-      const posted = await createAndPostMaterialReceiptBillInTx(tx, {
-        companyId: company.id,
-        actor,
-        projectId: project.id,
-        projectName: project.name,
-        siteId: row.siteId,
-        movementId: row.id,
-        supplier: sup,
-        material: { code: material.code, name: material.name, unit: material.unit },
-        movementDate: nextDate,
-        quantityMilli: nextQty,
-        ratePaise: nextRate,
-        reference: nextRef,
-      });
-      nextBillId = posted.id;
     }
   }
 
@@ -1096,9 +1650,14 @@ export async function updateMaterialMovementInTx(
       valuePaise: nextValuePaise,
       supplierId: nextSupplierId,
       billId: nextBillId,
+      paidFromLedgerId: nextPaidFromLedgerId,
+      pettyCashFundId: nextPettyCashFundId,
+      pettyCashEntryId: nextPettyCashEntryId,
+      voucherId: nextVoucherId,
       reference: nextRef,
       activity: nextActivity,
       notes: nextNotes,
+      isBillable: nextIsBillable,
     })
     .where(eq(materialMovements.id, row.id));
 
@@ -1147,9 +1706,13 @@ export async function deleteMaterialMovementInTx(
       message: 'This material movement is already billed to a client invoice and cannot be deleted.',
     });
   }
-  if (row.kind === 'receipt') {
+  if (row.kind === 'receipt' && row.quantityMilli > 0 && !row.isBillable) {
     const otherMovements = await tx
-      .select({ kind: materialMovements.kind, quantityMilli: materialMovements.quantityMilli })
+      .select({
+        kind: materialMovements.kind,
+        quantityMilli: materialMovements.quantityMilli,
+        isBillable: materialMovements.isBillable,
+      })
       .from(materialMovements)
       .where(
         and(
@@ -1158,10 +1721,12 @@ export async function deleteMaterialMovementInTx(
           ne(materialMovements.id, row.id),
         ),
       );
-    const remaining = otherMovements.reduce(
-      (sum, m) => sum + (m.kind === 'receipt' ? m.quantityMilli : -m.quantityMilli),
-      0,
-    );
+    const remaining = otherMovements.reduce((sum, m) => {
+      if (m.kind === 'receipt') {
+        return sum + (m.quantityMilli > 0 && !m.isBillable ? m.quantityMilli : 0);
+      }
+      return sum - m.quantityMilli;
+    }, 0);
     if (remaining < 0) {
       throw new MaterialError(409, {
         code: 'CONFLICT',
@@ -1173,6 +1738,21 @@ export async function deleteMaterialMovementInTx(
   if (linkedBillId) {
     try {
       await deleteBillInTx(tx, company.id, linkedBillId, actor);
+    } catch (err) {
+      wrapMaterialAccountingError(err);
+    }
+  }
+  if (row.voucherId || row.pettyCashEntryId) {
+    try {
+      if (row.voucherId) {
+        await assertLinkedVoucherDeletableInTx(tx, row.voucherId);
+      }
+      if (row.pettyCashEntryId) {
+        await tx.delete(pettyCashEntries).where(eq(pettyCashEntries.id, row.pettyCashEntryId));
+      }
+      if (row.voucherId) {
+        await deleteLinkedVoucherInTx(tx, row.voucherId);
+      }
     } catch (err) {
       wrapMaterialAccountingError(err);
     }
