@@ -810,12 +810,16 @@ export const updateProjectMaterialMovement = (
   movementId: string,
   input: {
     movementDate?: string;
-    quantityMilli?: number;
-    ratePaise?: number;
+    quantityMilli?: number | null;
+    ratePaise?: number | null;
+    valuePaise?: number;
     supplierId?: string | null;
+    paidFromLedgerId?: string | null;
+    pettyCashFundId?: string | null;
     reference?: string;
     activity?: string;
     notes?: string;
+    isBillable?: boolean;
   },
 ) =>
   call<ProjectDetail>({
@@ -1065,6 +1069,19 @@ export const updateProjectSite = (
     path: `${projectPath(companyId, projectId)}/sites/${encodeURIComponent(siteId)}`,
     body: input,
   });
+
+export const deleteProjectSite = (
+  companyId: string,
+  projectId: string,
+  siteId: string,
+  reassignToSiteId?: string | null,
+) => {
+  const qs = reassignToSiteId ? `?reassignToSiteId=${encodeURIComponent(reassignToSiteId)}` : '';
+  return call<ProjectDetail>({
+    method: 'DELETE',
+    path: `${projectPath(companyId, projectId)}/sites/${encodeURIComponent(siteId)}${qs}`,
+  });
+};
 
 export const listCompanyPeople = (companyId: string) =>
   call<ProjectMember[]>({ method: 'GET', path: `${companyPath(companyId)}/people` });

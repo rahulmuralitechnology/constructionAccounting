@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Link as RouterLink,
   useLoaderData,
@@ -46,8 +46,10 @@ import {
   PAYMENT_MODES,
   rupeesToPaise,
   type AuditEntry,
+  type BankAccount,
   type CompanySummary,
   type Ledger,
+  type LedgerGroup,
   type Payment,
   type PaymentMode,
   type StoredDocument,
@@ -56,12 +58,15 @@ import { RecordHistory } from '@ledgerworks/ui';
 import {
   deletePaymentAttachment,
   getPaymentAttachmentContent,
+  listBankAccounts,
+  listLedgerGroups,
   listLedgers,
   updatePayment,
   uploadPaymentAttachment,
   deletePayment,
   ApiError,
 } from '../../api';
+import { cashOrBankHelperText, cashOrBankOptionsForMode } from '../../components/defaultLedgers';
 import { AttachmentsSection } from '../attachments/AttachmentsSection';
 import { AdjustPaymentAdvanceDialog } from './AdjustPaymentAdvanceDialog';
 import { PageHelpLine } from '../../components/PageHelpLine';
@@ -94,6 +99,8 @@ export function PaymentPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [editLedgers, setEditLedgers] = useState<Ledger[]>([]);
+  const [editLedgerGroups, setEditLedgerGroups] = useState<LedgerGroup[]>([]);
+  const [editBankAccounts, setEditBankAccounts] = useState<BankAccount[]>([]);
   const [editDate, setEditDate] = useState<Dayjs | null>(null);
   const [editMode, setEditMode] = useState<PaymentMode>(payment.mode);
   const [editPaidFrom, setEditPaidFrom] = useState(payment.paidFromLedgerId);
@@ -102,6 +109,33 @@ export function PaymentPage() {
   const [editAmount, setEditAmount] = useState((payment.amountPaise / 100).toFixed(2));
   const [editError, setEditError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const editAccountOptions = useMemo(() => {
+    const computed = cashOrBankOptionsForMode({
+      mode: editMode,
+      ledgers: editLedgers,
+      ledgerGroups: editLedgerGroups,
+      bankAccounts: editBankAccounts,
+      includeLedgerId: editPaidFrom,
+    });
+    if (computed.length > 0) return computed;
+    return [
+      {
+        ledgerId: payment.paidFromLedgerId,
+        label: payment.paidFromLedgerName,
+        category: (editMode === 'cash' ? 'cash' : 'bank') as 'cash' | 'bank',
+        fromBankAccount: false,
+      },
+    ];
+  }, [
+    editMode,
+    editLedgers,
+    editLedgerGroups,
+    editBankAccounts,
+    editPaidFrom,
+    payment.paidFromLedgerId,
+    payment.paidFromLedgerName,
+  ]);
 
   async function openEditDialog() {
     setEditDate(dayjs(payment.paymentDate));
@@ -113,8 +147,14 @@ export function PaymentPage() {
     setEditError(null);
     setEditing(true);
     try {
-      const all = await listLedgers(company.id);
+      const [all, groups, banksRes] = await Promise.all([
+        listLedgers(company.id),
+        listLedgerGroups(company.id).catch(() => []),
+        listBankAccounts(company.id).catch(() => ({ accounts: [] })),
+      ]);
       setEditLedgers(all.filter((l) => l.nature === 'asset'));
+      setEditLedgerGroups(groups);
+      setEditBankAccounts(banksRes.accounts);
     } catch {
       // leave current option
     }
@@ -479,7 +519,22 @@ export function PaymentPage() {
               select
               label="Payment mode"
               value={editMode}
-              onChange={(e) => setEditMode(e.target.value as PaymentMode)}
+              onChange={(e) => {
+                const nextMode = e.target.value as PaymentMode;
+                setEditMode(nextMode);
+                const nextOptions = cashOrBankOptionsForMode({
+                  mode: nextMode,
+                  ledgers: editLedgers,
+                  ledgerGroups: editLedgerGroups,
+                  bankAccounts: editBankAccounts,
+                });
+                if (
+                  nextOptions.length > 0 &&
+                  !nextOptions.some((o) => o.ledgerId === editPaidFrom)
+                ) {
+                  setEditPaidFrom(nextOptions[0]!.ledgerId);
+                }
+              }}
               fullWidth
             >
               {PAYMENT_MODES.map((m) => (
@@ -491,16 +546,18 @@ export function PaymentPage() {
             <TextField
               select
               label="Paid from"
-              value={editPaidFrom}
+              value={
+                editAccountOptions.some((o) => o.ledgerId === editPaidFrom)
+                  ? editPaidFrom
+                  : (editAccountOptions[0]?.ledgerId ?? '')
+              }
               onChange={(e) => setEditPaidFrom(e.target.value)}
+              helperText={cashOrBankHelperText(editMode, 'out')}
               fullWidth
             >
-              {(editLedgers.length > 0
-                ? editLedgers
-                : [{ id: payment.paidFromLedgerId, name: payment.paidFromLedgerName }]
-              ).map((l) => (
-                <MenuItem key={l.id} value={l.id}>
-                  {l.name}
+              {editAccountOptions.map((option) => (
+                <MenuItem key={option.ledgerId} value={option.ledgerId}>
+                  {option.label}
                 </MenuItem>
               ))}
             </TextField>
@@ -511,12 +568,15 @@ export function PaymentPage() {
               fullWidth
               slotProps={{ htmlInput: { inputMode: 'decimal', style: { textAlign: 'right' } } }}
             />
-            <TextField
-              label="Reference"
-              value={editRef}
-              onChange={(e) => setEditRef(e.target.value)}
-              fullWidth
-            />
+            {(editMode === 'cheque' || Boolean(payment.reference)) && (
+              <TextField
+                label={editMode === 'cheque' ? paymentReferenceLabel('cheque') : 'Reference'}
+                required={editMode === 'cheque'}
+                value={editRef}
+                onChange={(e) => setEditRef(e.target.value)}
+                fullWidth
+              />
+            )}
             <TextField
               label="Narration"
               value={editNarration}

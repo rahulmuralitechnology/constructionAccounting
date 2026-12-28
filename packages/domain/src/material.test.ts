@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { materialIssueToBillableCostItem } from './billable';
 import {
   computeSiteStock,
   issueValuePaise,
   receiptValuePaise,
+  resolveMaterialReceiptAmounts,
   validateMaterial,
   validateMaterialIssue,
   validateMaterialReceipt,
@@ -93,16 +95,38 @@ describe('material tracking', () => {
           materialId: 'm1',
           movementDate: '2026-04-10',
           quantityMilli: 0,
-          ratePaise: 0,
+          valuePaise: 0,
           reference: '',
         },
         sites,
         [{ id: 'm1', active: true }],
       ),
     ).toEqual({
-      quantityMilli: 'Enter the quantity received.',
-      ratePaise: 'Enter the rate per unit.',
-      reference: 'Enter the GRN or challan number.',
+      valuePaise: 'Enter the amount.',
+    });
+    expect(
+      validateMaterialReceipt(
+        {
+          siteId: 's1',
+          materialId: 'm1',
+          movementDate: '2026-04-10',
+          valuePaise: 25_000,
+          supplierId: 'sup-1',
+          paidFromLedgerId: 'led-cash',
+        },
+        sites,
+        [{ id: 'm1', active: true }],
+      ).supplierId,
+    ).toBe('Choose either a supplier or a cash/bank account, not both.');
+    expect(resolveMaterialReceiptAmounts({ valuePaise: 35_000 })).toEqual({
+      quantityMilli: 0,
+      ratePaise: 0,
+      valuePaise: 35_000,
+    });
+    expect(resolveMaterialReceiptAmounts({ quantityMilli: 2_000, valuePaise: 50_000 })).toEqual({
+      quantityMilli: 2_000,
+      ratePaise: 25_000,
+      valuePaise: 50_000,
     });
     const stock = computeSiteStock([mv('a', 'receipt', 10_000, 100, 1_000)]);
     expect(
@@ -173,5 +197,63 @@ describe('material tracking', () => {
       siteId: 's1',
       amountPaise: 1_520_000,
     });
+  });
+
+  it('ignores direct and billable receipts in site stock and hides supplier/account on client bill items', () => {
+    const stock = computeSiteStock([
+      mv('stock-r', 'receipt', 10_000, 100, 1_000),
+      mv('lump-r', 'receipt', 0, 0, 25_000, { notes: 'Wire & bulbs' }),
+      mv('billable-r', 'receipt', 5_000, 2_000, 10_000, { isBillable: true }),
+    ]);
+    expect(stock).toHaveLength(1);
+    expect(stock[0]!.quantityMilli).toBe(10_000);
+
+    const billableReceipt = mv('br1', 'receipt', 0, 0, 25_000, {
+      materialName: 'Electrical work',
+      notes: 'Wire and LED bulb',
+      supplierId: 'sup-1',
+      supplierName: 'SUP · Secret Hardware',
+      paidFromLedgerId: 'led-pc',
+      paidFromLedgerName: 'Ravi Petty Cash',
+      pettyCashFundName: 'Ravi Petty Cash',
+      reference: 'INTERNAL-99',
+      isBillable: true,
+    });
+    const clientItem = materialIssueToBillableCostItem(billableReceipt, {
+      name: 'Villa Project',
+      clientId: 'c1',
+      clientName: 'Mr. Nair',
+    });
+    expect(clientItem).toMatchObject({
+      sourceType: 'material_issue',
+      documentNumber: '',
+      description: 'Electrical work — Wire and LED bulb',
+      payeeLabel: '',
+      quantityLabel: '',
+      amountPaise: 25_000,
+      billableStatus: 'billable',
+    });
+
+    const billableWithQty = mv('br2', 'receipt', 2_000, 12_500, 25_000, {
+      materialName: 'Electrical work',
+      unit: 'nos',
+      isBillable: true,
+    });
+    expect(
+      materialIssueToBillableCostItem(billableWithQty, {
+        name: 'Villa Project',
+        clientId: 'c1',
+        clientName: 'Mr. Nair',
+      })?.quantityLabel,
+    ).toBe('2 NOS');
+
+    // Non-billable receipts stay out of client billable items.
+    expect(
+      materialIssueToBillableCostItem(mv('nr', 'receipt', 0, 0, 10_000, { isBillable: false }), {
+        name: 'Villa Project',
+        clientId: 'c1',
+        clientName: 'Mr. Nair',
+      }),
+    ).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
@@ -34,8 +34,10 @@ import {
   rupeesToPaise,
   todayInIndia,
   validatePayment,
+  type BankAccount,
   type CompanySummary,
   type Ledger,
+  type LedgerGroup,
   type OpenBill,
   type Party,
   type PaymentInput,
@@ -52,7 +54,13 @@ import {
 import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
-import { findBankOrCashLedger, resolveCashOrBankLedger } from '../../components/defaultLedgers';
+import {
+  cashOrBankHelperText,
+  cashOrBankOptionsForMode,
+  findBankOrCashLedger,
+  NO_CASH_BANK_LEDGER_TEXT,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { FormStepBadge } from '../../components/FormStepBadge';
 import { PlainMoneySummary } from '../../components/PlainMoneySummary';
 
@@ -62,6 +70,10 @@ export interface PaymentFormData {
   suppliers: Party[];
   /** Asset ledgers the money can be paid from. */
   ledgers: Ledger[];
+  /** Chart of accounts groups used to classify bank vs. cash ledgers. */
+  ledgerGroups?: LedgerGroup[];
+  /** Registered cash, petty cash, and bank accounts. */
+  bankAccounts?: BankAccount[];
   /** Supplier and bill chosen before the form opened, e.g. from a bill's page. */
   preset: { supplier: Party; openBills: OpenBill[]; billId: string | null } | null;
 }
@@ -74,7 +86,14 @@ const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
 const rupees = (paise: number) => (paise / 100).toFixed(2);
 
 export function PaymentFormPage() {
-  const { company, suppliers, ledgers, preset } = useLoaderData() as PaymentFormData;
+  const {
+    company,
+    suppliers,
+    ledgers,
+    ledgerGroups = [],
+    bankAccounts = [],
+    preset,
+  } = useLoaderData() as PaymentFormData;
   const navigate = useNavigate();
   const [supplier, setSupplier] = useState<Party | null>(preset?.supplier ?? null);
   const [openBills, setOpenBills] = useState<OpenBill[]>(preset?.openBills ?? []);
@@ -89,18 +108,43 @@ export function PaymentFormPage() {
   const [chequeDate, setChequeDate] = useState<Dayjs | null>(null);
   const [bankReference, setBankReference] = useState('');
   const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(ledgers);
+  const [paidFromLedgerId, setPaidFromLedgerId] = useState<string>(
+    () =>
+      cashOrBankOptionsForMode({
+        mode: 'bank_transfer',
+        ledgers,
+        ledgerGroups,
+        bankAccounts,
+      })[0]?.ledgerId ??
+      findBankOrCashLedger(ledgers, 'bank_transfer')?.id ??
+      '',
+  );
   const [narration, setNarration] = useState('');
   const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingBills, setLoadingBills] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const autoPaidFrom = findBankOrCashLedger(availableLedgers, mode);
+  const accountOptions = useMemo(
+    () =>
+      cashOrBankOptionsForMode({
+        mode,
+        ledgers: availableLedgers,
+        ledgerGroups,
+        bankAccounts,
+      }),
+    [mode, availableLedgers, ledgerGroups, bankAccounts],
+  );
+  const selectedAccount =
+    accountOptions.find((option) => option.ledgerId === paidFromLedgerId) ??
+    accountOptions[0] ??
+    null;
+  const effectivePaidFromLedgerId = selectedAccount?.ledgerId ?? '';
 
   const duplicateCheck = useDuplicateChequeCheck({
     companyId: company.id,
     mode,
-    ledgerId: autoPaidFrom?.id ?? '',
+    ledgerId: effectivePaidFromLedgerId,
     chequeNumber: reference,
     direction: 'issued',
   });
@@ -121,7 +165,7 @@ export function PaymentFormPage() {
     }
   }
 
-  function toInput(paidFromLedgerId = autoPaidFrom?.id ?? ''): PaymentInput {
+  function toInput(nextPaidFromLedgerId = effectivePaidFromLedgerId): PaymentInput {
     const chequeDateIso =
       mode === 'cheque' && chequeDate
         ? chequeDate.isValid()
@@ -132,10 +176,10 @@ export function PaymentFormPage() {
       partyId: supplier?.id ?? '',
       paymentDate: toIso(paymentDate),
       mode,
-      reference: reference.trim(),
+      reference: mode === 'cheque' ? reference.trim() : '',
       bankReference: mode === 'cheque' ? bankReference.trim() : '',
       chequeDate: chequeDateIso,
-      paidFromLedgerId,
+      paidFromLedgerId: nextPaidFromLedgerId,
       narration: narration.trim(),
       allocations: openBills.map((bill) => ({
         billId: bill.billId,
@@ -166,13 +210,18 @@ export function PaymentFormPage() {
     setSaving(true);
     let submitInput: PaymentInput;
     try {
-      const resolved = await resolveCashOrBankLedger(availableLedgers, mode, () =>
-        ensureDefaultLedgers(company.id),
-      );
-      if (resolved.ledgers !== availableLedgers) {
-        setAvailableLedgers([...resolved.ledgers]);
+      let resolvedPaidFromLedgerId = effectivePaidFromLedgerId;
+      if (!resolvedPaidFromLedgerId) {
+        const resolved = await resolveCashOrBankLedger(availableLedgers, mode, () =>
+          ensureDefaultLedgers(company.id),
+        );
+        if (resolved.ledgers !== availableLedgers) {
+          setAvailableLedgers([...resolved.ledgers]);
+        }
+        resolvedPaidFromLedgerId = resolved.ledger?.id ?? '';
+        if (resolvedPaidFromLedgerId) setPaidFromLedgerId(resolvedPaidFromLedgerId);
       }
-      submitInput = toInput(resolved.ledger?.id ?? '');
+      submitInput = toInput(resolvedPaidFromLedgerId);
     } catch {
       setErrors({ form: UNREACHABLE });
       setSaving(false);
@@ -301,7 +350,17 @@ export function PaymentFormPage() {
                   onChange={(event) => {
                     const nextMode = event.target.value as PaymentMode;
                     setMode(nextMode);
+                    const nextOptions = cashOrBankOptionsForMode({
+                      mode: nextMode,
+                      ledgers: availableLedgers,
+                      ledgerGroups,
+                      bankAccounts,
+                    });
+                    if (!nextOptions.some((option) => option.ledgerId === paidFromLedgerId)) {
+                      setPaidFromLedgerId(nextOptions[0]?.ledgerId ?? '');
+                    }
                     if (nextMode !== 'cheque') {
+                      setReference('');
                       setChequeDate(null);
                       setBankReference('');
                     }
@@ -317,17 +376,38 @@ export function PaymentFormPage() {
                   ))}
                 </TextField>
                 <TextField
-                  label={paymentReferenceLabel(mode)}
-                  required={mode === 'cheque'}
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                  error={Boolean(errors.reference)}
-                  helperText={errors.reference ?? PLAIN_HELP.reference}
-                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 220 } }}
-                />
+                  select
+                  required
+                  label="Pay from"
+                  value={effectivePaidFromLedgerId}
+                  onChange={(event) => setPaidFromLedgerId(event.target.value)}
+                  error={Boolean(errors.paidFromLedgerId)}
+                  helperText={
+                    errors.paidFromLedgerId ??
+                    (accountOptions.length === 0
+                      ? NO_CASH_BANK_LEDGER_TEXT
+                      : cashOrBankHelperText(mode, 'out'))
+                  }
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 240 } }}
+                >
+                  {accountOptions.map((option) => (
+                    <MenuItem key={option.ledgerId} value={option.ledgerId}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
               </Stack>
               {mode === 'cheque' && (
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                  <TextField
+                    label={paymentReferenceLabel('cheque')}
+                    required
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    error={Boolean(errors.reference)}
+                    helperText={errors.reference ?? 'Required for cheque payments.'}
+                    sx={{ minWidth: { xs: 0, sm: 220 } }}
+                  />
                   <DatePicker
                     label="Cheque date"
                     value={chequeDate}
@@ -613,16 +693,16 @@ export function PaymentFormPage() {
           <PlainMoneySummary
             hint={
               grandTotal > 0
-                ? `${modeLabel}${reference.trim() ? ` · Ref ${reference.trim()}` : ''}`
+                ? `${modeLabel}${mode === 'cheque' && reference.trim() ? ` · Ref ${reference.trim()}` : ''}`
                 : undefined
             }
           >
             {grandTotal > 0
               ? billPaymentTotal > 0 && validAdvancePaise > 0
-                ? `You are paying ${formatPaise(grandTotal)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} (${formatPaise(billPaymentTotal)} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'} + ${formatPaise(validAdvancePaise)} additional advance).`
+                ? `You are paying ${formatPaise(grandTotal)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${selectedAccount ? selectedAccount.label : 'your cash or bank account'} (${formatPaise(billPaymentTotal)} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'} + ${formatPaise(validAdvancePaise)} additional advance).`
                 : billPaymentTotal > 0
-                  ? `You are paying ${formatPaise(billPaymentTotal)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
-                  : `You are paying ${formatPaise(validAdvancePaise)} as an additional advance to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${autoPaidFrom ? autoPaidFrom.name : 'your cash or bank account'} (recorded separately for adjustment against future bills).`
+                  ? `You are paying ${formatPaise(billPaymentTotal)} to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${selectedAccount ? selectedAccount.label : 'your cash or bank account'} against ${allocatedBillCount} bill${allocatedBillCount === 1 ? '' : 's'}.`
+                  : `You are paying ${formatPaise(validAdvancePaise)} as an additional advance to ${supplier ? partyLabel(supplier) : 'the selected supplier'} from ${selectedAccount ? selectedAccount.label : 'your cash or bank account'} (recorded separately for adjustment against future bills).`
               : 'Pick a supplier and click Pay in full (or type an amount) on any open bill above, or enter an additional advance amount, to see a plain-English summary.'}
           </PlainMoneySummary>
 

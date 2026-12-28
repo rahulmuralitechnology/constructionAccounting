@@ -147,7 +147,7 @@ test.describe('F2.09 Supplier payments', () => {
     await expect(appPage.getByRole('combobox', { name: /^Payment mode/ })).toHaveText(
       'Bank transfer',
     );
-    await appPage.getByLabel('UTR / reference number').fill('HDFCN52026110312345');
+    await expect(appPage.getByRole('combobox', { name: /^Pay from/ })).toBeVisible();
 
     // More than is outstanding is refused before anything is saved.
     const amount = appPage.getByLabel(`Pay against ${first.supplierInvoiceNumber}`);
@@ -175,7 +175,10 @@ test.describe('F2.09 Supplier payments', () => {
     await expect(payments.getByLabel('Paid')).toHaveText(rupees(40_000));
     await expect(payments.getByLabel('Remaining payable')).toHaveText(rupees(50_000));
     await expect(payments.getByRole('table', { name: 'Bill payments' })).toContainText(
-      'HDFCN52026110312345',
+      'Bank transfer',
+    );
+    await expect(payments.getByRole('table', { name: 'Bill payments' })).toContainText(
+      rupees(40_000),
     );
 
     await expect(await payableToParty(appPage, company, supplier)).toHaveText(rupees(50_000));
