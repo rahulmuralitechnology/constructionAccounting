@@ -1,0 +1,11 @@
+Proprietary Software — All Rights Reserved
+
+Copyright (c) 2026 rahulmuralitechnology
+
+This repository and its source code (LedgerWorks) are proprietary and confidential.
+No permission is granted to copy, modify, distribute, sublicense, or sell any part of
+this software without explicit written authorization from the copyright holder.
+
+Third-party notice:
+- The vendored subtree under `engineering-framework/` is licensed separately under the
+  Apache License, Version 2.0. See `engineering-framework/LICENSE`.
