@@ -24,6 +24,10 @@ All notable changes to LedgerWorks are documented here in Keep a Changelog forma
 - Resolved all tracked ESLint errors and Prettier formatting drift across the repository (PR #5).
 - Refactored 47 non-`child_process` `.exec()` calls (43 `RegExp.exec()` and 4 `node:sqlite` savepoint calls) to resolve Semgrep false positives without weakening SAST rules (PR #7).
 
+## [1.0.27] - 2026-12-28
+
+- Mode-filtered account selector on customer receipts and supplier payments, direct material purchases with petty cash/cash/bank (`0098_material_direct_amount_and_cash_bank.sql`), and dynamic sub-site merge/fix (`d5bb0a5`). See [docs/release-notes-and-changelog.md](docs/release-notes-and-changelog.md).
+
 ## [1.0.26] - 2026-12-26
 
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.26.0`). See [docs/release-notes-and-changelog.md](docs/release-notes-and-changelog.md).
