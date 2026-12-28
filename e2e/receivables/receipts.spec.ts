@@ -157,7 +157,6 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     await expect(appPage.getByRole('combobox', { name: /^Payment mode/ })).toHaveText(
       'Bank transfer',
     );
-    await appPage.getByLabel('UTR / reference number').fill('HDFCR52026111400001');
     await appPage.getByRole('combobox', { name: /^Receive into/ }).click();
     await appPage.getByRole('option', { name: bank.name }).click();
 
@@ -194,7 +193,10 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     await expect(receipts.getByLabel('Received')).toHaveText(rupees(75_000));
     await expect(receipts.getByLabel('Remaining receivable')).toHaveText(rupees(125_000));
     await expect(receipts.getByRole('table', { name: 'Invoice receipts' })).toContainText(
-      'HDFCR52026111400001',
+      'Bank transfer',
+    );
+    await expect(receipts.getByRole('table', { name: 'Invoice receipts' })).toContainText(
+      rupees(75_000),
     );
 
     await expect(await receivableFromParty(appPage, company, customer)).toHaveText(rupees(125_000));
@@ -219,7 +221,6 @@ test.describe('F2.15 Customer receipts and allocation', () => {
     await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Shree Developers/ }).click();
     await appPage.getByLabel(/^Amount received/).fill('50000');
-    await appPage.getByLabel('UTR / reference number').fill('HDFCR52026111400002');
     await appPage.getByRole('combobox', { name: /^Receive into/ }).click();
     await appPage.getByRole('option', { name: bank.name }).click();
     await expect(appPage.getByLabel('Allocated total')).toHaveText(rupees(0));
