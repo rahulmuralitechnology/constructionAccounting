@@ -18,8 +18,6 @@ import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
-import Tab from '@mui/material/Tab';
-import Tabs from '@mui/material/Tabs';
 import TextField from '@mui/material/TextField';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
@@ -29,12 +27,11 @@ import EditIcon from '@mui/icons-material/Edit';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
-  computeSiteStock,
+  collectProjectMaterialCostMovements,
   formatIsoDate,
   formatPaise,
   formatQuantity,
   MATERIAL_MOVEMENT_KIND_LABELS,
-  materialLabel,
   parseQuantity,
   rupeesToPaise,
   sortMaterialMovements,
@@ -49,7 +46,6 @@ import {
   type Party,
   type PettyCashFundSummary,
   type ProjectDetail,
-  type SiteStockRow,
   type TaxCode,
 } from '@ledgerworks/domain';
 import { QuickEntryGrid, type QuickEntryColumn } from '@ledgerworks/ui';
@@ -57,7 +53,6 @@ import {
   ApiError,
   createMaterial,
   deleteProjectMaterialMovement,
-  recordMaterialIssue,
   recordMaterialReceipt,
   toggleMaterialIssueBillable,
   updateProjectMaterialMovement,
@@ -124,15 +119,6 @@ function buildMaterialCode(name: string, existing: readonly Material[]): string 
   return `MAT-${Date.now().toString().slice(-8)}`;
 }
 
-interface IssueGridRow {
-  id: string;
-  siteId: string;
-  materialId: string;
-  quantity: string;
-  activity: string;
-  isBillable: boolean;
-}
-
 let nextMatRowSeq = 1;
 const makeReceiptRow = (defaultSiteId = '', defaultBillable = false): ReceiptGridRow => ({
   id: `mat-rcpt-${nextMatRowSeq++}`,
@@ -143,15 +129,6 @@ const makeReceiptRow = (defaultSiteId = '', defaultBillable = false): ReceiptGri
   amount: '',
   sourceKey: '',
   isBillable: defaultBillable,
-});
-
-const makeIssueRow = (defaultSiteId = ''): IssueGridRow => ({
-  id: `mat-iss-${nextMatRowSeq++}`,
-  siteId: defaultSiteId,
-  materialId: '',
-  quantity: '',
-  activity: '',
-  isBillable: false,
 });
 
 function MaterialForm({
@@ -362,18 +339,24 @@ export function MaterialsSection({
     () => sortMaterialMovements(project.materialMovements ?? []),
     [project.materialMovements],
   );
-  const stock = useMemo(() => computeSiteStock(movements), [movements]);
-  const stockedMaterials = useMemo(
-    () => materials.filter((m) => stock.some((r) => r.materialId === m.id && r.quantityMilli > 0)),
-    [materials, stock],
+  const hasLegacyIssues = useMemo(() => movements.some((m) => m.kind === 'issue'), [movements]);
+  const totalMaterialsPaise = useMemo(
+    () =>
+      collectProjectMaterialCostMovements(movements, project.id).reduce(
+        (sum, m) => sum + m.valuePaise,
+        0,
+      ),
+    [movements, project.id],
   );
-  const totalStockPaise = stock.reduce((sum, r) => sum + r.valuePaise, 0);
-  const issuedPaise = movements
-    .filter((m) => m.kind === 'issue')
-    .reduce((sum, m) => sum + m.valuePaise, 0);
+  const billableMaterialsPaise = useMemo(
+    () =>
+      movements
+        .filter((m) => m.isBillable || Boolean(m.billedInvoiceId))
+        .reduce((sum, m) => sum + m.valuePaise, 0),
+    [movements],
+  );
   const open = project.status !== 'closed' && canRecord;
 
-  const [entryMode, setEntryMode] = useState<'receipt' | 'issue'>('receipt');
   const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
   const [receiptRows, setReceiptRows] = useState<ReceiptGridRow[]>(() => [
     makeReceiptRow(defaultSiteId, defaultBillable),
@@ -381,12 +364,6 @@ export function MaterialsSection({
   const [receiptErrors, setReceiptErrors] = useState<Record<number, Errors>>({});
   const [receiptBatchError, setReceiptBatchError] = useState<string | null>(null);
   const [savingReceipts, setSavingReceipts] = useState(false);
-
-  const [issueDate, setIssueDate] = useState<Dayjs | null>(dayjs(todayInIndia()));
-  const [issueRows, setIssueRows] = useState<IssueGridRow[]>(() => [makeIssueRow(defaultSiteId)]);
-  const [issueErrors, setIssueErrors] = useState<Record<number, Errors>>({});
-  const [issueBatchError, setIssueBatchError] = useState<string | null>(null);
-  const [savingIssues, setSavingIssues] = useState(false);
 
   const [editingMovement, setEditingMovement] = useState<MaterialMovement | null>(null);
   const [editMovDate, setEditMovDate] = useState<Dayjs | null>(null);
@@ -602,20 +579,6 @@ export function MaterialsSection({
     setReceiptBatchError(null);
   }
 
-  function updateIssueRow(index: number, patch: Partial<IssueGridRow>) {
-    setIssueRows((curr) => curr.map((r, i) => (i === index ? { ...r, ...patch } : r)));
-    setIssueErrors((curr) => {
-      if (!curr[index]) return curr;
-      const next = { ...curr };
-      const updated = { ...next[index] };
-      for (const k of Object.keys(patch)) delete updated[k];
-      if (Object.keys(updated).length === 0) delete next[index];
-      else next[index] = updated;
-      return next;
-    });
-    setIssueBatchError(null);
-  }
-
   async function quickCreateMaterialForRow(rowIndex: number, rawName: string) {
     const trimmed = rawName.trim();
     if (!trimmed) return;
@@ -714,87 +677,6 @@ export function MaterialsSection({
       setReceiptBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
     } finally {
       setSavingReceipts(false);
-    }
-  }
-
-  async function saveIssuesBatch() {
-    const iso = isoOf(issueDate);
-    if (!iso) {
-      setIssueBatchError('Choose a valid issue date.');
-      return;
-    }
-    const nextErrs: Record<number, Errors> = {};
-    const remainingStock = new Map<string, number>();
-    for (const s of stock) {
-      remainingStock.set(`${s.siteId}:${s.materialId}`, s.quantityMilli);
-    }
-
-    const prepared: Array<{
-      siteId: string;
-      materialId: string;
-      movementDate: string;
-      quantityMilli: number;
-      activity: string;
-      isBillable: boolean;
-    }> = [];
-
-    issueRows.forEach((row, index) => {
-      const errs: Errors = {};
-      const validRowSiteId = activeSiteIds.has(row.siteId) ? row.siteId : '';
-      const resolvedSiteId =
-        validRowSiteId ||
-        defaultSiteId ||
-        stock.find((s) => s.materialId === row.materialId && s.quantityMilli > 0)?.siteId ||
-        '';
-      if (showSite && !validRowSiteId) errs.siteId = 'Choose site';
-      if (!row.materialId) errs.materialId = 'Choose material';
-      const qtyMilli = parseQuantity(row.quantity);
-      if (!Number.isFinite(qtyMilli) || qtyMilli <= 0) errs.quantity = 'Qty > 0';
-      if (!row.activity.trim()) errs.activity = 'Enter activity';
-      if (!errs.materialId && !errs.quantity && resolvedSiteId) {
-        const key = `${resolvedSiteId}:${row.materialId}`;
-        const available = remainingStock.get(key) ?? 0;
-        if (qtyMilli > available) {
-          errs.quantity = `Only ${formatQuantity(available)} in stock`;
-        } else {
-          remainingStock.set(key, available - qtyMilli);
-        }
-      }
-      if (Object.keys(errs).length > 0) nextErrs[index] = errs;
-      else {
-        prepared.push({
-          siteId: resolvedSiteId,
-          materialId: row.materialId,
-          movementDate: iso,
-          quantityMilli: qtyMilli,
-          activity: row.activity.trim(),
-          isBillable: Boolean(row.isBillable),
-        });
-      }
-    });
-
-    if (Object.keys(nextErrs).length > 0) {
-      setIssueErrors(nextErrs);
-      setIssueBatchError('Fix the highlighted issue rows — nothing was saved yet.');
-      return;
-    }
-
-    setSavingIssues(true);
-    setIssueErrors({});
-    setIssueBatchError(null);
-    try {
-      for (const payload of prepared) {
-        await recordMaterialIssue(companyId, project.id, payload);
-      }
-      setIssueRows([makeIssueRow(defaultSiteId)]);
-      setToast(
-        `Issued ${prepared.length} material ${prepared.length === 1 ? 'entry' : 'entries'} to project.`,
-      );
-      onRecorded();
-    } catch (caught) {
-      setIssueBatchError(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
-    } finally {
-      setSavingIssues(false);
     }
   }
 
@@ -1027,178 +909,6 @@ export function MaterialsSection({
     },
   ];
 
-  const issueColumns: QuickEntryColumn<IssueGridRow>[] = [
-    ...(showSite
-      ? [
-          {
-            key: 'siteId',
-            label: 'Site',
-            minWidth: 140,
-            required: true,
-            renderCell: (row, rowIndex, ctx) => (
-              <TextField
-                select
-                size="small"
-                fullWidth
-                value={activeSiteIds.has(row.siteId) ? row.siteId : ''}
-                disabled={savingIssues}
-                onChange={(e) => updateIssueRow(rowIndex, { siteId: e.target.value })}
-                error={Boolean(ctx.fieldErrors.siteId)}
-                helperText={ctx.fieldErrors.siteId}
-                slotProps={{
-                  select: {
-                    SelectDisplayProps: { 'aria-label': `Issue site row ${rowIndex + 1}` },
-                  },
-                }}
-              >
-                {activeSites.map((s) => (
-                  <MenuItem key={s.id} value={s.id}>
-                    {`${s.code} · ${s.name}`}
-                  </MenuItem>
-                ))}
-              </TextField>
-            ),
-          } satisfies QuickEntryColumn<IssueGridRow>,
-        ]
-      : []),
-    {
-      key: 'materialId',
-      label: 'Material',
-      minWidth: 190,
-      required: true,
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          select
-          size="small"
-          fullWidth
-          value={row.materialId}
-          disabled={savingIssues}
-          onChange={(e) => updateIssueRow(rowIndex, { materialId: e.target.value })}
-          error={Boolean(ctx.fieldErrors.materialId)}
-          helperText={ctx.fieldErrors.materialId}
-          slotProps={{
-            select: { SelectDisplayProps: { 'aria-label': `Issue material row ${rowIndex + 1}` } },
-          }}
-        >
-          {stockedMaterials.map((m) => (
-            <MenuItem key={m.id} value={m.id}>
-              {`${materialLabel(m)} (${m.unit})`}
-            </MenuItem>
-          ))}
-        </TextField>
-      ),
-    },
-    {
-      key: 'quantity',
-      label: 'Qty',
-      width: 110,
-      align: 'right',
-      required: true,
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          value={row.quantity}
-          disabled={savingIssues}
-          onChange={(e) => updateIssueRow(rowIndex, { quantity: e.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.quantity)}
-          helperText={ctx.fieldErrors.quantity}
-          slotProps={{
-            htmlInput: { inputMode: 'decimal', 'aria-label': `Issue qty row ${rowIndex + 1}` },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'activity',
-      label: 'Activity',
-      minWidth: 180,
-      required: true,
-      renderCell: (row, rowIndex, ctx) => (
-        <TextField
-          size="small"
-          fullWidth
-          placeholder="Slab casting / Brickwork"
-          value={row.activity}
-          disabled={savingIssues}
-          onChange={(e) => updateIssueRow(rowIndex, { activity: e.target.value })}
-          onKeyDown={ctx.onKeyDown}
-          error={Boolean(ctx.fieldErrors.activity)}
-          helperText={ctx.fieldErrors.activity}
-          slotProps={{
-            htmlInput: { 'aria-label': `Issue activity row ${rowIndex + 1}` },
-          }}
-        />
-      ),
-    },
-    {
-      key: 'isBillable',
-      label: 'Billable',
-      width: 85,
-      renderCell: (row, rowIndex) => (
-        <Checkbox
-          size="small"
-          checked={row.isBillable}
-          disabled={savingIssues || !project.clientId}
-          onChange={(e) => updateIssueRow(rowIndex, { isBillable: e.target.checked })}
-          slotProps={{ input: { 'aria-label': `Issue billable row ${rowIndex + 1}` } }}
-        />
-      ),
-    },
-  ];
-
-  const stockColumns: GridColDef<SiteStockRow>[] = [
-    {
-      field: 'site',
-      headerName: 'Site',
-      flex: 1,
-      valueGetter: (_v, r) => `${r.siteCode} · ${r.siteName}`,
-    },
-    {
-      field: 'material',
-      headerName: 'Material',
-      flex: 1.2,
-      valueGetter: (_v, r) => `${r.materialCode} · ${r.materialName}`,
-    },
-    { field: 'unit', headerName: 'Unit', width: 80 },
-    {
-      field: 'receivedMilli',
-      headerName: 'Received',
-      ...money,
-      width: 110,
-      valueFormatter: (v: number) => formatQuantity(v),
-    },
-    {
-      field: 'issuedMilli',
-      headerName: 'Issued',
-      ...money,
-      width: 110,
-      valueFormatter: (v: number) => formatQuantity(v),
-    },
-    {
-      field: 'quantityMilli',
-      headerName: 'In stock',
-      ...money,
-      width: 110,
-      valueFormatter: (v: number) => formatQuantity(v),
-    },
-    {
-      field: 'averageRatePaise',
-      headerName: 'Avg rate',
-      ...money,
-      width: 120,
-      valueFormatter: (v: number) => formatPaise(v),
-    },
-    {
-      field: 'valuePaise',
-      headerName: 'Stock value',
-      ...money,
-      width: 140,
-      valueFormatter: (v: number) => formatPaise(v),
-    },
-  ];
-
   const movementColumns: GridColDef<MaterialMovement>[] = [
     {
       field: 'movementDate',
@@ -1206,13 +916,25 @@ export function MaterialsSection({
       width: 110,
       valueFormatter: (v: string) => formatIsoDate(v),
     },
-    {
-      field: 'kind',
-      headerName: 'Type',
-      width: 140,
-      valueFormatter: (v: MaterialMovement['kind']) => MATERIAL_MOVEMENT_KIND_LABELS[v],
-    },
-    { field: 'siteCode', headerName: 'Site', width: 100 },
+    ...(hasLegacyIssues
+      ? [
+          {
+            field: 'kind',
+            headerName: 'Type',
+            width: 140,
+            valueFormatter: (v: MaterialMovement['kind']) => MATERIAL_MOVEMENT_KIND_LABELS[v],
+          } satisfies GridColDef<MaterialMovement>,
+        ]
+      : []),
+    ...(project.sites.length >= 2
+      ? [
+          {
+            field: 'siteCode',
+            headerName: 'Site',
+            width: 100,
+          } satisfies GridColDef<MaterialMovement>,
+        ]
+      : []),
     {
       field: 'material',
       headerName: 'Material',
@@ -1276,13 +998,6 @@ export function MaterialsSection({
       width: 120,
       valueGetter: (_v, r) =>
         r.quantityMilli > 0 ? `${formatQuantity(r.quantityMilli)} ${r.unit}` : '—',
-    },
-    {
-      field: 'ratePaise',
-      headerName: 'Rate',
-      ...money,
-      width: 110,
-      valueFormatter: (v: number) => (v > 0 ? formatPaise(v) : '—'),
     },
     {
       field: 'valuePaise',
@@ -1382,7 +1097,7 @@ export function MaterialsSection({
     try {
       const next = !row.isBillable;
       await toggleMaterialIssueBillable(companyId, project.id, row.id, next);
-      setToast(`Marked material issue as ${next ? 'Billable' : 'Non-billable'}.`);
+      setToast(`Marked material entry as ${next ? 'Billable' : 'Non-billable'}.`);
       onRecorded();
     } catch (caught) {
       setToast(caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE);
@@ -1427,18 +1142,20 @@ export function MaterialsSection({
       <Stack direction="row" spacing={4} sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}>
         <Box>
           <Typography variant="caption" color="text.secondary" component="p">
-            Site stock value
+            Total materials
           </Typography>
-          <Typography aria-label="Site stock value">{formatPaise(totalStockPaise)}</Typography>
+          <Typography aria-label="Total materials">{formatPaise(totalMaterialsPaise)}</Typography>
         </Box>
-        <Box>
-          <Typography variant="caption" color="text.secondary" component="p">
-            Issued to project
-          </Typography>
-          <Typography aria-label="Material issued to project">
-            {formatPaise(issuedPaise)}
-          </Typography>
-        </Box>
+        {(project.clientId || billableMaterialsPaise > 0) && (
+          <Box>
+            <Typography variant="caption" color="text.secondary" component="p">
+              Billable materials
+            </Typography>
+            <Typography aria-label="Billable materials">
+              {formatPaise(billableMaterialsPaise)}
+            </Typography>
+          </Box>
+        )}
       </Stack>
 
       {open && (
@@ -1450,133 +1167,64 @@ export function MaterialsSection({
                 spacing={1.5}
                 sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
               >
-                <Tabs
-                  value={entryMode}
-                  onChange={(_e, next: 'receipt' | 'issue') => setEntryMode(next)}
-                  aria-label="Material movement entry mode"
-                  variant="scrollable"
-                  scrollButtons="auto"
-                  allowScrollButtonsMobile
-                >
-                  <Tab value="receipt" label="Receive stock (GRN)" />
-                  <Tab value="issue" label="Issue to site" />
-                </Tabs>
-                {entryMode === 'receipt' ? (
-                  <DatePicker
-                    label="Receipt date"
-                    value={receiptDate}
-                    onChange={(next) => setReceiptDate(next)}
-                    format="DD/MM/YYYY"
-                    slotProps={{ textField: { size: 'small', required: true } }}
-                  />
-                ) : (
-                  <DatePicker
-                    label="Issue date"
-                    value={issueDate}
-                    onChange={(next) => setIssueDate(next)}
-                    format="DD/MM/YYYY"
-                    slotProps={{ textField: { size: 'small', required: true } }}
-                  />
-                )}
+                <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
+                  Record material purchase
+                </Typography>
+                <DatePicker
+                  label="Purchase date"
+                  value={receiptDate}
+                  onChange={(next) => setReceiptDate(next)}
+                  format="DD/MM/YYYY"
+                  slotProps={{ textField: { size: 'small', required: true } }}
+                />
               </Stack>
 
-              {entryMode === 'receipt' ? (
-                <>
-                  <QuickEntryGrid
-                    ariaLabel="Quick material receipt entry"
-                    columns={receiptColumns}
-                    rows={receiptRows}
-                    errors={receiptErrors}
-                    batchError={receiptBatchError}
-                    disabled={savingReceipts}
-                    addLabel="Add receipt row"
-                    onAddRow={() =>
-                      setReceiptRows((curr) => [
-                        ...curr,
-                        makeReceiptRow(defaultSiteId, defaultBillable),
-                      ])
-                    }
-                    onRemoveRow={(idx) => {
-                      setReceiptRows((curr) => curr.filter((_, i) => i !== idx));
-                      setReceiptErrors({});
-                    }}
-                  />
-                  <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-                    <Button
-                      type="button"
-                      variant="contained"
-                      disabled={savingReceipts}
-                      onClick={() => void saveReceiptsBatch()}
-                    >
-                      Save receipts
-                    </Button>
-                  </Stack>
-                </>
-              ) : (
-                <>
-                  {stockedMaterials.length === 0 && (
-                    <Alert severity="info">
-                      Receive stock on the &ldquo;Receive stock (GRN)&rdquo; tab before issuing
-                      materials to site work.
-                    </Alert>
-                  )}
-                  <QuickEntryGrid
-                    ariaLabel="Quick material issue entry"
-                    columns={issueColumns}
-                    rows={issueRows}
-                    errors={issueErrors}
-                    batchError={issueBatchError}
-                    disabled={savingIssues || stockedMaterials.length === 0}
-                    addLabel="Add issue row"
-                    onAddRow={() => setIssueRows((curr) => [...curr, makeIssueRow(defaultSiteId)])}
-                    onRemoveRow={(idx) => {
-                      setIssueRows((curr) => curr.filter((_, i) => i !== idx));
-                      setIssueErrors({});
-                    }}
-                  />
-                  <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
-                    <Button
-                      type="button"
-                      variant="contained"
-                      disabled={savingIssues || stockedMaterials.length === 0}
-                      onClick={() => void saveIssuesBatch()}
-                    >
-                      Save issues
-                    </Button>
-                  </Stack>
-                </>
-              )}
+              <QuickEntryGrid
+                ariaLabel="Quick material entry"
+                columns={receiptColumns}
+                rows={receiptRows}
+                errors={receiptErrors}
+                batchError={receiptBatchError}
+                disabled={savingReceipts}
+                addLabel="Add material row"
+                onAddRow={() =>
+                  setReceiptRows((curr) => [
+                    ...curr,
+                    makeReceiptRow(defaultSiteId, defaultBillable),
+                  ])
+                }
+                onRemoveRow={(idx) => {
+                  setReceiptRows((curr) => curr.filter((_, i) => i !== idx));
+                  setReceiptErrors({});
+                }}
+              />
+              <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+                <Button
+                  type="button"
+                  variant="contained"
+                  disabled={savingReceipts}
+                  onClick={() => void saveReceiptsBatch()}
+                >
+                  Save materials
+                </Button>
+              </Stack>
             </Stack>
           </Paper>
         </Box>
       )}
 
-      <Typography variant="subtitle2" component="h3" sx={{ px: 3, pb: 1, fontWeight: 600 }}>
-        Site stock
+      <Typography variant="subtitle2" component="h3" sx={{ px: 3, pt: 1, pb: 1, fontWeight: 600 }}>
+        Material entries
       </Typography>
       <DataGrid
-        aria-label="Site stock"
-        rows={stock}
-        columns={stockColumns}
-        autoHeight
-        disableVirtualization
-        disableRowSelectionOnClick
-        hideFooter={stock.length <= 50}
-        localeText={{ noRowsLabel: 'No material received at this project’s sites yet.' }}
-        sx={{ border: 0 }}
-      />
-      <Typography variant="subtitle2" component="h3" sx={{ px: 3, pt: 2, pb: 1, fontWeight: 600 }}>
-        Material movements
-      </Typography>
-      <DataGrid
-        aria-label="Material movements"
+        aria-label="Material entries"
         rows={movements}
         columns={movementColumns}
         autoHeight
         disableVirtualization
         disableRowSelectionOnClick
         hideFooter={movements.length <= 50}
-        localeText={{ noRowsLabel: 'No material receipts or issues recorded yet.' }}
+        localeText={{ noRowsLabel: 'No material purchases recorded for this project yet.' }}
         sx={{ border: 0 }}
       />
 
@@ -1614,7 +1262,7 @@ export function MaterialsSection({
       >
         <Box component="form" onSubmit={handleSaveEditMovement} noValidate>
           <DialogTitle id="edit-movement-title">
-            {editingMovement?.kind === 'receipt' ? 'Edit material receipt' : 'Edit material issue'}
+            {editingMovement?.kind === 'receipt' ? 'Edit material entry' : 'Edit material issue'}
           </DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ pt: 1 }}>

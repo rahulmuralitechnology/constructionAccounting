@@ -256,4 +256,59 @@ describe('material tracking', () => {
       }),
     ).toBeNull();
   });
+
+  it('counts direct site purchase receipts with positive qty and non-billable status immediately as project cost without double-counting the linked bill', () => {
+    const bill: ProjectCostBillInput = {
+      id: 'b-direct',
+      partyId: 'sup',
+      partyName: 'SUP · Cement Traders',
+      supplierInvoiceNumber: 'INV-2',
+      invoiceDate: '2026-04-12',
+      status: 'posted',
+      lines: [
+        {
+          lineNo: 1,
+          description: 'Cement',
+          ledgerId: 'l1',
+          ledgerName: 'Purchases',
+          amountPaise: 1_900_000,
+          projectId: 'p1',
+          siteId: 's1',
+          costCategory: 'material',
+        },
+      ],
+      debitNotes: [],
+      voucher: null,
+    };
+    const project = {
+      id: 'p1',
+      code: 'P1',
+      name: 'Tower',
+      sites: [{ id: 's1', code: 'NW', name: 'North Wing', active: true }],
+    };
+    const ledgers = [
+      { id: 'l1', name: 'Purchases', nature: 'expense' as const, costCategory: null },
+    ];
+    const summary = buildProjectCostSummary({
+      project,
+      ledgers,
+      bills: [bill],
+      materialMovements: [
+        mv('r-direct', 'receipt', 50_000, 38_000, 1_900_000, {
+          billId: 'b-direct',
+          notes: '50 bags cement for slab',
+          isBillable: false,
+        }),
+      ],
+    });
+    expect(summary.byCategory.material).toBe(1_900_000);
+    expect(summary.entries).toHaveLength(1);
+    expect(summary.entries[0]).toMatchObject({
+      sourceType: 'material_issue',
+      category: 'material',
+      siteId: 's1',
+      description: 'OPC Cement — 50 bags cement for slab',
+      amountPaise: 1_900_000,
+    });
+  });
 });

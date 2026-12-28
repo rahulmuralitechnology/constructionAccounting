@@ -4,6 +4,15 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## v1.0.28 — 2026-12-28
+
+- Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.28`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.28.0`.
+- **Project Materials — Simplified Direct-Purchase Workflow:**
+  - Removed the **Issue to site** tab and **Site stock** table from **Project → Site Operations → Materials**.
+  - Replaced them with a single **Record material purchase** grid (`Save materials`), **Total materials** / **Billable materials** summary KPIs, and a streamlined **Material entries** table (showing `Type` only when historical `issue` rows exist and `Site` only on multi-site projects).
+  - Updated project cost calculation (`collectProjectMaterialCostMovements` in `@ledgerworks/domain` and `cost-totals.ts` SQL) so every site material purchase counts immediately as project material cost regardless of whether `Qty` or `Billable` is set, while safely avoiding double-counting for any legacy `(siteId, materialId)` pairs with historical `issue` rows.
+
 ## v1.0.27 — 2026-12-28
 
 - Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.27`, migration `0098`).
