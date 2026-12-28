@@ -71,10 +71,12 @@ Everything in daily accounting posts cleanly and keeps a full history:
 - **Supplier Bills & Payments:**
   - Record vendor and subcontractor bills with automatic **CGST + SGST** (same state) or **IGST** (other state), **TDS** deductions, and **retention** holdbacks.
   - Record **additional advance payments** to suppliers and adjust those advances later against their bills.
+  - Pick the exact **Pay from** account directly beside **Payment mode** — choosing `Bank transfer`, `Cheque`, or `Card` lists your bank accounts (e.g., HDFC, IDBI, KGB), while choosing `Cash` lists your cash and petty cash accounts (e.g., Main Cash, Petty Cash, or custom cash boxes). `Cheque number` appears when `Cheque` mode is selected.
   - Handle **Recurring bills** (like office rent) and **Debit notes** easily.
 - **Client Invoices & Receipts:**
   - Create professional invoices with GST, retention, and payment due dates.
   - Record customer receipts (even partial payments or advances) and allocate them against open invoices.
+  - Pick the exact **Receive into** account directly beside **Payment mode** (filtered automatically to bank accounts for bank modes or cash/petty cash accounts for `Cash`; `Cheque number` appears when `Cheque` mode is selected).
 - **Receivable / Payable Summary & Print:** Open **Receivable / Payable** for an instant, easy-to-read summary of who owes you and whom you owe—including a clean **summary-only printable report**.
 - **Office Expenses, Staff Advances & TA/DA Claims:**
   - Track everyday office expenses (paid immediately or recorded as payable liabilities).

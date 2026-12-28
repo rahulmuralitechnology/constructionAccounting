@@ -46,10 +46,16 @@ import {
   type InvoiceStatus,
   type InvoiceSummary,
   type Ledger,
+  type LedgerGroup,
   type PaymentMode,
 } from '@ledgerworks/domain';
 import { ApiError, createReceipt, ensureDefaultLedgers, listOpenInvoices } from '../../api';
-import { resolveCashOrBankLedger } from '../../components/defaultLedgers';
+import {
+  cashOrBankHelperText,
+  cashOrBankOptionsForMode,
+  NO_CASH_BANK_LEDGER_TEXT,
+  resolveCashOrBankLedger,
+} from '../../components/defaultLedgers';
 import { useOfflineRestrictions } from '../../layout/AppLayout';
 import { EmptyStateCard } from '../../components/EmptyStateCard';
 import { DocumentStatusChip } from '../../components/StatusChip';
@@ -59,6 +65,7 @@ export interface InvoicesData {
   company: CompanySummary;
   invoices: InvoiceSummary[];
   assetLedgers?: Ledger[];
+  ledgerGroups?: LedgerGroup[];
   bankAccounts?: BankAccount[];
 }
 
@@ -122,6 +129,7 @@ export function InvoicesPage() {
     company,
     invoices,
     assetLedgers = [],
+    ledgerGroups = [],
     bankAccounts = [],
   } = useLoaderData() as InvoicesData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
@@ -147,6 +155,15 @@ export function InvoicesPage() {
   const [receiveDialogOpen, setReceiveDialogOpen] = useState(false);
 
   const [mode, setMode] = useState<PaymentMode>('bank_transfer');
+  const [receivedIntoLedgerId, setReceivedIntoLedgerId] = useState<string>(
+    () =>
+      cashOrBankOptionsForMode({
+        mode: 'bank_transfer',
+        ledgers: assetLedgers,
+        ledgerGroups,
+        bankAccounts,
+      })[0]?.ledgerId ?? '',
+  );
   const [receiptDate, setReceiptDate] = useState<Dayjs | null>(dayjs(today));
   const [reference, setReference] = useState('');
   const [narration, setNarration] = useState('');
@@ -155,6 +172,21 @@ export function InvoicesPage() {
   const [recordedReceipts, setRecordedReceipts] = useState<
     Array<{ id: string; partyName: string; amountPaise: number }>
   >([]);
+
+  const accountOptions = useMemo(
+    () =>
+      cashOrBankOptionsForMode({
+        mode,
+        ledgers: assetLedgers,
+        ledgerGroups,
+        bankAccounts,
+      }),
+    [mode, assetLedgers, ledgerGroups, bankAccounts],
+  );
+  const effectiveReceivedIntoLedgerId =
+    accountOptions.find((option) => option.ledgerId === receivedIntoLedgerId)?.ledgerId ??
+    accountOptions[0]?.ledgerId ??
+    '';
 
   const selectedInvoices = useMemo(() => {
     const idSet = new Set(selectedIds);
@@ -189,8 +221,7 @@ export function InvoicesPage() {
 
     setReceiving(true);
     setReceiveError(null);
-    let resolvedReceivedIntoId =
-      mode !== 'cash' && bankAccounts[0]?.ledgerId ? bankAccounts[0].ledgerId : '';
+    let resolvedReceivedIntoId = effectiveReceivedIntoLedgerId;
     try {
       if (!resolvedReceivedIntoId) {
         const resolved = await resolveCashOrBankLedger(assetLedgers, mode, () =>
@@ -230,7 +261,7 @@ export function InvoicesPage() {
           partyId: partyKey,
           receiptDate: isoDate,
           mode,
-          reference: reference.trim(),
+          reference: mode === 'cheque' ? reference.trim() : '',
           bankReference: '',
           chequeDate: null,
           receivedIntoLedgerId: resolvedReceivedIntoId,
@@ -421,7 +452,20 @@ export function InvoicesPage() {
                   select
                   label="Receipt mode"
                   value={mode}
-                  onChange={(event) => setMode(event.target.value as PaymentMode)}
+                  onChange={(event) => {
+                    const nextMode = event.target.value as PaymentMode;
+                    setMode(nextMode);
+                    const nextOptions = cashOrBankOptionsForMode({
+                      mode: nextMode,
+                      ledgers: assetLedgers,
+                      ledgerGroups,
+                      bankAccounts,
+                    });
+                    if (!nextOptions.some((option) => option.ledgerId === receivedIntoLedgerId)) {
+                      setReceivedIntoLedgerId(nextOptions[0]?.ledgerId ?? '');
+                    }
+                    if (nextMode !== 'cheque') setReference('');
+                  }}
                   sx={{ minWidth: { xs: 0, sm: 190 } }}
                 >
                   {PAYMENT_MODES.map((opt) => (
@@ -431,12 +475,33 @@ export function InvoicesPage() {
                   ))}
                 </TextField>
                 <TextField
-                  label={paymentReferenceLabel(mode)}
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                  required={mode === 'cheque'}
-                  sx={{ flexGrow: 1 }}
-                />
+                  select
+                  required
+                  label="Receive into"
+                  value={effectiveReceivedIntoLedgerId}
+                  onChange={(event) => setReceivedIntoLedgerId(event.target.value)}
+                  helperText={
+                    accountOptions.length === 0
+                      ? NO_CASH_BANK_LEDGER_TEXT
+                      : cashOrBankHelperText(mode, 'in')
+                  }
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 210 } }}
+                >
+                  {accountOptions.map((option) => (
+                    <MenuItem key={option.ledgerId} value={option.ledgerId}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                {mode === 'cheque' && (
+                  <TextField
+                    label={paymentReferenceLabel('cheque')}
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    required
+                    sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 170 } }}
+                  />
+                )}
                 <TextField
                   label="Narration"
                   value={narration}

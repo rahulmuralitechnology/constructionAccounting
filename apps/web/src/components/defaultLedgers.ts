@@ -1,6 +1,7 @@
 import {
   defaultEmployeePayableLedger,
   partyTypeLabel,
+  type BankAccount,
   type Bill,
   type Ledger,
   type LedgerGroup,
@@ -55,6 +56,170 @@ export function filterCashAndBankLedgers(
   groups?: readonly Pick<LedgerGroup, 'id' | 'name'>[],
 ): Ledger[] {
   return ledgers.filter((l) => isCashOrBankLedger(l, groups));
+}
+
+export interface CashOrBankAccountOption {
+  ledgerId: string;
+  label: string;
+  category: 'bank' | 'cash';
+  accountType?: BankAccount['accountType'];
+  fromBankAccount: boolean;
+}
+
+const CASH_LEDGER_NAME_PATTERN = /petty\s*cash|cash\s+in\s+hand|imprest|\bcash\b/i;
+const BANK_LEDGER_NAME_PATTERN =
+  /\b(bank|hdfc|icici|sbi|axis|kotak|idbi|kgb|federal|canara|bob|pnb|union|indian|current\s*account|savings|od|overdraft|cc\s*account)\b/i;
+
+/**
+ * Returns mode-filtered cash/bank account options for payment and receipt pickers.
+ * Prefers registered Cash & Bank accounts (`bankAccounts`) and deduplicates by `ledgerId`.
+ * Excludes inactive registered accounts unless explicitly preserved via `includeLedgerId`.
+ */
+export function cashOrBankOptionsForMode({
+  mode,
+  ledgers,
+  ledgerGroups,
+  bankAccounts,
+  includeLedgerId,
+}: {
+  mode: PaymentMode;
+  ledgers: readonly Ledger[];
+  ledgerGroups?: readonly Pick<LedgerGroup, 'id' | 'name' | 'parentId'>[];
+  bankAccounts?: readonly BankAccount[];
+  includeLedgerId?: string | null;
+}): CashOrBankAccountOption[] {
+  const bankByLedgerId = new Map<string, BankAccount>();
+  for (const account of bankAccounts ?? []) {
+    bankByLedgerId.set(account.ledgerId, account);
+  }
+  const groupById = new Map<string, Pick<LedgerGroup, 'id' | 'name' | 'parentId'>>();
+  for (const group of ledgerGroups ?? []) {
+    groupById.set(group.id, group);
+  }
+
+  const classifyGroup = (groupId: string): 'bank' | 'cash' | null => {
+    const visited = new Set<string>();
+    let currentId: string | null | undefined = groupId;
+    while (currentId && !visited.has(currentId)) {
+      visited.add(currentId);
+      const group = groupById.get(currentId);
+      if (!group) break;
+      const lower = group.name.toLowerCase();
+      if (lower === 'bank accounts') return 'bank';
+      if (lower === 'cash-in-hand') return 'cash';
+      currentId = group.parentId;
+    }
+    return null;
+  };
+
+  type RawOption = Omit<CashOrBankAccountOption, 'category'> & {
+    rawCategory: 'bank' | 'cash' | 'unknown';
+  };
+
+  const registered: RawOption[] = [];
+  const unlinked: RawOption[] = [];
+  const seenLedgerIds = new Set<string>();
+
+  for (const account of bankAccounts ?? []) {
+    if (!account.active && account.ledgerId !== includeLedgerId) continue;
+    if (seenLedgerIds.has(account.ledgerId)) continue;
+    seenLedgerIds.add(account.ledgerId);
+    registered.push({
+      ledgerId: account.ledgerId,
+      label: account.name,
+      rawCategory: account.accountType === 'bank' ? 'bank' : 'cash',
+      accountType: account.accountType,
+      fromBankAccount: true,
+    });
+  }
+
+  for (const ledger of ledgers) {
+    if (bankByLedgerId.has(ledger.id)) continue;
+    if (seenLedgerIds.has(ledger.id)) continue;
+    if (!isCashOrBankLedger(ledger, ledgerGroups)) continue;
+    seenLedgerIds.add(ledger.id);
+
+    const groupCategory = classifyGroup(ledger.groupId);
+    let rawCategory: 'bank' | 'cash' | 'unknown';
+    if (groupCategory) {
+      rawCategory = groupCategory;
+    } else if (CASH_LEDGER_NAME_PATTERN.test(ledger.name)) {
+      rawCategory = 'cash';
+    } else if (BANK_LEDGER_NAME_PATTERN.test(ledger.name)) {
+      rawCategory = 'bank';
+    } else {
+      rawCategory = 'unknown';
+    }
+
+    unlinked.push({
+      ledgerId: ledger.id,
+      label: ledger.name,
+      rawCategory,
+      fromBankAccount: false,
+    });
+  }
+
+  const byLabel = (a: RawOption, b: RawOption) => a.label.localeCompare(b.label);
+  registered.sort(byLabel);
+  unlinked.sort(byLabel);
+  const allCandidates = [...registered, ...unlinked];
+
+  const filtered =
+    mode === 'cash'
+      ? allCandidates.filter((item) => item.rawCategory === 'cash')
+      : mode === 'other'
+        ? allCandidates
+        : allCandidates.filter((item) => item.rawCategory === 'bank');
+
+  const chosen = filtered.length > 0 ? filtered : allCandidates;
+  const result: CashOrBankAccountOption[] = chosen.map(({ rawCategory, ...rest }) => ({
+    ...rest,
+    category: rawCategory === 'cash' ? 'cash' : 'bank',
+  }));
+
+  if (includeLedgerId && !result.some((item) => item.ledgerId === includeLedgerId)) {
+    const bankMatch = bankByLedgerId.get(includeLedgerId);
+    if (bankMatch) {
+      result.push({
+        ledgerId: bankMatch.ledgerId,
+        label: bankMatch.name,
+        category: bankMatch.accountType === 'bank' ? 'bank' : 'cash',
+        accountType: bankMatch.accountType,
+        fromBankAccount: true,
+      });
+    } else {
+      const ledgerMatch = ledgers.find((l) => l.id === includeLedgerId);
+      if (ledgerMatch) {
+        const groupCategory = classifyGroup(ledgerMatch.groupId);
+        const category =
+          groupCategory ?? (CASH_LEDGER_NAME_PATTERN.test(ledgerMatch.name) ? 'cash' : 'bank');
+        result.push({
+          ledgerId: ledgerMatch.id,
+          label: ledgerMatch.name,
+          category,
+          fromBankAccount: false,
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+export function cashOrBankHelperText(mode: PaymentMode, direction: 'in' | 'out'): string {
+  if (mode === 'cash') {
+    return direction === 'in'
+      ? 'Choose which cash or petty cash account received this money.'
+      : 'Choose which cash or petty cash account you paid from.';
+  }
+  if (mode === 'other') {
+    return direction === 'in'
+      ? 'Choose which cash or bank account received this money.'
+      : 'Choose which cash or bank account you paid from.';
+  }
+  return direction === 'in'
+    ? 'Choose which bank account received this money.'
+    : 'Choose which bank account you paid from.';
 }
 
 export function filterInputGstLedgers(ledgers: readonly Ledger[]): Ledger[] {

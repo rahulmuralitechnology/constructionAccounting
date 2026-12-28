@@ -348,7 +348,6 @@ test.describe('F2.16 Credit notes and retention', () => {
       .getByRole('table', { name: 'Invoice allocation' })
       .getByRole('row', { name: new RegExp(invoiceNumber) });
     await expect(allocationRow).toContainText(rupees(216_000));
-    await appPage.getByLabel('UTR / reference number').fill('METROREC001');
     await chooseFrom(appPage, 'Receive into', bank.name);
     const receiveInput = appPage.getByLabel(`Receive against ${invoiceNumber}`);
     await receiveInput.fill('236000');

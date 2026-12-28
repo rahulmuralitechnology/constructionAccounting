@@ -4,6 +4,13 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## Unreleased (2026-12-28)
+- **Mode-filtered account selector on Customer Receipts & Supplier Payments:**
+  - Replaced the **UTR / reference number** field next to **Payment mode** on **New customer receipt**, **New supplier payment**, and the bulk **Receive Selected** / **Pay Selected** dialogs with a mode-filtered **Receive into** / **Pay from** dropdown.
+  - Selecting **Bank transfer**, **Cheque**, or **Card** shows your active bank accounts; selecting **Cash** shows your active cash and petty cash accounts (including custom Cash-in-Hand sub-accounts); selecting **Other** shows both.
+  - Moved the required **Cheque number** field into the cheque-only details row shown when **Cheque** mode is selected, preserving cheque validation, duplicate-cheque warnings, and cheque register tracking.
+  - Updated **Edit customer receipt** and **Edit supplier payment** dialogs to use the same mode-filtered account selector (while preserving reference editing for cheque or legacy entries).
+
 ## v1.0.26 (`e7449fb`) — 2026-12-26
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.26`).
 - Published and silently upgraded local `LedgerWorks.exe` to `v1.0.26.0`.
