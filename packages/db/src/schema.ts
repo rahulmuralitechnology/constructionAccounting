@@ -2756,6 +2756,16 @@ export const materialMovements = pgTable(
     valuePaise: bigint('value_paise', { mode: 'number' }).notNull(),
     supplierId: uuid('supplier_id').references(() => parties.id, { onDelete: 'restrict' }),
     billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
+    paidFromLedgerId: uuid('paid_from_ledger_id').references(() => ledgers.id, {
+      onDelete: 'restrict',
+    }),
+    pettyCashFundId: uuid('petty_cash_fund_id').references(() => pettyCashFunds.id, {
+      onDelete: 'restrict',
+    }),
+    pettyCashEntryId: uuid('petty_cash_entry_id').references(() => pettyCashEntries.id, {
+      onDelete: 'set null',
+    }),
+    voucherId: uuid('voucher_id').references(() => vouchers.id, { onDelete: 'set null' }),
     reference: text('reference').notNull().default(''),
     activity: text('activity').notNull().default(''),
     notes: text('notes').notNull().default(''),
@@ -2771,16 +2781,21 @@ export const materialMovements = pgTable(
     index('material_movements_site_material_idx').on(table.siteId, table.materialId),
     index('material_movements_company_idx').on(table.companyId),
     index('material_movements_billed_invoice_idx').on(table.billedInvoiceId),
+    index('material_movements_voucher_idx').on(table.voucherId),
+    index('material_movements_petty_cash_entry_idx').on(table.pettyCashEntryId),
     check('material_movements_kind_valid', sql`${table.kind} in ('receipt', 'issue')`),
-    check('material_movements_quantity_positive', sql`${table.quantityMilli} > 0`),
+    check(
+      'material_movements_quantity_valid',
+      sql`(${table.kind} = 'issue' and ${table.quantityMilli} > 0) or (${table.kind} = 'receipt' and ${table.quantityMilli} >= 0)`,
+    ),
     check('material_movements_value_non_negative', sql`${table.valuePaise} >= 0`),
     check(
-      'material_movements_billable_issue_only',
-      sql`${table.kind} = 'issue' or (${table.isBillable} = false and ${table.billedInvoiceId} is null)`,
+      'material_movements_billed_requires_billable',
+      sql`${table.billedInvoiceId} is null or ${table.isBillable} = true`,
     ),
     check(
-      'material_movements_billed_requires_billable',
-      sql`${table.billedInvoiceId} is null or (${table.kind} = 'issue' and ${table.isBillable} = true)`,
+      'material_movements_source_exclusive',
+      sql`${table.supplierId} is null or ${table.paidFromLedgerId} is null`,
     ),
     companyIsolation('material_movements'),
   ],

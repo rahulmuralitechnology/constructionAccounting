@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
@@ -32,8 +32,10 @@ import {
   rupeesToPaise,
   todayInIndia,
   validateReceipt,
+  type BankAccount,
   type CompanySummary,
   type Ledger,
+  type LedgerGroup,
   type OpenInvoice,
   type Party,
   type PaymentMode,
@@ -51,7 +53,10 @@ import { readBase64 } from '../attachments/file-utils';
 import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
 import {
+  cashOrBankHelperText,
+  cashOrBankOptionsForMode,
   findBankOrCashLedger,
+  NO_CASH_BANK_LEDGER_TEXT,
   resolveCashOrBankLedger,
   resolveReceivableLedger,
 } from '../../components/defaultLedgers';
@@ -64,6 +69,10 @@ export interface ReceiptFormData {
   customers: Party[];
   /** Asset ledgers: cash/bank accounts and customer receivable ledgers. */
   ledgers: Ledger[];
+  /** Chart of accounts groups used to classify bank vs. cash ledgers. */
+  ledgerGroups?: LedgerGroup[];
+  /** Registered cash, petty cash, and bank accounts. */
+  bankAccounts?: BankAccount[];
   /** Customer and invoice pre-selected when opening from an invoice page. */
   preset: { customer: Party; openInvoices: OpenInvoice[]; invoiceId: string | null } | null;
 }
@@ -76,7 +85,14 @@ const toPaise = (text: string) => (text.trim() ? rupeesToPaise(text) : 0);
 const rupees = (paise: number) => (paise / 100).toFixed(2);
 
 export function ReceiptFormPage() {
-  const { company, customers, ledgers, preset } = useLoaderData() as ReceiptFormData;
+  const {
+    company,
+    customers,
+    ledgers,
+    ledgerGroups = [],
+    bankAccounts = [],
+    preset,
+  } = useLoaderData() as ReceiptFormData;
   const navigate = useNavigate();
   const [customer, setCustomer] = useState<Party | null>(preset?.customer ?? null);
   const [openInvoices, setOpenInvoices] = useState<OpenInvoice[]>(preset?.openInvoices ?? []);
@@ -94,18 +110,43 @@ export function ReceiptFormPage() {
   const [chequeDate, setChequeDate] = useState<Dayjs | null>(null);
   const [bankReference, setBankReference] = useState('');
   const [availableLedgers, setAvailableLedgers] = useState<Ledger[]>(ledgers);
+  const [receivedIntoLedgerId, setReceivedIntoLedgerId] = useState<string>(
+    () =>
+      cashOrBankOptionsForMode({
+        mode: 'bank_transfer',
+        ledgers,
+        ledgerGroups,
+        bankAccounts,
+      })[0]?.ledgerId ??
+      findBankOrCashLedger(ledgers, 'bank_transfer')?.id ??
+      '',
+  );
   const [narration, setNarration] = useState('');
   const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingInvoices, setLoadingInvoices] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const autoReceivedInto = findBankOrCashLedger(availableLedgers, mode);
+  const accountOptions = useMemo(
+    () =>
+      cashOrBankOptionsForMode({
+        mode,
+        ledgers: availableLedgers,
+        ledgerGroups,
+        bankAccounts,
+      }),
+    [mode, availableLedgers, ledgerGroups, bankAccounts],
+  );
+  const selectedAccount =
+    accountOptions.find((option) => option.ledgerId === receivedIntoLedgerId) ??
+    accountOptions[0] ??
+    null;
+  const effectiveReceivedIntoLedgerId = selectedAccount?.ledgerId ?? '';
 
   const duplicateCheck = useDuplicateChequeCheck({
     companyId: company.id,
     mode,
-    ledgerId: autoReceivedInto?.id ?? '',
+    ledgerId: effectiveReceivedIntoLedgerId,
     chequeNumber: reference,
     direction: 'received',
   });
@@ -140,7 +181,7 @@ export function ReceiptFormPage() {
   const unallocatedPaise = receiptUnallocated(effectiveAmountPaise, allocatedPaise);
 
   function toInput(
-    receivedIntoLedgerId = autoReceivedInto?.id ?? '',
+    nextReceivedIntoLedgerId = effectiveReceivedIntoLedgerId,
     receivableLedgerId: string | null = null,
   ): ReceiptInput {
     const chequeDateIso =
@@ -153,10 +194,10 @@ export function ReceiptFormPage() {
       partyId: customer?.id ?? '',
       receiptDate: toIso(receiptDate),
       mode,
-      reference: reference.trim(),
+      reference: mode === 'cheque' ? reference.trim() : '',
       bankReference: mode === 'cheque' ? bankReference.trim() : '',
       chequeDate: chequeDateIso,
-      receivedIntoLedgerId,
+      receivedIntoLedgerId: nextReceivedIntoLedgerId,
       receivableLedgerId,
       narration: narration.trim(),
       amountPaise: effectiveAmountPaise,
@@ -170,18 +211,25 @@ export function ReceiptFormPage() {
     setSaving(true);
     let submitInput: ReceiptInput;
     try {
-      const bankRes = await resolveCashOrBankLedger(availableLedgers, mode, () =>
-        ensureDefaultLedgers(company.id),
-      );
+      let resolvedLedgers: readonly Ledger[] = availableLedgers;
+      let resolvedBankLedgerId = effectiveReceivedIntoLedgerId;
+      if (!resolvedBankLedgerId) {
+        const bankRes = await resolveCashOrBankLedger(availableLedgers, mode, () =>
+          ensureDefaultLedgers(company.id),
+        );
+        resolvedLedgers = bankRes.ledgers;
+        resolvedBankLedgerId = bankRes.ledger?.id ?? '';
+        if (resolvedBankLedgerId) setReceivedIntoLedgerId(resolvedBankLedgerId);
+      }
       const recvRes = await resolveReceivableLedger(
-        bankRes.ledgers,
+        resolvedLedgers,
         openInvoices[0]?.receivableLedgerId,
         () => ensureDefaultLedgers(company.id),
       );
       if (recvRes.ledgers !== availableLedgers) {
         setAvailableLedgers([...recvRes.ledgers]);
       }
-      submitInput = toInput(bankRes.ledger?.id ?? '', recvRes.ledger?.id ?? null);
+      submitInput = toInput(resolvedBankLedgerId, recvRes.ledger?.id ?? null);
     } catch {
       setErrors({ form: UNREACHABLE });
       setSaving(false);
@@ -325,7 +373,17 @@ export function ReceiptFormPage() {
                   onChange={(event) => {
                     const nextMode = event.target.value as PaymentMode;
                     setMode(nextMode);
+                    const nextOptions = cashOrBankOptionsForMode({
+                      mode: nextMode,
+                      ledgers: availableLedgers,
+                      ledgerGroups,
+                      bankAccounts,
+                    });
+                    if (!nextOptions.some((option) => option.ledgerId === receivedIntoLedgerId)) {
+                      setReceivedIntoLedgerId(nextOptions[0]?.ledgerId ?? '');
+                    }
                     if (nextMode !== 'cheque') {
+                      setReference('');
                       setChequeDate(null);
                       setBankReference('');
                     }
@@ -341,17 +399,38 @@ export function ReceiptFormPage() {
                   ))}
                 </TextField>
                 <TextField
-                  label={paymentReferenceLabel(mode)}
-                  required={mode === 'cheque'}
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                  error={Boolean(errors.reference)}
-                  helperText={errors.reference ?? PLAIN_HELP.reference}
-                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 210 } }}
-                />
+                  select
+                  required
+                  label="Receive into"
+                  value={effectiveReceivedIntoLedgerId}
+                  onChange={(event) => setReceivedIntoLedgerId(event.target.value)}
+                  error={Boolean(errors.receivedIntoLedgerId)}
+                  helperText={
+                    errors.receivedIntoLedgerId ??
+                    (accountOptions.length === 0
+                      ? NO_CASH_BANK_LEDGER_TEXT
+                      : cashOrBankHelperText(mode, 'in'))
+                  }
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 240 } }}
+                >
+                  {accountOptions.map((option) => (
+                    <MenuItem key={option.ledgerId} value={option.ledgerId}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
               </Stack>
               {mode === 'cheque' && (
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                  <TextField
+                    label={paymentReferenceLabel('cheque')}
+                    required
+                    value={reference}
+                    onChange={(event) => setReference(event.target.value)}
+                    error={Boolean(errors.reference)}
+                    helperText={errors.reference ?? 'Required for cheque receipts.'}
+                    sx={{ minWidth: { xs: 0, sm: 210 } }}
+                  />
                   <DatePicker
                     label="Cheque date"
                     value={chequeDate}
@@ -567,7 +646,7 @@ export function ReceiptFormPage() {
             }
           >
             {Number.isSafeInteger(effectiveAmountPaise) && effectiveAmountPaise > 0
-              ? `You received ${formatPaise(effectiveAmountPaise)} from ${customer ? partyLabel(customer) : 'the selected client'} into ${autoReceivedInto ? autoReceivedInto.name : 'your cash or bank account'}.`
+              ? `You received ${formatPaise(effectiveAmountPaise)} from ${customer ? partyLabel(customer) : 'the selected client'} into ${selectedAccount ? selectedAccount.label : 'your cash or bank account'}.`
               : 'Pick a client and click Receive in full (or enter Amount received) to see a plain-English summary.'}
           </PlainMoneySummary>
 

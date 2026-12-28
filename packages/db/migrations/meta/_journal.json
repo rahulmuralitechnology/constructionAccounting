@@ -687,6 +687,13 @@
       "when": 1798600000000,
       "tag": "0097_equipment_hire_readings",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0098_material_direct_amount_and_cash_bank",
+      "breakpoints": true
     }
   ]
 }

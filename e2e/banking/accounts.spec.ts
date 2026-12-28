@@ -287,7 +287,6 @@ test.describe('F6.01 Cash and bank accounts', () => {
     await appPage.getByRole('combobox', { name: 'Client', exact: true }).click();
     await appPage.getByRole('option', { name: /Skyline Developers/ }).click();
     await setDatePicker(appPage, 'Receipt date', d1);
-    await appPage.getByLabel('UTR / reference number').fill('UTR-HDFC-001');
     await appPage.getByRole('combobox', { name: /^Receive into/ }).click();
     await appPage.getByRole('option', { name: 'HDFC Current Account' }).click();
     await appPage.getByLabel(`Receive against ${invoice1.invoiceNumber}`).fill('45000');
@@ -365,7 +364,7 @@ test.describe('F6.01 Cash and bank accounts', () => {
     await expect(row1Cells.nth(0)).toHaveText(formatIsoDate(d1));
     await expect(row1Cells.nth(2)).toHaveText('Receipt');
     await expect(row1Cells.nth(3)).toContainText('Skyline Developers');
-    await expect(row1Cells.nth(4)).toContainText('UTR-HDFC-001');
+    await expect(row1Cells.nth(4)).toContainText('Bank transfer');
     await expect(row1Cells.nth(6)).toHaveText(rupees(45_000));
     await expect(row1Cells.nth(7)).toHaveText('');
     await expect(row1Cells.nth(8)).toHaveText(rupees(145_000));

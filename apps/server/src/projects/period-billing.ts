@@ -853,7 +853,7 @@ export async function createProjectPeriodInvoiceInTx(
         and(
           inArray(materialMovements.id, materialIssueIds),
           isNull(materialMovements.billedInvoiceId),
-          eq(materialMovements.kind, 'issue'),
+          or(eq(materialMovements.kind, 'issue'), eq(materialMovements.kind, 'receipt')),
           eq(materialMovements.isBillable, true),
         ),
       )

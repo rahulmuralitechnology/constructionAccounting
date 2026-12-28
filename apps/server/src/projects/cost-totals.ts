@@ -185,6 +185,9 @@ export async function loadProjectCategoryEntriesByProjectInTx(
         and dv.kind = 'site'
       where pce.entry_type = 'expense'
         and pce.amount_paise > 0
+        and not exists (
+          select 1 from material_movements mm where mm.petty_cash_entry_id = pce.id
+        )
         and ${
           siteIdListSql
             ? sql`(pce.project_id in (${projectIdListSql}) or pcf.project_id in (${projectIdListSql}) or pce.site_id in (${siteIdListSql}) or pcf.site_id in (${siteIdListSql}))`
@@ -211,6 +214,7 @@ export async function loadProjectCategoryEntriesByProjectInTx(
         union all select voucher_id from advance_settlements where voucher_id is not null
         union all select voucher_id from advance_returns where voucher_id is not null
         union all select voucher_id from reimbursement_payments where voucher_id is not null
+        union all select voucher_id from material_movements where voucher_id is not null
       )
       select
         coalesce(vl.project_id, dv.project_id)::text as project_id,
@@ -241,7 +245,10 @@ export async function loadProjectCategoryEntriesByProjectInTx(
     tx.execute(sql`
       select project_id::text as project_id, sum(value_paise)::bigint as amount_paise
       from material_movements
-      where kind = 'issue'
+      where (
+          kind = 'issue'
+          or (kind = 'receipt' and (quantity_milli <= 0 or is_billable = true))
+        )
         and value_paise <> 0
         and project_id in (${projectIdListSql})
       group by 1
