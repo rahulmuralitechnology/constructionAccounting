@@ -116,7 +116,8 @@ export function buildApp({
       .header('x-content-type-options', 'nosniff')
       .header('x-frame-options', 'DENY')
       .header('referrer-policy', 'strict-origin-when-cross-origin')
-      .header('permissions-policy', 'camera=(self), microphone=(), geolocation=()');
+      .header('permissions-policy', 'camera=(self), microphone=(), geolocation=()')
+      .header('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
     return payload;
   });
 
