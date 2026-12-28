@@ -52,7 +52,7 @@
 - **Guides (`HELP_GUIDES`):** `pm-projects-costs`, `pm-client-billing`, `claims-guide`
 - **Hands-on Lab:**
   1. Configure project sites, category budgets, and WBS cost tags (`/c/:id/projects`), monitoring Budget vs. Actual variance (`/c/:id/project-reports`).
-  2. Record site material receipts/issues (GRN — auto-posts supplier bills), labour attendance (with OT hours & auto-posting), and equipment hire durations & **meter readings** (auto-posts supplier bills).
+  2. Record site material receipts/purchases (inline material creation, optional narration & qty, manual amount, **Supplier** auto-bill or **Petty Cash / Cash / Bank** auto-payment, with client-safe billable lines hiding internal vendor/account details), site issues, labour attendance (with OT hours & auto-posting), and equipment hire durations & **meter readings** (auto-posts supplier bills).
   3. Flag billable vs. non-billable costs (`/c/:id/billable-costs`), manage variations, and generate RA Client Invoices using **Project Period Billing** (with period statements & Owner-unlockable edit lock), Exact-cost, Cost-plus, Agreed-rate, and Milestone schedules (`/c/:id/invoices`).
 
 ### Module E — Approver Track
@@ -67,7 +67,7 @@
 - **Guides (`HELP_GUIDES`):** `cashier-petty-cash`, `cashier-receipts-payouts`, `claims-guide`
 - **Hands-on Lab:**
   1. Issue petty cash vouchers within single-voucher/float limits (`/c/:id/petty-cash`), upload receipt photos offline/online, perform denomination cash count reconciliation, and request replenishment.
-  2. Pay approved supplier bills (`/c/:id/payments`) and employee reimbursements (`/c/:id/reimbursements`), recording cheque numbers cleanly on `/c/:id/banking/cheques`, and allocate incoming client receipts (`/c/:id/receipts`).
+  2. Pay approved supplier bills (`/c/:id/payments`) and employee reimbursements (`/c/:id/reimbursements`), selecting the exact **Pay from** bank or cash/petty cash account beside **Payment mode** (`Cheque number` appears for `Cheque` mode and feeds `/c/:id/banking/cheques`), and allocate incoming client receipts (`/c/:id/receipts`) using the mode-filtered **Receive into** account selector.
   3. Verify cashier offline posting restrictions (petty cash allowed; journals rejected).
 
 ### Module G — External & Internal Auditor Track

@@ -282,7 +282,6 @@ test.describe('F9.04 Visual document flow, breadcrumbs and guided mistake recove
     // Pay bill directly from stepper primary CTA
     await stepper.getByRole('button', { name: 'Pay bill' }).click();
     await expect(appPage).toHaveURL(new RegExp(`/c/${company.id}/payments/new`));
-    await appPage.getByLabel('UTR / reference number').fill('NEFT-F904-1');
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(appPage.getByRole('heading', { level: 1, name: /^Payment PV\// })).toBeVisible();
 

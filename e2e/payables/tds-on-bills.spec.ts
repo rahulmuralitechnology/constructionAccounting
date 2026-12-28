@@ -178,7 +178,6 @@ test.describe('F2.11 TDS withholding on bills', () => {
     await expect(row).toContainText(rupees(118_000));
     await expect(row).toContainText(rupees(116_000));
 
-    await appPage.getByLabel('UTR / reference number').fill('ICIC2026110300077');
     await appPage.getByLabel(`Pay against ${invoiceNumber}`).fill('118000');
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(row).toContainText(`More than the ${rupees(116_000)} outstanding on this bill.`);

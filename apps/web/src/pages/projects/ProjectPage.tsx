@@ -43,6 +43,7 @@ import AddIcon from '@mui/icons-material/Add';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
 import CloseIcon from '@mui/icons-material/Close';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -66,11 +67,14 @@ import {
   UNASSIGNED_PROJECT_SITE_FILTER,
   validateProjectSite,
   type AuditEntry,
+  type BankAccount,
   type BillSummary,
   type Material,
   type CompanySummary,
   type Ledger,
+  type LedgerGroup,
   type Party,
+  type PettyCashFundSummary,
   type ProjectCostCategory,
   type ProjectCostEntry,
   type ProjectCostReport,
@@ -88,6 +92,7 @@ import {
   ApiError,
   closeProject,
   createProjectSite,
+  deleteProjectSite,
   getProjectCosts,
   removeProjectMember,
   reopenProject,
@@ -129,6 +134,12 @@ export interface ProjectData {
   expenseLedgers?: Ledger[];
   /** Asset ledgers (cash/bank & receivables) for recording client payments in period billing. */
   assetLedgers?: Ledger[];
+  /** Chart of accounts groups for classifying bank/cash accounts. */
+  ledgerGroups?: LedgerGroup[];
+  /** Registered bank, cash, and petty cash accounts. */
+  bankAccounts?: BankAccount[];
+  /** Petty cash funds (custodians) for direct material purchases. */
+  pettyCashFunds?: PettyCashFundSummary[];
   /** Company state code for GST preview in agreed-rate billing (F5.12). */
   companyStateCode?: string;
   /** Company tax codes for material defaults (F6.06). */
@@ -245,6 +256,9 @@ export function ProjectPage() {
     incomeLedgers,
     expenseLedgers,
     assetLedgers,
+    ledgerGroups,
+    bankAccounts,
+    pettyCashFunds,
     companyStateCode,
     taxCodes,
     history,
@@ -276,12 +290,17 @@ export function ProjectPage() {
     writeProjectGuideDismissed(true);
   }
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const [editingProject, setEditingProject] = useState(false);
   const [confirmingClose, setConfirmingClose] = useState(false);
   const [siteDialogOpen, setSiteDialogOpen] = useState(false);
   const [editingSite, setEditingSite] = useState<ProjectSite | null>(null);
+  const [deletingSite, setDeletingSite] = useState<ProjectSite | null>(null);
+  const [reassignSiteId, setReassignSiteId] = useState('');
+  const [deleteSiteError, setDeleteSiteError] = useState<string | null>(null);
+  const [deletingSiteBusy, setDeletingSiteBusy] = useState(false);
 
   const [costSiteId, setCostSiteId] = useState<string | null>(null);
   const [costCategory, setCostCategory] = useState<ProjectCostCategory | null>(null);
@@ -758,6 +777,12 @@ export function ProjectPage() {
         )}
 
         <UnsyncedReportBanner companyId={company.id} />
+
+        {notice && (
+          <Alert severity="success" onClose={() => setNotice(null)}>
+            {notice}
+          </Alert>
+        )}
 
         {error && <Alert severity="error">{error}</Alert>}
 
@@ -1315,6 +1340,10 @@ export function ProjectPage() {
           project={project}
           materials={materials ?? []}
           suppliers={suppliers ?? []}
+          assetLedgers={assetLedgers ?? []}
+          ledgerGroups={ledgerGroups ?? []}
+          bankAccounts={bankAccounts ?? []}
+          pettyCashFunds={pettyCashFunds ?? []}
           bills={bills ?? []}
           taxCodes={taxCodes ?? []}
           canRecord={canEdit}
@@ -1394,16 +1423,38 @@ export function ProjectPage() {
                       </TableCell>
                       {canEdit && (
                         <TableCell align="right">
-                          <IconButton
-                            size="small"
-                            aria-label={`Edit site ${site.code}`}
-                            onClick={() => {
-                              setEditingSite(site);
-                              setSiteDialogOpen(true);
-                            }}
-                          >
-                            <EditOutlinedIcon fontSize="small" />
-                          </IconButton>
+                          <Stack direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+                            <IconButton
+                              size="small"
+                              aria-label={`Edit site ${site.code}`}
+                              onClick={() => {
+                                setEditingSite(site);
+                                setSiteDialogOpen(true);
+                              }}
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              aria-label={`Delete site ${site.code}`}
+                              disabled={busy}
+                              onClick={() => {
+                                const otherActive = project.sites.filter(
+                                  (candidate) =>
+                                    candidate.id !== site.id && candidate.status !== 'closed',
+                                );
+                                const mainSite = otherActive.find((candidate) =>
+                                  candidate.code.toUpperCase().endsWith('-MAIN'),
+                                );
+                                setReassignSiteId(mainSite?.id ?? otherActive[0]?.id ?? '');
+                                setDeleteSiteError(null);
+                                setDeletingSite(site);
+                              }}
+                            >
+                              <DeleteOutlineIcon fontSize="small" />
+                            </IconButton>
+                          </Stack>
                         </TableCell>
                       )}
                     </TableRow>
@@ -1516,6 +1567,99 @@ export function ProjectPage() {
           void revalidator.revalidate();
         }}
       />
+
+      <Dialog
+        open={deletingSite !== null}
+        onClose={deletingSiteBusy ? undefined : () => setDeletingSite(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        {deletingSite &&
+          (() => {
+            const otherActiveSites = project.sites.filter(
+              (candidate) => candidate.id !== deletingSite.id && candidate.status !== 'closed',
+            );
+            return (
+              <>
+                <DialogTitle>Delete site {deletingSite.code}?</DialogTitle>
+                <DialogContent>
+                  <Stack spacing={2} sx={{ mt: 0.5 }}>
+                    <DialogContentText>
+                      Deleting{' '}
+                      <strong>
+                        {deletingSite.code} · {deletingSite.name}
+                      </strong>{' '}
+                      permanently removes this sub-site from the project.
+                    </DialogContentText>
+                    {otherActiveSites.length > 0 ? (
+                      <TextField
+                        select
+                        fullWidth
+                        label="Move existing entries to"
+                        value={reassignSiteId}
+                        onChange={(event) => setReassignSiteId(event.target.value)}
+                        helperText="All attendance, bills, vouchers, materials, equipment, and petty cash entries on this site will be moved to the selected site before deletion."
+                      >
+                        {otherActiveSites.map((option) => (
+                          <MenuItem key={option.id} value={option.id}>
+                            {option.code} · {option.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                    ) : (
+                      <Alert severity="info">
+                        If this site has any linked entries, add another active site first so those
+                        entries can be moved before deleting.
+                      </Alert>
+                    )}
+                    {deleteSiteError && <Alert severity="error">{deleteSiteError}</Alert>}
+                  </Stack>
+                </DialogContent>
+                <DialogActions>
+                  <Button
+                    onClick={() => setDeletingSite(null)}
+                    disabled={deletingSiteBusy}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="contained"
+                    color="error"
+                    disabled={deletingSiteBusy}
+                    onClick={async () => {
+                      const target = deletingSite;
+                      setDeletingSiteBusy(true);
+                      setDeleteSiteError(null);
+                      try {
+                        await deleteProjectSite(
+                          company.id,
+                          project.id,
+                          target.id,
+                          reassignSiteId || null,
+                        );
+                        setDeletingSite(null);
+                        setNotice(
+                          reassignSiteId
+                            ? `Moved entries and deleted site ${target.code}.`
+                            : `Site ${target.code} deleted.`,
+                        );
+                        await revalidator.revalidate();
+                      } catch (caught) {
+                        setDeleteSiteError(
+                          caught instanceof ApiError ? caught.message : UNREACHABLE_MESSAGE,
+                        );
+                      } finally {
+                        setDeletingSiteBusy(false);
+                      }
+                    }}
+                  >
+                    Delete site
+                  </Button>
+                </DialogActions>
+              </>
+            );
+          })()}
+      </Dialog>
 
       <Dialog
         open={confirmingClose}

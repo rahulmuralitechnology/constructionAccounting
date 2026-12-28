@@ -63,12 +63,19 @@ export interface MaterialMovement {
   supplierName: string | null;
   billId: string | null;
   billNumber?: string | null;
-  /** GRN / challan number for receipts. */
+  paidFromLedgerId?: string | null;
+  paidFromLedgerName?: string | null;
+  pettyCashFundId?: string | null;
+  pettyCashFundName?: string | null;
+  pettyCashEntryId?: string | null;
+  voucherId?: string | null;
+  voucherNumber?: string | null;
+  /** Optional GRN / challan number for receipts. */
   reference: string;
   /** Activity the material was issued for. */
   activity: string;
   notes: string;
-  /** Whether a material issue is billable to the client (F5.14). Always false for receipts. */
+  /** Whether a material movement (issue or direct receipt) is billable to the client. */
   isBillable?: boolean;
   billedInvoiceId?: string | null;
   billedInvoiceNumber?: string | null;
@@ -79,12 +86,19 @@ export interface MaterialReceiptInput {
   siteId: string;
   materialId: string;
   movementDate: string;
-  quantityMilli: number;
-  ratePaise: number;
+  /** Optional quantity (thousandths of unit); 0 or omitted for lump-sum purchases. */
+  quantityMilli?: number | null;
+  /** Optional legacy rate per unit (paise); used when `valuePaise` is omitted. */
+  ratePaise?: number | null;
+  /** Total amount in paise; required unless positive `quantityMilli` and `ratePaise` are given. */
+  valuePaise?: number | null;
   supplierId?: string | null;
+  paidFromLedgerId?: string | null;
+  pettyCashFundId?: string | null;
   billId?: string | null;
-  reference: string;
+  reference?: string;
   notes?: string;
+  isBillable?: boolean;
 }
 
 export interface MaterialIssueInput {
@@ -122,6 +136,59 @@ export const materialLabel = (m: Pick<Material, 'code' | 'name'>) => `${m.code} 
 
 export function receiptValuePaise(quantityMilli: number, ratePaise: number): number {
   return Math.round((quantityMilli * ratePaise) / QUANTITY_SCALE);
+}
+
+/**
+ * Resolves normalized `{ quantityMilli, ratePaise, valuePaise }` for a material receipt.
+ * Supports both manual lump-sum `valuePaise` (with optional `quantityMilli`) and legacy
+ * `quantityMilli × ratePaise`.
+ */
+export function resolveMaterialReceiptAmounts(
+  input: Pick<MaterialReceiptInput, 'quantityMilli' | 'ratePaise' | 'valuePaise'>,
+): { quantityMilli: number; ratePaise: number; valuePaise: number } {
+  const hasQty = input.quantityMilli !== undefined && input.quantityMilli !== null;
+  const quantityMilli = hasQty
+    ? input.quantityMilli === 0
+      ? 0
+      : Number(input.quantityMilli)
+    : 0;
+  if (input.valuePaise !== undefined && input.valuePaise !== null) {
+    const valuePaise = Number(input.valuePaise);
+    const ratePaise =
+      Number.isSafeInteger(valuePaise) &&
+      valuePaise > 0 &&
+      Number.isSafeInteger(quantityMilli) &&
+      quantityMilli > 0
+        ? Math.round((valuePaise * QUANTITY_SCALE) / quantityMilli)
+        : 0;
+    return { quantityMilli, ratePaise, valuePaise };
+  }
+  if (
+    Number.isSafeInteger(quantityMilli) &&
+    quantityMilli > 0 &&
+    input.ratePaise !== undefined &&
+    input.ratePaise !== null &&
+    Number.isSafeInteger(Number(input.ratePaise)) &&
+    Number(input.ratePaise) > 0
+  ) {
+    const ratePaise = Number(input.ratePaise);
+    return { quantityMilli, ratePaise, valuePaise: receiptValuePaise(quantityMilli, ratePaise) };
+  }
+  return {
+    quantityMilli,
+    ratePaise: input.ratePaise != null ? Number(input.ratePaise) : Number.NaN,
+    valuePaise: Number.NaN,
+  };
+}
+
+/**
+ * Direct / billable receipts bypass unissued Site Stock and count directly as project material
+ * cost (and can be billed straight onto a Client Bill without a separate Issue step).
+ */
+export function isDirectMaterialReceipt(
+  m: Pick<MaterialMovement, 'kind' | 'quantityMilli' | 'isBillable'>,
+): boolean {
+  return m.kind === 'receipt' && (m.quantityMilli <= 0 || Boolean(m.isBillable));
 }
 
 export function normalizeMaterialInput(input: MaterialInput): MaterialInput {
@@ -174,6 +241,7 @@ export function computeSiteStock(movements: readonly MaterialMovement[]): SiteSt
   const rows = new Map<string, SiteStockRow>();
   const ordered = [...movements].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   for (const m of ordered) {
+    if (isDirectMaterialReceipt(m)) continue;
     const key = `${m.siteId}:${m.materialId}`;
     let row = rows.get(key);
     if (!row) {
@@ -238,15 +306,34 @@ export function validateMaterialReceipt(
   const material = materials.find((m) => m.id === input.materialId);
   if (!material) errors.materialId = 'Choose the material.';
   else if (!material.active) errors.materialId = 'This material is inactive.';
-  if (!Number.isSafeInteger(input.quantityMilli) || input.quantityMilli <= 0) {
-    errors.quantityMilli = 'Enter the quantity received.';
+
+  const amounts = resolveMaterialReceiptAmounts(input);
+  if (
+    input.quantityMilli !== undefined &&
+    input.quantityMilli !== null &&
+    input.quantityMilli !== 0 &&
+    (!Number.isSafeInteger(amounts.quantityMilli) || amounts.quantityMilli < 0)
+  ) {
+    errors.quantityMilli = 'Enter a valid quantity.';
   }
-  if (!Number.isSafeInteger(input.ratePaise) || input.ratePaise <= 0) {
-    errors.ratePaise = 'Enter the rate per unit.';
-  } else if (receiptValuePaise(input.quantityMilli || 0, input.ratePaise) > MAX_PAISE) {
-    errors.ratePaise = 'The receipt value is too large.';
+
+  const hasExplicitAmount = input.valuePaise !== undefined && input.valuePaise !== null;
+  if (!Number.isSafeInteger(amounts.valuePaise) || amounts.valuePaise <= 0) {
+    if (hasExplicitAmount || !amounts.quantityMilli) {
+      errors.valuePaise = 'Enter the amount.';
+    } else {
+      errors.ratePaise = 'Enter the rate per unit.';
+    }
+  } else if (amounts.valuePaise > MAX_PAISE) {
+    if (hasExplicitAmount) errors.valuePaise = 'The amount is too large.';
+    else errors.ratePaise = 'The receipt value is too large.';
   }
-  if (!String(input.reference ?? '').trim()) errors.reference = 'Enter the GRN or challan number.';
+
+  const hasSupplierSource = Boolean(input.supplierId || input.billId);
+  const hasCashBankSource = Boolean(input.paidFromLedgerId || input.pettyCashFundId);
+  if (hasSupplierSource && hasCashBankSource) {
+    errors.supplierId = 'Choose either a supplier or a cash/bank account, not both.';
+  }
   return errors;
 }
 
@@ -287,5 +374,23 @@ function formatMilli(quantityMilli: number): string {
 export function stockBillIds(movements: readonly Pick<MaterialMovement, 'billId'>[]): Set<string> {
   const ids = new Set<string>();
   for (const m of movements) if (m.billId) ids.add(m.billId);
+  return ids;
+}
+
+/** Payment voucher ids created by direct material purchases; excluded from standalone vouchers. */
+export function materialMovementVoucherIds(
+  movements: readonly Pick<MaterialMovement, 'voucherId'>[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const m of movements) if (m.voucherId) ids.add(m.voucherId);
+  return ids;
+}
+
+/** Petty cash entry ids created by direct material purchases; excluded from petty cash cost rows. */
+export function materialMovementPettyCashEntryIds(
+  movements: readonly Pick<MaterialMovement, 'pettyCashEntryId'>[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const m of movements) if (m.pettyCashEntryId) ids.add(m.pettyCashEntryId);
   return ids;
 }
