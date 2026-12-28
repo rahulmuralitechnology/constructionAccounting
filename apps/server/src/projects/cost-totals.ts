@@ -253,14 +253,27 @@ export async function loadProjectCategoryEntriesByProjectInTx(
       group by 1, 2, 3, 4, 5
     `),
     tx.execute(sql`
-      select project_id::text as project_id, sum(value_paise)::bigint as amount_paise
-      from material_movements
+      select mm.project_id::text as project_id, sum(mm.value_paise)::bigint as amount_paise
+      from material_movements mm
       where (
-          kind = 'issue'
-          or (kind = 'receipt' and (quantity_milli <= 0 or is_billable = true))
+          mm.kind = 'issue'
+          or (
+            mm.kind = 'receipt'
+            and (
+              mm.quantity_milli <= 0
+              or mm.is_billable = true
+              or not exists (
+                select 1 from material_movements mi
+                where mi.project_id = mm.project_id
+                  and mi.site_id = mm.site_id
+                  and mi.material_id = mm.material_id
+                  and mi.kind = 'issue'
+              )
+            )
+          )
         )
-        and value_paise <> 0
-        and project_id in (${projectIdListSql})
+        and mm.value_paise <> 0
+        and mm.project_id in (${projectIdListSql})
       group by 1
     `),
     tx.execute(sql`

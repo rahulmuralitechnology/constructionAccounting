@@ -7,7 +7,7 @@ import type { IsoDate } from './financial-year';
 import type { Ledger } from './ledger';
 import { equipmentHireBillIds, EQUIPMENT_DURATION_UNITS, type EquipmentHire } from './equipment';
 import {
-  isDirectMaterialReceipt,
+  collectProjectMaterialCostMovements,
   materialMovementPettyCashEntryIds,
   materialMovementVoucherIds,
   stockBillIds,
@@ -804,15 +804,15 @@ export function collectProjectCosts(inputs: ProjectCostInputs): ProjectCostEntry
     }
   }
 
-  // 7. Material issued from site stock or directly purchased for this project (F5.06)
-  for (const movement of inputs.materialMovements ?? []) {
-    const directReceipt = isDirectMaterialReceipt(movement);
-    if ((movement.kind !== 'issue' && !directReceipt) || movement.projectId !== targetProjectId) {
-      continue;
-    }
+  // 7. Direct material purchases (and legacy stock issues) for this project (F5.06)
+  for (const movement of collectProjectMaterialCostMovements(
+    inputs.materialMovements ?? [],
+    targetProjectId,
+  )) {
     if (movement.valuePaise === 0) continue;
+    const isReceipt = movement.kind === 'receipt';
     const site = siteById.get(movement.siteId);
-    const description = directReceipt
+    const description = isReceipt
       ? movement.notes.trim()
         ? `${movement.materialName} — ${movement.notes.trim()}`
         : movement.materialName
@@ -822,7 +822,7 @@ export function collectProjectCosts(inputs: ProjectCostInputs): ProjectCostEntry
       sourceType: 'material_issue',
       sourceId: movement.id,
       date: movement.movementDate,
-      documentNumber: directReceipt
+      documentNumber: isReceipt
         ? movement.reference || `MAT-${movement.id.slice(-6).toUpperCase()}`
         : `ISS-${movement.id.slice(-6).toUpperCase()}`,
       voucherId: movement.voucherId ?? null,

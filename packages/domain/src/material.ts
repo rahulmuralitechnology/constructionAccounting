@@ -191,6 +191,32 @@ export function isDirectMaterialReceipt(
   return m.kind === 'receipt' && (m.quantityMilli <= 0 || Boolean(m.isBillable));
 }
 
+/**
+ * Returns every material movement that counts directly toward project material cost.
+ * - Legacy `issue` rows always count.
+ * - `receipt` rows count immediately unless a legacy `issue` row exists for the same
+ *   `(siteId, materialId)` (in which case only lump-sum or billable receipts count directly,
+ *   preventing double-counting of historical stock-then-issue entries).
+ */
+export function collectProjectMaterialCostMovements<
+  T extends Pick<
+    MaterialMovement,
+    'kind' | 'projectId' | 'siteId' | 'materialId' | 'quantityMilli' | 'isBillable' | 'valuePaise'
+  >,
+>(movements: readonly T[], projectId?: string): T[] {
+  const scoped = projectId ? movements.filter((m) => m.projectId === projectId) : movements;
+  const legacyIssuedKeys = new Set<string>();
+  for (const m of scoped) {
+    if (m.kind === 'issue') legacyIssuedKeys.add(`${m.siteId}:${m.materialId}`);
+  }
+  return scoped.filter(
+    (m) =>
+      m.kind === 'issue' ||
+      (m.kind === 'receipt' &&
+        (!legacyIssuedKeys.has(`${m.siteId}:${m.materialId}`) || isDirectMaterialReceipt(m))),
+  );
+}
+
 export function normalizeMaterialInput(input: MaterialInput): MaterialInput {
   return {
     code: String(input.code ?? '')
