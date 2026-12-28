@@ -1,0 +1,200 @@
+# Reusable Framework Update Manager — Engineering Framework (Section 45.2).
+# Called on a schedule from each consuming project (templates/github/workflows/framework-update.yml).
+# It runs the project's vendored scripts/framework_update.py on a fresh branch. That script fetches
+# the framework track branch, merges it into the subtree at one exact commit, updates the manifest,
+# repins the reusable workflows only if they changed, and writes a migration report.
+#
+# Automatic merge (2.7, `auto-merge: non-breaking`, the default) needs no token or setting:
+#   a non-breaking update that changed no file in .github/workflows is pushed to the update
+#   branch with the default GITHUB_TOKEN, the project's CI (`ci-workflow`) is started there with
+#   workflow_dispatch (the one event GITHUB_TOKEN may trigger), and only if that run succeeds is
+#   the branch merged into the default branch and CI started again on it. Branch protection
+#   that blocks the push, a CI failure, a breaking update or a workflow change ends in the
+#   fallback below instead. A project with no ci.yml (not yet adopted gates) is merged after the
+#   consistency check.
+#
+# Fallback: the default GITHUB_TOKEN cannot push changes to .github/workflows. Without an
+# update-token this workflow opens or updates ONE issue (label framework-update) with the reason
+# and the migration report; the project's START_HERE prompt applies it with the developer's own
+# gh login. With an update-token (GitHub App or fine-grained PAT: contents, pull-requests and
+# workflows write) it pushes the branch and opens ONE pull request. Breaking updates get the
+# "breaking-change" label and are never merged automatically.
+name: reusable-framework-update
+
+on:
+  workflow_call:
+    inputs:
+      manifest-dir:
+        description: Directory containing .engineering-framework.json (repository root)
+        type: string
+        default: .
+      update-branch:
+        type: string
+        default: automation/framework-update
+      auto-merge:
+        description: "non-breaking: merge non-breaking updates after CI passes; off: never merge"
+        type: string
+        default: non-breaking
+      ci-workflow:
+        description: Workflow file run on the update branch before an automatic merge
+        type: string
+        default: ci.yml
+      ci-timeout-minutes:
+        description: How long to wait for that CI run
+        type: number
+        default: 45
+    secrets:
+      update-token:
+        required: false
+    outputs:
+      updated:
+        value: ${{ jobs.update.outputs.updated }}
+      new-version:
+        value: ${{ jobs.update.outputs.new-version }}
+      merged:
+        value: ${{ jobs.update.outputs.merged }}
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write # create the framework-update / breaking-change labels
+      actions: write # start the CI workflow on the update branch and read its result
+    outputs:
+      updated: ${{ steps.update.outputs.updated }}
+      new-version: ${{ steps.update.outputs.new_version }}
+      merged: ${{ steps.auto.outputs.merged }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.manifest-dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.update-token || github.token }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Prepare update branch
+        run: |
+          git config user.name "framework-update[bot]"
+          git config user.email "framework-update@users.noreply.github.com"
+          git switch -C "${{ inputs.update-branch }}"
+      - name: Check for a newer framework and apply it to the subtree
+        id: update
+        run: |
+          prefix="$(python3 -c 'import json;print(json.load(open(".engineering-framework.json"))["prefix"])')"
+          python3 "$prefix/scripts/framework_update.py" --root . --report "$RUNNER_TEMP/framework-update-report.md"
+      - name: Verify consistency after the update
+        if: steps.update.outputs.updated == 'true'
+        run: |
+          prefix="$(python3 -c 'import json;print(json.load(open(".engineering-framework.json"))["prefix"])')"
+          python3 "$prefix/scripts/framework_check.py" --root .
+      - name: Merge automatically after CI passes
+        id: auto
+        if: steps.update.outputs.updated == 'true' && inputs.auto-merge == 'non-breaking'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.update-branch }}
+          CI: ${{ inputs.ci-workflow }}
+          CI_TIMEOUT: ${{ inputs.ci-timeout-minutes }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+          OLD: ${{ steps.update.outputs.old_version }}
+          NEW: ${{ steps.update.outputs.new_version }}
+          BREAKING: ${{ steps.update.outputs.breaking }}
+          WORKFLOWS_CHANGED: ${{ steps.update.outputs.workflows_changed }}
+        run: |
+          # Every exit leaves merged=false and a reason, so the fallback step reports it.
+          skip() { echo "reason=$1" >> "$GITHUB_OUTPUT"; echo "merged=false" >> "$GITHUB_OUTPUT"; echo "Not merged automatically: $1" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          [ "$BREAKING" = "true" ] && skip "breaking update; needs a maintainer and project changes"
+          [ "$WORKFLOWS_CHANGED" = "true" ] && skip "this update changes files in .github/workflows, which the default GITHUB_TOKEN cannot push"
+          default="${DEFAULT:-$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)}"
+          git push --force origin "HEAD:refs/heads/$BRANCH" || skip "could not push $BRANCH (branch rules or permissions)"
+          head="$(git rev-parse HEAD)"
+          wf="$(git rev-parse --show-toplevel)/.github/workflows/$CI"
+          if [ -f "$wf" ]; then
+            grep -q "workflow_dispatch" "$wf" || skip "$CI cannot be started by this job; add 'workflow_dispatch:' under 'on:' (the next manual framework update adds it)"
+            gh workflow run "$CI" --ref "$BRANCH" || skip "could not start $CI on $BRANCH"
+            run_id=""
+            for _ in $(seq 1 30); do
+              sleep 10
+              run_id="$(gh run list --workflow "$CI" --branch "$BRANCH" --event workflow_dispatch --limit 10 \
+                --json databaseId,headSha --jq "[.[] | select(.headSha == \"$head\")][0].databaseId // empty")"
+              [ -n "$run_id" ] && break
+            done
+            [ -n "$run_id" ] || skip "$CI did not start on $BRANCH"
+            echo "CI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id" >> "$GITHUB_STEP_SUMMARY"
+            if ! timeout "$((CI_TIMEOUT * 60))" gh run watch "$run_id" --exit-status --interval 30 >/dev/null; then
+              skip "CI did not pass on $BRANCH: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+            fi
+          else
+            echo "No $CI in this project; merging after the framework consistency check." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          git fetch --quiet origin "$default"
+          git switch -q -C "$default" "origin/$default"
+          git merge --no-ff --no-edit -m "chore(framework): update engineering framework $OLD → $NEW (automatic, CI passed)" "$head" \
+            || { git merge --abort; skip "merge conflict with $default"; }
+          git push origin "HEAD:refs/heads/$default" || skip "could not push $default (branch rules or permissions)"
+          git push --quiet origin --delete "$BRANCH" || true
+          # Pushes by GITHUB_TOKEN start no workflow, so run CI on the merged default branch too.
+          [ -f "$wf" ] && gh workflow run "$CI" --ref "$default" || true
+          for n in $(gh issue list --label framework-update --state open --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "Framework $NEW was merged automatically after CI passed." || true
+          done
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+          { echo "## Framework $OLD → $NEW merged automatically into $default"; echo; cat "$RUNNER_TEMP/framework-update-report.md"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Push branch and open or update the pull request
+        if: steps.update.outputs.updated == 'true' && steps.auto.outputs.merged != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.update-token || github.token }}
+          HAS_UPDATE_TOKEN: ${{ secrets.update-token != '' }}
+          BRANCH: ${{ inputs.update-branch }}
+          OLD: ${{ steps.update.outputs.old_version }}
+          NEW: ${{ steps.update.outputs.new_version }}
+          BREAKING: ${{ steps.update.outputs.breaking }}
+          REASON: ${{ steps.auto.outputs.reason }}
+        run: |
+          body="$RUNNER_TEMP/framework-update-report.md"
+          if [ -n "$REASON" ]; then
+            { echo; echo "---"; echo "**Not merged automatically:** $REASON"; } >> "$body"
+          fi
+          gh label create framework-update --color 0e8a16 --description "Framework version update" --force >/dev/null
+          if [ "$HAS_UPDATE_TOKEN" != "true" ]; then
+            # No token: GITHUB_TOKEN cannot push workflow changes, so announce instead of pushing.
+            { echo; echo "---"; echo "To apply it, paste START_HERE_PROMPT.md (in the framework folder) into Claude Code at this repository's root."
+              echo "It updates on a branch, runs the gates and opens the pull request."; } >> "$body"
+            title="Engineering framework $NEW is available (current: $OLD)"
+            [ "$BREAKING" = "true" ] && title="$title (BREAKING)"
+            number="$(gh issue list --label framework-update --state open --json number --jq '.[0].number // empty')"
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --title "$title" --body-file "$body"
+            else
+              gh issue create --title "$title" --body-file "$body" --label framework-update
+            fi
+            cat "$body" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          labels="framework-update"
+          if [ "$BREAKING" = "true" ]; then
+            gh label create breaking-change --color b60205 --description "Requires migration and maintainer approval" --force >/dev/null
+            labels="$labels,breaking-change"
+          fi
+          title="chore(framework): update engineering framework $OLD → $NEW"
+          [ "$BREAKING" = "true" ] && title="$title (BREAKING)"
+          number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$body" --add-label "$labels"
+          else
+            gh pr create --head "$BRANCH" --title "$title" --body-file "$body" --label "$labels"
+          fi
+          cat "$body" >> "$GITHUB_STEP_SUMMARY"
+      - name: Up to date
+        if: steps.update.outputs.updated != 'true'
+        run: echo "Framework already at the latest commit of its track branch." >> "$GITHUB_STEP_SUMMARY"

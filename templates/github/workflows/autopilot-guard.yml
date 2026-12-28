@@ -1,0 +1,35 @@
+# Copy to .github/workflows/autopilot-guard.yml. Blocks agent pull requests (label
+# "autopilot") that weaken verification: deleted, skipped or loosened tests, lowered risk,
+# removed evidence, new waivers, or edits to the framework, gates or CI. Other pull
+# requests get the same findings as warnings for their human reviewers.
+name: autopilot-guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python3 -m pip install -r engineering-framework/scripts/requirements.txt
+      - name: Verification must not be weakened
+        env:
+          BASE: origin/${{ github.base_ref }}
+          STRICT: ${{ contains(github.event.pull_request.labels.*.name, 'autopilot') }}
+        run: |
+          if [ "$STRICT" = true ]; then
+            python3 engineering-framework/scripts/autopilot.py guard --base "$BASE"
+          else
+            python3 engineering-framework/scripts/autopilot.py guard --base "$BASE" --allow-reviewed
+          fi

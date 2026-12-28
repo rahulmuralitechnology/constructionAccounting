@@ -1,0 +1,135 @@
+# Reusable Python quality gates — Engineering Framework v1.3 (Sections 27, 28, 30, 36).
+# The gates themselves live in scripts/gates/python.sh, so CI and local runs are identical.
+# Callers must grant: contents: read, id-token: write, attestations: write.
+name: reusable-python-quality-gates
+
+on:
+  workflow_call:
+    inputs:
+      app-dir:
+        description: Project directory
+        type: string
+        default: .
+      requirements-file:
+        description: Requirements table, relative to app-dir
+        type: string
+        default: "" # empty: docs/requirements.yml if present, else docs/requirements.md
+      min-coverage:
+        description: Minimum line coverage percentage
+        type: string
+        default: "90"
+      framework-scripts-dir:
+        description: Path from the repository root to the framework scripts/ folder
+        type: string
+        default: scripts
+      attest:
+        description: Sign the evidence bundle with a GitHub artifact attestation and verify it
+        type: boolean
+        default: true
+      python-version:
+        type: string
+        default: "3.13"
+      source-dir:
+        description: Source directory scanned by Bandit, relative to app-dir
+        type: string
+        default: src
+      extra-tests:
+        description: >-
+          Command run after the unit tests, in app-dir (e.g. install a browser and run
+          browser tests). Empty: none.
+        type: string
+        default: ""
+      extra-junit:
+        description: >-
+          Space-separated JUnit reports that extra-tests writes, relative to app-dir. The
+          traceability gate reads them with reports/junit.xml; a missing one fails the gate.
+        type: string
+        default: ""
+      timeout-minutes:
+        description: Job timeout; raise it when extra-tests is slow
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+
+jobs:
+  python-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+      pull-requests: read # verify waiver approvals against reviews
+      id-token: write # Sigstore signing for the evidence attestation
+      attestations: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.app-dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the framework-version gate reads the subtree sync commit from history
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: pip
+          cache-dependency-path: ${{ inputs.app-dir }}/requirements-dev.txt
+      - name: Framework script dependencies (pinned)
+        run: python3 -m pip install -r "${{ github.workspace }}/${{ inputs.framework-scripts-dir }}/requirements.txt"
+      - name: Quality gates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INSTALL: "1"
+          SOURCE_DIR: ${{ inputs.source-dir }}
+          REQUIREMENTS: ${{ inputs.requirements-file }}
+          MIN_COVERAGE: ${{ inputs.min-coverage }}
+          EXTRA_TESTS: ${{ inputs.extra-tests }} # passed through env, never spliced into the script
+          EXTRA_JUNIT: ${{ inputs.extra-junit }}
+          SCRIPTS: ${{ github.workspace }}/${{ inputs.framework-scripts-dir }}
+        run: bash "$SCRIPTS/gates/python.sh" .
+      - name: Traceability summary
+        if: always()
+        run: if [ -f reports/traceability.md ]; then cat reports/traceability.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Evidence bundle (manifest, hashes, run metadata, zip)
+        id: bundle
+        env:
+          SCRIPTS: ${{ github.workspace }}/${{ inputs.framework-scripts-dir }}
+        run: |
+          tools=(--tool "python=$(python3 --version | cut -d' ' -f2)"
+                 --tool "ruff=$(ruff --version | cut -d' ' -f2)"
+                 --tool "mypy=$(mypy --version | cut -d' ' -f2)"
+                 --tool "bandit=$(python3 -m pip show bandit | awk '/^Version/{print $2}')"
+                 --tool "pip-audit=$(python3 -m pip show pip-audit | awk '/^Version/{print $2}')")
+          python3 "$SCRIPTS/evidence_bundle.py" --out evidence-out --name python-gates "${tools[@]}" \
+            reports/junit.xml reports/coverage.xml reports/bandit.json reports/pip-audit.json \
+            reports/sbom.cdx.json reports/traceability.md reports/traceability.json reports/evidence-manifest.json
+      - name: Attest evidence bundle (Sigstore, SLSA provenance)
+        if: inputs.attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ inputs.app-dir }}/evidence-out/evidence-bundle.zip
+      - name: Verify attestation
+        if: inputs.attest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify evidence-out/evidence-bundle.zip --repo "$GITHUB_REPOSITORY" \
+            --format json > evidence-out/attestation-verification.json
+          echo "Attestation verified for evidence-bundle.zip (repository $GITHUB_REPOSITORY)."
+          {
+            echo "### Evidence attestation"
+            echo "Verified with gh attestation verify for $GITHUB_REPOSITORY."
+            echo "The attestation proves the workflow, repository and commit that produced the bundle."
+            echo "It does not verify the identity of the person who triggered the run."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-python-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ inputs.app-dir }}/reports/
+            ${{ inputs.app-dir }}/evidence-out/
+          if-no-files-found: warn
+          retention-days: 90

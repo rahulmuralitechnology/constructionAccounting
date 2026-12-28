@@ -1,0 +1,57 @@
+# Collects rule proposals weekly from projects listed in proposals/sources.yml (Section 44.6).
+# Public projects need nothing. Private ones need the secret FRAMEWORK_COLLECT_TOKEN (read access
+# to their Contents). New proposals go to one pull request; if this repository does not allow
+# GitHub Actions to create pull requests, an issue links the pushed branch instead.
+name: collect-proposals
+
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collect-proposals
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install script dependencies
+        run: python -m pip install --quiet -r scripts/requirements.txt
+      - name: Collect
+        id: collect
+        env:
+          FRAMEWORK_COLLECT_TOKEN: ${{ secrets.FRAMEWORK_COLLECT_TOKEN }}
+        run: python scripts/collect_proposals.py
+      - name: Open a pull request with the new proposals
+        if: steps.collect.outputs.proposals != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: automation/rule-proposals
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add proposals
+          git commit -q -m "chore(proposals): collect rule proposals $(date -u +%F)"
+          git push --force origin "$BRANCH"
+          title="Rule proposals collected $(date -u +%F)"
+          body="New proposals in \`proposals/inbox/\`. Review them with the \`review-proposals\` skill (Section 44.6). Do not merge as is: accepted rules are written into the framework, and each file moves to \`accepted/\` or \`declined/\`."
+          gh label create proposal --color 5319e7 --description "Rule proposal from a project" 2>/dev/null || true
+          if ! gh pr create --base "${{ github.event.repository.default_branch }}" --head "$BRANCH" --title "$title" --body "$body" --label proposal; then
+            gh issue create --title "$title" --label proposal \
+              --body "$body Branch: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$BRANCH"
+          fi

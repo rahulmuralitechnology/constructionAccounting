@@ -1,0 +1,96 @@
+# Delivery plan for the worked example (schema_version 1). Validate with scripts/plan.py.
+schema_version: 1
+project: Employee management
+status: draft
+tasks:
+  - id: T-001
+    title: Repository, CI gates and framework connection for both stacks
+    kind: enabler
+    requirements: [SEC-004, SEC-005, NFR-001]
+    depends_on: []
+    change_class: C2
+    acceptance: [Python and Node gates run on every pull request; evidence bundle attested]
+  - id: T-002
+    title: Authentication with email, password, MFA and revocable sessions
+    kind: feature
+    requirements: [FR-001, SEC-003]
+    depends_on: [T-001]
+    change_class: C4
+    approval_required: true
+    acceptance: [Unit and security tests for hashing, MFA and session revocation pass]
+  - id: T-003
+    title: Tenant-aware schema with row-level security and migrations
+    kind: feature
+    requirements: [SEC-001]
+    depends_on: [T-001]
+    change_class: C4
+    approval_required: true
+    acceptance:
+      - Every table has a tenant policy, checked by a test
+      - Cross-tenant read and write attempts fail in security tests
+      - Migrations roll back on a production-like copy
+  - id: T-004
+    title: Role model and endpoint permission checks
+    kind: feature
+    requirements: [SEC-002]
+    depends_on: [T-002, T-003]
+    change_class: C4
+    approval_required: true
+    acceptance: [Integration tests cover every endpoint for every role]
+  - id: T-005
+    title: Employee records API and UI
+    kind: feature
+    requirements: [FR-002, BR-001]
+    depends_on: [T-004]
+    change_class: C3
+    acceptance: [HR admin can create, edit and deactivate an employee end to end]
+  - id: T-006
+    title: Leave requests and balances
+    kind: feature
+    requirements: [FR-003]
+    depends_on: [T-005]
+    change_class: C3
+    acceptance: [A request beyond the balance is rejected; a valid one is stored as pending]
+  - id: T-007
+    title: Manager approval workflow
+    kind: feature
+    requirements: [FR-004]
+    depends_on: [T-006]
+    change_class: C3
+    acceptance: [Only the direct manager can decide; approval updates the balance once]
+  - id: T-008
+    title: Admin dashboard
+    kind: feature
+    requirements: [FR-005]
+    depends_on: [T-005, T-007]
+    change_class: C2
+    acceptance: [Figures match a seeded data set]
+  - id: T-009
+    title: Accessibility tests for sign-in, leave and dashboard pages
+    kind: test
+    requirements: [NFR-003]
+    depends_on: [T-008]
+    change_class: C2
+    acceptance: [Automated WCAG 2.2 AA checks pass in the e2e suite]
+  - id: T-010
+    title: Load test for API reads
+    kind: test
+    requirements: [NFR-002]
+    depends_on: [T-007]
+    change_class: C2
+    acceptance: [p95 below 300 ms at 50 rps per tenant on the reference environment]
+  - id: T-011
+    title: Threat model and security review
+    kind: docs
+    requirements: [SEC-001, SEC-002, SEC-003]
+    depends_on: [T-004]
+    change_class: C2
+    acceptance: [Threat model recorded; findings tracked as defects]
+  - id: T-012
+    title: Staging deployment and release readiness
+    kind: infra
+    requirements: []
+    depends_on: [T-009, T-010, T-011]
+    change_class: C4
+    approval_required: true
+    acceptance: [Release-readiness checklist complete; production deployment approved by a person]

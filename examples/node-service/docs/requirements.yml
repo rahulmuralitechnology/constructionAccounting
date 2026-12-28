@@ -1,0 +1,34 @@
+# Requirements (schema_version 1). Validate: python3 <framework>/scripts/requirements_model.py <this file>
+# Each requirement declares the evidence that must pass for it to be VERIFIED
+# (docs/specs/v1.5-technical-specification.md in the framework). Functional requirements
+# use the category default: a passing unit_test or integration_test.
+schema_version: 1
+profile: standard # see the framework's profiles/ directory
+requirements:
+  - id: FR-001
+    title: 'Convert a title to a lowercase, hyphen-separated URL slug.'
+    risk: medium
+  - id: FR-002
+    title: 'Remove diacritics and characters outside a–z and 0–9.'
+    risk: medium
+  - id: FR-003
+    title: 'Limit slugs to a maximum length without ending in a hyphen.'
+    risk: medium
+  - id: FR-004
+    title: 'Reject non-string input with a TypeError.'
+    risk: medium
+  - id: NFR-001
+    title: 'Line coverage of the source is at least 90%.'
+    risk: medium
+    verification:
+      required: [coverage]
+  - id: SEC-001
+    title: 'No known vulnerable dependencies at or above the configured severity.'
+    risk: high
+    verification:
+      required: [dependency_scan]
+  - id: SEC-002
+    title: 'No static-analysis (SAST) findings at or above the configured severity.'
+    risk: high
+    verification:
+      required: [sast]

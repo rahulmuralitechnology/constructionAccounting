@@ -1,0 +1,118 @@
+# Reusable Java (Maven) quality gates — Engineering Framework v1.3 (Sections 27, 28, 30, 36).
+# The gates themselves live in scripts/gates/java.sh, so CI and local runs are identical.
+# Callers must grant: contents: read, id-token: write, attestations: write.
+name: reusable-java-quality-gates
+
+on:
+  workflow_call:
+    inputs:
+      app-dir:
+        description: Project directory
+        type: string
+        default: .
+      requirements-file:
+        description: Requirements table, relative to app-dir
+        type: string
+        default: "" # empty: docs/requirements.yml if present, else docs/requirements.md
+      min-coverage:
+        description: Minimum line coverage percentage
+        type: string
+        default: "90"
+      framework-scripts-dir:
+        description: Path from the repository root to the framework scripts/ folder
+        type: string
+        default: scripts
+      attest:
+        description: Sign the evidence bundle with a GitHub artifact attestation and verify it
+        type: boolean
+        default: true
+      java-version:
+        type: string
+        default: "21"
+
+permissions:
+  contents: read
+
+jobs:
+  java-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read # verify waiver approvals against reviews
+      id-token: write # Sigstore signing for the evidence attestation
+      attestations: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.app-dir }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the framework-version gate reads the subtree sync commit from history
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java-version }}
+          cache: maven
+          cache-dependency-path: ${{ inputs.app-dir }}/pom.xml
+      - name: Download Grype (dependency scanner)
+        id: grype
+        uses: anchore/scan-action/download-grype@82049099348cd4edcc94d22cafd8f1e9f8493321 # v7.4.3
+      - name: Framework script dependencies (pinned)
+        run: python3 -m pip install -r "${{ github.workspace }}/${{ inputs.framework-scripts-dir }}/requirements.txt"
+      - name: Quality gates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+          REQUIREMENTS: ${{ inputs.requirements-file }}
+          MIN_COVERAGE: ${{ inputs.min-coverage }}
+          SCRIPTS: ${{ github.workspace }}/${{ inputs.framework-scripts-dir }}
+        run: bash "$SCRIPTS/gates/java.sh" .
+      - name: Traceability summary
+        if: always()
+        run: if [ -f reports/traceability.md ]; then cat reports/traceability.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Evidence bundle (manifest, hashes, run metadata, zip)
+        id: bundle
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+          SCRIPTS: ${{ github.workspace }}/${{ inputs.framework-scripts-dir }}
+        run: |
+          tools=(--tool "java=$(java -version 2>&1 | head -1)"
+                 --tool "maven=$(mvn -v 2>/dev/null | head -1)"
+                 --tool "grype=$("$GRYPE" version 2>/dev/null | awk '/^Version/{print $2}')")
+          python3 "$SCRIPTS/evidence_bundle.py" --out evidence-out --name java-gates "${tools[@]}" \
+            reports/junit.xml reports/jacoco.xml reports/spotbugs.sarif reports/grype.sarif \
+            reports/sbom.cdx.json reports/traceability.md reports/traceability.json reports/evidence-manifest.json
+      - name: Attest evidence bundle (Sigstore, SLSA provenance)
+        if: inputs.attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ inputs.app-dir }}/evidence-out/evidence-bundle.zip
+      - name: Verify attestation
+        if: inputs.attest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify evidence-out/evidence-bundle.zip --repo "$GITHUB_REPOSITORY" \
+            --format json > evidence-out/attestation-verification.json
+          echo "Attestation verified for evidence-bundle.zip (repository $GITHUB_REPOSITORY)."
+          {
+            echo "### Evidence attestation"
+            echo "Verified with gh attestation verify for $GITHUB_REPOSITORY."
+            echo "The attestation proves the workflow, repository and commit that produced the bundle."
+            echo "It does not verify the identity of the person who triggered the run."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence-java-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ inputs.app-dir }}/reports/
+            ${{ inputs.app-dir }}/evidence-out/
+          if-no-files-found: warn
+          retention-days: 90
