@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Engineering profile: enterprise and regulated software (strict).
+# Stricter than the defaults: PARTIAL and CONTROL-FAILED also block at medium risk.
+name: enterprise-regulated
+description: Regulated or enterprise-critical systems needing audit trails and formal approvals.
+policy:
+  partial_blocking_risks: [medium, high, critical]
+  control_failed_blocking_risks: [medium, high, critical]
+  min_risk: {security: high, business: medium}
+  approvers_required: 2  # waivers and task approvals need two people other than the author
+  # 2.3: the repository owner may approve their own C4 tasks (method: owner) when this is true.
+  # Waivers always need someone other than the author.
+  owner_task_approval: false
+standards: [iso-12207, iso-29148, ieee-1012, iso-25010, cyclonedx, cwe, nist-ssdf, slsa, owasp-asvs, wcag]

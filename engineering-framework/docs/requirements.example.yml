@@ -1,0 +1,28 @@
+# Example requirements file (schema_version 1). Copy to docs/requirements.yml.
+# Spec: docs/specs/v1.5-technical-specification.md. Validate: scripts/requirements_model.py <file>
+schema_version: 1
+profile: production-saas  # optional; enforces the profile policy (profiles/)
+requirements:
+  - id: FR-001
+    title: Calculate the subtotal of invoice lines
+    risk: medium                # functional default: unit_test or integration_test
+
+  - id: SEC-001
+    title: Authentication
+    risk: critical
+    verification:
+      required: [integration_test]
+      any_of: [[security_test, e2e_test]]
+      supporting: [sast, dependency_scan]
+
+  - id: SEC-004
+    title: No known vulnerable dependencies
+    risk: high
+    verification:
+      required: [dependency_scan]   # a scanner verifies only when listed as required
+
+  - id: NFR-001
+    title: Line coverage of the service package is at least 90%
+    risk: medium
+    verification:
+      required: [coverage]

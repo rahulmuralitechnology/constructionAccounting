@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rahulmuralitechnology/engineering-framework/schemas/requirements.schema.json",
+  "title": "Framework requirements (schema_version 1)",
+  "description": "Structure of docs/requirements.yml. Cross-field rules (prefix/category agreement, contradictions, waiver dates) are enforced by scripts/requirements_model.py, which is authoritative. JSON Schema cannot express 'unique id across items'; duplicate IDs are rejected by the loader only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "requirements"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "requirements": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "risk"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(?:(BR|FR|NFR|SEC|AI|DEF)-\\d{3,}|[A-Z][A-Z0-9]{0,11}-\\d{2,})$"
+          },
+          "title": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "category": {
+            "enum": [
+              "ai",
+              "business",
+              "defect",
+              "functional",
+              "non_functional",
+              "security"
+            ]
+          },
+          "risk": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "profile": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "verification": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "required": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "acceptance_test",
+                    "adr",
+                    "approval",
+                    "coverage",
+                    "dependency_scan",
+                    "document",
+                    "e2e_test",
+                    "evaluation",
+                    "functional_test",
+                    "integration_test",
+                    "performance_test",
+                    "regression_test",
+                    "sast",
+                    "secret_scan",
+                    "security_test",
+                    "unit_test"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "supporting": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "acceptance_test",
+                    "adr",
+                    "approval",
+                    "coverage",
+                    "dependency_scan",
+                    "document",
+                    "e2e_test",
+                    "evaluation",
+                    "functional_test",
+                    "integration_test",
+                    "performance_test",
+                    "regression_test",
+                    "sast",
+                    "secret_scan",
+                    "security_test",
+                    "unit_test"
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "any_of": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "acceptance_test",
+                      "adr",
+                      "approval",
+                      "coverage",
+                      "dependency_scan",
+                      "document",
+                      "e2e_test",
+                      "evaluation",
+                      "functional_test",
+                      "integration_test",
+                      "performance_test",
+                      "regression_test",
+                      "sast",
+                      "secret_scan",
+                      "security_test",
+                      "unit_test"
+                    ]
+                  },
+                  "uniqueItems": true,
+                  "minItems": 1
+                }
+              }
+            }
+          },
+          "enforcement": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "strict": {
+                "type": "boolean"
+              },
+              "waiver": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "approved_by",
+                      "expires",
+                      "justification",
+                      "owner",
+                      "review_by"
+                    ],
+                    "properties": {
+                      "justification": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "owner": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "approved_by": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"
+                      },
+                      "expires": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+                      },
+                      "review_by": {
+                        "type": "string",
+                        "format": "date",
+                        "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
+                      },
+                      "pull_request": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Pull request whose review approved the waiver; needed to verify it."
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "profile": {
+      "enum": [
+        "ai-llm",
+        "enterprise-regulated",
+        "production-saas",
+        "standard"
+      ],
+      "description": "Engineering profile in the framework's profiles/ directory; its policy is enforced."
+    },
+    "id_prefixes": {
+      "type": "object",
+      "description": "Project ID prefixes (2.3) and the category each implies, e.g. AUTH: security. Built-in prefixes cannot be redefined.",
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9]{0,11}$",
+        "not": {
+          "enum": [
+            "BR",
+            "FR",
+            "NFR",
+            "SEC",
+            "AI",
+            "DEF"
+          ]
+        }
+      },
+      "additionalProperties": {
+        "enum": [
+          "business",
+          "functional",
+          "non_functional",
+          "security",
+          "ai",
+          "defect"
+        ]
+      }
+    }
+  }
+}

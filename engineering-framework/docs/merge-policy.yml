@@ -1,0 +1,16 @@
+# Merge policy for the framework repository itself (Section 29.7). These paths are the
+# framework's governance: what it enforces, generates or tells agents. A change to any of them
+# needs an approving review from someone other than the pull request's author, even when it is
+# Markdown and CI is green. Everything else follows the built-in rules in merge_authority.py.
+approval:
+  - FRAMEWORK.md
+  - sections/*
+  - scripts/*
+  - templates/*
+  - prompts/*
+  - schemas/*
+  - standards/*
+  - .claude/skills/*
+  - START_HERE_PROMPT.md
+  - CLAUDE_CODE_SETUP_PROMPT.md
+  - EXISTING_PROJECT_INTEGRATION.md

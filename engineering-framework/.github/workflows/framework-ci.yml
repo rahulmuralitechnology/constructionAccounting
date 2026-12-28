@@ -1,0 +1,261 @@
+# This repository's own CI: proves the framework's gates, scripts and templates actually work.
+#   framework-scripts  lint, types, SAST and unit tests for scripts/ (traceability, evidence bundle)
+#   secret-scan        Gitleaks over the full history
+#   *-sample           reusable gates + signed, verified evidence on examples/<stack>-service
+#   adoption           scaffold a fresh project per stack with scripts/adopt.sh and run its gates
+#   negative-tests     deliberately broken projects that the gates must reject at a named gate
+#   update-test        upgrade a connected project to synthetic newer framework releases
+#   migration-test     a v1.4.3 requirements.md project still passes, then migrates (v1.5 AC-9)
+#   brownfield-test    discovery, baseline and impact on the samples, read-only (v1.6)
+name: framework-ci
+
+on:
+  push:
+    branches: [production, "v*-*"]
+  pull_request:
+    branches: [production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: framework-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  framework-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install pinned tooling
+        run: pip install -r examples/python-service/requirements-dev.txt -r scripts/requirements-dev.txt
+      - name: Lint, type-check and scan framework scripts
+        run: |
+          ruff format --check scripts tests/scripts
+          ruff check scripts tests/scripts
+          mypy --strict scripts/*.py
+          bandit -ll -r scripts
+      - name: VERSION matches the newest CHANGELOG entry
+        run: |
+          top="$(grep -m1 -oE '^## \[[0-9]+\.[0-9]+\.[0-9]+\]' CHANGELOG.md | tr -d '#[] ')"
+          echo "VERSION=$(cat VERSION) CHANGELOG=$top"
+          [ "$(cat VERSION)" = "$top" ]
+      - name: Unit tests for traceability and evidence bundle
+        run: pytest -q tests/scripts -p no:cacheprovider
+      - name: Standards registry and the greenfield worked example are valid
+        run: |
+          python3 scripts/standards.py validate
+          ex=docs/examples/greenfield-employee-management
+          python3 scripts/requirements_model.py "$ex/requirements.yml"
+          python3 scripts/plan.py validate --plan "$ex/plan.yml" --requirements "$ex/requirements.yml"
+      - name: Semgrep rules flag every vulnerable fixture and no clean one
+        run: |
+          python3 -m pip install -r scripts/requirements-sast.txt
+          tests/semgrep/run.sh
+
+  secret-scan:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/reusable-secret-scan.yml
+
+  python-sample:
+    needs: framework-scripts
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/reusable-python-quality-gates.yml
+    with:
+      app-dir: examples/python-service
+
+  node-sample:
+    needs: framework-scripts
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/reusable-node-quality-gates.yml
+    with:
+      app-dir: examples/node-service
+
+  java-sample:
+    needs: framework-scripts
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/reusable-java-quality-gates.yml
+    with:
+      app-dir: examples/java-service
+
+  adoption:
+    needs: framework-scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [python, node, java]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # adopt.sh vendors the framework with git subtree
+          persist-credentials: false
+      - name: Git identity for scaffolding commits
+        run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.stack == 'node'
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.stack == 'java'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: templates/starters/java/pom.xml
+      - name: Download Grype
+        if: matrix.stack == 'java'
+        id: grype
+        uses: anchore/scan-action/download-grype@82049099348cd4edcc94d22cafd8f1e9f8493321 # v7.4.3
+      - name: Framework script dependencies (pinned)
+        run: python3 -m pip install -r scripts/requirements.txt
+      - name: Semgrep for Node SAST (pinned)
+        if: matrix.stack == 'node'
+        run: python3 -m pip install -r scripts/requirements-sast.txt
+      - name: Scaffold a fresh project outside the framework tree
+        run: scripts/adopt.sh "${{ matrix.stack }}" "$RUNNER_TEMP/new-project"
+      - name: Run the scaffolded project's own gates
+        env:
+          INSTALL: "1"
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: |
+          cd "$RUNNER_TEMP/new-project"
+          git log --oneline
+          cat .engineering-framework.json
+          for skill in engineering-framework/templates/skills/*/; do
+            test -f ".claude/skills/$(basename "$skill")/SKILL.md" || { echo "missing skill $skill"; exit 1; }
+          done
+          echo "Claude Code skills installed: $(ls .claude/skills | tr '\n' ' ')"
+          bash "engineering-framework/scripts/gates/${{ matrix.stack }}.sh" .
+          cat reports/traceability.md >> "$GITHUB_STEP_SUMMARY"
+
+  negative-tests:
+    needs: framework-scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # all-java scaffolds and builds six Maven projects
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [all-python, all-node, all-java]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Git identity for scaffolding commits
+        run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.suite == 'all-node'
+        with:
+          node-version: "22"
+      - name: Framework script dependencies (pinned)
+        run: python3 -m pip install -r scripts/requirements.txt
+      - name: Semgrep for Node SAST (pinned)
+        if: matrix.suite == 'all-node'
+        run: python3 -m pip install -r scripts/requirements-sast.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.suite == 'all-java'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: templates/starters/java/pom.xml
+      - name: Download Grype
+        if: matrix.suite == 'all-java'
+        id: grype
+        uses: anchore/scan-action/download-grype@82049099348cd4edcc94d22cafd8f1e9f8493321 # v7.4.3
+      - name: Deliberately broken projects must be rejected at the expected gate
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        shell: bash # -eo pipefail: a failing suite must fail the job through tee
+        run: tests/negative/run.sh "${{ matrix.suite }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  update-test:
+    needs: framework-scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Git identity for scaffolding commits
+        run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - name: Upgrade a connected project to synthetic newer framework releases
+        shell: bash # -eo pipefail: a failing suite must fail the job through tee
+        run: tests/update/run.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  migration-test:
+    needs: framework-scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # adopt.sh vendors the framework with git subtree
+          persist-credentials: false
+      - name: Git identity for scaffolding commits
+        run: git config --global user.name ci && git config --global user.email ci@example.invalid
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: A v1.4.3 requirements.md project still passes, then migrates (AC-9)
+        shell: bash # -eo pipefail: a failing suite must fail the job through tee
+        run: tests/migration/run.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  brownfield-test:
+    needs: framework-scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Framework script dependencies (pinned)
+        run: python3 -m pip install -r scripts/requirements.txt
+      - name: Discovery and baseline leave the project untouched
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/brownfield"
+          before="$(git status --porcelain --untracked-files=all)"
+          for app in examples/*-service; do
+            name="$(basename "$app")"
+            python3 scripts/discover.py "$app" --out-json "$out/$name/discovery.json" --out-md "$out/$name/discovery.md"
+            python3 scripts/baseline.py --discovery "$out/$name/discovery.json" --out-dir "$out/$name"
+            cat "$out/$name/baseline.md" >> "$GITHUB_STEP_SUMMARY"
+          done
+          python3 scripts/impact.py --base HEAD~1 --out-md "$out/impact.md"
+          cat "$out/impact.md" >> "$GITHUB_STEP_SUMMARY"
+          [ "$before" = "$(git status --porcelain --untracked-files=all)" ] || { echo "a tool changed the repository"; exit 1; }

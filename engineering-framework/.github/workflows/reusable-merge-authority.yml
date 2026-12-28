@@ -1,0 +1,63 @@
+# Reusable merge-authority check — Engineering Framework 2.11 (Section 29.7).
+# Fails until a change has what its impact needs: an approving review from someone other than
+# the pull request's author for security, permission, payment, personal-data, CI and policy
+# changes, plus "Backup:" and "Rollback:" lines in the description for schema and data changes.
+# Called from each project's .github/workflows/merge-authority.yml on pull requests and reviews.
+name: reusable-merge-authority
+
+on:
+  workflow_call:
+    inputs:
+      framework-scripts-dir:
+        description: Path to the framework's scripts/ in the caller repository
+        type: string
+        default: engineering-framework/scripts
+      approvers-required:
+        description: Approving reviews needed from people other than the author
+        type: number
+        default: 1
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  merge-authority:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install script dependencies
+        run: python -m pip install --quiet -r "${{ inputs.framework-scripts-dir }}/requirements.txt"
+      - name: Check merge authority
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          APPROVERS: ${{ inputs.approvers-required }}
+          SCRIPTS: ${{ inputs.framework-scripts-dir }}
+        run: python "$SCRIPTS/merge_authority.py" check --pull-request "$PR" --approvers-required "$APPROVERS"
+
+  agent-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install script dependencies
+        run: python -m pip install --quiet -r "${{ inputs.framework-scripts-dir }}/requirements.txt"
+      - name: Check never-change files (Section 44.7)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          SCRIPTS: ${{ inputs.framework-scripts-dir }}
+        run: python "$SCRIPTS/agent_policy.py" check --base "$BASE" --head "$HEAD"

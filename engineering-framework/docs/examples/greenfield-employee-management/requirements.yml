@@ -1,0 +1,64 @@
+# Requirements for the worked example (schema_version 1).
+schema_version: 1
+profile: production-saas
+requirements:
+  - id: BR-001
+    title: An HR admin can onboard their company's employees without operator help.
+    risk: medium
+  - id: FR-001
+    title: Users register with email and password and sign in with MFA.
+    risk: high
+  - id: FR-002
+    title: HR admins create, edit and deactivate employee records in their tenant.
+    risk: medium
+  - id: FR-003
+    title: Employees submit leave requests against their balance.
+    risk: medium
+  - id: FR-004
+    title: Managers approve or reject requests from their direct reports; the balance updates on approval.
+    risk: high
+  - id: FR-005
+    title: The admin dashboard shows headcount and leave taken per month for the tenant.
+    risk: low
+  - id: SEC-001
+    title: Data of one tenant is never readable or writable by users of another tenant.
+    risk: critical
+    verification:
+      required: [integration_test, security_test]
+      supporting: [sast]
+  - id: SEC-002
+    title: "Role-based access: each endpoint enforces the employee, manager and HR admin permissions."
+    risk: critical
+    verification:
+      required: [integration_test]
+      any_of: [[security_test, e2e_test]]
+  - id: SEC-003
+    title: Passwords are stored with a memory-hard hash; sessions expire and can be revoked.
+    risk: high
+    verification:
+      required: [unit_test, security_test]
+  - id: SEC-004
+    title: No known vulnerable dependencies at or above high severity.
+    risk: high
+    verification:
+      required: [dependency_scan]
+  - id: SEC-005
+    title: No static-analysis findings at or above the configured severity.
+    risk: high
+    verification:
+      required: [sast]
+  - id: NFR-001
+    title: Line coverage of the backend is at least 90%.
+    risk: medium
+    verification:
+      required: [coverage]
+  - id: NFR-002
+    title: p95 latency of API reads is below 300 ms at 50 requests per second per tenant.
+    risk: medium
+    verification:
+      required: [performance_test]
+  - id: NFR-003
+    title: The web UI meets WCAG 2.2 AA on the sign-in, leave and dashboard pages.
+    risk: medium
+    verification:
+      required: [e2e_test]

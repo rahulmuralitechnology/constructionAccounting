@@ -1,0 +1,2 @@
+# Node SAST (v1.5): Semgrep, pinned. Rules are local (templates/semgrep), never downloaded.
+semgrep==1.189.0
