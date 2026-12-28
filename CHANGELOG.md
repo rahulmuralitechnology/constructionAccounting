@@ -24,6 +24,10 @@ All notable changes to LedgerWorks are documented here in Keep a Changelog forma
 - Resolved all tracked ESLint errors and Prettier formatting drift across the repository (PR #5).
 - Refactored 47 non-`child_process` `.exec()` calls (43 `RegExp.exec()` and 4 `node:sqlite` savepoint calls) to resolve Semgrep false positives without weakening SAST rules (PR #7).
 
+## [1.0.28] - 2026-12-28
+
+- Simplified project materials to a single direct site purchase workflow (removed the **Issue to site** tab and **Site stock** table; updated `collectProjectMaterialCostMovements` and `cost-totals.ts` so every site material purchase counts immediately as project cost without double-counting legacy `issue` rows) (`af5ba00`). See [docs/release-notes-and-changelog.md](docs/release-notes-and-changelog.md).
+
 ## [1.0.27] - 2026-12-28
 
 - Mode-filtered account selector on customer receipts and supplier payments, direct material purchases with petty cash/cash/bank (`0098_material_direct_amount_and_cash_bank.sql`), and dynamic sub-site merge/fix (`d5bb0a5`). See [docs/release-notes-and-changelog.md](docs/release-notes-and-changelog.md).
