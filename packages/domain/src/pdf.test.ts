@@ -16,13 +16,13 @@ function assertValidPdfStructure(bytes: Uint8Array): { text: string; pageCount: 
   expect(text.startsWith('%PDF-1.4\n')).toBe(true);
   expect(text.trimEnd().endsWith('%%EOF')).toBe(true);
 
-  const startxrefMatch = /startxref\n(\d+)\n%%EOF\s*$/.exec(text);
+  const startxrefMatch = text.match(/startxref\n(\d+)\n%%EOF\s*$/);
   expect(startxrefMatch).not.toBeNull();
   const xrefOffset = Number(startxrefMatch![1]);
   expect(text.slice(xrefOffset, xrefOffset + 5)).toBe('xref\n');
 
   const xrefSection = text.slice(xrefOffset);
-  const headerMatch = /^xref\n0 (\d+)\n/.exec(xrefSection);
+  const headerMatch = xrefSection.match(/^xref\n0 (\d+)\n/);
   expect(headerMatch).not.toBeNull();
   const objCount = Number(headerMatch![1]);
 

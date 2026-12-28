@@ -8,7 +8,7 @@ export interface SemverVersion {
 const SEMVER_REGEX = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
 
 export function parseSemver(raw: string): SemverVersion | null {
-  const match = SEMVER_REGEX.exec(raw.trim());
+  const match = raw.trim().match(SEMVER_REGEX);
   if (!match) return null;
   return {
     major: Number(match[1]),

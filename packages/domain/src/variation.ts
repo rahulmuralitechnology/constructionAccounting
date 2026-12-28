@@ -119,7 +119,7 @@ export const formatVariationNumber = (sequence: number) =>
 export function nextVariationNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^VAR-(\d+)$/.exec(number);
+    const match = number.match(/^VAR-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatVariationNumber(highest + 1);

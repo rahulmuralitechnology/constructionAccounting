@@ -294,7 +294,7 @@ export const formatPettyCashReplenishmentNumber = (sequence: number): string =>
 export function nextPettyCashReplenishmentNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PC-TOP-(\d+)$/.exec(number);
+    const match = number.match(/^PC-TOP-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashReplenishmentNumber(highest + 1);
@@ -306,7 +306,7 @@ export const formatPettyCashVoucherNumber = (sequence: number): string =>
 export function nextPettyCashVoucherNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PCV-(\d+)$/.exec(number);
+    const match = number.match(/^PCV-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashVoucherNumber(highest + 1);
@@ -318,7 +318,7 @@ export const formatPettyCashReconciliationNumber = (sequence: number): string =>
 export function nextPettyCashReconciliationNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PCR-(\d+)$/.exec(number);
+    const match = number.match(/^PCR-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashReconciliationNumber(highest + 1);
@@ -330,7 +330,7 @@ export const formatPettyCashReturnNumber = (sequence: number): string =>
 export function nextPettyCashReturnNumber(existing: readonly string[]): string {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PC-RET-(\d+)$/.exec(number);
+    const match = number.match(/^PC-RET-(\d+)$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashReturnNumber(highest + 1);
@@ -352,7 +352,7 @@ export function nextPettyCashHandoverNumbers(existing: readonly string[]): {
 } {
   let highest = 0;
   for (const number of existing) {
-    const match = /^PC-XFR-(\d+)(?:-(?:OUT|IN))?$/.exec(number);
+    const match = number.match(/^PC-XFR-(\d+)(?:-(?:OUT|IN))?$/);
     if (match) highest = Math.max(highest, Number(match[1]));
   }
   return formatPettyCashHandoverNumbers(highest + 1);

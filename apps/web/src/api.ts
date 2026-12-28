@@ -2919,7 +2919,7 @@ export async function exportTaxReport(
     );
   }
   const disposition = response.headers.get('content-disposition') ?? '';
-  const match = /filename="([^"]+)"/.exec(disposition);
+  const match = disposition.match(/filename="([^"]+)"/);
   const filename = match?.[1] ?? `tax-report.${format}`;
   return { blob: await response.blob(), filename };
 }
@@ -3125,7 +3125,7 @@ async function fetchExportFile(
     );
   }
   const disposition = response.headers.get('content-disposition') ?? '';
-  const match = /filename="([^"]+)"/.exec(disposition);
+  const match = disposition.match(/filename="([^"]+)"/);
   const filename = match?.[1] ?? fallbackFilename;
   const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
   return { blob: await response.blob(), filename, contentType };

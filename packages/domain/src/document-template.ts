@@ -321,7 +321,7 @@ export function parseLogoDataUrl(
   dataUrl: string | null | undefined,
 ): { contentType: string; bytes: Uint8Array } | null {
   if (!dataUrl) return null;
-  const match = /^data:([^;,]+);base64,(.+)$/.exec(dataUrl.trim());
+  const match = dataUrl.trim().match(/^data:([^;,]+);base64,(.+)$/);
   if (!match) return null;
   const bytes = decodeBase64Bytes(match[2]!);
   if (!bytes || bytes.length === 0) return null;

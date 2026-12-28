@@ -711,8 +711,7 @@ export function buildXlsx(
 function parseAttributes(raw: string): Record<string, string> {
   const attrs: Record<string, string> = {};
   const re = /([A-Za-z_][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(raw)) !== null) {
+  for (const match of raw.matchAll(re)) {
     const key = match[1]!;
     const localKey = key.includes(':') ? key.slice(key.indexOf(':') + 1) : key;
     const val = unescapeXml(match[2] ?? match[3] ?? '');
@@ -746,8 +745,7 @@ function extractTextRuns(xmlFragment: string): string {
   );
   const parts: string[] = [];
   const tRegex = /<(?:[A-Za-z_][\w.-]*:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?t>/g;
-  let match: RegExpExecArray | null;
-  while ((match = tRegex.exec(withoutPhonetic)) !== null) {
+  for (const match of withoutPhonetic.matchAll(tRegex)) {
     parts.push(unescapeXml(match[1]!));
   }
   return parts.join('');
@@ -756,8 +754,7 @@ function extractTextRuns(xmlFragment: string): string {
 function parseSharedStringsXml(xml: string): string[] {
   const strings: string[] = [];
   const siRegex = /<(?:[A-Za-z_][\w.-]*:)?si\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?si>/g;
-  let match: RegExpExecArray | null;
-  while ((match = siRegex.exec(xml)) !== null) {
+  for (const match of xml.matchAll(siRegex)) {
     strings.push(extractTextRuns(match[1]!));
   }
   return strings;
@@ -780,8 +777,7 @@ function parseDateStyleIndices(stylesXml: string | undefined): Set<number> {
 
   const customDateFmtIds = new Set<number>();
   const numFmtRe = /<(?:[A-Za-z_][\w.-]*:)?numFmt\b([^>]*)\/?\s*>/g;
-  let match: RegExpExecArray | null;
-  while ((match = numFmtRe.exec(stylesXml)) !== null) {
+  for (const match of stylesXml.matchAll(numFmtRe)) {
     const attrs = parseAttributes(match[1]!);
     const id = Number(attrs.numFmtId);
     const code = attrs.formatCode ?? '';
@@ -790,15 +786,14 @@ function parseDateStyleIndices(stylesXml: string | undefined): Set<number> {
     }
   }
 
-  const cellXfsMatch =
-    /<(?:[A-Za-z_][\w.-]*:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?cellXfs>/.exec(
-      stylesXml,
-    );
+  const cellXfsMatch = stylesXml.match(
+    /<(?:[A-Za-z_][\w.-]*:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?cellXfs>/,
+  );
   if (!cellXfsMatch) return dateStyleIndices;
 
   const xfRe = /<(?:[A-Za-z_][\w.-]*:)?xf\b([^>]*)(?:\/>|>[\s\S]*?<\/(?:[A-Za-z_][\w.-]*:)?xf>)/g;
   let xfIndex = 0;
-  while ((match = xfRe.exec(cellXfsMatch[1]!)) !== null) {
+  for (const match of cellXfsMatch[1]!.matchAll(xfRe)) {
     const attrs = parseAttributes(match[1]!);
     const numFmtId = Number(attrs.numFmtId);
     if (
@@ -824,9 +819,8 @@ function parseWorksheetXml(
 
   const rowRe =
     /<(?:[A-Za-z_][\w.-]*:)?row\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?row>)/g;
-  let rowMatch: RegExpExecArray | null;
 
-  while ((rowMatch = rowRe.exec(xml)) !== null) {
+  for (const rowMatch of xml.matchAll(rowRe)) {
     const rowAttrs = parseAttributes(rowMatch[1]!);
     const rowContent = rowMatch[2] ?? '';
     const parsedRowNo = rowAttrs.r ? Number.parseInt(rowAttrs.r, 10) - 1 : seqRow;
@@ -844,14 +838,13 @@ function parseWorksheetXml(
     let seqCol = 0;
     const cellRe =
       /<(?:[A-Za-z_][\w.-]*:)?c\b([^>]*)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?c>)/g;
-    let cellMatch: RegExpExecArray | null;
 
-    while ((cellMatch = cellRe.exec(rowContent)) !== null) {
+    for (const cellMatch of rowContent.matchAll(cellRe)) {
       const attrs = parseAttributes(cellMatch[1]!);
       const body = cellMatch[2] ?? '';
       let colIdx = seqCol;
       if (attrs.r) {
-        const coord = /^([A-Za-z]+)(\d+)$/.exec(attrs.r.trim());
+        const coord = attrs.r.trim().match(/^([A-Za-z]+)(\d+)$/);
         if (coord) {
           colIdx = columnLettersToIndex(coord[1]!);
         }
@@ -862,12 +855,14 @@ function parseWorksheetXml(
       let value = '';
 
       if (cellType === 'inlineStr') {
-        const isMatch =
-          /<(?:[A-Za-z_][\w.-]*:)?is\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?is>/.exec(body);
+        const isMatch = body.match(
+          /<(?:[A-Za-z_][\w.-]*:)?is\b[^>]*>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?is>/,
+        );
         value = extractTextRuns(isMatch ? isMatch[1]! : body);
       } else {
-        const vMatch =
-          /<(?:[A-Za-z_][\w.-]*:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?v>/.exec(body);
+        const vMatch = body.match(
+          /<(?:[A-Za-z_][\w.-]*:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z_][\w.-]*:)?v>/,
+        );
         const rawVal = vMatch ? unescapeXml(vMatch[1]!) : '';
 
         if (cellType === 's') {
@@ -934,8 +929,7 @@ export function parseXlsx(bytes: Uint8Array, options?: ParseXlsxOptions): Parsed
   if (relsBytes) {
     const relsXml = decodeUtf8(relsBytes);
     const relRe = /<(?:[A-Za-z_][\w.-]*:)?Relationship\b([^>]*)\/?\s*>/g;
-    let relMatch: RegExpExecArray | null;
-    while ((relMatch = relRe.exec(relsXml)) !== null) {
+    for (const relMatch of relsXml.matchAll(relRe)) {
       const attrs = parseAttributes(relMatch[1]!);
       if (attrs.Id && attrs.Target) {
         const resolved = resolveWorkbookTarget(attrs.Target);
@@ -954,10 +948,9 @@ export function parseXlsx(bytes: Uint8Array, options?: ParseXlsxOptions): Parsed
 
   const sheets: ParsedXlsxSheet[] = [];
   const sheetRe = /<(?:[A-Za-z_][\w.-]*:)?sheet\b([^>]*)\/?\s*>/g;
-  let sheetMatch: RegExpExecArray | null;
   let fallbackIndex = 1;
 
-  while ((sheetMatch = sheetRe.exec(workbookXml)) !== null) {
+  for (const sheetMatch of workbookXml.matchAll(sheetRe)) {
     const attrs = parseAttributes(sheetMatch[1]!);
     const name = attrs.name || `Sheet${fallbackIndex}`;
     const rId = attrs['r:id'] ?? attrs.id;

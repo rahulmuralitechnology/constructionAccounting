@@ -3941,7 +3941,7 @@ export class LocalOfflineApi {
         const pattern = new RegExp(`^${prefix}-(\\d+)$`);
         let maxSeq = 0;
         for (const code of used) {
-          const match = pattern.exec(code);
+          const match = code.match(pattern);
           if (!match) continue;
           const seq = Number.parseInt(match[1]!, 10);
           if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;

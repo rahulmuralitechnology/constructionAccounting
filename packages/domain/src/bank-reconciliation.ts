@@ -285,13 +285,13 @@ export function parseStatementDate(raw: string): IsoDate | null {
   if (!cleaned) return null;
 
   // YYYY-MM-DD or YYYY/MM/DD (optionally followed by timestamp)
-  const isoMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/.exec(cleaned);
+  const isoMatch = cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
   if (isoMatch) {
     return toValidIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]));
   }
 
   // DD/MM/YYYY or DD-MM-YYYY or DD/MM/YY
-  const dmyMatch = /^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s.*)?$/.exec(cleaned);
+  const dmyMatch = cleaned.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})(?:\s.*)?$/);
   if (dmyMatch) {
     const rawYear = Number(dmyMatch[3]);
     const year = dmyMatch[3]!.length === 2 ? expandTwoDigitYear(rawYear) : rawYear;
@@ -299,7 +299,7 @@ export function parseStatementDate(raw: string): IsoDate | null {
   }
 
   // DD MMM YYYY or DD-MMM-YYYY or DD/MMM/YY
-  const monthNameMatch = /^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{2,4})$/.exec(cleaned);
+  const monthNameMatch = cleaned.match(/^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{2,4})$/);
   if (monthNameMatch) {
     const month = MONTH_INDEX[monthNameMatch[2]!.toLowerCase()];
     if (!month) return null;
@@ -326,7 +326,7 @@ export function parseStatementAmountPaise(
     sign = -1;
     text = text.slice(1, -1).trim();
   }
-  const drCrSuffix = /\s+(dr|cr)\.?$/i.exec(text);
+  const drCrSuffix = text.match(/\s+(dr|cr)\.?$/i);
   if (drCrSuffix) {
     if (drCrSuffix[1]!.toLowerCase() === 'dr') sign = -1;
     text = text.slice(0, drCrSuffix.index).trim();

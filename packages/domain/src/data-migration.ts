@@ -338,14 +338,14 @@ function decodeXmlEntities(text: string): string {
 
 function xmlAttr(tagAttrs: string, attrName: string): string | null {
   const pattern = new RegExp(`\\b${attrName}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i');
-  const match = pattern.exec(tagAttrs);
+  const match = tagAttrs.match(pattern);
   return match ? decodeXmlEntities((match[1] ?? match[2] ?? '').trim()) : null;
 }
 
 function xmlTagText(block: string, tagName: string): string | null {
   const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`<${escaped}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, 'i');
-  const match = pattern.exec(block);
+  const match = block.match(pattern);
   return match ? decodeXmlEntities(match[1]!.trim()) : null;
 }
 
@@ -353,8 +353,7 @@ function xmlAllBlocks(xml: string, tagName: string): { attrs: string; body: stri
   const escaped = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const pattern = new RegExp(`<${escaped}(\\s[^>]*)?>([\\s\\S]*?)<\\/${escaped}>`, 'gi');
   const out: { attrs: string; body: string }[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(xml)) !== null) {
+  for (const match of xml.matchAll(pattern)) {
     out.push({ attrs: match[1] ?? '', body: match[2] ?? '' });
   }
   return out;
