@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
@@ -18,6 +19,8 @@ export interface LoadTestOptions {
   concurrency?: number;
   iterationsPerWorker?: number;
   thinkTimeMs?: number;
+  /** Optional custom CA certificate (PEM string or Buffer) for self-signed HTTPS targets. */
+  ca?: string | Buffer;
 }
 
 export interface LoadTestReport {
@@ -104,8 +107,15 @@ export async function runApiLoadTest(options: LoadTestOptions = {}): Promise<Loa
   const thinkTimeMs = options.thinkTimeMs ?? 150;
 
   const isHttps = baseUrl.startsWith('https://');
+  const caCert =
+    options.ca ??
+    (process.env.LEDGERWORKS_CA_CERT ? readFileSync(process.env.LEDGERWORKS_CA_CERT) : undefined);
   const agent = isHttps
-    ? new https.Agent({ keepAlive: true, maxSockets: concurrency * 2, rejectUnauthorized: false })
+    ? new https.Agent({
+        keepAlive: true,
+        maxSockets: concurrency * 2,
+        ...(caCert ? { ca: caCert } : {}),
+      })
     : new http.Agent({ keepAlive: true, maxSockets: concurrency * 2 });
 
   try {
