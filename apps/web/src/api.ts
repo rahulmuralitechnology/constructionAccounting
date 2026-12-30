@@ -10,6 +10,7 @@ import type {
   SessionInfo,
 } from '@ledgerworks/core';
 import { taxReportExportFilename, taxReportToCsv, taxReportToXlsx } from '@ledgerworks/domain';
+import { fetchWithGetRetry } from './networkResilience';
 import type {
   AccountTransfer,
   AccountTransferInput,
@@ -264,15 +265,20 @@ async function send(
   request: BridgeRequest,
   options?: { signal?: AbortSignal },
 ): Promise<{ status: number; body: unknown }> {
-  if (window.ledgerworks) return window.ledgerworks.request(request);
+  if (typeof window !== 'undefined' && window.ledgerworks) return window.ledgerworks.request(request);
 
-  const response = await fetch(`${API_BASE}${request.path}`, {
+  const response = await fetchWithGetRetry({
     method: request.method,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal: options?.signal,
-    headers: request.body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: request.body === undefined ? undefined : JSON.stringify(request.body),
+    path: request.path,
+    url: `${API_BASE}${request.path}`,
+    init: {
+      method: request.method,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: options?.signal,
+      headers: request.body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: request.body === undefined ? undefined : JSON.stringify(request.body),
+    },
   });
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   return { status: response.status, body };

@@ -12,6 +12,7 @@ import { AppThemeProvider } from '@ledgerworks/ui';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import 'dayjs/locale/en-in';
+import { shouldAttemptChunkReload } from './networkResilience';
 import {
   ApiError,
   getCompany,
@@ -1241,8 +1242,8 @@ const routes: RouteObject[] = [
             element: <VouchersPage />,
             loader: async ({ params }): Promise<VouchersData> => {
               const id = params.companyId!;
-              const [, company, vouchers] = await Promise.all([
-                requireSession(),
+              await requireSession();
+              const [company, vouchers] = await Promise.all([
                 getCompanySummary(id),
                 listVouchers(id, { limit: 200 }),
               ]);
@@ -1322,8 +1323,8 @@ const routes: RouteObject[] = [
               const voucherId = params.voucherId!;
               const handedOff = consumeSavedVoucherNavigation(id, voucherId);
               if (handedOff) {
-                const [session, history, syncStatus, template] = await Promise.all([
-                  requireSession(),
+                const session = await requireSession();
+                const [history, syncStatus, template] = await Promise.all([
                   getVoucherHistory(id, voucherId),
                   window.ledgerworks ? getSyncStatus().catch(() => null) : null,
                   getDocumentTemplate(id, 'voucher').catch(() => null),
@@ -1339,8 +1340,8 @@ const routes: RouteObject[] = [
                   template,
                 };
               }
+              const session = await requireSession();
               const [
-                session,
                 company,
                 voucher,
                 history,
@@ -1349,7 +1350,6 @@ const routes: RouteObject[] = [
                 syncStatus,
                 template,
               ] = await Promise.all([
-                requireSession(),
                 getCompanySummary(id),
                 getVoucher(id, voucherId),
                 getVoucherHistory(id, voucherId),
@@ -1419,8 +1419,8 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<TrialBalanceData> => {
               const id = params.companyId!;
               const search = new URL(request.url).searchParams;
-              const [, company, years, report] = await Promise.all([
-                requireSession(),
+              await requireSession();
+              const [company, years, report] = await Promise.all([
                 getCompanySummary(id),
                 listFinancialYears(id),
                 getTrialBalance(id, search.get('year'), search.get('period')),
@@ -1434,8 +1434,8 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<ProfitLossData> => {
               const id = params.companyId!;
               const search = new URL(request.url).searchParams;
-              const [, company, years, report] = await Promise.all([
-                requireSession(),
+              await requireSession();
+              const [company, years, report] = await Promise.all([
                 getCompanySummary(id),
                 listFinancialYears(id),
                 getProfitLoss(id, {
@@ -1790,7 +1790,8 @@ const routes: RouteObject[] = [
             element: <BillsPage />,
             loader: async ({ params }): Promise<BillsData> => {
               const id = params.companyId!;
-              const [, company] = await Promise.all([requireSession(), getCompanySummary(id)]);
+              await requireSession();
+              const company = await getCompanySummary(id);
               const generated = await generateDueRecurringBills(company);
               const [bills, reminders] = await Promise.all([
                 listBills(company.id, { limit: 200 }),
@@ -2848,7 +2849,8 @@ const routes: RouteObject[] = [
             element: <ProjectsPage />,
             loader: async ({ params }): Promise<ProjectsData> => {
               const id = params.companyId!;
-              const [, company] = await Promise.all([requireSession(), getCompanySummary(id)]);
+              await requireSession();
+              const company = await getCompanySummary(id);
               const canCreate = can(company.role, 'projects', 'create');
               const [projects, parties, people] = await Promise.all([
                 listProjects(company.id),
@@ -2993,6 +2995,13 @@ const router =
 
 setDeviceDeregisteredHandler(() => {
   void router.navigate('/register-device', { replace: true });
+});
+
+window.addEventListener('vite:preloadError', (event) => {
+  if (shouldAttemptChunkReload(window.sessionStorage)) {
+    event.preventDefault();
+    window.location.reload();
+  }
 });
 
 const root = document.getElementById('root');

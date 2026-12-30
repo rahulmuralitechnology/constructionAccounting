@@ -2,6 +2,7 @@ import { redirect } from 'react-router';
 import type { ServerConnection, SessionInfo } from '@ledgerworks/core';
 import type { SyncStatus } from '@ledgerworks/domain';
 import { ApiError, getSession, getSyncStatus, listMyCompanies } from './api';
+import { resolveAuthRedirectPath } from './networkResilience';
 
 export type SignInReason = 'expired' | 'signed-out-everywhere' | 'password-reset' | 'invited';
 
@@ -41,10 +42,7 @@ export async function requireAnySession(): Promise<SessionInfo> {
     return await getSession();
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      if (error.code === 'DEVICE_DEREGISTERED') {
-        throw redirect('/register-device');
-      }
-      throw redirect(error.code === 'SESSION_EXPIRED' ? '/?reason=expired' : '/');
+      throw redirect(resolveAuthRedirectPath(error.code));
     }
     throw error;
   }

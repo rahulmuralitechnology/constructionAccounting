@@ -26,6 +26,7 @@ LedgerWorks keeps all of your company's accounts, construction sites, suppliers,
 2. Enter your work email and password.
 3. For stronger protection, turn on **Two-Step Verification** under **Security settings** so a 6-digit code from your phone app is required when signing in.
 4. Repeated wrong passwords temporarily lock the account to stop unauthorized guessing.
+5. While you are actively typing or clicking on a page, LedgerWorks quietly keeps your session alive so long data-entry sessions are not interrupted. If a computer is left genuinely idle for 30 minutes, it still signs you out automatically for security. Brief network hiccups retry automatically, and an expired session takes you straight back to **Sign in** instead of a confusing error screen.
 
 ### Moving Around Easily
 

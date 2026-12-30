@@ -30,6 +30,11 @@ All UI in LedgerWorks follows the mandatory rules in [GEMINI.md](../GEMINI.md):
 - All monetary values are stored and calculated in **integer paise** and formatted as right-aligned INR strings using the shared formatter.
 - Accessibility conventions for Playwright: every `TextField` has a `label`, icon-only buttons have `aria-label`, and every page renders one `h1`.
 - Sidebar navigation is centralized in `apps/web/src/layout/AppLayout.tsx` (supports collapsible groups and Simple Sidebar mode).
+- Client network & session resilience (`apps/web/src/networkResilience.ts`, `api.ts`, `session.ts`, `main.tsx`, `layout/AppLayout.tsx`, `pages/ErrorPage.tsx`):
+  - Idempotent `GET` requests (excluding `/health`, which returns structured `503` bodies) automatically retry up to 2 times (`300ms`, `900ms` abort-aware backoff) on `502`/`503`/`504` or transient network `TypeError`s. Non-`GET` mutations are never auto-retried.
+  - `AppLayout.tsx` sends an activity-aware `GET /auth/session` keep-alive ping at most once every 5 minutes while the tab is visible, online, and the user interacted within the last 5 minutes. Genuinely idle users receive zero pings so the server's 30-minute idle timeout remains enforced.
+  - Route loaders in `main.tsx` await `requireSession()` sequentially before fetching company resources so expired sessions redirect deterministically.
+  - A cooldown-guarded `vite:preloadError` listener and `ErrorPage.tsx` stale-chunk check auto-reload once after deployments; `ErrorPage.tsx` redirects `401` responses via `resolveAuthRedirectPath`, preserves `403`/`404` messaging, and displays concise diagnostics with **Try again**, **Go back**, and **Go to home** actions for genuine network/5xx errors.
 
 ---
 

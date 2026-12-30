@@ -4,6 +4,18 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## v1.0.32 — 2026-12-30
+
+- Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.32`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.32.0`.
+- Zero database schema changes, zero migrations, and zero existing data touched.
+- **Frontend Session & Network Resilience Fix:**
+  - Added shared resilience utilities (`apps/web/src/networkResilience.ts`) with 16 unit tests (`apps/web/src/networkResilience.test.ts`).
+  - Added bounded automatic retry (`300ms`, `900ms` abort-aware backoff) for idempotent `GET` requests (excluding `/health`, which returns structured `503` bodies) on `502`/`503`/`504` and transient network errors; non-`GET` mutations are never auto-retried.
+  - Added activity-aware `GET /auth/session` keep-alive in `AppLayout.tsx` while the tab is visible, online, and actively used (preserving the server's 30-minute idle timeout when genuinely idle).
+  - Converted all parallel `Promise.all([requireSession(), ...])` route loaders in `apps/web/src/main.tsx` (`/bills`, `/projects`, `/vouchers`, `/vouchers/:voucherId`, `/trial-balance`, `/profit-and-loss`) to await `requireSession()` sequentially first.
+  - Added a cooldown-guarded `vite:preloadError` listener and upgraded `ErrorPage.tsx` to redirect `401` responses cleanly to Sign in / Device Registration, auto-reload once on stale post-deploy chunks, preserve existing `403`/`404` messaging, and show concise diagnostics with **Try again**, **Go back**, and **Go to home** actions.
+
 ## v1.0.31 — 2026-12-30
 
 - Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.31`).

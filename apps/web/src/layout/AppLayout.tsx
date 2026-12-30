@@ -93,7 +93,12 @@ import {
   type OfflineLimitStage,
   type SyncStatus,
 } from '@ledgerworks/domain';
-import { getNotifications } from '../api';
+import { ApiError, getNotifications, getSession } from '../api';
+import {
+  resolveAuthRedirectPath,
+  SESSION_KEEPALIVE_POLL_MS,
+  shouldSendSessionKeepAlive,
+} from '../networkResilience';
 import { GlobalSearchDialog } from '../components/GlobalSearchDialog';
 import { TaskChooserDialog } from '../components/TaskChooserDialog';
 import {
@@ -620,6 +625,67 @@ export function AppLayout() {
       window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, handleUpdated);
     };
   }, [currentCompanyId, refreshNotifications]);
+
+  // Keep the server session alive while the user is actively typing/clicking inside a form.
+  // Stops sending pings once the user is genuinely idle so the server's 30-min idle timeout holds.
+  useEffect(() => {
+    if (syncStatus?.offline) return;
+    let lastActivityAt = Date.now();
+    let lastPingAt = Date.now();
+    let inFlight = false;
+    let cancelled = false;
+
+    const recordActivity = () => {
+      lastActivityAt = Date.now();
+    };
+    const activityEvents = ['pointerdown', 'keydown', 'input', 'change', 'scroll'] as const;
+    for (const eventName of activityEvents) {
+      window.addEventListener(eventName, recordActivity, { passive: true });
+    }
+
+    const pingIfNeeded = async () => {
+      if (cancelled || inFlight) return;
+      if (
+        !shouldSendSessionKeepAlive({
+          now: Date.now(),
+          lastActivityAt,
+          lastPingAt,
+          visible: document.visibilityState === 'visible',
+          offline: Boolean(syncStatus?.offline),
+        })
+      ) {
+        return;
+      }
+      inFlight = true;
+      lastPingAt = Date.now();
+      try {
+        await getSession();
+      } catch (error) {
+        if (!cancelled && error instanceof ApiError && error.status === 401) {
+          navigate(resolveAuthRedirectPath(error.code), { replace: true });
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      void pingIfNeeded();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const intervalId = window.setInterval(() => {
+      void pingIfNeeded();
+    }, SESSION_KEEPALIVE_POLL_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      for (const eventName of activityEvents) {
+        window.removeEventListener(eventName, recordActivity);
+      }
+    };
+  }, [navigate, session.user.id, syncStatus?.offline]);
 
   function toggleGroup(id: NavGroupId, currentExpanded: boolean) {
     setExpandedGroups((prev) => {
