@@ -1,7 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
-import { asc } from 'drizzle-orm';
+import { and, asc, eq, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { companies } from '@ledgerworks/db';
+import {
+  accountTransfers,
+  companies,
+  customerReceipts,
+  supplierPayments,
+  vouchers,
+} from '@ledgerworks/db';
 import type { ApiErrorBody } from '@ledgerworks/core';
 import {
   buildCompanyCashPosition,
@@ -9,10 +15,62 @@ import {
   todayInIndia,
   type CompanyCashPosition,
   type ConsolidatedCashPosition,
+  type IsoDate,
 } from '@ledgerworks/domain';
 import type { Database } from '../services';
-import { requirePermission, withCompany } from '../companies/context';
+import { requirePermission, withCompany, type Transaction } from '../companies/context';
+import { isNotReversedVoucher } from '../vouchers/reversals';
 import { listBankAccountsInTx } from './accounts';
+
+async function countUnclearedChequesInTx(tx: Transaction, asAtDate: IsoDate): Promise<number> {
+  const notReconciled = sql`not exists (select 1 from bank_statement_lines bsl where bsl.matched_voucher_id = ${vouchers.id})`;
+  const [payRows, recRows, trfRows] = await Promise.all([
+    tx
+      .select({ voucherId: supplierPayments.voucherId })
+      .from(supplierPayments)
+      .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
+      .where(
+        and(
+          eq(supplierPayments.mode, 'cheque'),
+          eq(vouchers.status, 'posted'),
+          lte(vouchers.voucherDate, asAtDate),
+          isNotReversedVoucher(supplierPayments.voucherId),
+          notReconciled,
+        ),
+      ),
+    tx
+      .select({ voucherId: customerReceipts.voucherId })
+      .from(customerReceipts)
+      .innerJoin(vouchers, eq(vouchers.id, customerReceipts.voucherId))
+      .where(
+        and(
+          eq(customerReceipts.mode, 'cheque'),
+          eq(vouchers.status, 'posted'),
+          lte(vouchers.voucherDate, asAtDate),
+          isNotReversedVoucher(customerReceipts.voucherId),
+          notReconciled,
+        ),
+      ),
+    tx
+      .select({ voucherId: accountTransfers.voucherId })
+      .from(accountTransfers)
+      .innerJoin(vouchers, eq(vouchers.id, accountTransfers.voucherId))
+      .where(
+        and(
+          eq(accountTransfers.mode, 'cheque'),
+          eq(vouchers.status, 'posted'),
+          lte(vouchers.voucherDate, asAtDate),
+          isNotReversedVoucher(accountTransfers.voucherId),
+          notReconciled,
+        ),
+      ),
+  ]);
+  const ids = new Set<string>();
+  for (const row of payRows) ids.add(row.voucherId);
+  for (const row of recRows) ids.add(row.voucherId);
+  for (const row of trfRows) ids.add(row.voucherId);
+  return ids.size;
+}
 
 export interface CashPositionRouteOptions {
   db: Database;
@@ -85,17 +143,23 @@ export function registerCashPositionRoutes(
       const company = request.company!;
 
       return withCompany(db, company.id, async (tx) => {
-        const accounts = await listBankAccountsInTx(tx, { companyId: company.id, asAtDate });
-        return buildCompanyCashPosition({
-          company: {
-            id: company.id,
-            code: company.code,
-            legalName: company.legalName,
-            status: company.status,
-          },
-          accounts,
-          asAtDate,
-        }) satisfies CompanyCashPosition;
+        const [accounts, unclearedChequeCount] = await Promise.all([
+          listBankAccountsInTx(tx, { companyId: company.id, asAtDate }),
+          countUnclearedChequesInTx(tx, asAtDate),
+        ]);
+        return {
+          ...buildCompanyCashPosition({
+            company: {
+              id: company.id,
+              code: company.code,
+              legalName: company.legalName,
+              status: company.status,
+            },
+            accounts,
+            asAtDate,
+          }),
+          unclearedChequeCount,
+        } satisfies CompanyCashPosition;
       });
     },
   );

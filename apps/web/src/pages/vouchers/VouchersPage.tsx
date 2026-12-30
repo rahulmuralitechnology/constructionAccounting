@@ -1,4 +1,6 @@
-import { useLoaderData, useNavigate } from 'react-router';
+import { useMemo } from 'react';
+import { useLoaderData, useNavigate, useSearchParams } from 'react-router';
+import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
@@ -72,6 +74,24 @@ export function VouchersPage() {
   const { company, vouchers } = useLoaderData() as VouchersData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const draftsOnly = searchParams.get('status') === 'draft';
+  const draftCount = useMemo(
+    () => vouchers.filter((voucher) => voucher.status === 'draft').length,
+    [vouchers],
+  );
+  const visibleVouchers = useMemo(
+    () => (draftsOnly ? vouchers.filter((voucher) => voucher.status === 'draft') : vouchers),
+    [vouchers, draftsOnly],
+  );
+
+  function toggleDraftsOnly() {
+    const next = new URLSearchParams(searchParams);
+    if (draftsOnly) next.delete('status');
+    else next.set('status', 'draft');
+    setSearchParams(next, { replace: true });
+  }
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -93,14 +113,30 @@ export function VouchersPage() {
             )
           }
         />
+        {(draftCount > 0 || draftsOnly) && (
+          <Alert
+            severity="warning"
+            role="status"
+            variant="outlined"
+            action={
+              <Button size="small" color="inherit" onClick={toggleDraftsOnly}>
+                {draftsOnly ? 'Show all vouchers' : `Show drafts only (${draftCount})`}
+              </Button>
+            }
+          >
+            {draftsOnly
+              ? `Showing ${visibleVouchers.length} unposted draft voucher${visibleVouchers.length === 1 ? '' : 's'}. Drafts are excluded from General Ledger and Cash Position until posted.`
+              : `${draftCount} unposted draft voucher${draftCount === 1 ? '' : 's'} not yet included in General Ledger or Cash Position.`}
+          </Alert>
+        )}
         <Paper variant="outlined">
           <DataGrid
             aria-label="Vouchers"
-            rows={vouchers}
+            rows={visibleVouchers}
             columns={columns}
             autoHeight
             disableRowSelectionOnClick
-            hideFooter={vouchers.length <= 25}
+            hideFooter={visibleVouchers.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/vouchers/${row.id}`)}
             slots={{
               noRowsOverlay: () => (

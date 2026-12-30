@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useNavigate,
+  useRevalidator,
+  useSearchParams,
+} from 'react-router';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
@@ -92,8 +98,17 @@ export function BankAccountsPage() {
     useLoaderData() as BankAccountsData;
   const navigate = useNavigate();
   const revalidator = useRevalidator();
-  const [typeFilter, setTypeFilter] = useState<'all' | BankAccountType>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [searchParams] = useSearchParams();
+  const initialType = searchParams.get('type');
+  const initialStatus = searchParams.get('status');
+  const [typeFilter, setTypeFilter] = useState<'all' | BankAccountType>(() =>
+    initialType === 'bank' || initialType === 'cash' || initialType === 'petty_cash'
+      ? initialType
+      : 'all',
+  );
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>(() =>
+    initialStatus === 'active' || initialStatus === 'inactive' ? initialStatus : 'all',
+  );
   const [creating, setCreating] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [deletingTransfer, setDeletingTransfer] = useState<AccountTransfer | null>(null);

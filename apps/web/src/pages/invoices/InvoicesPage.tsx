@@ -1,5 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import {
+  Link as RouterLink,
+  useLoaderData,
+  useNavigate,
+  useRevalidator,
+  useSearchParams,
+} from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -135,7 +141,25 @@ export function InvoicesPage() {
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const [searchParams, setSearchParams] = useSearchParams();
   const apiRef = useGridApiRef();
+
+  const draftsOnly = searchParams.get('status') === 'draft';
+  const draftCount = useMemo(
+    () => invoices.filter((invoice) => invoice.status === 'draft').length,
+    [invoices],
+  );
+  const visibleInvoices = useMemo(
+    () => (draftsOnly ? invoices.filter((invoice) => invoice.status === 'draft') : invoices),
+    [invoices, draftsOnly],
+  );
+
+  function toggleDraftsOnly() {
+    const next = new URLSearchParams(searchParams);
+    if (draftsOnly) next.delete('status');
+    else next.set('status', 'draft');
+    setSearchParams(next, { replace: true });
+  }
 
   const today = todayInIndia();
   const canCreate = can(company.role, 'accounting', 'create') && !isOfflineReadOnly;
@@ -340,6 +364,23 @@ export function InvoicesPage() {
           </Alert>
         )}
 
+        {(draftCount > 0 || draftsOnly) && (
+          <Alert
+            severity="warning"
+            role="status"
+            variant="outlined"
+            action={
+              <Button size="small" color="inherit" onClick={toggleDraftsOnly}>
+                {draftsOnly ? 'Show all invoices' : `Show drafts only (${draftCount})`}
+              </Button>
+            }
+          >
+            {draftsOnly
+              ? `Showing ${visibleInvoices.length} unposted draft invoice${visibleInvoices.length === 1 ? '' : 's'}. Drafts are excluded from receivables and reports until posted.`
+              : `${draftCount} unposted draft invoice${draftCount === 1 ? '' : 's'} not yet included in receivables or reports.`}
+          </Alert>
+        )}
+
         {retentionDue.length > 0 && (
           <Alert severity="info" aria-label="Retention due for release">
             Retention is due for release on{' '}
@@ -389,7 +430,7 @@ export function InvoicesPage() {
           <DataGrid
             apiRef={apiRef}
             aria-label="Invoices"
-            rows={invoices}
+            rows={visibleInvoices}
             columns={columns}
             autoHeight
             disableVirtualization
@@ -397,7 +438,7 @@ export function InvoicesPage() {
             isRowSelectable={({ row }) => row.status === 'posted' && invoiceOutstanding(row) > 0}
             disableRowSelectionOnClick
             onRowSelectionModelChange={handleSelectionChange}
-            hideFooter={invoices.length <= 25}
+            hideFooter={visibleInvoices.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/invoices/${row.id}`)}
             slots={{
               noRowsOverlay: () => (

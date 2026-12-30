@@ -1670,7 +1670,7 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
             and bl.project_id not in (${assignedSql})
         )`;
       }
-      return (
+      const summaries = (
         await tx
           .select(summaryColumns)
           .from(bills)
@@ -1679,6 +1679,73 @@ export function registerBillRoutes(app: FastifyInstance, options: BillRouteOptio
           .orderBy(desc(bills.invoiceDate), desc(bills.createdAt))
           .limit(limit)
       ).map(toSummary);
+
+      if (summaries.length === 0) return summaries;
+      const billIds = summaries.map((summary) => summary.id);
+      const [labourRows, equipRows, matRows] = await Promise.all([
+        tx
+          .select({
+            billId: labourAttendance.billedBillId,
+            projectId: labourAttendance.projectId,
+          })
+          .from(labourAttendance)
+          .where(inArray(labourAttendance.billedBillId, billIds)),
+        tx
+          .select({
+            billId: equipmentHires.billId,
+            projectId: equipmentHires.projectId,
+          })
+          .from(equipmentHires)
+          .where(inArray(equipmentHires.billId, billIds)),
+        tx
+          .select({
+            billId: materialMovements.billId,
+            projectId: materialMovements.projectId,
+          })
+          .from(materialMovements)
+          .where(inArray(materialMovements.billId, billIds)),
+      ]);
+
+      const sourceByBillId = new Map<
+        string,
+        { sourceKind: 'labour' | 'material' | 'equipment'; sourceProjectId: string }
+      >();
+      // Priority: labour -> equipment -> material
+      for (const row of matRows) {
+        if (row.billId && !sourceByBillId.has(row.billId)) {
+          sourceByBillId.set(row.billId, {
+            sourceKind: 'material',
+            sourceProjectId: row.projectId,
+          });
+        }
+      }
+      for (const row of equipRows) {
+        if (row.billId) {
+          sourceByBillId.set(row.billId, {
+            sourceKind: 'equipment',
+            sourceProjectId: row.projectId,
+          });
+        }
+      }
+      for (const row of labourRows) {
+        if (row.billId) {
+          sourceByBillId.set(row.billId, {
+            sourceKind: 'labour',
+            sourceProjectId: row.projectId,
+          });
+        }
+      }
+
+      return summaries.map((summary) => {
+        const source = sourceByBillId.get(summary.id);
+        return source
+          ? {
+              ...summary,
+              sourceKind: source.sourceKind,
+              sourceProjectId: source.sourceProjectId,
+            }
+          : summary;
+      });
     });
   });
 

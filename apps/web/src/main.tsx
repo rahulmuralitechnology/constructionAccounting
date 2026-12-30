@@ -1618,6 +1618,7 @@ const routes: RouteObject[] = [
                 cashPosition,
                 bills,
                 invoices,
+                vouchers,
                 projects,
                 recurringReminders,
                 bankAccountsRes,
@@ -1633,6 +1634,9 @@ const routes: RouteObject[] = [
                   : Promise.resolve([]),
                 canViewAcct && !isPm
                   ? listInvoices(companyId, { limit: 200 }).catch(() => [])
+                  : Promise.resolve([]),
+                canViewAcct && !isPm
+                  ? listVouchers(companyId, { limit: 200 }).catch(() => [])
                   : Promise.resolve([]),
                 canViewProj ? listProjects(companyId).catch(() => []) : Promise.resolve([]),
                 canViewAcct && !isPm
@@ -1653,6 +1657,7 @@ const routes: RouteObject[] = [
                 cashPosition,
                 bills,
                 invoices,
+                vouchers,
                 projects,
                 recurringReminders,
                 bankAccounts: bankAccountsRes.accounts,

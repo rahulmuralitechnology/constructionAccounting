@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Checkbox from '@mui/material/Checkbox';
+import Chip from '@mui/material/Chip';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
@@ -154,8 +155,60 @@ export function LedgerPage() {
               {new Date(ledger.createdAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}
             </Detail>
           </Stack>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider', flexWrap: 'wrap' }}
+          >
+            <Chip
+              component={RouterLink}
+              to={`/c/${company.id}/general-ledger?ledger=${ledger.id}`}
+              clickable
+              size="small"
+              variant="outlined"
+              label="Open in General Ledger"
+            />
+            {ledger.linkedBankAccount && (
+              <Chip
+                component={RouterLink}
+                to={`/c/${company.id}/banking/${ledger.linkedBankAccount.id}`}
+                clickable
+                size="small"
+                color="primary"
+                variant="outlined"
+                label={`Cash & Bank Account: ${ledger.linkedBankAccount.name}${
+                  ledger.linkedBankAccount.active ? '' : ' (Inactive)'
+                }`}
+              />
+            )}
+            {(ledger.linkedPettyCashFunds ?? []).map((fund) => (
+              <Chip
+                key={fund.id}
+                component={RouterLink}
+                to={`/c/${company.id}/petty-cash/${fund.id}`}
+                clickable
+                size="small"
+                color="primary"
+                variant="outlined"
+                label={`Petty Cash Fund: ${fund.name}${fund.active ? '' : ' (Inactive)'}`}
+              />
+            ))}
+          </Stack>
         </Paper>
-        <LedgerEntries companyId={company.id} statement={statement} />
+        <LedgerEntries
+          companyId={company.id}
+          statement={statement}
+          onShowFromDate={(earliestDate) => {
+            const params = new URLSearchParams({ ledger: ledger.id, from: earliestDate });
+            if (statement.to) params.set('to', statement.to);
+            if (statement.filter) {
+              params.set('dimension', statement.filter.dimension);
+              params.set('value', statement.filter.valueId);
+            }
+            navigate(`/c/${company.id}/general-ledger?${params.toString()}`);
+          }}
+        />
         <RecordHistory entries={history} />
       </Stack>
 

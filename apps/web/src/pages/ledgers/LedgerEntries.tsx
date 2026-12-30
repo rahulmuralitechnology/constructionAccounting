@@ -143,6 +143,7 @@ export function LedgerEntries({
         <Box sx={{ px: 3, pb: 2 }}>
           <Alert
             severity="info"
+            role="status"
             action={
               priorCount > 0 && statement.earliestPostedDate && onShowFromDate ? (
                 <Button

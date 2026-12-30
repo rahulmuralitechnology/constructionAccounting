@@ -53,6 +53,7 @@ import {
   type RecurringBillReminder,
   type TaxCode,
   type TdsSectionConfig,
+  type VoucherSummary,
 } from '@ledgerworks/domain';
 import { DailyWorkflowGuide } from '../../components/DailyWorkflowGuide';
 import { GettingStartedDialog } from '../../components/GettingStartedDialog';
@@ -64,6 +65,7 @@ export interface CompanyOverviewData {
   cashPosition: CompanyCashPosition | null;
   bills: BillSummary[];
   invoices: InvoiceSummary[];
+  vouchers?: VoucherSummary[];
   projects: Project[];
   recurringReminders: RecurringBillReminder[];
   bankAccounts: BankAccount[];
@@ -144,6 +146,7 @@ export function CompanyOverviewPage() {
     cashPosition,
     bills,
     invoices,
+    vouchers = [],
     projects,
     recurringReminders,
     bankAccounts,
@@ -173,6 +176,20 @@ export function CompanyOverviewPage() {
     () => projects.filter((project) => project.status === 'active'),
     [projects],
   );
+
+  const draftBillsCount = useMemo(
+    () => bills.filter((bill) => bill.status === 'draft').length,
+    [bills],
+  );
+  const draftInvoicesCount = useMemo(
+    () => invoices.filter((invoice) => invoice.status === 'draft').length,
+    [invoices],
+  );
+  const draftVouchersCount = useMemo(
+    () => vouchers.filter((voucher) => voucher.status === 'draft').length,
+    [vouchers],
+  );
+  const totalDraftsCount = draftBillsCount + draftInvoicesCount + draftVouchersCount;
 
   const receivableStats = useMemo(() => {
     let totalPaise = 0;
@@ -327,6 +344,65 @@ export function CompanyOverviewPage() {
           ) : undefined
         }
       />
+
+      {canViewAccounting && !isPm && totalDraftsCount > 0 && (
+        <Alert
+          severity="warning"
+          role="status"
+          variant="outlined"
+          aria-label="Unposted drafts notice"
+          sx={{ '& .MuiAlert-message': { width: '100%' } }}
+        >
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.25}
+            sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
+          >
+            <Typography variant="body2">
+              <strong>
+                {totalDraftsCount} unposted draft{totalDraftsCount === 1 ? '' : 's'}
+              </strong>{' '}
+              — drafts are excluded from reports, Cash Position, and Receivable &amp; Payable until
+              posted.
+            </Typography>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              {draftBillsCount > 0 && (
+                <Button
+                  component={RouterLink}
+                  to={`${base}/bills?status=draft`}
+                  size="small"
+                  color="inherit"
+                  variant="outlined"
+                >
+                  Bills ({draftBillsCount})
+                </Button>
+              )}
+              {draftInvoicesCount > 0 && (
+                <Button
+                  component={RouterLink}
+                  to={`${base}/invoices?status=draft`}
+                  size="small"
+                  color="inherit"
+                  variant="outlined"
+                >
+                  Invoices ({draftInvoicesCount})
+                </Button>
+              )}
+              {draftVouchersCount > 0 && (
+                <Button
+                  component={RouterLink}
+                  to={`${base}/vouchers?status=draft`}
+                  size="small"
+                  color="inherit"
+                  variant="outlined"
+                >
+                  Vouchers ({draftVouchersCount})
+                </Button>
+              )}
+            </Stack>
+          </Stack>
+        </Alert>
+      )}
 
       {/* Setup progress strip: visible until completed (or dismissed) */}
       {canViewAccounting && !isPm && !dismissed && (

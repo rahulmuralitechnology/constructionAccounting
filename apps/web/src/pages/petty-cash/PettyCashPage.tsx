@@ -330,12 +330,21 @@ function NewPettyCashFundDialog({
   onCreated: (fundId: string) => void;
 }) {
   const availableLedgers = useMemo(() => filterCashAndBankLedgers(assetLedgers), [assetLedgers]);
+  const usedLedgerIds = useMemo(
+    () => new Set(existingFunds.map((f) => f.ledgerId)),
+    [existingFunds],
+  );
+  const defaultUnusedPettyLedger = useMemo(
+    () => availableLedgers.find((l) => isPettyCashLedger(l) && !usedLedgerIds.has(l.id)) ?? null,
+    [availableLedgers, usedLedgerIds],
+  );
 
   const [name, setName] = useState('');
   const [custodian, setCustodian] = useState<Party | null>(null);
-  const [ledger, setLedger] = useState<Ledger | null>(
-    () => availableLedgers.find((l) => isPettyCashLedger(l)) ?? null,
+  const [ledgerMode, setLedgerMode] = useState<'create' | 'link'>(() =>
+    defaultUnusedPettyLedger ? 'link' : 'create',
   );
+  const [ledger, setLedger] = useState<Ledger | null>(defaultUnusedPettyLedger);
   const [floatText, setFloatText] = useState('');
   const [allowOverspend, setAllowOverspend] = useState(false);
   const [department, setDepartment] = useState<DimensionValue | null>(null);
@@ -346,10 +355,12 @@ function NewPettyCashFundDialog({
 
   async function handleSave() {
     const parsedFloat = floatText.trim() ? rupeesToPaise(floatText) : 0;
+    const isAutoCreate = ledgerMode === 'create';
     const input: PettyCashFundInput = {
       name: name.trim(),
       custodianId: custodian?.id ?? '',
-      ledgerId: ledger?.id ?? '',
+      ledgerId: isAutoCreate ? '' : (ledger?.id ?? ''),
+      createLedger: isAutoCreate,
       authorizedFloatPaise: parsedFloat,
       allowOverspend,
       departmentId: department?.id ?? null,
@@ -359,7 +370,7 @@ function NewPettyCashFundDialog({
 
     const fieldErrors = validatePettyCashFund(input, {
       custodian: custodian ?? undefined,
-      ledger: ledger ?? undefined,
+      ledger: isAutoCreate ? undefined : (ledger ?? undefined),
       existingNames: existingFunds.map((f) => f.name),
     });
     if (Object.keys(fieldErrors).length > 0) {
@@ -425,27 +436,68 @@ function NewPettyCashFundDialog({
             )}
           />
 
+          <Stack spacing={1.5}>
+            <TextField
+              select
+              label="Ledger mode"
+              value={ledgerMode}
+              onChange={(event) => {
+                const nextMode = event.target.value as 'create' | 'link';
+                setLedgerMode(nextMode);
+                if (nextMode === 'link' && !ledger) {
+                  setLedger(
+                    defaultUnusedPettyLedger ??
+                      availableLedgers.find((l) => isPettyCashLedger(l)) ??
+                      null,
+                  );
+                }
+                setErrors((current) => {
+                  const copy = { ...current };
+                  delete copy.ledgerId;
+                  return copy;
+                });
+              }}
+              fullWidth
+            >
+              <MenuItem value="create">Create dedicated petty cash ledger automatically</MenuItem>
+              <MenuItem value="link" disabled={availableLedgers.length === 0}>
+                Link existing cash or petty cash ledger
+                {availableLedgers.length === 0 ? ' (none available)' : ''}
+              </MenuItem>
+            </TextField>
+
+            {ledgerMode === 'create' && (
+              <Typography variant="caption" color="text.secondary">
+                A dedicated petty cash ledger and Cash &amp; Bank account will be created
+                automatically so this fund appears in Cash Position and Transfer Funds.
+              </Typography>
+            )}
+          </Stack>
+
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <Autocomplete
-              options={availableLedgers}
-              noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
-              value={ledger}
-              onChange={(_event, next) => setLedger(next)}
-              getOptionLabel={(option) => option.name}
-              isOptionEqualToValue={(a, b) => a.id === b.id}
-              sx={{ flex: 1 }}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Petty cash ledger"
-                  required
-                  error={Boolean(errors.ledgerId)}
-                  helperText={
-                    errors.ledgerId ?? 'Multiple holders can share one Petty Cash control ledger.'
-                  }
-                />
-              )}
-            />
+            {ledgerMode === 'link' && (
+              <Autocomplete
+                options={availableLedgers}
+                noOptionsText={NO_CASH_BANK_LEDGER_TEXT}
+                value={ledger}
+                onChange={(_event, next) => setLedger(next)}
+                getOptionLabel={(option) => option.name}
+                isOptionEqualToValue={(a, b) => a.id === b.id}
+                sx={{ flex: 1 }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Petty cash ledger"
+                    required
+                    error={Boolean(errors.ledgerId)}
+                    helperText={
+                      errors.ledgerId ??
+                      'Multiple holders can share one Petty Cash control ledger.'
+                    }
+                  />
+                )}
+              />
+            )}
             <TextField
               label="Authorized float (₹)"
               required
@@ -453,7 +505,7 @@ function NewPettyCashFundDialog({
               onChange={(event) => setFloatText(event.target.value)}
               error={Boolean(errors.authorizedFloatPaise)}
               helperText={errors.authorizedFloatPaise}
-              sx={{ width: { sm: 210 } }}
+              sx={{ width: ledgerMode === 'link' ? { sm: 210 } : undefined, flex: ledgerMode === 'create' ? 1 : undefined }}
             />
           </Stack>
 

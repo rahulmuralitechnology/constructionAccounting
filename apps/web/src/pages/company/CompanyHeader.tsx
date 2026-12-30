@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
 import Stack from '@mui/material/Stack';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
@@ -103,33 +104,75 @@ export function CompanyHeader({
           </Stack>
         )}
       </Stack>
-      {matchedWorkspace && matchedWorkspace.visibleTabs.length > 1 && (
-        <Tabs
-          value={matchedWorkspace.activeTab}
-          aria-label={`${matchedWorkspace.workspace.label} tabs`}
-          variant="scrollable"
-          scrollButtons="auto"
-          sx={{ mt: 2, maxWidth: '100%', borderBottom: 1, borderColor: 'divider' }}
-        >
-          {matchedWorkspace.visibleTabs.map((tab) => (
-            <Tab
-              key={tab.path}
-              label={
-                tab.tooltip ? (
-                  <Tooltip describeChild title={tab.tooltip} arrow>
-                    <span>{tab.label}</span>
-                  </Tooltip>
-                ) : (
-                  tab.label
-                )
-              }
-              value={tab.path}
-              component={RouterLink}
-              to={`/c/${company.id}/${tab.path}`}
-            />
-          ))}
-        </Tabs>
-      )}
+      {matchedWorkspace && matchedWorkspace.visibleTabs.length > 1 && (() => {
+        const groupLabels = [
+          ...new Set(
+            matchedWorkspace.visibleTabs
+              .map((tab) => tab.groupLabel)
+              .filter((label): label is string => Boolean(label)),
+          ),
+        ];
+        const activeTabDef = matchedWorkspace.visibleTabs.find(
+          (tab) => tab.path === matchedWorkspace.activeTab,
+        );
+        const activeGroup = activeTabDef?.groupLabel;
+        const otherGroup = groupLabels.find((label) => label !== activeGroup);
+        const firstOtherTab = otherGroup
+          ? matchedWorkspace.visibleTabs.find((tab) => tab.groupLabel === otherGroup)
+          : undefined;
+
+        return (
+          <Box sx={{ mt: 2 }}>
+            {groupLabels.length > 1 && activeGroup && (
+              <Stack
+                direction="row"
+                spacing={1}
+                useFlexGap
+                sx={{ alignItems: 'center', mb: 0.75, flexWrap: 'wrap' }}
+              >
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+                  Section: {activeGroup}
+                </Typography>
+                {firstOtherTab && otherGroup && (
+                  <Chip
+                    component={RouterLink}
+                    to={`/c/${company.id}/${firstOtherTab.path}`}
+                    clickable
+                    size="small"
+                    variant="outlined"
+                    label={`Jump to ${otherGroup}: ${firstOtherTab.label}`}
+                  />
+                )}
+              </Stack>
+            )}
+            <Tabs
+              value={matchedWorkspace.activeTab}
+              aria-label={`${matchedWorkspace.workspace.label} tabs`}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ maxWidth: '100%', borderBottom: 1, borderColor: 'divider' }}
+            >
+              {matchedWorkspace.visibleTabs.map((tab) => (
+                <Tab
+                  key={tab.path}
+                  label={
+                    tab.tooltip ? (
+                      <Tooltip describeChild title={tab.tooltip} arrow>
+                        <span>{tab.label}</span>
+                      </Tooltip>
+                    ) : (
+                      tab.label
+                    )
+                  }
+                  value={tab.path}
+                  component={RouterLink}
+                  to={`/c/${company.id}/${tab.path}`}
+                />
+              ))}
+            </Tabs>
+          </Box>
+        );
+      })()}
     </Box>
   );
 }

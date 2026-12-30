@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
-import { and, asc, between, eq, inArray, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   bankAccounts,
@@ -600,11 +600,34 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
     const ledger = await withCompany(db, request.company!.id, async (tx) => {
       const [row] = await tx.select().from(ledgers).where(eq(ledgers.id, params.data.ledgerId));
       if (!row) return null;
-      const [balances, openings] = await Promise.all([
+      const [balances, openings, linkedBankRows, linkedFundRows] = await Promise.all([
         ledgerBalances(tx, [row.id]),
         ledgerOpeningBalances(tx, [row.id]),
+        tx
+          .select({
+            id: bankAccounts.id,
+            name: bankAccounts.name,
+            accountType: bankAccounts.accountType,
+            active: bankAccounts.active,
+          })
+          .from(bankAccounts)
+          .where(eq(bankAccounts.ledgerId, row.id))
+          .limit(1),
+        tx
+          .select({
+            id: pettyCashFunds.id,
+            name: pettyCashFunds.name,
+            active: pettyCashFunds.active,
+          })
+          .from(pettyCashFunds)
+          .where(eq(pettyCashFunds.ledgerId, row.id))
+          .orderBy(desc(pettyCashFunds.active), asc(pettyCashFunds.name)),
       ]);
-      return toLedger(row, balances.get(row.id), openings.get(row.id) ?? 0);
+      return {
+        ...toLedger(row, balances.get(row.id), openings.get(row.id) ?? 0),
+        linkedBankAccount: linkedBankRows[0] ?? null,
+        linkedPettyCashFunds: linkedFundRows,
+      };
     });
     return ledger ?? reply.code(404).send(NOT_FOUND);
   });

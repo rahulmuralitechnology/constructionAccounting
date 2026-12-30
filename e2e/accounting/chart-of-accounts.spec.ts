@@ -176,8 +176,8 @@ test.describe('F1.01 Chart of accounts', () => {
     await appPage.getByRole('button', { name: 'Delete ledger' }).click();
     const blocked = appPage.getByRole('dialog', { name: `Delete ${used.name}?` });
     await blocked.getByRole('button', { name: 'Delete ledger' }).click();
-    await expect(blocked.getByRole('alert')).toHaveText(
-      'This ledger has transactions, so it cannot be deleted.',
+    await expect(blocked.getByRole('alert')).toContainText(
+      /posted voucher\(s\).*cannot be deleted/i,
     );
     await blocked.getByRole('button', { name: 'Cancel' }).click();
     await openRoute(`/c/${company.id}/chart`);

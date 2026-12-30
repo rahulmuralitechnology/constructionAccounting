@@ -321,7 +321,10 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
                     color="error"
                     startIcon={<DeleteOutlineIcon />}
                     disabled={deleting}
-                    onClick={() => setConfirmDeleteOpen(true)}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setConfirmDeleteOpen(true);
+                    }}
                   >
                     Delete account
                   </Button>
@@ -352,6 +355,18 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
                 >
                   {account.ledgerName}
                 </Link>
+                {account.accountType === 'petty_cash' && (
+                  <Box sx={{ mt: 0.5 }}>
+                    <Link
+                      component={RouterLink}
+                      to={`/c/${company.id}/petty-cash`}
+                      variant="caption"
+                      underline="hover"
+                    >
+                      Manage Petty Cash funds
+                    </Link>
+                  </Box>
+                )}
               </Box>
             </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -458,6 +473,25 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
               Opening balance: {formatPaise(history.openingBalancePaise)}
             </Typography>
           </Stack>
+          {history.transactions.length === 0 && history.openingBalancePaise !== 0 && (
+            <Box sx={{ px: 3, pb: 2 }}>
+              <Alert
+                severity="info"
+                role="status"
+                action={
+                  history.from || history.to ? (
+                    <Button size="small" color="inherit" onClick={clearFilter}>
+                      Show all dates
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {history.from || history.to
+                  ? `No posted transactions fall inside this date range. The ${formatPaise(history.openingBalancePaise)} opening balance comes from earlier posted transactions or the recorded financial-year opening balance.`
+                  : `The ${formatPaise(history.openingBalancePaise)} balance comes from the recorded financial-year opening balance (no posted transactions yet).`}
+              </Alert>
+            </Box>
+          )}
           <DataGrid
             aria-label="Account transactions"
             rows={history.transactions}
@@ -507,7 +541,12 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
 
       <Dialog
         open={confirmDeleteOpen}
-        onClose={() => !deleting && setConfirmDeleteOpen(false)}
+        onClose={() => {
+          if (!deleting) {
+            setDeleteError(null);
+            setConfirmDeleteOpen(false);
+          }
+        }}
         aria-labelledby="delete-bank-account-title"
         fullWidth
         maxWidth="xs"
@@ -533,7 +572,13 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>
+          <Button
+            disabled={deleting}
+            onClick={() => {
+              setDeleteError(null);
+              setConfirmDeleteOpen(false);
+            }}
+          >
             Cancel
           </Button>
           <Button

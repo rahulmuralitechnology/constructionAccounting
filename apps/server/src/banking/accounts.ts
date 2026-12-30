@@ -1759,12 +1759,49 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
         if (deleteLedger) {
           try {
             ledgerDeleted = await tx.transaction(async (sp) => {
-              const [fundRef] = await sp
-                .select({ id: pettyCashFunds.id })
+              const linkedFunds = await sp
+                .select({ id: pettyCashFunds.id, name: pettyCashFunds.name })
                 .from(pettyCashFunds)
-                .where(eq(pettyCashFunds.ledgerId, current.ledgerId))
-                .limit(1);
-              if (fundRef) return false;
+                .where(eq(pettyCashFunds.ledgerId, current.ledgerId));
+              if (linkedFunds.length > 0) {
+                const fundIds = linkedFunds.map((f) => f.id);
+                const [entryRef, recRef, matRef] = await Promise.all([
+                  sp
+                    .select({ id: pettyCashEntries.id })
+                    .from(pettyCashEntries)
+                    .where(
+                      or(
+                        inArray(pettyCashEntries.fundId, fundIds),
+                        inArray(pettyCashEntries.counterpartyFundId, fundIds),
+                      ),
+                    )
+                    .limit(1),
+                  sp
+                    .select({ id: pettyCashReconciliations.id })
+                    .from(pettyCashReconciliations)
+                    .where(inArray(pettyCashReconciliations.fundId, fundIds))
+                    .limit(1),
+                  sp
+                    .select({ id: materialMovements.id })
+                    .from(materialMovements)
+                    .where(inArray(materialMovements.pettyCashFundId, fundIds))
+                    .limit(1),
+                ]);
+                if (entryRef.length > 0 || recRef.length > 0 || matRef.length > 0) {
+                  return false;
+                }
+                for (const fund of linkedFunds) {
+                  await sp.delete(pettyCashFunds).where(eq(pettyCashFunds.id, fund.id));
+                  await recordAudit(sp, {
+                    companyId,
+                    entityType: 'petty_cash',
+                    entityId: fund.id,
+                    action: 'delete',
+                    actor,
+                    summary: `Deleted unused petty cash fund ${fund.name} along with ${current.accountType} account ${current.name}`,
+                  });
+                }
+              }
 
               const [ledgerRow] = await sp
                 .select({ id: ledgers.id, name: ledgers.name })

@@ -83,7 +83,9 @@ Everything in daily accounting posts cleanly and keeps a full history:
 - **Office Expenses, Staff Advances & TA/DA Claims:**
   - Track everyday office expenses (paid immediately or recorded as payable liabilities).
   - Issue employee advances, collect travel/daily allowance (**TA/DA**) claims with receipt photos, and settle or reimburse balances cleanly.
-- **Site Petty Cash:** Manage site cash floats with spending limits, receipt attachments, cash denomination counts, and quick replenishment tracking. Active petty cash funds and petty cash ledgers with an opening balance or posted entries are tracked automatically in **Cash & Bank Accounts** so they appear in **Cash Position** and **Transfer Funds**. Unused petty cash funds (with no entries or cash counts) and unused bank/cash accounts (with the option to also remove their unused linked ledger) can be deleted cleanly from their detail pages.
+- **Purchase Bills & Auto-Posted Source Badges:** Bills created automatically by **Labour Attendance**, **Site Materials**, or **Equipment Hire** show a clickable **Auto: Labour / Materials / Equipment** chip linking straight back to the project's **Site Operations** tab, helping prevent accidental duplicate entry. Unposted **Draft** bills, invoices, and vouchers are surfaced directly on **Company Overview** with one-click `?status=draft` filters on each list.
+- **Standalone Voucher Guardrails:** Starting a new Payment, Receipt, or Transfer under **Money In / Out & Journals** displays a compact inline tip linking straight to **Payments Made**, **Money Received**, or **Cash Position → Transfer funds** so bills and invoices stay automatically settled.
+- **Site Petty Cash:** Manage site cash floats with spending limits, receipt attachments, cash denomination counts, and quick replenishment tracking. When creating a new petty cash fund, **Ledger mode** automatically picks an unused petty cash ledger or creates a dedicated one alongside its **Cash & Bank Accounts** entry in a single step — so every fund shows up immediately in **Cash Position** and **Transfer Funds**. Unused petty cash funds (with an option to also clean up their unused Cash & Bank account and ledger) and unused bank/cash accounts (with an option to also clean up their unused linked petty cash fund and ledger) can be deleted cleanly from their detail pages. On **Cash Position**, you can launch **Transfer funds** directly, jump straight to **View inactive accounts**, and see an unreconciled cheques hint linking to the **Cheque Register**. Detail pages for **Ledgers**, **Cash & Bank Accounts**, and **Petty Cash Funds** include one-click cross-links to related records, and **Settings & Setup** groups tabs into **Monthly controls** and **Accounts & setup**.
 
 ---
 
@@ -120,7 +122,7 @@ LedgerWorks connects what happens at your construction sites directly to your ac
 
 ### Company Reports
 
-- **Financial Statements:** Trial Balance, General Ledger (which also explains when an opening balance comes from earlier posted vouchers or a recorded financial-year opening balance, offers a one-click **Show from** button to widen the date range, and notes any unposted draft vouchers), Profit & Loss, Balance Sheet, and Cash Flow.
+- **Financial Statements:** Trial Balance, General Ledger (with quick **This month**, **This FY**, and **All dates** buttons, clear explanations when an opening balance comes from earlier posted vouchers or a recorded financial-year opening balance, a one-click **Show from** button on both the Ledger and General Ledger pages, and draft voucher notices), Profit & Loss, Balance Sheet, and Cash Flow.
 - **Follow-Up Reports:** Receivable & Payable Ageing, Receivable/Payable Summary (printable), Expense Reports, Tax/TDS Reports, and Project Budget-vs-Actual / Profitability Packs.
 
 ### Owner-Only Group View

@@ -4,6 +4,23 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## v1.0.31 — 2026-12-30
+
+- Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.31`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.31.0`.
+- Zero database schema changes, zero migrations, and zero existing data touched.
+- **Seamless Petty Cash, Cash Position & Unused Cleanup:**
+  - **New petty cash fund** now supports one-step dedicated ledger creation (`createLedger: true`) alongside automatic **Cash & Bank Accounts** registration (automatically linking an unused petty cash ledger if present, or creating a dedicated one under `Cash-in-Hand`).
+  - Added direct **Transfer funds** and **View inactive accounts** links on **Cash Position** (with `?status=` / `?type=` URL filtering on **Cash & Bank Accounts**), plus an unreconciled cheques hint (`unclearedChequeCount`) linking to the **Cheque Register**.
+  - Added `?deleteAccount=true` on `DELETE /c/:companyId/petty-cash/:fundId` and extended `DELETE /c/:companyId/bank-accounts/:accountId?deleteLedger=true` to safely clean up unused linked funds/accounts/ledgers inside a savepoint.
+- **End-to-End Flow Clarity (P1 + P2):**
+  - Added **Unposted drafts** warning banner on **Company Overview** with `?status=draft` filter toggles on **Purchase Bills**, **Client Invoices**, and **Vouchers**.
+  - Added clickable **Auto: Labour / Auto: Materials / Auto: Equipment** source badges on **Purchase Bills** (read-only enrichment from `labour_attendance`, `equipment_hires`, and `material_movements`) linking back to the project's **Site Operations** tab.
+  - Added inline workflow guardrail tips on **New voucher** linking to **Payments Made**, **Money Received**, or **Cash Position → Transfer funds**, and enabled 1-click **Pay** on all payable rows in **Receivable & Payable**.
+  - Added **This month**, **This FY**, and **All dates** quick presets on **General Ledger**, **Show from** opening-balance links on both **Ledger** and **General Ledger**, and **Show all dates** info banner on **Bank Account**.
+  - Added linked-record cross-navigation chips across **Ledger ↔ Cash & Bank Account ↔ Petty Cash Fund ↔ Cash Position**, and grouped **Settings & Setup** tabs into **Monthly controls** and **Accounts & setup**.
+  - Hardened all 7 advisory/informational banners with `role="status"` and updated the legacy delete-error assertion in `e2e/accounting/chart-of-accounts.spec.ts`.
+
 ## v1.0.30 — 2026-12-30
 
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.30`).

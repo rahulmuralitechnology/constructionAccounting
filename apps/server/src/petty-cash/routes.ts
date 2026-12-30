@@ -3,9 +3,11 @@ import { and, asc, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
+  bankAccounts,
   dimensionValues,
   expenseCategories,
   invoices,
+  ledgerGroups,
   ledgers,
   materialMovements,
   openingBalances,
@@ -87,7 +89,11 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { listAudit, recordAudit } from '../audit/audit';
-import { ensureBankAccountForLedgerInTx } from '../banking/accounts';
+import {
+  ensureBankAccountForLedgerInTx,
+  inspectLedgerVoucherUsageInTx,
+} from '../banking/accounts';
+import { findPrimaryGroup } from '../chart/chart';
 import { ensureDefaultExpenseCategories } from '../expenses/routes';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import {
@@ -127,6 +133,7 @@ const createFundBody = z.object({
   name: z.string().max(200).default(''),
   custodianId: z.string().max(100).default(''),
   ledgerId: z.string().max(100).default(''),
+  createLedger: z.boolean().optional(),
   authorizedFloatPaise: z.number().default(Number.NaN),
   allowOverspend: z.boolean().optional(),
   departmentId: z.string().max(100).nullable().optional(),
@@ -820,6 +827,7 @@ export function registerPettyCashRoutes(
           name: '',
           custodianId: '',
           ledgerId: '',
+          createLedger: false,
           authorizedFloatPaise: Number.NaN,
           allowOverspend: false,
           departmentId: null,
@@ -830,6 +838,7 @@ export function registerPettyCashRoutes(
       name: raw.name.trim(),
       custodianId: raw.custodianId.trim(),
       ledgerId: raw.ledgerId.trim(),
+      createLedger: raw.createLedger ?? false,
       authorizedFloatPaise: Number.isFinite(raw.authorizedFloatPaise)
         ? Math.trunc(raw.authorizedFloatPaise)
         : Number.NaN,
@@ -859,12 +868,14 @@ export function registerPettyCashRoutes(
               .where(eq(parties.id, input.custodianId))
           : [];
 
-        const [ledger] = uuid.safeParse(input.ledgerId).success
-          ? await tx
-              .select({ id: ledgers.id, nature: ledgers.nature })
-              .from(ledgers)
-              .where(eq(ledgers.id, input.ledgerId))
-          : [];
+        const shouldCreateLedger = Boolean(input.createLedger && !input.ledgerId);
+        const [ledger] =
+          !shouldCreateLedger && uuid.safeParse(input.ledgerId).success
+            ? await tx
+                .select({ id: ledgers.id, nature: ledgers.nature })
+                .from(ledgers)
+                .where(eq(ledgers.id, input.ledgerId))
+            : [];
 
         const existing = await tx.select({ name: pettyCashFunds.name }).from(pettyCashFunds);
 
@@ -878,13 +889,64 @@ export function registerPettyCashRoutes(
         await checkDimensionReferences(tx, input, errors);
         if (Object.keys(errors).length > 0) throw invalid(errors);
 
+        let resolvedLedgerId = input.ledgerId;
+        if (shouldCreateLedger) {
+          const [existingLedger] = await tx
+            .select({ id: ledgers.id, name: ledgers.name, nature: ledgers.nature })
+            .from(ledgers)
+            .where(sql`lower(${ledgers.name}) = ${input.name.toLowerCase()}`)
+            .limit(1);
+
+          if (existingLedger) {
+            if (existingLedger.nature !== 'asset') {
+              throw invalid({
+                name: 'A non-asset ledger with this name already exists. Choose a different fund name or link an existing ledger.',
+              });
+            }
+            resolvedLedgerId = existingLedger.id;
+          } else {
+            const [cashGroup] = await tx
+              .select()
+              .from(ledgerGroups)
+              .where(and(eq(ledgerGroups.nature, 'asset'), eq(ledgerGroups.name, 'Cash-in-Hand')))
+              .limit(1);
+            const targetGroup = cashGroup ?? (await findPrimaryGroup(tx, 'asset'));
+            if (!targetGroup) {
+              throw invalid({
+                ledgerId: 'No asset group exists in the chart of accounts.',
+              });
+            }
+            resolvedLedgerId = uuidv7();
+            await tx.insert(ledgers).values({
+              id: resolvedLedgerId,
+              companyId,
+              groupId: targetGroup.id,
+              name: input.name,
+              nature: 'asset',
+              requiredDimensions: [],
+            });
+            await recordAudit(tx, {
+              companyId,
+              entityType: 'ledger',
+              entityId: resolvedLedgerId,
+              action: 'create',
+              actor,
+              changes: [
+                { field: 'name', label: 'Ledger name', before: null, after: input.name },
+                { field: 'group', label: 'Group', before: null, after: targetGroup.name },
+                { field: 'nature', label: 'Nature', before: null, after: 'Asset' },
+              ],
+            });
+          }
+        }
+
         const id = uuidv7();
         await tx.insert(pettyCashFunds).values({
           id,
           companyId,
           name: input.name,
           custodianId: input.custodianId,
-          ledgerId: input.ledgerId,
+          ledgerId: resolvedLedgerId,
           authorizedFloatPaise: input.authorizedFloatPaise,
           allowOverspend: input.allowOverspend ?? false,
           departmentId: input.departmentId ?? null,
@@ -897,7 +959,7 @@ export function registerPettyCashRoutes(
         const loaded = (await loadPettyCashFund(tx, id))!;
         await ensureBankAccountForLedgerInTx(tx, {
           companyId,
-          ledgerId: input.ledgerId,
+          ledgerId: resolvedLedgerId,
           accountType: 'petty_cash',
           preferredName: loaded.ledgerName,
           active: input.active ?? true,
@@ -1077,6 +1139,8 @@ export function registerPettyCashRoutes(
   app.delete('/c/:companyId/petty-cash/:fundId', allowedManage(), async (request, reply) => {
     const params = fundParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const deleteAccount =
+      (request.query as { deleteAccount?: string } | undefined)?.deleteAccount === 'true';
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
@@ -1154,7 +1218,96 @@ export function registerPettyCashRoutes(
           actor,
           summary: `Deleted petty cash fund ${current.name}`,
         });
-        return { deleted: true as const, id: current.id };
+
+        let accountDeleted = false;
+        let ledgerDeleted = false;
+        if (deleteAccount) {
+          try {
+            const cleanup = await tx.transaction(async (sp) => {
+              const [otherFund] = await sp
+                .select({ id: pettyCashFunds.id })
+                .from(pettyCashFunds)
+                .where(eq(pettyCashFunds.ledgerId, current.ledgerId))
+                .limit(1);
+              if (otherFund) return { accountDeleted: false, ledgerDeleted: false };
+
+              const usage = await inspectLedgerVoucherUsageInTx(sp, current.ledgerId);
+              if (usage.postedCount > 0 || usage.draftCount > 0) {
+                return { accountDeleted: false, ledgerDeleted: false };
+              }
+
+              const [openingAgg] = await sp
+                .select({
+                  net: sql<string>`coalesce(sum(${openingBalances.debitPaise} - ${openingBalances.creditPaise}), 0)`,
+                })
+                .from(openingBalances)
+                .where(eq(openingBalances.ledgerId, current.ledgerId));
+              if (Number(openingAgg?.net ?? 0) !== 0) {
+                return { accountDeleted: false, ledgerDeleted: false };
+              }
+
+              let removedAccount = false;
+              const [linkedAccount] = await sp
+                .select({ id: bankAccounts.id, name: bankAccounts.name })
+                .from(bankAccounts)
+                .where(eq(bankAccounts.ledgerId, current.ledgerId))
+                .limit(1);
+              if (linkedAccount) {
+                await sp.delete(bankAccounts).where(eq(bankAccounts.id, linkedAccount.id));
+                await recordAudit(sp, {
+                  companyId,
+                  entityType: 'bank_account',
+                  entityId: linkedAccount.id,
+                  action: 'delete',
+                  actor,
+                  summary: `Deleted unused petty_cash account ${linkedAccount.name} along with petty cash fund ${current.name}`,
+                });
+                removedAccount = true;
+              }
+
+              let removedLedger = false;
+              const [ledgerRow] = await sp
+                .select({ id: ledgers.id, name: ledgers.name })
+                .from(ledgers)
+                .where(eq(ledgers.id, current.ledgerId))
+                .limit(1);
+              if (ledgerRow) {
+                await sp
+                  .delete(openingBalances)
+                  .where(
+                    and(
+                      eq(openingBalances.ledgerId, current.ledgerId),
+                      eq(openingBalances.debitPaise, 0),
+                      eq(openingBalances.creditPaise, 0),
+                    ),
+                  );
+                await sp.delete(ledgers).where(eq(ledgers.id, current.ledgerId));
+                await recordAudit(sp, {
+                  companyId,
+                  entityType: 'ledger',
+                  entityId: ledgerRow.id,
+                  action: 'delete',
+                  actor,
+                  summary: `Deleted unused ledger ${ledgerRow.name} along with petty cash fund ${current.name}`,
+                });
+                removedLedger = true;
+              }
+
+              return { accountDeleted: removedAccount, ledgerDeleted: removedLedger };
+            });
+            accountDeleted = cleanup.accountDeleted;
+            ledgerDeleted = cleanup.ledgerDeleted;
+          } catch (err) {
+            const pgCode =
+              (err as { code?: string; cause?: { code?: string } })?.code ??
+              (err as { cause?: { code?: string } })?.cause?.code;
+            if (pgCode !== '23503') throw err;
+            accountDeleted = false;
+            ledgerDeleted = false;
+          }
+        }
+
+        return { deleted: true as const, id: current.id, accountDeleted, ledgerDeleted };
       });
       return deleted ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {

@@ -315,6 +315,10 @@ export interface BillSummary extends BillTotals {
   nettedPaise: number;
   /** Retention released back to the contractor's payable so far. */
   retentionReleasedPaise?: number;
+  /** Originating project site operation when this bill was auto-created. */
+  sourceKind?: 'labour' | 'material' | 'equipment' | null;
+  /** Project ID of the originating site operation, when available. */
+  sourceProjectId?: string | null;
 }
 
 export interface Bill extends BillSummary {

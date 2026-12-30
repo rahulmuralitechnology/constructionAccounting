@@ -31,6 +31,8 @@ export interface CompanyCashPosition {
   totals: CashPositionTotals;
   accounts: CashPositionAccountRow[];
   inactiveAccountCount: number;
+  /** Count of posted, non-reversed cheque vouchers dated on or before `asAtDate` not yet matched in bank reconciliation. */
+  unclearedChequeCount?: number;
 }
 
 export interface ConsolidatedCompanyOption {

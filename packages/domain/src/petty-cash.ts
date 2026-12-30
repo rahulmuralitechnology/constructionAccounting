@@ -215,6 +215,7 @@ export interface PettyCashFundInput {
   name: string;
   custodianId: string;
   ledgerId: string;
+  createLedger?: boolean;
   authorizedFloatPaise: number;
   allowOverspend?: boolean;
   departmentId?: string | null;
@@ -618,7 +619,9 @@ export function validatePettyCashFund(
   }
 
   const allowSharedLedger = context.allowSharedLedger ?? true;
-  if (!input.ledgerId) {
+  if (input.createLedger && !input.ledgerId) {
+    // Server will create or reuse a dedicated petty cash asset ledger named after the fund.
+  } else if (!input.ledgerId) {
     errors.ledgerId = 'Choose the petty cash asset ledger.';
   } else if (!context.ledger || context.ledger.isSummary || context.ledger.nature !== 'asset') {
     errors.ledgerId = 'Choose an active asset posting ledger for petty cash.';

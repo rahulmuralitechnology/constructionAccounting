@@ -11,6 +11,7 @@ import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Dialog from '@mui/material/Dialog';
@@ -243,6 +244,7 @@ export function PettyCashFundPage() {
   const [deletingEntry, setDeletingEntry] = useState<PettyCashEntry | null>(null);
   const [deletingEntryBusy, setDeletingEntryBusy] = useState(false);
   const [confirmDeleteFund, setConfirmDeleteFund] = useState(false);
+  const [deleteLinkedAccount, setDeleteLinkedAccount] = useState(true);
   const [deletingFund, setDeletingFund] = useState(false);
   const [deleteFundError, setDeleteFundError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
@@ -719,6 +721,16 @@ export function PettyCashFundPage() {
                 {fund.ledgerName}
               </Link>
             </Detail>
+            <Detail label="Cash Position">
+              <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                <Link component={RouterLink} to={`/c/${company.id}/cash-position`}>
+                  View in Cash Position
+                </Link>
+                <Link component={RouterLink} to={`/c/${company.id}/banking?type=petty_cash`}>
+                  Cash &amp; Bank Accounts
+                </Link>
+              </Stack>
+            </Detail>
             <Detail label="Imprest top-up needed">
               {formatPaise(fund.imprestTopUpNeededPaise)}
             </Detail>
@@ -1077,6 +1089,15 @@ export function PettyCashFundPage() {
               Unused petty cash funds with no entries or cash count reconciliations can be
               permanently deleted. Otherwise, edit the fund and set its status to Inactive.
             </DialogContentText>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={deleteLinkedAccount}
+                  onChange={(event) => setDeleteLinkedAccount(event.target.checked)}
+                />
+              }
+              label={`Also remove unused Cash & Bank account and ledger "${fund.ledgerName}"`}
+            />
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -1091,7 +1112,9 @@ export function PettyCashFundPage() {
               setDeletingFund(true);
               setDeleteFundError(null);
               try {
-                await deletePettyCashFund(company.id, fund.id);
+                await deletePettyCashFund(company.id, fund.id, {
+                  deleteAccount: deleteLinkedAccount,
+                });
                 navigate(`/c/${company.id}/petty-cash`, { replace: true });
               } catch (err) {
                 setDeleteFundError(err instanceof ApiError ? err.message : UNREACHABLE);

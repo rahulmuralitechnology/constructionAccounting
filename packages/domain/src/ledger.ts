@@ -64,6 +64,19 @@ export interface Ledger extends Omit<LedgerInput, 'openingBalancePaise' | 'openi
   requiredDimensions: DimensionKey[];
   costCategory?: ProjectCostCategory | null;
   defaultTaxCodeId?: string | null;
+  /** Linked Cash & Bank account, when loaded on ledger detail. */
+  linkedBankAccount?: {
+    id: string;
+    name: string;
+    accountType: BankAccountType;
+    active: boolean;
+  } | null;
+  /** Linked Petty Cash funds, when loaded on ledger detail. */
+  linkedPettyCashFunds?: Array<{
+    id: string;
+    name: string;
+    active: boolean;
+  }>;
   createdAt: string;
 }
 

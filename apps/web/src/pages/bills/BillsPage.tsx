@@ -1,11 +1,12 @@
-import { useLoaderData, useNavigate, useRevalidator } from 'react-router';
+import { useMemo } from 'react';
+import { useLoaderData, useNavigate, useRevalidator, useSearchParams } from 'react-router';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
-// import Chip from '@mui/material/Chip';
+import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-// import Typography from '@mui/material/Typography';
+import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import {
@@ -40,76 +41,102 @@ export interface BillsData {
 
 const money = (value: number) => formatPaise(value);
 
-const columns: GridColDef<BillSummary>[] = [
-  {
-    field: 'invoiceDate',
-    headerName: 'Invoice date',
-    width: 130,
-    valueFormatter: (value: string) => formatIsoDate(value),
-  },
-  { field: 'supplierInvoiceNumber', headerName: 'Invoice no.', width: 150 },
-  { field: 'partyName', headerName: 'Supplier', flex: 1, minWidth: 200 },
-  {
-    field: 'dueDate',
-    headerName: 'Due date',
-    width: 130,
-    valueFormatter: (value: string) => formatIsoDate(value),
-  },
-  // Tax columns hidden — tax features disabled
-  // {
-  //   field: 'subtotalPaise',
-  //   headerName: 'Amount',
-  //   width: 140,
-  //   type: 'number',
-  //   valueFormatter: money,
-  // },
-  // { field: 'taxPaise', headerName: 'GST', width: 130, type: 'number', valueFormatter: money },
-  { field: 'totalPaise', headerName: 'Total', width: 150, type: 'number', valueFormatter: money },
-  {
-    field: 'outstandingPaise',
-    headerName: 'Outstanding',
-    width: 150,
-    type: 'number',
-    valueGetter: (_, row) => (row.status === 'posted' ? billOutstanding(row) : null),
-    valueFormatter: (value: number | null) => (value === null ? '' : money(value)),
-  },
-  {
-    field: 'status',
-    headerName: 'Status',
-    width: 120,
-    renderCell: ({ value }) => (
-      <DocumentStatusChip
-        status={value as BillStatus}
-        label={BILL_STATUS_LABELS[value as BillStatus]}
-      />
-    ),
-  },
-  // {
-  //   field: 'inputTaxEligible',
-  //   headerName: 'Claimable GST (ITC)',
-  //   width: 155,
-  //   renderCell: ({ row }) =>
-  //     row.taxPaise <= 0 && row.inputTaxEligible !== false ? (
-  //       <Typography variant="body2" color="text.secondary">
-  //         —
-  //       </Typography>
-  //     ) : (
-  //       <Chip
-  //         size="small"
-  //         color={row.inputTaxEligible === false ? 'warning' : 'success'}
-  //         variant={row.inputTaxEligible === false ? 'filled' : 'outlined'}
-  //         label={row.inputTaxEligible === false ? 'Ineligible ITC' : 'Eligible ITC'}
-  //       />
-  //     ),
-  // },
-];
+const SOURCE_LABELS: Record<'labour' | 'material' | 'equipment', string> = {
+  labour: 'Auto: Labour',
+  material: 'Auto: Materials',
+  equipment: 'Auto: Equipment',
+};
 
 export function BillsPage() {
   const { company, bills, reminders, generated } = useLoaderData() as BillsData;
   const { isOfflineReadOnly } = useOfflineRestrictions();
   const navigate = useNavigate();
   const revalidator = useRevalidator();
+  const [searchParams, setSearchParams] = useSearchParams();
   const created = generatedNotice(generated);
+
+  const draftsOnly = searchParams.get('status') === 'draft';
+  const draftCount = useMemo(() => bills.filter((bill) => bill.status === 'draft').length, [bills]);
+  const visibleBills = useMemo(
+    () => (draftsOnly ? bills.filter((bill) => bill.status === 'draft') : bills),
+    [bills, draftsOnly],
+  );
+
+  const columns: GridColDef<BillSummary>[] = useMemo(
+    () => [
+      {
+        field: 'invoiceDate',
+        headerName: 'Invoice date',
+        width: 130,
+        valueFormatter: (value: string) => formatIsoDate(value),
+      },
+      { field: 'supplierInvoiceNumber', headerName: 'Invoice no.', width: 150 },
+      { field: 'partyName', headerName: 'Supplier', flex: 1, minWidth: 200 },
+      {
+        field: 'sourceKind',
+        headerName: 'Source',
+        width: 145,
+        sortable: false,
+        renderCell: ({ row }) => {
+          if (!row.sourceKind) {
+            return (
+              <Typography variant="body2" color="text.secondary">
+                Manual
+              </Typography>
+            );
+          }
+          return (
+            <Chip
+              size="small"
+              color="info"
+              variant="outlined"
+              label={SOURCE_LABELS[row.sourceKind]}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (row.sourceProjectId) {
+                  navigate(`/c/${company.id}/projects/${row.sourceProjectId}?tab=operations`);
+                }
+              }}
+            />
+          );
+        },
+      },
+      {
+        field: 'dueDate',
+        headerName: 'Due date',
+        width: 130,
+        valueFormatter: (value: string) => formatIsoDate(value),
+      },
+      { field: 'totalPaise', headerName: 'Total', width: 150, type: 'number', valueFormatter: money },
+      {
+        field: 'outstandingPaise',
+        headerName: 'Outstanding',
+        width: 150,
+        type: 'number',
+        valueGetter: (_, row) => (row.status === 'posted' ? billOutstanding(row) : null),
+        valueFormatter: (value: number | null) => (value === null ? '' : money(value)),
+      },
+      {
+        field: 'status',
+        headerName: 'Status',
+        width: 120,
+        renderCell: ({ value }) => (
+          <DocumentStatusChip
+            status={value as BillStatus}
+            label={BILL_STATUS_LABELS[value as BillStatus]}
+          />
+        ),
+      },
+    ],
+    [company.id, navigate],
+  );
+
+  function toggleDraftsOnly() {
+    const next = new URLSearchParams(searchParams);
+    if (draftsOnly) next.delete('status');
+    else next.set('status', 'draft');
+    setSearchParams(next, { replace: true });
+  }
 
   return (
     <Container component="main" maxWidth="lg" sx={{ py: 4 }}>
@@ -132,6 +159,22 @@ export function BillsPage() {
           }
         />
         <SpendingChooserStrip companyId={company.id} current="bills" />
+        {(draftCount > 0 || draftsOnly) && (
+          <Alert
+            severity="warning"
+            role="status"
+            variant="outlined"
+            action={
+              <Button size="small" color="inherit" onClick={toggleDraftsOnly}>
+                {draftsOnly ? 'Show all bills' : `Show drafts only (${draftCount})`}
+              </Button>
+            }
+          >
+            {draftsOnly
+              ? `Showing ${visibleBills.length} unposted draft bill${visibleBills.length === 1 ? '' : 's'}. Drafts are excluded from payables and reports until posted.`
+              : `${draftCount} unposted draft bill${draftCount === 1 ? '' : 's'} not yet included in payables or reports.`}
+          </Alert>
+        )}
         {created && (
           <Alert severity="success" aria-label="Recurring bills generated">
             {created}
@@ -149,11 +192,11 @@ export function BillsPage() {
         <Paper variant="outlined">
           <DataGrid
             aria-label="Bills"
-            rows={bills}
+            rows={visibleBills}
             columns={columns}
             autoHeight
             disableRowSelectionOnClick
-            hideFooter={bills.length <= 25}
+            hideFooter={visibleBills.length <= 25}
             onRowClick={({ row }) => navigate(`/c/${company.id}/bills/${row.id}`)}
             slots={{
               noRowsOverlay: () => (

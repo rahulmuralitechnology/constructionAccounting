@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useRef, useState, type FormEvent } from 'react';
-import { useLoaderData, useNavigate } from 'react-router';
+import { Link as RouterLink, useLoaderData, useNavigate } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
@@ -768,6 +768,41 @@ export function VoucherFormPage() {
               />
             </Stack>
           </Paper>
+
+          {!draft && (guidedTransfer || type === 'payment' || type === 'receipt') && (
+            <Alert
+              severity="info"
+              role="status"
+              variant="outlined"
+              aria-label="Voucher workflow tip"
+              action={
+                <Button
+                  component={RouterLink}
+                  size="small"
+                  color="inherit"
+                  to={
+                    guidedTransfer
+                      ? `/c/${company.id}/cash-position`
+                      : type === 'payment'
+                        ? `/c/${company.id}/payments/new`
+                        : `/c/${company.id}/receipts/new`
+                  }
+                >
+                  {guidedTransfer
+                    ? 'Open Cash Position'
+                    : type === 'payment'
+                      ? 'Go to Payments Made'
+                      : 'Go to Money Received'}
+                </Button>
+              }
+            >
+              {guidedTransfer
+                ? 'Moving funds between Cash, Petty Cash, and Bank accounts? You can also use Cash Position → Transfer funds for a quicker guided transfer.'
+                : type === 'payment'
+                  ? 'Paying a supplier or contractor bill? Use Payments Made instead so the bill is automatically marked paid.'
+                  : 'Receiving money against a client invoice? Use Money Received instead so the invoice is automatically cleared.'}
+            </Alert>
+          )}
 
           {guidedActive ? (
             <Paper

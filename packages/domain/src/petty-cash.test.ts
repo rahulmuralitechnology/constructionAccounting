@@ -529,4 +529,32 @@ describe('petty cash domain (F4.10, Req 8.10, Ex 6)', () => {
       ])?.id,
     ).toBe('l2');
   });
+
+  it('allows omitting ledgerId only when createLedger is true', () => {
+    const custodian = { id: 'emp-1', type: 'employee' as const, active: true };
+    expect(
+      validatePettyCashFund(
+        {
+          name: 'SREEJITH PETTY CASH',
+          custodianId: 'emp-1',
+          ledgerId: '',
+          createLedger: true,
+          authorizedFloatPaise: 500_000,
+        },
+        { custodian, ledger: undefined },
+      ),
+    ).toEqual({});
+
+    expect(
+      validatePettyCashFund(
+        {
+          name: 'SREEJITH PETTY CASH',
+          custodianId: 'emp-1',
+          ledgerId: '',
+          authorizedFloatPaise: 500_000,
+        },
+        { custodian, ledger: undefined },
+      ).ledgerId,
+    ).toBe('Choose the petty cash asset ledger.');
+  });
 });

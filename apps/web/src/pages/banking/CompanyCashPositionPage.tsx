@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link as RouterLink, useLoaderData, useNavigate } from 'react-router';
+import { Link as RouterLink, useLoaderData, useNavigate, useRevalidator } from 'react-router';
 import dayjs, { type Dayjs } from 'dayjs';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -8,13 +8,16 @@ import Container from '@mui/material/Container';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
+import Snackbar from '@mui/material/Snackbar';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   bankAccountTypeLabel,
+  can,
   formatIsoDate,
   formatPaise,
   type BankAccountType,
@@ -24,6 +27,7 @@ import {
 } from '@ledgerworks/domain';
 import { CompanyHeader } from '../company/CompanyHeader';
 import { UnsyncedReportBanner } from '../reports/UnsyncedReportBanner';
+import { TransferDialog } from './TransferDialog';
 
 export interface CompanyCashPositionData {
   company: CompanySummary;
@@ -76,7 +80,11 @@ export function CompanyCashPositionPage() {
 
 function CompanyCashPositionView({ company, report }: CompanyCashPositionData) {
   const navigate = useNavigate();
+  const revalidator = useRevalidator();
   const [asAt, setAsAt] = useState<Dayjs | null>(dayjs(report.asAtDate));
+  const [transferring, setTransferring] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const canTransfer = can(company.role, 'accounting', 'create') && report.accounts.length >= 2;
 
   function handleShow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,13 +161,24 @@ function CompanyCashPositionView({ company, report }: CompanyCashPositionData) {
           title="Cash Position"
           subtitle="Current balances across all cash and bank accounts"
           actions={
-            <Button
-              variant="outlined"
-              startIcon={<AccountBalanceIcon />}
-              onClick={() => navigate(`/c/${company.id}/banking`)}
-            >
-              Cash & bank accounts
-            </Button>
+            <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }}>
+              {canTransfer && (
+                <Button
+                  variant="contained"
+                  startIcon={<SwapHorizIcon />}
+                  onClick={() => setTransferring(true)}
+                >
+                  Transfer funds
+                </Button>
+              )}
+              <Button
+                variant="outlined"
+                startIcon={<AccountBalanceIcon />}
+                onClick={() => navigate(`/c/${company.id}/banking`)}
+              >
+                Cash &amp; bank accounts
+              </Button>
+            </Stack>
           }
         />
 
@@ -239,14 +258,61 @@ function CompanyCashPositionView({ company, report }: CompanyCashPositionData) {
           />
         </Paper>
 
-        {report.inactiveAccountCount > 0 && (
-          <Typography variant="caption" color="text.secondary">
-            {report.inactiveAccountCount} inactive{' '}
-            {report.inactiveAccountCount === 1 ? 'account is' : 'accounts are'} excluded from cash
-            position totals.
-          </Typography>
+        {(report.inactiveAccountCount > 0 || (report.unclearedChequeCount ?? 0) > 0) && (
+          <Stack spacing={0.5}>
+            {(report.unclearedChequeCount ?? 0) > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {report.unclearedChequeCount} unreconciled{' '}
+                {report.unclearedChequeCount === 1 ? 'cheque' : 'cheques'} dated on or before{' '}
+                {formatIsoDate(report.asAtDate)} may cause book balance to differ from bank balance.{' '}
+                <Link
+                  component={RouterLink}
+                  to={`/c/${company.id}/banking/cheques`}
+                  underline="hover"
+                >
+                  View Cheque Register
+                </Link>
+              </Typography>
+            )}
+            {report.inactiveAccountCount > 0 && (
+              <Typography variant="caption" color="text.secondary">
+                {report.inactiveAccountCount} inactive{' '}
+                {report.inactiveAccountCount === 1 ? 'account is' : 'accounts are'} excluded from
+                cash position totals.{' '}
+                <Link
+                  component={RouterLink}
+                  to={`/c/${company.id}/banking?status=inactive`}
+                  underline="hover"
+                >
+                  View inactive accounts
+                </Link>
+              </Typography>
+            )}
+          </Stack>
         )}
       </Stack>
+
+      {transferring && (
+        <TransferDialog
+          companyId={company.id}
+          accounts={report.accounts}
+          onClose={() => setTransferring(false)}
+          onSaved={(saved) => {
+            setTransferring(false);
+            setNotice(
+              `Transfer ${saved.transferNumber} posted (${formatPaise(saved.amountPaise)}).`,
+            );
+            void revalidator.revalidate();
+          }}
+        />
+      )}
+
+      <Snackbar
+        open={notice !== null}
+        autoHideDuration={6000}
+        onClose={() => setNotice(null)}
+        message={notice}
+      />
     </Container>
   );
 }

@@ -2392,10 +2392,16 @@ export const updatePettyCashFund = (
     body: input,
   });
 
-export const deletePettyCashFund = (companyId: string, fundId: string) =>
-  call<{ deleted: true; id: string }>({
+export const deletePettyCashFund = (
+  companyId: string,
+  fundId: string,
+  options?: { deleteAccount?: boolean },
+) =>
+  call<{ deleted: true; id: string; accountDeleted?: boolean; ledgerDeleted?: boolean }>({
     method: 'DELETE',
-    path: pettyCashFundPath(companyId, fundId),
+    path: `${pettyCashFundPath(companyId, fundId)}${
+      options?.deleteAccount ? '?deleteAccount=true' : ''
+    }`,
   });
 
 export const getPettyCashFundHistory = (companyId: string, fundId: string) =>

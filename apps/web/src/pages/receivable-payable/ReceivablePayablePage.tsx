@@ -429,17 +429,17 @@ export function ReceivablePayablePage() {
       filterable: false,
       renderCell: ({ row }) => (
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', height: '100%' }}>
-          {canPost && row.payablePaise > 0 && (row.openBillCount > 0 || row.openClaimCount > 0) && (
+          {canPost && row.payablePaise > 0 && (
             <Button
               size="small"
               variant="contained"
               color="secondary"
               onClick={(event) => {
                 event.stopPropagation();
-                if (row.openBillCount > 0) {
-                  navigate(`/c/${company.id}/payments/new?partyId=${row.partyId}`);
-                } else {
+                if (row.openClaimCount > 0 && row.openBillCount === 0) {
                   navigate(`/c/${company.id}/reimbursements/new?employeeId=${row.partyId}`);
+                } else {
+                  navigate(`/c/${company.id}/payments/new?partyId=${row.partyId}`);
                 }
               }}
             >

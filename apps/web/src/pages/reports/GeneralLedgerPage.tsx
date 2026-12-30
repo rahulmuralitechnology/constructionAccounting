@@ -13,6 +13,7 @@ import Typography from '@mui/material/Typography';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import {
   DIMENSIONS,
+  todayInIndia,
   type CompanySummary,
   type DimensionKey,
   type DimensionValue,
@@ -84,6 +85,34 @@ function GeneralLedgerView({
         : dimensionValues
             .filter((value) => value.kind === dimension)
             .map((value) => ({ id: value.id, label: `${value.code} — ${value.name}` }));
+
+  function applyRange(nextFrom: Dayjs | null, nextTo: Dayjs | null) {
+    setFrom(nextFrom);
+    setTo(nextTo);
+    if (!chosen) return;
+    const params = new URLSearchParams({ ledger: chosen.id });
+    if (isoOf(nextFrom)) params.set('from', isoOf(nextFrom));
+    if (isoOf(nextTo)) params.set('to', isoOf(nextTo));
+    if (dimension !== NO_FILTER && valueId) {
+      params.set('dimension', dimension);
+      params.set('value', valueId);
+    }
+    navigate(`/c/${company.id}/general-ledger?${params.toString()}`);
+  }
+
+  function applyQuickRange(preset: 'month' | 'fy' | 'all') {
+    const today = dayjs(todayInIndia());
+    if (preset === 'month') {
+      applyRange(today.startOf('month'), today);
+      return;
+    }
+    if (preset === 'fy') {
+      const fyStartYear = today.month() >= 3 ? today.year() : today.year() - 1;
+      applyRange(dayjs(`${fyStartYear}-04-01`), dayjs(`${fyStartYear + 1}-03-31`));
+      return;
+    }
+    applyRange(dayjs('2000-01-01'), today);
+  }
 
   function show(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -189,6 +218,37 @@ function GeneralLedgerView({
                   </TextField>
                 )}
                 <Box sx={{ flex: 1 }} />
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  useFlexGap
+                  sx={{ alignItems: 'center', flexWrap: 'wrap' }}
+                >
+                  <Button
+                    size="small"
+                    variant="text"
+                    type="button"
+                    onClick={() => applyQuickRange('month')}
+                  >
+                    This month
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="text"
+                    type="button"
+                    onClick={() => applyQuickRange('fy')}
+                  >
+                    This FY
+                  </Button>
+                  <Button
+                    size="small"
+                    variant="text"
+                    type="button"
+                    onClick={() => applyQuickRange('all')}
+                  >
+                    All dates
+                  </Button>
+                </Stack>
                 <Button type="submit" variant="contained" sx={{ alignSelf: { md: 'center' } }}>
                   Show entries
                 </Button>

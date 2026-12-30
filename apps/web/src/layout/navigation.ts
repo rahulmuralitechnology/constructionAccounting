@@ -53,6 +53,8 @@ export interface WorkspaceTab {
   path: string;
   /** Optional exact/prefix override when matching routes. */
   exact?: boolean;
+  /** Optional visual group caption for large workspaces (e.g. Settings). */
+  groupLabel?: string;
   tooltip?: string;
   visible?: (company: CompanySummary) => boolean;
 }
@@ -532,39 +534,48 @@ const WORKSPACES: WorkspaceDefinition[] = [
     id: 'settings',
     label: 'Settings & Setup',
     tabs: [
-      { label: 'Accounts', path: 'chart' },
-      { label: 'All Accounts', path: 'ledgers' },
-      // Tax Codes hidden — tax features disabled
-      // { label: 'Tax Codes', path: 'tax-codes' },
-      { label: 'Categories', path: 'expense-categories' },
-      { label: 'Travel Grades', path: 'tada-grades' },
-      { label: 'Policies', path: 'expense-policies' },
-      {
-        label: 'Extra Tracking Tags',
-        path: 'dimensions',
-        tooltip: 'Optional tags like Department, Cost Code, and Cost Centre (hidden until enabled)',
-      },
-      { label: 'Numbering', path: 'voucher-numbering' },
-      { label: 'Templates', path: 'document-templates' },
-      { label: 'Financial Years', path: 'financial-years' },
-      {
-        label: 'Starting Balances',
-        path: 'opening-balances',
-        tooltip: 'Opening balances from before you started using this app',
-      },
       {
         label: 'Month-End Lock',
         path: 'period-close',
+        groupLabel: 'Monthly controls',
         tooltip: 'Lock a finished month so old entries cannot be changed by mistake',
+      },
+      {
+        label: 'Financial Years',
+        path: 'financial-years',
+        groupLabel: 'Monthly controls',
+      },
+      { label: 'Accounts', path: 'chart', groupLabel: 'Accounts & setup' },
+      { label: 'All Accounts', path: 'ledgers', groupLabel: 'Accounts & setup' },
+      // Tax Codes hidden — tax features disabled
+      // { label: 'Tax Codes', path: 'tax-codes', groupLabel: 'Accounts & setup' },
+      { label: 'Categories', path: 'expense-categories', groupLabel: 'Accounts & setup' },
+      { label: 'Travel Grades', path: 'tada-grades', groupLabel: 'Accounts & setup' },
+      { label: 'Policies', path: 'expense-policies', groupLabel: 'Accounts & setup' },
+      {
+        label: 'Extra Tracking Tags',
+        path: 'dimensions',
+        groupLabel: 'Accounts & setup',
+        tooltip: 'Optional tags like Department, Cost Code, and Cost Centre (hidden until enabled)',
+      },
+      { label: 'Numbering', path: 'voucher-numbering', groupLabel: 'Accounts & setup' },
+      { label: 'Templates', path: 'document-templates', groupLabel: 'Accounts & setup' },
+      {
+        label: 'Starting Balances',
+        path: 'opening-balances',
+        groupLabel: 'Accounts & setup',
+        tooltip: 'Opening balances from before you started using this app',
       },
       {
         label: 'Bulk Import',
         path: 'import',
+        groupLabel: 'Accounts & setup',
         visible: (c) => can(c.role, 'accounting', 'create') || can(c.role, 'projects', 'create'),
       },
       {
         label: 'Data Migration',
         path: 'migration',
+        groupLabel: 'Accounts & setup',
         tooltip: 'CA / Setup tool: bring historical data from Tally XML or Excel',
       },
     ],
