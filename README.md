@@ -81,6 +81,7 @@ See [deploy/remote-access/README.md](deploy/remote-access/README.md) for Tailsca
 - **Backup & One-Click Restore Guide:** [docs/backup-and-recovery.md](docs/backup-and-recovery.md)
 - **AI & MCP Integration Guide:** [docs/ai-mcp-integration.md](docs/ai-mcp-integration.md)
 - **Developer Architecture & API Map:** [docs/developer-architecture-and-api.md](docs/developer-architecture-and-api.md)
+- **UI, UX & Full-Codebase Flow Map (Living Spec):** [docs/ui-ux-and-architecture-flow.md](docs/ui-ux-and-architecture-flow.md) (+ interactive explorer: [docs/ui-ux-flow-explorer.html](docs/ui-ux-flow-explorer.html))
 - **Release Notes & Changelog:** [docs/release-notes-and-changelog.md](docs/release-notes-and-changelog.md)
 - **Remote Access Guide:** [deploy/remote-access/README.md](deploy/remote-access/README.md)
 - **Installation & Deployment Guide (Docker / Linux):** [docs/deployment-guide/README.md](docs/deployment-guide/README.md)

@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAAMS Accountings (LedgerWorks) — UI & UX Flow Explorer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #F4F6FA;
+      --content: #F8FAFD;
+      --card: #FFFFFF;
+      --foreground: #182238;
+      --muted-foreground: #525B6B;
+      --placeholder: #8F98A8;
+      --border: #D5E0EE;
+      --code-foreground: #1E3266;
+      --primary: #275598;
+      --primary-foreground: #FFFFFF;
+      --accent: #BC550F;
+      --success: #1E7E5C;
+      --warning: #A85F08;
+      --error: #C43E4B;
+      --chart-1: #286DAF;
+      --chart-2: #F38420;
+      --chart-4: #6D4C9E;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0F172A;
+        --content: #111B2E;
+        --card: #162238;
+        --foreground: #E6EDF7;
+        --muted-foreground: #9FB0C8;
+        --placeholder: #6B7F99;
+        --border: #2A3B58;
+        --code-foreground: #9AC2FF;
+        --primary: #4A85D6;
+        --primary-foreground: #FFFFFF;
+        --accent: #F3984B;
+        --success: #4FA886;
+        --warning: #F4B342;
+        --error: #E67C86;
+        --chart-1: #5A9BD4;
+        --chart-2: #F3984B;
+        --chart-4: #B193DF;
+      }
+    }
+    .flow-node {
+      cursor: pointer;
+      transition: transform 140ms ease, opacity 160ms ease, filter 140ms ease;
+    }
+    .flow-node:hover rect.node-box {
+      stroke-width: 2.5;
+    }
+    .flow-node.dimmed {
+      opacity: 0.25;
+    }
+    .flow-node.selected rect.node-box {
+      stroke-width: 3;
+      filter: drop-shadow(0 0 6px color-mix(in srgb, var(--primary) 45%, transparent));
+    }
+    .flow-node.search-hit rect.node-box {
+      stroke-dasharray: 5 3;
+      stroke-width: 2.5;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen">
+  <div class="w-full max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 min-w-0">
+
+    <!-- Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">
+              SAAMS Accountings
+            </span>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">
+              Living Baseline: 2026-12-30 (af2f2ac)
+            </span>
+            <a href="./ui-ux-and-architecture-flow.md" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--primary)] hover:border-[var(--primary)] transition">
+              Markdown Spec
+            </a>
+          </div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Full Codebase &amp; UI/UX Flow Explorer</h1>
+          <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-1">
+            Interactive map of the entire LedgerWorks monorepo: Web UI (109 routes), Desktop IPC (11 channels), Fastify Server (308 routes, 38 MCP tools, 8 CLI cmds), PostgreSQL (85 tables, 99 migrations), Domain (82 modules), and Windows Blue-Green Deploy / DR / E2E.
+          </p>
+        </div>
+
+        <!-- Search -->
+        <div class="relative w-full lg:w-80 shrink-0">
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="Search screen, route, or dialog..."
+            class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+          />
+          <div id="searchResults" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-lg divide-y divide-[var(--border)]"></div>
+        </div>
+      </div>
+
+      <!-- Lens Controls -->
+      <div class="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap items-center gap-x-5 gap-y-2.5 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)] font-medium mr-1">Role:</span>
+          <button data-role="all" class="role-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">All</button>
+          <button data-role="owner" class="role-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">Owner</button>
+          <button data-role="accountant" class="role-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">Accountant</button>
+          <button data-role="auditor" class="role-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">External Auditor</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[var(--muted-foreground)] font-medium mr-1">Platform:</span>
+          <button data-platform="all" class="plat-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">Web + Desktop</button>
+          <button data-platform="web" class="plat-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">Web Only</button>
+          <button data-platform="offline" class="plat-btn px-2.5 py-1 rounded-md border border-[var(--border)] font-medium transition">Desktop Offline</button>
+        </div>
+
+        <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+          <input id="simpleSidebarToggle" type="checkbox" class="accent-[var(--primary)] w-4 h-4 rounded" />
+          <span class="font-medium">Simple Sidebar Mode</span>
+        </label>
+
+        <div class="ml-auto text-[var(--muted-foreground)]" id="statsReadout"></div>
+      </div>
+    </header>
+
+    <!-- Flow Tabs -->
+    <nav class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" aria-label="Flow categories" id="flowTabs"></nav>
+
+    <!-- Main Split: Canvas + Inspector -->
+    <div id="diagramSplit" class="grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0 items-start">
+      <!-- Diagram Canvas -->
+      <section class="lg:col-span-8 bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden min-w-0">
+        <div class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 id="flowTitle" class="text-base font-bold"></h2>
+            <p id="flowDesc" class="text-xs text-[var(--muted-foreground)] mt-0.5"></p>
+          </div>
+          <!-- Legend -->
+          <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]" id="legendBar"></div>
+        </div>
+
+        <div class="w-full overflow-x-auto p-2 sm:p-4">
+          <div id="svgHost" class="min-w-[680px]"></div>
+        </div>
+      </section>
+
+      <!-- Inspector Panel -->
+      <aside class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 sm:p-5 space-y-4 lg:sticky lg:top-4 min-w-0" id="inspector">
+        <div class="text-xs text-[var(--muted-foreground)]">Select a node on the diagram to inspect its details.</div>
+      </aside>
+    </div>
+
+    <!-- Full System & CRUD Matrix View (Tab 14) -->
+    <section id="crudView" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden min-w-0">
+      <div class="px-4 py-3 border-b border-[var(--border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 class="text-base font-bold">Full System &amp; CRUD Matrix (Frontend, Backend, DB, MCP, CLI &amp; Ops)</h2>
+            <p class="text-xs text-[var(--muted-foreground)] mt-0.5">Verified against <code>apps/web/src/api.ts</code>, <code>apps/server/src/</code>, <code>packages/db/src/schema.ts</code>, <code>packages/domain/src/</code>, and <code>deploy/</code>.</p>
+          </div>
+          <span id="crudCount" class="text-xs font-medium text-[var(--muted-foreground)]"></span>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5" id="crudCatBar"></div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+          <span class="text-[var(--muted-foreground)] font-medium">Require action:</span>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-act="C" class="crud-act accent-[var(--primary)]" /> Create (C)</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-act="U" class="crud-act accent-[var(--primary)]" /> Update (U)</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-act="D" class="crud-act accent-[var(--primary)]" /> Delete/Void (D)</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-act="W" class="crud-act accent-[var(--primary)]" /> Post/Workflow</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-act="E" class="crud-act accent-[var(--primary)]" /> Export/Print</label>
+        </div>
+      </div>
+      <div class="w-full overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-[var(--background)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+              <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Entity / Feature</th>
+              <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Category</th>
+              <th class="px-3 py-2.5 font-semibold whitespace-nowrap">Route / Menu</th>
+              <th class="px-3 py-2.5 font-semibold whitespace-nowrap">CRUD</th>
+              <th class="px-3 py-2.5 font-semibold">Roles</th>
+              <th class="px-3 py-2.5 font-semibold">Key Operations &amp; Special Actions</th>
+            </tr>
+          </thead>
+          <tbody id="crudTableBody" class="divide-y divide-[var(--border)]"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footer Note -->
+    <footer class="text-xs text-[var(--muted-foreground)] flex flex-wrap items-center justify-between gap-2 px-1 pb-2">
+      <span>Note: Tax modules (<code>/tax-codes</code>, <code>/tds</code>, <code>/tax-reports</code>) exist in source but are currently hidden in routing &amp; navigation.</span>
+      <span id="filterSummary"></span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const TYPE_META = {
+        auth:      { label: 'Entry / Auth',      stroke: 'var(--chart-1)', fill: 'var(--card)' },
+        hub:       { label: 'Workspace Hub',     stroke: 'var(--primary)', fill: 'var(--card)' },
+        form:      { label: 'Form / Entry',      stroke: 'var(--chart-2)', fill: 'var(--card)' },
+        detail:    { label: 'Detail / Lifecycle',stroke: 'var(--success)', fill: 'var(--card)' },
+        helper:    { label: 'Dialog / Helper',   stroke: 'var(--accent)',  fill: 'var(--card)' },
+        report:    { label: 'Report / Output',   stroke: 'var(--chart-4)', fill: 'var(--card)' },
+        guardrail: { label: 'Guardrail / Sync',  stroke: 'var(--warning)', fill: 'var(--card)' }
+      };
+
+      const FLOWS = [
+        {
+          id: 'auth',
+          tab: '1. Entry & Auth',
+          title: 'Entry, Authentication, MFA & Desktop Connection / Wipe Flow',
+          desc: 'Covers Web vs Electron startup, remote wipe recovery, LAN/Tailscale discovery, offline sign-in, MFA challenge, and landing resolution.',
+          width: 920,
+          height: 540,
+          groups: [
+            { x: 18, y: 18, w: 300, h: 250, label: 'Desktop Pre-Session Checks' },
+            { x: 340, y: 18, w: 280, h: 250, label: 'Public Auth Screens' },
+            { x: 642, y: 18, w: 260, h: 250, label: 'MFA & Session Gate' },
+            { x: 18, y: 294, w: 884, h: 226, label: 'Post-Login Landing & Keep-Alive' }
+          ],
+          nodes: [
+            { id: 'desk_boot', x: 38, y: 58, w: 260, h: 52, title: 'Electron Desktop Boot', sub: 'checkStartupWipe() & Server Probe', type: 'guardrail', route: '(desktop main process)', file: 'apps/desktop/src/main.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Load SQLCipher offline store', 'Check remote wipe flag', 'Probe LAN then Tailscale'], ux: ['Auto-discovery removes manual URL typing', 'Isolated userData & device identity'] },
+            { id: 'reg_dev', x: 38, y: 128, w: 260, h: 52, title: 'Device Registration', sub: '/register-device (After Remote Wipe)', type: 'guardrail', route: '/register-device', file: 'apps/web/src/pages/devices/DeviceRegistrationRoute.tsx', roles: ['all'], platform: 'desktop', simple: true, actions: ['Sign in online', 'MFA challenge if required', 'Rotate device ID & re-register'], ux: ['Explicit warning explains why offline DB was wiped', 'Shows new Device ID badge'] },
+            { id: 'srv_conn', x: 38, y: 198, w: 260, h: 52, title: 'Server Connection', sub: '/server (LAN / Tailscale Setup)', type: 'guardrail', route: '/server', file: 'apps/web/src/pages/server/ServerConnectionPage.tsx', roles: ['all'], platform: 'desktop', simple: true, actions: ['Save LAN & Tailscale URLs', 'Try again', 'Work offline (if offlineReady)'], ux: ['Fallback order clearly explained', 'Offline button shown only when synced'] },
+            { id: 'login', x: 360, y: 58, w: 240, h: 54, title: 'Login Page', sub: '/ (Web & Offline SQLCipher)', type: 'auth', route: '/', file: 'apps/web/src/pages/LoginRoute.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Email + Password sign-in', 'Show reason notices (expired/reset/invited)', 'Offline sign-in if synced'], ux: ['Inline server connection note on desktop', 'Generic error messages prevent enumeration'] },
+            { id: 'forgot', x: 360, y: 130, w: 240, h: 50, title: 'Forgot / Reset Password', sub: '/forgot-password -> /reset-password', type: 'auth', route: '/forgot-password', file: 'apps/web/src/pages/ForgotPasswordRoute.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Request single-use reset link', 'Set new password on /reset-password'], ux: ['Redirect back to /?reason=password-reset'] },
+            { id: 'invite', x: 360, y: 198, w: 240, h: 50, title: 'Accept Invite & Status', sub: '/accept-invite  |  /status', type: 'auth', route: '/accept-invite', file: 'apps/web/src/pages/AcceptInviteRoute.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Set initial password from invite', 'Inspect public health at /status'], ux: ['Redirects to /?reason=invited'] },
+            { id: 'mfa', x: 662, y: 58, w: 220, h: 54, title: 'MFA Challenge', sub: 'TOTP or Recovery Code', type: 'auth', route: '/ (inline state)', file: 'packages/ui/src/MfaChallengePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Verify 6-digit TOTP', 'Use single-use recovery code', 'Cancel back to login'], ux: ['Expired challenge auto-returns to login'] },
+            { id: 'security', x: 662, y: 146, w: 220, h: 64, title: 'Security Settings (MFA Gate)', sub: '/security (Forced if required)', type: 'guardrail', route: '/security', file: 'apps/web/src/pages/SecurityPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Enrol authenticator QR', 'Save recovery codes', 'Manage active sessions'], ux: ['Blocks navigation until required MFA is enrolled'] },
+            { id: 'home', x: 60, y: 342, w: 260, h: 72, title: 'Home Hub', sub: '/home (Owner & Multi-Company)', type: 'hub', route: '/home', file: 'apps/web/src/pages/HomePage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Pick Company Card with KPIs', 'Jump to Owner Dashboard', 'Sign out / Sign out all devices', 'View ThisDeviceCard (desktop)'], ux: ['Single-company Accountants skip /home entirely', 'Company cards show Cash, Receivable, Payable, Projects'] },
+            { id: 'overview', x: 375, y: 342, w: 270, h: 72, title: 'Company Overview', sub: '/c/:companyId/overview', type: 'hub', route: '/c/:companyId/overview', file: 'apps/web/src/pages/company/CompanyOverviewPage.tsx', roles: ['owner', 'accountant', 'auditor'], platform: 'both', simple: true, actions: ['Review Cash, Dues, Drafts & Overdue', 'Run Setup Checklist', 'Open TaskChooserDialog', 'Launch 2-min GettingStartedDialog'], ux: ['Role-aware DailyWorkflowGuide (Owner vs Accountant)', 'Dismissible onboarding strips persisted per company'] },
+            { id: 'keepalive', x: 690, y: 342, w: 192, h: 72, title: 'Session Keep-Alive', sub: 'AppLayout Activity Ping', type: 'guardrail', route: '(AppLayout global)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Track pointer/key/scroll activity', 'Ping getSession() while active', 'Stop pinging when idle'], ux: ['Prevents form loss while working', 'Honors 30-min idle timeout & redirects cleanly on 401'] },
+            { id: 'owner_dash_link', x: 60, y: 440, w: 260, h: 52, title: 'Owner Dashboard', sub: '/owner-dashboard (Group KPIs)', type: 'report', route: '/owner-dashboard', file: 'apps/web/src/pages/group/OwnerDashboardPage.tsx', roles: ['owner'], platform: 'both', simple: true, jumpFlow: 'group', jumpNode: 'owner_dash', actions: ['Jump to Flow 8: Group & Offline Hub'], ux: ['Hero CTA on HomePage for Owners'] },
+            { id: 'task_guide', x: 375, y: 440, w: 270, h: 52, title: 'Getting Started & Task Chooser', sub: 'Plain-English Guided Modals', type: 'helper', route: '(Dialog Overlay)', file: 'apps/web/src/components/TaskChooserDialog.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Search "cement", "taxi", "attendance"', '4-step beginner tour'], ux: ['Removes accounting jargon barrier for site staff'] }
+          ],
+          edges: [
+            { from: 'desk_boot', to: 'reg_dev', label: 'wiped' },
+            { from: 'desk_boot', to: 'srv_conn', label: 'no net' },
+            { from: 'desk_boot', to: 'login', label: 'ready' },
+            { from: 'srv_conn', to: 'login', label: 'connected' },
+            { from: 'reg_dev', to: 'mfa' },
+            { from: 'login', to: 'mfa', label: 'MFA' },
+            { from: 'login', to: 'overview', label: '1 Co' },
+            { from: 'login', to: 'home', label: 'Owner/2+' },
+            { from: 'mfa', to: 'security', label: 'enrol' },
+            { from: 'mfa', to: 'home' },
+            { from: 'security', to: 'home' },
+            { from: 'home', to: 'overview' },
+            { from: 'home', to: 'owner_dash_link' },
+            { from: 'overview', to: 'task_guide' },
+            { from: 'forgot', to: 'login' },
+            { from: 'invite', to: 'login' }
+          ]
+        },
+        {
+          id: 'shell',
+          tab: '2. App Shell & Nav',
+          title: 'Global App Shell, Navigation & Consolidated Workspace Hierarchy',
+          desc: 'Persistent top AppBar, guardrail banners, 268px collapsible Drawer with Simple Sidebar toggle, and automatic CompanyHeader workspace tabs.',
+          width: 960,
+          height: 560,
+          groups: [
+            { x: 18, y: 18, w: 924, h: 102, label: 'Persistent Top AppBar & Global Banners' },
+            { x: 18, y: 140, w: 300, h: 398, label: 'Left Drawer (Filter + Simple Sidebar Toggle)' },
+            { x: 338, y: 140, w: 310, h: 398, label: 'CompanyHeader Horizontal Tab Strips' },
+            { x: 668, y: 140, w: 274, h: 398, label: 'Group & Global Navigation' }
+          ],
+          nodes: [
+            { id: 'appbar', x: 36, y: 50, w: 260, h: 52, title: 'AppBar Status & Actions', sub: 'Brand, Chips, Switcher, Bell', type: 'hub', route: '(AppLayout)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Mobile Drawer toggle', 'Network/Offline/Sync chips (lg+)', 'CompanySwitcher'], ux: ['Glassmorphic bar with accent stripe', 'Chips hidden on <lg viewports (opportunity)'] },
+            { id: 'quick_new', x: 318, y: 50, w: 210, h: 52, title: '+ New Quick Create', sub: '9 Actions + Help me choose', type: 'helper', route: '(Menu Overlay)', file: 'apps/web/src/layout/navigation.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Bill, Invoice, Expense, Claim', 'Payment, Receipt, Voucher, Contact, Project', 'Open TaskChooserDialog'], ux: ['Disabled automatically in offline read-only stage'] },
+            { id: 'ctrlk', x: 548, y: 50, w: 185, h: 52, title: 'Global Search (Ctrl+K)', sub: 'Jump & Search Everything', type: 'helper', route: '/search', file: 'apps/web/src/components/GlobalSearchDialog.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Fuzzy jump to any page or tab', 'Search records across companies'], ux: ['Includes Quick Create shortcuts'] },
+            { id: 'banners', x: 753, y: 50, w: 170, h: 52, title: 'Guardrail Banners', sub: 'Tunnel / Offline / Help', type: 'guardrail', route: '(AppLayout)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['External auditor read-only banner', '3/7/14-day offline alert', 'PageHelpLine fallback'], ux: ['Non-dismissible safety cues'] },
+            { id: 'nav_ws', x: 38, y: 176, w: 260, h: 72, title: 'Workspace (Open)', sub: 'Overview, Projects, Contacts', type: 'hub', route: '/c/:companyId/overview', file: 'apps/web/src/layout/navigation.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Overview dashboard', 'Projects & Sites', 'Contacts (Clients/Suppliers/Staff)'], ux: ['Kept open by default & visible in Simple Mode'] },
+            { id: 'nav_ops', x: 38, y: 266, w: 260, h: 86, title: 'Daily Operations (Open)', sub: 'Purchases, Sales, R&P, Expenses, Bank, Vouchers', type: 'form', route: '/c/:companyId/bills', file: 'apps/web/src/layout/navigation.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Purchases & Sales', 'Receivable & Payable', 'Expenses & Banking', 'Vouchers (hidden in Simple Mode)'], ux: ['Matches everyday business mental model'] },
+            { id: 'nav_rep', x: 38, y: 370, w: 260, h: 68, title: 'Reports (Collapsed)', sub: 'Overdue, P&L, BS, CF, Project, Expense, TB, GL', type: 'report', route: '/c/:companyId/profit-and-loss', file: 'apps/web/src/layout/navigation.ts', roles: ['all'], platform: 'both', simple: false, actions: ['Monthly business statements', 'CA statutory reports (TB/GL)'], ux: ['Hidden when Simple Sidebar is toggled ON'] },
+            { id: 'nav_set', x: 38, y: 454, w: 260, h: 68, title: 'Settings & Setup (Collapsed)', sub: 'Accounts, Categories, Tags, Templates, FY, Import', type: 'guardrail', route: '/c/:companyId/chart', file: 'apps/web/src/layout/navigation.ts', roles: ['owner', 'accountant', 'auditor'], platform: 'both', simple: false, actions: ['Chart of Accounts', 'Policies & Travel Grades', 'Month-End Lock & FY', 'Tally XML Migration'], ux: ['Hidden when Simple Sidebar is toggled ON'] },
+            { id: 'tab_pur', x: 358, y: 176, w: 270, h: 52, title: 'Purchases Tabs (5)', sub: 'Bills, Payments, Unpaid, Recurring, Retention', type: 'detail', route: '/c/:companyId/bills', file: 'apps/web/src/pages/company/CompanyHeader.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'purchases', jumpNode: 'bill_list', actions: ['Jump to Flow 4: Purchases & Payables'], ux: ['Tooltips explain Held-back Retention'] },
+            { id: 'tab_sal', x: 358, y: 240, w: 270, h: 52, title: 'Sales Tabs (4)', sub: 'Invoices, Receipts, Billable Costs, Netting', type: 'detail', route: '/c/:companyId/invoices', file: 'apps/web/src/pages/company/CompanyHeader.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'sales', jumpNode: 'inv_list', actions: ['Jump to Flow 5: Sales & Receivables'], ux: ['Tooltips mark Netting as CA/Accountant tool'] },
+            { id: 'tab_exp', x: 358, y: 304, w: 270, h: 52, title: 'Expenses Tabs (5)', sub: 'Office, Claims, Advances, Reimb., Petty Cash', type: 'detail', route: '/c/:companyId/expenses', file: 'apps/web/src/pages/company/CompanyHeader.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'expenses', jumpNode: 'oe_list', actions: ['Jump to Flow 6: Expenses & Petty Cash'], ux: ['Paired with SpendingChooserStrip'] },
+            { id: 'tab_bnk', x: 358, y: 368, w: 270, h: 52, title: 'Banking Tabs (3)', sub: 'Accounts, Cash Position, Cheques', type: 'detail', route: '/c/:companyId/banking', file: 'apps/web/src/pages/company/CompanyHeader.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'lifecycle', jumpNode: 'bank_acc', actions: ['Jump to Flow 7: Banking & Lifecycle'], ux: ['Exact match prevents Cheques overlapping Accounts'] },
+            { id: 'tab_rep', x: 358, y: 432, w: 270, h: 42, title: 'Reports Tabs (8)', sub: 'Overdue, P&L, BS, CF, Proj, Exp, TB, GL', type: 'report', route: '/c/:companyId/ageing', file: 'apps/web/src/pages/company/CompanyHeader.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Scrollable tab bar across 8 reports'], ux: ['Toolips identify TB & GL as CA reports'] },
+            { id: 'tab_set', x: 358, y: 484, w: 270, h: 42, title: 'Settings Tabs (12 / 2 Groups)', sub: 'Monthly Controls + Jump Chip + Setup', type: 'guardrail', route: '/c/:companyId/period-close', file: 'apps/web/src/pages/company/CompanyHeader.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Jump chip switches between 2 groups'], ux: ['High density (12 tabs) — split candidate'] },
+            { id: 'grp_all', x: 688, y: 176, w: 234, h: 90, title: 'All-User Group Links', sub: 'Home, Search, Notifications, MCP, Help, About, Security', type: 'hub', route: '/home', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Help Centre carries ?companyId=', 'About includes desktop updater'], ux: ['Simple mode keeps Home, Search, Alerts, Help, Security'] },
+            { id: 'grp_cond', x: 688, y: 286, w: 234, h: 72, title: 'Conditional Links', sub: 'Sync Issues & Inter-company', type: 'guardrail', route: '/sync-issues', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['owner', 'accountant'], platform: 'desktop', simple: true, jumpFlow: 'group', jumpNode: 'sync_issues', actions: ['Sync Issues on desktop or when issues > 0', 'Inter-company for Owner or 2+ companies'], ux: ['Avoids clutter for single-company web users'] },
+            { id: 'grp_owner', x: 688, y: 378, w: 234, h: 140, title: 'Owner-Only Admin Suite', sub: 'Owner Dash, Companies, Group Cash, Mapping, Consolidation, Backups, Users, Devices', type: 'report', route: '/owner-dashboard', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['owner'], platform: 'both', simple: false, jumpFlow: 'group', jumpNode: 'owner_dash', actions: ['Full group consolidation & eliminations', 'Backup verify & Git restore', 'User invites & device remote wipe'], ux: ['Completely hidden from non-owner sessions'] }
+          ],
+          edges: [
+            { from: 'nav_ops', to: 'tab_pur' },
+            { from: 'nav_ops', to: 'tab_sal' },
+            { from: 'nav_ops', to: 'tab_exp' },
+            { from: 'nav_ops', to: 'tab_bnk' },
+            { from: 'nav_rep', to: 'tab_rep' },
+            { from: 'nav_set', to: 'tab_set' },
+            { from: 'appbar', to: 'grp_all' },
+            { from: 'quick_new', to: 'nav_ops' },
+            { from: 'ctrlk', to: 'nav_ws' }
+          ]
+        },
+        {
+          id: 'projects',
+          tab: '3. Projects & Sites',
+          title: 'Construction Project Workspace & Site-to-Client Billing Flow',
+          desc: '4-tab ProjectPage connecting daily labour, materials, and equipment hire to budgets, profitability, and linked client invoices.',
+          width: 940,
+          height: 520,
+          groups: [
+            { x: 18, y: 18, w: 904, h: 98, label: 'Project Entry & Sticky Header' },
+            { x: 18, y: 136, w: 215, h: 256, label: 'Tab 1: Overview & Costs' },
+            { x: 247, y: 136, w: 215, h: 256, label: 'Tab 2: Billing & Revenue' },
+            { x: 476, y: 136, w: 215, h: 256, label: 'Tab 3: Site Operations' },
+            { x: 705, y: 136, w: 217, h: 256, label: 'Tab 4: Setup & History' },
+            { x: 18, y: 412, w: 904, h: 90, label: 'Downstream Linked Records & Reports' }
+          ],
+          nodes: [
+            { id: 'proj_list', x: 40, y: 48, w: 250, h: 52, title: 'Projects List', sub: '/c/:companyId/projects', type: 'hub', route: '/c/:companyId/projects', file: 'apps/web/src/pages/projects/ProjectsPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Create/Edit via ProjectFormDialog', 'Filter by status'], ux: ['Opens modal directly with ?new=1'] },
+            { id: 'proj_hdr', x: 340, y: 48, w: 560, h: 52, title: 'Project Workspace Header', sub: '/c/:companyId/projects/:projectId (Client, Contract Value, Cost, Margin)', type: 'detail', route: '/c/:companyId/projects/:projectId', file: 'apps/web/src/pages/projects/ProjectPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Switch ?tab=overview|billing|operations|setup', 'Edit / Close / Reopen project'], ux: ['Always-visible KPI header across all 4 tabs', 'Dismissible workspace guide'] },
+            { id: 'p_budget', x: 34, y: 170, w: 183, h: 58, title: 'Budget & Variance', sub: 'Category Budgets & BvA', type: 'report', route: '?tab=overview', file: 'apps/web/src/pages/projects/BudgetVsActualSection.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Compare planned vs actual spend by category'], ux: ['Includes Approved Variations in effective contract'] },
+            { id: 'p_prof', x: 34, y: 242, w: 183, h: 58, title: 'Profitability', sub: 'Margin & Revenue Summary', type: 'report', route: '?tab=overview', file: 'apps/web/src/pages/projects/ProfitabilitySection.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Review billed vs actual cost margin'], ux: ['Shows UnsyncedReportBanner if offline'] },
+            { id: 'p_costs', x: 34, y: 314, w: 183, h: 62, title: 'Cost Register', sub: 'Filterable Source Drill-down', type: 'detail', route: '?tab=overview', file: 'apps/web/src/pages/projects/ProjectPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Jump directly to source Bill, Expense, Claim, Petty Cash, Voucher, Material or Hire'], ux: ['Deep links back to #materials-heading etc.'] },
+            { id: 'p_period', x: 263, y: 170, w: 183, h: 52, title: 'Period Billing', sub: 'ProjectPeriodBillDialog + Lock', type: 'form', route: '?tab=billing', file: 'apps/web/src/pages/projects/ProjectPeriodBillingSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Bundle period costs/rates into bill', 'Lock included source items'], ux: ['Prevents double-billing with PeriodBillLockBanner'] },
+            { id: 'p_mile', x: 263, y: 232, w: 183, h: 48, title: 'Milestones', sub: 'Stage-based Client Billing', type: 'form', route: '?tab=billing', file: 'apps/web/src/pages/projects/MilestonesSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Track completion & generate invoice'], ux: ['Inline billing trigger'] },
+            { id: 'p_var', x: 263, y: 290, w: 183, h: 44, title: 'Variations & Rates', sub: 'Variations + AgreedRateSection', type: 'form', route: '?tab=billing', file: 'apps/web/src/pages/projects/VariationsSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Approve variations', 'Bill agreed unit rates'], ux: ['Live GST/total preview'] },
+            { id: 'p_nonbill', x: 263, y: 344, w: 183, h: 36, title: 'Non-Billable Register', sub: 'Excluded from billing', type: 'report', route: '?tab=billing', file: 'apps/web/src/pages/projects/ProjectPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Audit internal costs kept in profitability'], ux: ['Clearly separated from billable items'] },
+            { id: 'p_att', x: 492, y: 170, w: 183, h: 62, title: 'Labour Attendance', sub: 'Copy Yesterday + Inline Bill', type: 'form', route: '?tab=operations#attendance-heading', file: 'apps/web/src/pages/projects/AttendanceSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Mark daily workers & OT', 'Copy yesterday muster', 'Bill contractor inline'], ux: ['Fast mobile-friendly daily capture'] },
+            { id: 'p_mat', x: 492, y: 244, w: 183, h: 62, title: 'Materials (GRN / Issues)', sub: 'Stock & Direct Purchase', type: 'form', route: '?tab=operations#materials-heading', file: 'apps/web/src/pages/projects/MaterialsSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Record GRN & site issues', 'Direct buy via Bank/Petty Cash', 'Link supplier bills'], ux: ['Auto-flows into project cost register'] },
+            { id: 'p_eq', x: 492, y: 318, w: 183, h: 58, title: 'Equipment Hire', sub: 'Readings & Supplier Link', type: 'form', route: '?tab=operations#equipment-heading', file: 'apps/web/src/pages/projects/EquipmentHireSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Log machine hours/days', 'Link to supplier bill'], ux: ['Supports non-billable toggle'] },
+            { id: 'p_sites', x: 721, y: 170, w: 185, h: 58, title: 'Sub-sites CRUD', sub: 'Optional Multi-Block Mode', type: 'detail', route: '?tab=setup', file: 'apps/web/src/pages/projects/ProjectPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Add/Edit/Delete sub-sites'], ux: ['Single-location projects need zero setup'] },
+            { id: 'p_team', x: 721, y: 244, w: 185, h: 58, title: 'Team Members', sub: 'Assign Company Staff', type: 'detail', route: '?tab=setup', file: 'apps/web/src/pages/projects/ProjectPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Add/Remove project members'], ux: ['Clean role label chips'] },
+            { id: 'p_hist', x: 721, y: 318, w: 185, h: 58, title: 'Record History', sub: 'Append-only Audit Trail', type: 'guardrail', route: '?tab=setup', file: 'packages/ui/src/RecordHistory.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Inspect who changed what & when'], ux: ['Immutable audit evidence'] },
+            { id: 'out_inv', x: 40, y: 438, w: 260, h: 48, title: 'Client Invoice', sub: '/invoices/:invoiceId (Generated)', type: 'detail', route: '/c/:companyId/invoices/:invoiceId', file: 'apps/web/src/pages/invoices/InvoicePage.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'sales', jumpNode: 'inv_detail', actions: ['Jump to Flow 5: Sales & Receivables'], ux: ['Bi-directional link to Period Bill'] },
+            { id: 'out_bill', x: 340, y: 438, w: 260, h: 48, title: 'Supplier Bill', sub: '/bills/:billId (Linked GRN/Hire)', type: 'detail', route: '/c/:companyId/bills/:billId', file: 'apps/web/src/pages/bills/BillPage.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'purchases', jumpNode: 'bill_detail', actions: ['Jump to Flow 4: Purchases & Payables'], ux: ['Cost register navigates straight to bill'] },
+            { id: 'out_rep', x: 640, y: 438, w: 260, h: 48, title: 'Project Reports', sub: '/project-reports & /billable-costs', type: 'report', route: '/c/:companyId/project-reports', file: 'apps/web/src/pages/reports/ProjectReportsPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Portfolio profitability & BvA exports'], ux: ['Hidden in Simple Sidebar'] }
+          ],
+          edges: [
+            { from: 'proj_list', to: 'proj_hdr' },
+            { from: 'proj_hdr', to: 'p_budget' },
+            { from: 'proj_hdr', to: 'p_period' },
+            { from: 'proj_hdr', to: 'p_att' },
+            { from: 'proj_hdr', to: 'p_sites' },
+            { from: 'p_period', to: 'out_inv' },
+            { from: 'p_mile', to: 'out_inv' },
+            { from: 'p_var', to: 'out_inv' },
+            { from: 'p_mat', to: 'out_bill' },
+            { from: 'p_eq', to: 'out_bill' },
+            { from: 'p_costs', to: 'out_rep' },
+            { from: 'p_prof', to: 'out_rep' }
+          ]
+        },
+        {
+          id: 'purchases',
+          tab: '4. Purchases & AP',
+          title: 'Purchases & Payables Flow (Money Going Out)',
+          desc: 'Supplier & subcontractor bills from creation (including recurring auto-drafts and Owner 1-step pay) through retention, debit notes, and payment.',
+          width: 920,
+          height: 500,
+          groups: [
+            { x: 18, y: 18, w: 250, h: 350, label: 'Entry Points' },
+            { x: 288, y: 18, w: 320, h: 350, label: 'Bill Capture & Detail Lifecycle' },
+            { x: 628, y: 18, w: 274, h: 350, label: 'Settlement & Sub-Flows' },
+            { x: 18, y: 388, w: 884, h: 94, label: 'Monitoring & Ledger Views' }
+          ],
+          nodes: [
+            { id: 'rec_bills', x: 36, y: 58, w: 214, h: 58, title: 'Recurring Bills', sub: '/recurring-bills (Auto Drafts)', type: 'form', route: '/c/:companyId/recurring-bills', file: 'apps/web/src/pages/recurring-bills/RecurringBillsPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Auto-generates due drafts on visit', 'Reminder panel on Overview'], ux: ['Prevents missed monthly rent/retainer bills'] },
+            { id: 'bill_list', x: 36, y: 136, w: 214, h: 58, title: 'Purchase Bills List', sub: '/bills (Search & Status Filter)', type: 'hub', route: '/c/:companyId/bills', file: 'apps/web/src/pages/bills/BillsPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Filter Draft/Confirmed/Paid', 'Open Recurring or Payables'], ux: ['Includes SpendingChooserStrip'] },
+            { id: 'quick_add', x: 36, y: 214, w: 214, h: 58, title: 'QuickAdd & Duplicate', sub: 'Inline Contact/Ledger + Copy', type: 'helper', route: '(Dialog Overlay)', file: 'apps/web/src/components/QuickAddDialogs.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Add supplier without losing form', 'Duplicate Last Bill in 1 click'], ux: ['Eliminates repetitive setup interruptions'] },
+            { id: 'site_link', x: 36, y: 292, w: 214, h: 56, title: 'From Site Operations', sub: 'GRN / Equipment / Attendance', type: 'form', route: '/c/:companyId/projects', file: 'apps/web/src/pages/projects/MaterialsSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, jumpFlow: 'projects', jumpNode: 'p_mat', actions: ['Jump to Flow 3: Site Operations'], ux: ['Links site quantities directly to bills'] },
+            { id: 'bill_form', x: 308, y: 66, w: 280, h: 80, title: 'Bill Form (New / Edit)', sub: '/bills/new  |  Owner 1-Step Pay', type: 'form', route: '/c/:companyId/bills/new', file: 'apps/web/src/pages/bills/BillFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Tag project, site, material, client-billable', 'Save Draft or Confirm', 'Owner: toggle "Already paid?" for 1-step post'], ux: ['StickyActionBar keeps save buttons accessible', 'Auto-suggests default ledgers'] },
+            { id: 'bill_detail', x: 308, y: 178, w: 280, h: 86, title: 'Bill Detail', sub: '/bills/:billId (Stepper + Actions)', type: 'detail', route: '/c/:companyId/bills/:billId', file: 'apps/web/src/pages/bills/BillPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['DocumentFlowStepper', 'PrintDocumentDialog', 'AttachmentsSection', 'PeriodBillLockBanner'], ux: ['Clear plain-English lifecycle summary', 'Cancel & Fix enforces reversal trail'] },
+            { id: 'bill_fix', x: 308, y: 286, w: 280, h: 58, title: 'Cancel & Fix Entry', sub: 'Reversal Voucher + Draft Copy', type: 'guardrail', route: '(Dialog Overlay)', file: 'apps/web/src/components/CancelAndFixDialog.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Record reason & reversal date', 'Open pre-filled draft copy to fix'], ux: ['Never silently deletes posted entries'] },
+            { id: 'debit_notes', x: 648, y: 58, w: 234, h: 54, title: 'Debit Notes Section', sub: 'Returns & Deductions', type: 'form', route: '/bills/:billId', file: 'apps/web/src/pages/bills/DebitNotesSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Record supplier return / short supply'], ux: ['Reduces bill payable balance automatically'] },
+            { id: 'ret_pay', x: 648, y: 128, w: 234, h: 58, title: 'Retention Payable', sub: '/retention-payable (Held-Back)', type: 'detail', route: '/c/:companyId/retention-payable', file: 'apps/web/src/pages/bills/RetentionPayablePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Track & release contractor retention'], ux: ['Tooltip explains held-back money'] },
+            { id: 'pay_form', x: 648, y: 204, w: 234, h: 66, title: 'Payment Form', sub: '/payments/new (+ Advance Adjust)', type: 'form', route: '/c/:companyId/payments/new', file: 'apps/web/src/pages/payments/PaymentFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Pay against open bills', 'Adjust prior advances', 'Record cheque/UPI/bank ref'], ux: ['DuplicateChequeAlert catches reused cheques'] },
+            { id: 'pay_detail', x: 648, y: 288, w: 234, h: 56, title: 'Payment Detail', sub: '/payments/:paymentId (+ List)', type: 'detail', route: '/c/:companyId/payments/:paymentId', file: 'apps/web/src/pages/payments/PaymentPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['View allocated bills & attachments', 'Print voucher'], ux: ['Linked back from BillPaymentsSection'] },
+            { id: 'payables', x: 36, y: 418, w: 200, h: 48, title: 'Unpaid Bills', sub: '/payables', type: 'report', route: '/c/:companyId/payables', file: 'apps/web/src/pages/payables/PayablesPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Quick-pay overdue vendor bills'], ux: ['Part of Purchases tab strip'] },
+            { id: 'rp_pay', x: 254, y: 418, w: 214, h: 48, title: 'Receivable & Payable', sub: '/receivable-payable?tab=payable', type: 'report', route: '/c/:companyId/receivable-payable?tab=payable', file: 'apps/web/src/pages/receivable-payable/ReceivablePayablePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Filter by supplier/labour/contractor', 'Print statement'], ux: ['Consolidated plain-language dues view'] },
+            { id: 'ageing_ap', x: 486, y: 418, w: 190, h: 48, title: 'Overdue & Pending', sub: '/ageing', type: 'report', route: '/c/:companyId/ageing', file: 'apps/web/src/pages/reports/AgeingPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['30/60/90+ day bucket analysis'], ux: ['Hidden in Simple Sidebar'] },
+            { id: 'party_led_ap', x: 694, y: 418, w: 188, h: 48, title: 'Party Ledger', sub: '/parties/:partyId (+ Print)', type: 'detail', route: '/c/:companyId/parties/:partyId', file: 'apps/web/src/pages/parties/PartyFormPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['View full running balance & docs'], ux: ['One place for all party records'] }
+          ],
+          edges: [
+            { from: 'rec_bills', to: 'bill_list' },
+            { from: 'bill_list', to: 'bill_form' },
+            { from: 'quick_add', to: 'bill_form' },
+            { from: 'site_link', to: 'bill_form' },
+            { from: 'bill_form', to: 'bill_detail' },
+            { from: 'bill_detail', to: 'bill_fix' },
+            { from: 'bill_detail', to: 'debit_notes' },
+            { from: 'bill_detail', to: 'ret_pay' },
+            { from: 'bill_detail', to: 'pay_form' },
+            { from: 'pay_form', to: 'pay_detail' },
+            { from: 'bill_detail', to: 'payables' },
+            { from: 'bill_detail', to: 'rp_pay' }
+          ]
+        },
+        {
+          id: 'sales',
+          tab: '5. Sales & AR',
+          title: 'Sales, Receivables & Netting Flow (Money Coming In)',
+          desc: 'Client invoicing from direct entry, project billing, or billable costs through sharing, retention release, receipts, and mutual netting.',
+          width: 920,
+          height: 500,
+          groups: [
+            { x: 18, y: 18, w: 250, h: 350, label: 'Billing Sources' },
+            { x: 288, y: 18, w: 320, h: 350, label: 'Invoice Lifecycle' },
+            { x: 628, y: 18, w: 274, h: 350, label: 'Collection, Retention & Netting' },
+            { x: 18, y: 388, w: 884, h: 94, label: 'Receivables Monitoring' }
+          ],
+          nodes: [
+            { id: 'proj_bill', x: 36, y: 58, w: 214, h: 58, title: 'From Project Billing', sub: 'Period / Milestone / Variation / Rate', type: 'form', route: '/c/:companyId/projects', file: 'apps/web/src/pages/projects/ProjectPeriodBillingSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, jumpFlow: 'projects', jumpNode: 'p_period', actions: ['Jump to Flow 3: Project Billing'], ux: ['Auto-populates client, project & lines'] },
+            { id: 'billable', x: 36, y: 136, w: 214, h: 58, title: 'Costs to Bill Client', sub: '/billable-costs (ExactCostDialog)', type: 'form', route: '/c/:companyId/billable-costs', file: 'apps/web/src/pages/billable-costs/BillableCostsPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Select billable expenses/bills', 'Generate Exact-Cost invoice'], ux: ['Prevents unbilled pass-through leakage'] },
+            { id: 'inv_list', x: 36, y: 214, w: 214, h: 58, title: 'Client Invoices List', sub: '/invoices', type: 'hub', route: '/c/:companyId/invoices', file: 'apps/web/src/pages/invoices/InvoicesPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Filter Draft/Confirmed/Paid', 'Duplicate Last Invoice'], ux: ['Sales tab strip stays persistent'] },
+            { id: 'inv_form', x: 308, y: 66, w: 280, h: 80, title: 'Invoice Form (New / Edit)', sub: '/invoices/new  |  Owner 1-Step Receive', type: 'form', route: '/c/:companyId/invoices/new', file: 'apps/web/src/pages/invoices/InvoiceFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Line items, project & client', 'Save Draft or Confirm', 'Owner: toggle "Already paid?"'], ux: ['QuickAddContactDialog inline', 'StickyActionBar'] },
+            { id: 'inv_detail', x: 308, y: 178, w: 280, h: 86, title: 'Invoice Detail', sub: '/invoices/:invoiceId (Print & Share)', type: 'detail', route: '/c/:companyId/invoices/:invoiceId', file: 'apps/web/src/pages/invoices/InvoicePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['ShareClientBillDialog', 'PrintDocumentDialog', 'PeriodBillingStatementSection', 'CreditNotes & Retention'], ux: ['PeriodLockStatusChip flags locked bills'] },
+            { id: 'share_dlg', x: 308, y: 286, w: 280, h: 58, title: 'Share & Print Client Bill', sub: 'PDF / Statement Export', type: 'helper', route: '(Dialog Overlay)', file: 'apps/web/src/pages/invoices/ShareClientBillDialog.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Download / share formatted client bill', 'Include bank details automatically'], ux: ['Pulls primary active bank account'] },
+            { id: 'ret_rel', x: 648, y: 58, w: 234, h: 58, title: 'Retention Release', sub: '/retention-releases/:releaseId', type: 'detail', route: '/c/:companyId/retention-releases/:releaseId', file: 'apps/web/src/pages/invoices/RetentionReleasePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Release held-back client retention'], ux: ['Tracked inline via RetentionSection'] },
+            { id: 'cred_notes', x: 648, y: 132, w: 234, h: 52, title: 'Credit Notes Section', sub: 'Rebates & Adjustments', type: 'form', route: '/invoices/:invoiceId', file: 'apps/web/src/pages/invoices/CreditNotesSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Issue credit note against invoice'], ux: ['Adjusts collectible balance immediately'] },
+            { id: 'rcpt_form', x: 648, y: 200, w: 234, h: 64, title: 'Receipt Form', sub: '/receipts/new (AllocateReceipt)', type: 'form', route: '/c/:companyId/receipts/new', file: 'apps/web/src/pages/receipts/ReceiptFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Record bank/cash received', 'Allocate across open invoices'], ux: ['Also linked from /receipts list'] },
+            { id: 'netting', x: 648, y: 282, w: 234, h: 62, title: 'Adjust Mutual Balances', sub: '/netting -> /netting/new', type: 'detail', route: '/c/:companyId/netting', file: 'apps/web/src/pages/netting/NettingsPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Offset Bills & Invoices for dual-role party'], ux: ['Prevents unnecessary round-trip cash transfers'] },
+            { id: 'rp_rec', x: 36, y: 418, w: 280, h: 48, title: 'Receivable & Payable', sub: '/receivable-payable?tab=receivable', type: 'report', route: '/c/:companyId/receivable-payable?tab=receivable', file: 'apps/web/src/pages/receivable-payable/ReceivablePayablePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Client dues, overdue chips & print'], ux: ['Plain-English "To Collect" framing'] },
+            { id: 'ageing_ar', x: 336, y: 418, w: 260, h: 48, title: 'Overdue & Pending', sub: '/ageing (Receivables)', type: 'report', route: '/c/:companyId/ageing', file: 'apps/web/src/pages/reports/AgeingPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Ageing buckets & CSV/PDF export'], ux: ['Hidden in Simple Sidebar'] },
+            { id: 'party_led_ar', x: 616, y: 418, w: 266, h: 48, title: 'Party Ledger & Statement', sub: '/parties/:partyId', type: 'detail', route: '/c/:companyId/parties/:partyId', file: 'apps/web/src/pages/parties/PartyFormPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['View invoices, receipts, nettings & print'], ux: ['Single client history timeline'] }
+          ],
+          edges: [
+            { from: 'proj_bill', to: 'inv_form' },
+            { from: 'billable', to: 'inv_form' },
+            { from: 'inv_list', to: 'inv_form' },
+            { from: 'inv_form', to: 'inv_detail' },
+            { from: 'inv_detail', to: 'share_dlg' },
+            { from: 'inv_detail', to: 'ret_rel' },
+            { from: 'inv_detail', to: 'cred_notes' },
+            { from: 'inv_detail', to: 'rcpt_form' },
+            { from: 'inv_detail', to: 'netting' },
+            { from: 'inv_detail', to: 'rp_rec' },
+            { from: 'inv_detail', to: 'party_led_ar' }
+          ]
+        },
+        {
+          id: 'expenses',
+          tab: '6. Expenses & Cash',
+          title: 'Expenses, Travel Claims, Advances & Petty Cash Flow',
+          desc: '4 everyday spending workflows linked via SpendingChooserStrip, flowing into project costs, employee profiles, and expense reports.',
+          width: 920,
+          height: 500,
+          groups: [
+            { x: 18, y: 18, w: 884, h: 74, label: '1-Click Cross-Navigation' },
+            { x: 18, y: 112, w: 210, h: 258, label: 'Office Expenses' },
+            { x: 242, y: 112, w: 210, h: 258, label: 'Travel & Site Claims' },
+            { x: 466, y: 112, w: 210, h: 258, label: 'Employee Advances' },
+            { x: 690, y: 112, w: 212, h: 258, label: 'Petty Cash Imprest' },
+            { x: 18, y: 390, w: 884, h: 90, label: 'Unified Outputs' }
+          ],
+          nodes: [
+            { id: 'chooser', x: 160, y: 40, w: 600, h: 42, title: 'SpendingChooserStrip (Dismissible Guide)', sub: 'Switch in 1 click between Purchase Bills, Office Expenses, Petty Cash & Claims', type: 'helper', route: '(Banner on Spending Pages)', file: 'apps/web/src/components/SpendingChooserStrip.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['1-click switch to the right screen'], ux: ['Prevents putting daily fuel into full vendor bills'] },
+            { id: 'oe_list', x: 34, y: 146, w: 178, h: 52, title: 'Office Expenses', sub: '/expenses', type: 'hub', route: '/c/:companyId/expenses', file: 'apps/web/src/pages/expenses/OfficeExpensesPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['List daily office costs'], ux: ['Part of Expenses tab strip'] },
+            { id: 'oe_form', x: 34, y: 214, w: 178, h: 66, title: 'Expense Form', sub: '/expenses/new (Excel Paste)', type: 'form', route: '/c/:companyId/expenses/new', file: 'apps/web/src/pages/expenses/OfficeExpenseFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['QuickEntryGrid multi-row paste', 'PolicyFlagsAlert warnings'], ux: ['Ctrl+V straight from Excel'] },
+            { id: 'oe_det', x: 34, y: 296, w: 178, h: 56, title: 'Expense Detail', sub: '/expenses/:expenseId', type: 'detail', route: '/c/:companyId/expenses/:expenseId', file: 'apps/web/src/pages/expenses/OfficeExpensePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Attachments & CancelAndFixDialog'], ux: ['Uses DocumentFlowStepper'] },
+            { id: 'cl_list', x: 258, y: 146, w: 178, h: 52, title: 'Travel & Site Claims', sub: '/claims (TA/DA Grades)', type: 'hub', route: '/c/:companyId/claims', file: 'apps/web/src/pages/claims/ClaimsPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Uses /tada-grades & /expense-policies'], ux: ['Enforces per-km / meal caps'] },
+            { id: 'cl_form', x: 258, y: 214, w: 178, h: 62, title: 'Claim Form & Detail', sub: '/claims/new -> /claims/:id', type: 'form', route: '/c/:companyId/claims/new', file: 'apps/web/src/pages/claims/ClaimPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Snap receipt via CameraCaptureDialog', 'Check policy flags'], ux: ['Field-ready camera capture'] },
+            { id: 'reimb', x: 258, y: 292, w: 178, h: 60, title: 'Reimbursements', sub: '/reimbursements/new -> /:id', type: 'detail', route: '/c/:companyId/reimbursements', file: 'apps/web/src/pages/reimbursements/ReimbursementsPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Pay out approved staff claims'], ux: ['Completes claim settlement loop'] },
+            { id: 'ad_list', x: 482, y: 146, w: 178, h: 52, title: 'Employee Advances', sub: '/employee-advances', type: 'hub', route: '/c/:companyId/employee-advances', file: 'apps/web/src/pages/advances/EmployeeAdvancesPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Track cash given before travel/site work'], ux: ['Dedicated ADVANCE_LIFECYCLE_STEPS'] },
+            { id: 'ad_form', x: 482, y: 214, w: 178, h: 62, title: 'Issue Advance', sub: '/employee-advances/new', type: 'form', route: '/c/:companyId/employee-advances/new', file: 'apps/web/src/pages/advances/EmployeeAdvanceFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Post advance to employee ledger'], ux: ['Links directly to employee profile'] },
+            { id: 'ad_det', x: 482, y: 292, w: 178, h: 60, title: 'Advance Detail', sub: 'Confirmed -> Settled / Returned', type: 'detail', route: '/c/:companyId/employee-advances/:advanceId', file: 'apps/web/src/pages/advances/EmployeeAdvancePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Settle against claim or record cash return'], ux: ['Tracks open balance cleanly'] },
+            { id: 'pc_list', x: 706, y: 146, w: 180, h: 52, title: 'Petty Cash Funds', sub: '/petty-cash (Imprest Boxes)', type: 'hub', route: '/c/:companyId/petty-cash', file: 'apps/web/src/pages/petty-cash/PettyCashPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Manage office/site cash boxes & custodians'], ux: ['Shows live balance per fund'] },
+            { id: 'pc_det', x: 706, y: 214, w: 180, h: 138, title: 'Fund Ledger & Count', sub: '/petty-cash/:fundId (Payouts, Denomination Count, Top-Up)', type: 'detail', route: '/c/:companyId/petty-cash/:fundId', file: 'apps/web/src/pages/petty-cash/PettyCashFundPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Record cash payout + receipt', 'Run physical note denomination count', 'Request / post top-up transfer'], ux: ['Single workbench for site cashiers'] },
+            { id: 'exp_rep', x: 40, y: 418, w: 260, h: 46, title: 'Expense Reports', sub: '/expense-reports', type: 'report', route: '/c/:companyId/expense-reports', file: 'apps/web/src/pages/reports/ExpenseReportsPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Claims, advances & petty cash summaries'], ux: ['Hidden in Simple Sidebar'] },
+            { id: 'emp_prof', x: 330, y: 418, w: 260, h: 46, title: 'Employee Profile', sub: '/parties/:partyId (Advances & Claims)', type: 'detail', route: '/c/:companyId/parties/:partyId', file: 'apps/web/src/pages/parties/EmployeeAdvancesSection.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Unified view of staff advances & claims'], ux: ['Reuses Party detail screen'] },
+            { id: 'proj_cost_o', x: 620, y: 418, w: 260, h: 46, title: 'Project Cost Register', sub: 'Feeds Site Costing & BvA', type: 'report', route: '/c/:companyId/projects', file: 'apps/web/src/pages/projects/ProjectPage.tsx', roles: ['all'], platform: 'both', simple: true, jumpFlow: 'projects', jumpNode: 'p_costs', actions: ['Jump to Flow 3: Cost Register'], ux: ['All tagged spends roll up automatically'] }
+          ],
+          edges: [
+            { from: 'chooser', to: 'oe_list' },
+            { from: 'chooser', to: 'cl_list' },
+            { from: 'chooser', to: 'pc_list' },
+            { from: 'oe_list', to: 'oe_form' },
+            { from: 'oe_form', to: 'oe_det' },
+            { from: 'cl_list', to: 'cl_form' },
+            { from: 'cl_form', to: 'reimb' },
+            { from: 'ad_list', to: 'ad_form' },
+            { from: 'ad_form', to: 'ad_det' },
+            { from: 'ad_det', to: 'cl_form', label: 'offset' },
+            { from: 'pc_list', to: 'pc_det' },
+            { from: 'oe_det', to: 'exp_rep' },
+            { from: 'cl_form', to: 'emp_prof' },
+            { from: 'pc_det', to: 'proj_cost_o' }
+          ]
+        },
+        {
+          id: 'lifecycle',
+          tab: '7. Lifecycle & Bank',
+          title: 'Universal Document Lifecycle, Banking, Journals & Period Close',
+          desc: 'Shared immutable Draft -> Confirmed -> Paid / Reversed state machine alongside Banking, Guided/CA Vouchers, Setup, and Month-End Close.',
+          width: 920,
+          height: 520,
+          groups: [
+            { x: 18, y: 18, w: 884, h: 120, label: 'Universal Document State Machine (DocumentFlowStepper + CancelAndFixDialog)' },
+            { x: 18, y: 158, w: 280, h: 340, label: 'Banking Workspace' },
+            { x: 316, y: 158, w: 280, h: 340, label: 'Vouchers & Setup' },
+            { x: 614, y: 158, w: 288, h: 340, label: 'Period Close & Year-End' }
+          ],
+          nodes: [
+            { id: 'st_draft', x: 40, y: 56, w: 150, h: 56, title: 'Draft', sub: 'Editable / Deletable', type: 'form', route: '(All Documents)', file: 'apps/web/src/components/DocumentFlowStepper.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Edit freely', 'Attach supporting files', 'Delete draft'], ux: ['Step 1 in DocumentFlowStepper'] },
+            { id: 'st_conf', x: 230, y: 56, w: 180, h: 56, title: 'Confirmed / Posted', sub: 'Immutable Voucher #', type: 'detail', route: '(All Documents)', file: 'apps/web/src/components/DocumentFlowStepper.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Locks edits', 'Posts to General Ledger', 'Print / Share'], ux: ['Step 2 with plain-English tooltip'] },
+            { id: 'st_paid', x: 450, y: 56, w: 170, h: 56, title: 'Paid / Settled', sub: 'Full or Partial', type: 'detail', route: '(Bills, Invoices, Advances)', file: 'apps/web/src/components/DocumentFlowStepper.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Matched to Payments/Receipts/Netting'], ux: ['Step 3 — green check complete'] },
+            { id: 'st_rev', x: 660, y: 56, w: 220, h: 56, title: 'Cancelled & Fix Copy', sub: 'Audited Reversal -> Draft', type: 'guardrail', route: '(CancelAndFixDialog)', file: 'apps/web/src/components/CancelAndFixDialog.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Reversal voucher with reason', 'Optional pre-filled Draft Copy'], ux: ['Preserves complete audit trail'] },
+            { id: 'bank_acc', x: 36, y: 194, w: 244, h: 64, title: 'Bank & Cash Accounts', sub: '/banking (Add & Transfer Dialogs)', type: 'hub', route: '/c/:companyId/banking', file: 'apps/web/src/pages/banking/BankAccountsPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['BankAccountDialog CRUD', 'TransferDialog (Contra)'], ux: ['Unified view of bank & cash balances'] },
+            { id: 'bank_det', x: 36, y: 274, w: 244, h: 62, title: 'Account & Reconciliation', sub: '/banking/:id -> /reconcile', type: 'detail', route: '/c/:companyId/banking/:accountId/reconcile', file: 'apps/web/src/pages/banking/ReconciliationPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Match bank statement lines', 'Flag cleared vs pending'], ux: ['Feeds Period Close checklist'] },
+            { id: 'bank_pos', x: 36, y: 352, w: 244, h: 54, title: 'Company Cash Position', sub: '/c/:companyId/cash-position', type: 'report', route: '/c/:companyId/cash-position', file: 'apps/web/src/pages/banking/CompanyCashPositionPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Live bank/cash liquidity snapshot'], ux: ['First step in Owner DailyWorkflowGuide'] },
+            { id: 'bank_chq', x: 36, y: 422, w: 244, h: 56, title: 'Cheque Register', sub: '/banking/cheques (Duplicate Alert)', type: 'detail', route: '/c/:companyId/banking/cheques', file: 'apps/web/src/pages/banking/ChequeRegisterPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Track issued/received cheques'], ux: ['DuplicateChequeAlert prevents double numbers'] },
+            { id: 'vouch_form', x: 334, y: 194, w: 244, h: 68, title: 'Money In/Out & Journals', sub: '/vouchers -> /vouchers/new', type: 'form', route: '/c/:companyId/vouchers/new', file: 'apps/web/src/pages/vouchers/VoucherFormPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Guided Receipt/Payment/Transfer mode', 'Full Debit/Credit CA Journal mode', 'Live balance check blocks unbalanced post'], ux: ['Hidden in Simple Sidebar'] },
+            { id: 'chart', x: 334, y: 278, w: 244, h: 60, title: 'Chart & Ledgers', sub: '/chart  |  /ledgers/:ledgerId', type: 'hub', route: '/c/:companyId/chart', file: 'apps/web/src/pages/chart/ChartPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Manage nested groups & ledgers', 'Inspect ledger entries'], ux: ['Blocks deleting used ledgers'] },
+            { id: 'ob_mig', x: 334, y: 354, w: 244, h: 58, title: 'Opening Bal & Migration', sub: '/opening-balances, /import, /migration', type: 'form', route: '/c/:companyId/migration', file: 'apps/web/src/pages/import/DataMigrationPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Balanced opening balances', 'Bulk Excel import', 'Tally XML migration + reconciliation'], ux: ['Onboarding accelerator for existing firms'] },
+            { id: 'cfg_tpl', x: 334, y: 426, w: 244, h: 52, title: 'Tags, Numbering & Templates', sub: '/dimensions, /voucher-numbering, /document-templates', type: 'guardrail', route: '/c/:companyId/voucher-numbering', file: 'apps/web/src/pages/vouchers/VoucherNumberingPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Configure FY prefix & padding', 'Optional cost tags', 'PDF template styling'], ux: ['Hidden until needed'] },
+            { id: 'fy', x: 632, y: 194, w: 252, h: 62, title: 'Financial Years', sub: '/financial-years (Apr-Mar)', type: 'detail', route: '/c/:companyId/financial-years', file: 'apps/web/src/pages/financial-years/FinancialYearsPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Create Indian FY Apr-Mar', 'Generates 12 monthly periods'], ux: ['Rejects dates outside active FY'] },
+            { id: 'pclose', x: 632, y: 274, w: 252, h: 98, title: 'Month-End Close Checklist', sub: '/period-close (Bank Recs, Unsynced Devices, IC Match)', type: 'guardrail', route: '/c/:companyId/period-close', file: 'apps/web/src/pages/period-close/PeriodClosePage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Verify checklist items', 'Monthly Soft Close (blocks back-dating)', 'Reopen with audited reason'], ux: ['Prevents silent changes to closed books'] },
+            { id: 'yclose', x: 632, y: 390, w: 252, h: 86, title: 'Year-End Hard Close', sub: 'Owner Only Final Lock', type: 'guardrail', route: '/c/:companyId/period-close', file: 'apps/web/src/pages/period-close/PeriodClosePage.tsx', roles: ['owner'], platform: 'both', simple: false, actions: ['Permanently locks completed FY'], ux: ['Protects statutory audited figures'] }
+          ],
+          edges: [
+            { from: 'st_draft', to: 'st_conf' },
+            { from: 'st_conf', to: 'st_paid' },
+            { from: 'st_conf', to: 'st_rev', label: 'fix' },
+            { from: 'st_rev', to: 'st_draft', label: 'copy' },
+            { from: 'bank_acc', to: 'bank_det' },
+            { from: 'bank_acc', to: 'bank_pos' },
+            { from: 'bank_acc', to: 'bank_chq' },
+            { from: 'bank_det', to: 'pclose' },
+            { from: 'vouch_form', to: 'pclose' },
+            { from: 'fy', to: 'pclose' },
+            { from: 'pclose', to: 'yclose' },
+            { from: 'ob_mig', to: 'chart' }
+          ]
+        },
+        {
+          id: 'group',
+          tab: '8. Group & Offline',
+          title: 'Multi-Company Group, Governance, AI MCP & Desktop Offline / Sync Flow',
+          desc: 'Owner group consolidation, users/devices/backups, read-only AI MCP tokens, Electron offline escalation (3/7/14 days), and sync conflict workbench.',
+          width: 940,
+          height: 520,
+          groups: [
+            { x: 18, y: 18, w: 300, h: 310, label: 'Multi-Company Group & Consolidation' },
+            { x: 334, y: 18, w: 274, h: 310, label: 'Governance, Backups & AI MCP' },
+            { x: 624, y: 18, w: 298, h: 310, label: 'Desktop Offline Ladder & Sync' },
+            { x: 18, y: 348, w: 904, h: 152, label: 'Sync Conflict Resolution & Auto-Updater' }
+          ],
+          nodes: [
+            { id: 'owner_dash', x: 36, y: 54, w: 264, h: 56, title: 'Owner Dashboard', sub: '/owner-dashboard (Group KPIs)', type: 'hub', route: '/owner-dashboard', file: 'apps/web/src/pages/group/OwnerDashboardPage.tsx', roles: ['owner'], platform: 'both', simple: true, actions: ['Multi-company filter & date range', 'Drill down to companies/projects'], ux: ['Replaces manual spreadsheets across entities'] },
+            { id: 'companies', x: 36, y: 124, w: 264, h: 50, title: 'Companies & Cash Position', sub: '/companies  |  /cash-position', type: 'detail', route: '/companies', file: 'apps/web/src/pages/companies/CompaniesPage.tsx', roles: ['owner'], platform: 'both', simple: false, actions: ['Create/edit company profiles', 'View consolidated cash'], ux: ['GSTIN & required field validation'] },
+            { id: 'interco', x: 36, y: 188, w: 264, h: 52, title: 'Inter-company Transactions', sub: '/inter-company (2+ Active Cos)', type: 'form', route: '/inter-company', file: 'apps/web/src/pages/group/InterCompanyPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Match & reconcile inter-entity transfers'], ux: ['Eliminated during consolidation'] },
+            { id: 'consol', x: 36, y: 254, w: 264, h: 58, title: 'Mapping & Consolidation', sub: '/group/account-mapping -> /consolidation & /cash-flow', type: 'report', route: '/group/consolidation', file: 'apps/web/src/pages/group/ConsolidatedReportsPage.tsx', roles: ['owner'], platform: 'both', simple: false, actions: ['Map company ledgers to group lines', 'Consolidated P&L, BS, TB & CF'], ux: ['Automatic inter-company eliminations'] },
+            { id: 'users', x: 352, y: 54, w: 238, h: 56, title: 'Users & Invites', sub: '/users -> /users/:id', type: 'detail', route: '/users', file: 'apps/web/src/pages/users/UsersPage.tsx', roles: ['owner'], platform: 'both', simple: false, actions: ['Invite staff (Accountant)', 'Assign companies & deactivate'], ux: ['Triggers /accept-invite email link'] },
+            { id: 'devices', x: 352, y: 124, w: 238, h: 58, title: 'Devices & Remote Wipe', sub: '/devices (Approve & Prefix)', type: 'guardrail', route: '/devices', file: 'apps/web/src/pages/devices/DevicesPage.tsx', roles: ['owner'], platform: 'both', simple: false, actions: ['Approve desktop registrations', 'Assign voucher number prefix', 'Trigger Remote Wipe'], ux: ['Protects lost/stolen laptops'] },
+            { id: 'backups', x: 352, y: 196, w: 238, h: 56, title: 'Backups & Recovery', sub: '/backups (Verify & Git Restore)', type: 'guardrail', route: '/backups', file: 'apps/web/src/pages/operations/BackupsPage.tsx', roles: ['owner'], platform: 'both', simple: false, actions: ['Check tier health status', 'Verify integrity', 'Restore from Git backup branch'], ux: ['Traffic-light health chips'] },
+            { id: 'mcp', x: 352, y: 266, w: 238, h: 50, title: 'AI & MCP Connections', sub: '/mcp (Read-Only Tokens)', type: 'helper', route: '/mcp', file: 'apps/web/src/pages/mcp/McpConnectionsPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Create scoped read-only MCP token', 'Copy setup config', 'Inspect catalog & revoke'], ux: ['Explicit read-only AI safety boundary'] },
+            { id: 'off_0', x: 642, y: 54, w: 262, h: 50, title: '0-3 Days Offline (Normal)', sub: 'Encrypted SQLCipher + Local Series', type: 'detail', route: '(Desktop Offline)', file: 'apps/desktop/src/offline/store.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Post with device-specific prefix', 'Queue attachments locally'], ux: ['Seamless work without internet'] },
+            { id: 'off_3', x: 642, y: 118, w: 262, h: 50, title: '3-7 Days (Reminder)', sub: 'Info Banner in AppLayout', type: 'guardrail', route: '(AppLayout Banner)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'desktop', simple: true, actions: ['Gentle reminder to reconnect'], ux: ['Links directly to /server'] },
+            { id: 'off_7', x: 642, y: 182, w: 262, h: 50, title: '7-14 Days (Posting Blocked)', sub: 'Warning Banner — Drafts/Read', type: 'guardrail', route: '(AppLayout Banner)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'desktop', simple: true, actions: ['New posting disabled until sync'], ux: ['Prevents severe ledger drift'] },
+            { id: 'off_14', x: 642, y: 246, w: 262, h: 56, title: '14+ Days (Read-Only)', sub: 'Error Banner — All Writes Disabled', type: 'guardrail', route: '(AppLayout Banner)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'desktop', simple: true, actions: ['Quick Create & mutations locked'], ux: ['Safeguards multi-device consistency'] },
+            { id: 'sync_bg', x: 40, y: 392, w: 260, h: 78, title: 'Reconnect Background Sync', sub: 'Entries + Pending Attachments', type: 'hub', route: '(Desktop Sync Engine)', file: 'apps/desktop/src/offline/sync.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Auto-pushes queued mutations', 'Uploads offline attachments', 'Shows AppBar pending chips'], ux: ['Zero manual export/import needed'] },
+            { id: 'sync_issues', x: 340, y: 392, w: 280, h: 78, title: 'Sync Issues Workbench', sub: '/sync-issues (Re-date / Overwrite / Discard)', type: 'guardrail', route: '/sync-issues', file: 'apps/web/src/pages/sync/SyncIssuesPage.tsx', roles: ['owner', 'accountant'], platform: 'desktop', simple: true, actions: ['Re-date closed-period conflicts', 'Overwrite (keep offline)', 'Discard rejected change', 'Sync now button'], ux: ['Plain-English conflict category chips'] },
+            { id: 'about_upd', x: 660, y: 392, w: 244, h: 78, title: 'About & Auto-Updater', sub: '/about (Check -> Download -> Relaunch)', type: 'helper', route: '/about', file: 'apps/web/src/pages/help/AboutPage.tsx', roles: ['all'], platform: 'both', simple: false, actions: ['Desktop: check/download/install update', 'Web: displays Web client version'], ux: ['Progress bar & clean relaunch flow'] }
+          ],
+          edges: [
+            { from: 'owner_dash', to: 'companies' },
+            { from: 'owner_dash', to: 'interco' },
+            { from: 'interco', to: 'consol' },
+            { from: 'off_0', to: 'off_3' },
+            { from: 'off_3', to: 'off_7' },
+            { from: 'off_7', to: 'off_14' },
+            { from: 'off_0', to: 'sync_bg' },
+            { from: 'off_14', to: 'sync_bg' },
+            { from: 'sync_bg', to: 'sync_issues', label: 'conflict' },
+            { from: 'devices', to: 'off_0', label: 'approve' }
+          ]
+        },
+        {
+          id: 'subflows',
+          tab: '9. Menus & Sub-Flows',
+          title: 'Global Menus, Inline Dialogs & Granular Sub-Workflows',
+          desc: 'Trigger map for persistent menus and modals plus 4 specialized workflows: Period Bill Unlock, Bank Reconciliation, Petty Cash Imprest, and Migration.',
+          width: 940,
+          height: 560,
+          groups: [
+            { x: 18, y: 18, w: 904, h: 120, label: 'Global Menus & Cross-Cutting Inline Dialogs' },
+            { x: 18, y: 158, w: 444, h: 180, label: '1. Period Bill Lock & Unlock Governance' },
+            { x: 478, y: 158, w: 444, h: 180, label: '2. Bank Statement Reconciliation Cycle' },
+            { x: 18, y: 356, w: 444, h: 186, label: '3. Petty Cash Imprest Operations' },
+            { x: 478, y: 356, w: 444, h: 186, label: '4. Bulk Import & Tally Migration Pipeline' }
+          ],
+          nodes: [
+            { id: 'menu_top', x: 36, y: 52, w: 206, h: 66, title: 'Top-Bar Menus', sub: '+New, Ctrl+K, Bell, Switcher', type: 'hub', route: '(AppLayout)', file: 'apps/web/src/layout/AppLayout.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['9 Quick Create shortcuts', 'GlobalSearchDialog', 'Notification prefs & email digest', 'CompanySwitcher'], ux: ['Consistent chrome on Web & Desktop'] },
+            { id: 'dlg_quick', x: 258, y: 52, w: 206, h: 66, title: 'QuickAdd Dialogs', sub: 'Contact, Project, New Ledger', type: 'helper', route: '(Inline Modal)', file: 'apps/web/src/components/QuickAddDialogs.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Create party/project/ledger mid-form', 'Returns ID without losing form inputs'], ux: ['Zero context loss during entry'] },
+            { id: 'dlg_media', x: 480, y: 52, w: 206, h: 66, title: 'Media, Print & Fix', sub: 'Camera, Preview, PDF, Cancel&Fix', type: 'helper', route: '(Inline Modal)', file: 'apps/web/src/components/PrintDocumentDialog.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['CameraCaptureDialog', 'DocumentPreviewDialog', 'PrintDocumentDialog', 'CancelAndFixDialog'], ux: ['Reusable across Bills, Invoices, Claims, Expenses'] },
+            { id: 'dlg_mod', x: 702, y: 52, w: 202, h: 66, title: 'Module Modals (12+)', sub: 'PeriodBill, ExactCost, Transfer, MCP', type: 'helper', route: '(Module Modals)', file: 'apps/web/src/pages/', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['ProjectForm/PeriodBill', 'ShareClientBill/ExactCost', 'RecurringBill/AllocateReceipt/AdjustAdvance', 'BankAccount/Transfer/Chart/Category/InterCo/MCP'], ux: ['Inline dialogs reduce unnecessary route jumps'] },
+            { id: 'pb_lock', x: 36, y: 196, w: 126, h: 58, title: 'Posted & Locked', sub: 'Period Invoice', type: 'guardrail', route: '/invoices/:id', file: 'apps/web/src/pages/invoices/InvoicePage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Source items locked from edits'], ux: ['PeriodBillLockBanner shows status'] },
+            { id: 'pb_req', x: 178, y: 196, w: 126, h: 58, title: 'Request Unlock', sub: 'Reason Required', type: 'form', route: '/invoices/:id', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['requestPeriodBillUnlock(reason)'], ux: ['Audited governance trail'] },
+            { id: 'pb_dec', x: 320, y: 196, w: 126, h: 58, title: 'Owner Decision', sub: 'Approve / Reject', type: 'guardrail', route: '/invoices/:id', file: 'apps/web/src/api.ts', roles: ['owner'], platform: 'both', simple: true, actions: ['approvePeriodBillUnlock', 'rejectPeriodBillUnlock'], ux: ['Clear note captured'] },
+            { id: 'pb_relock', x: 178, y: 268, w: 268, h: 52, title: 'Re-Lock After Fix', sub: 'relockPeriodBill() Restores Protection', type: 'detail', route: '/invoices/:id', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['relockPeriodBill(note)'], ux: ['Prevents accidental drift post-edit'] },
+            { id: 'br_imp', x: 496, y: 196, w: 128, h: 58, title: 'Import Statement', sub: 'CSV / Excel Lines', type: 'form', route: '/banking/:id/reconcile', file: 'apps/web/src/pages/banking/ReconciliationPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['importBankStatement()'], ux: ['Handles bank statement uploads'] },
+            { id: 'br_match', x: 640, y: 196, w: 128, h: 58, title: 'Match / Unmatch', sub: 'Book vs Statement', type: 'detail', route: '/banking/:id/reconcile', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['matchBankStatementLine', 'unmatchBankStatementLine'], ux: ['Undo supported safely'] },
+            { id: 'br_adj', x: 784, y: 196, w: 120, h: 58, title: 'Adjust Line', sub: 'Fees / Interest', type: 'form', route: '/banking/:id/reconcile', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['adjustBankStatementLine'], ux: ['Posts adjustment cleanly'] },
+            { id: 'br_close', x: 640, y: 268, w: 264, h: 52, title: 'Feeds Period Close', sub: 'Unlocks Monthly Soft Close Check', type: 'guardrail', route: '/period-close', file: 'apps/web/src/pages/period-close/PeriodClosePage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Verified in /period-close checklist'], ux: ['Direct workflow dependency'] },
+            { id: 'pc_rep', x: 36, y: 394, w: 196, h: 58, title: 'Replenish & Voucher', sub: 'Top-Up + Payout CRUD + Files', type: 'form', route: '/petty-cash/:fundId', file: 'apps/web/src/pages/petty-cash/PettyCashFundPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['recordPettyCashReplenishment', 'record/update/delete Voucher', 'Upload/View voucher attachments'], ux: ['All-in-one cash box screen'] },
+            { id: 'pc_cnt', x: 248, y: 394, w: 198, h: 58, title: 'Denomination Count', sub: 'recordPettyCashReconciliation', type: 'detail', route: '/petty-cash/:fundId', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Enter note/coin counts', 'Flags shortage or excess'], ux: ['Built for daily cashier sign-off'] },
+            { id: 'pc_ret', x: 36, y: 468, w: 196, h: 56, title: 'Return Cash to Bank', sub: 'recordPettyCashReturn', type: 'form', route: '/petty-cash/:fundId', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Returns unused imprest balance'], ux: ['Updates fund + bank atomically'] },
+            { id: 'pc_hand', x: 248, y: 468, w: 198, h: 56, title: 'Custodian Handover', sub: 'recordPettyCashHandover', type: 'guardrail', route: '/petty-cash/:fundId', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Transfers fund responsibility'], ux: ['Audited shift/custodian change'] },
+            { id: 'mg_tpl', x: 496, y: 394, w: 196, h: 58, title: 'Template & Upload', sub: 'Excel / Tally XML', type: 'form', route: '/import & /migration', file: 'apps/web/src/pages/import/DataMigrationPage.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['downloadBulkImportTemplate', 'downloadMigrationTemplate'], ux: ['Guided sample headers'] },
+            { id: 'mg_prev', x: 708, y: 394, w: 196, h: 58, title: 'Preview & Validate', sub: 'previewBulkImport / Migration', type: 'guardrail', route: '/import & /migration', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Row-level error check before write'], ux: ['Dry-run prevents dirty ledgers'] },
+            { id: 'mg_com', x: 496, y: 468, w: 196, h: 56, title: 'Commit Batch', sub: 'commitBulkImport / Migration', type: 'detail', route: '/import & /migration', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['Writes validated records', 'listMigrationBatches'], ux: ['Tracks batch history'] },
+            { id: 'mg_rec', x: 708, y: 468, w: 196, h: 56, title: 'Reconcile & Export', sub: 'getMigrationReconciliation', type: 'report', route: '/migration', file: 'apps/web/src/api.ts', roles: ['owner', 'accountant'], platform: 'both', simple: false, actions: ['exportMigrationReconciliationReport'], ux: ['Proves Tally parity after cutover'] }
+          ],
+          edges: [
+            { from: 'pb_lock', to: 'pb_req' },
+            { from: 'pb_req', to: 'pb_dec' },
+            { from: 'pb_dec', to: 'pb_relock', label: 'fix' },
+            { from: 'br_imp', to: 'br_match' },
+            { from: 'br_imp', to: 'br_adj' },
+            { from: 'br_match', to: 'br_close' },
+            { from: 'br_adj', to: 'br_close' },
+            { from: 'mg_tpl', to: 'mg_prev' },
+            { from: 'mg_prev', to: 'mg_com', label: 'ok' },
+            { from: 'mg_com', to: 'mg_rec' }
+          ]
+        },
+        {
+          id: 'resilience',
+          tab: '10. Resilience & IPC',
+          title: 'Error Recovery, Evidence Pipeline, Contact 360° & Desktop IPC / Offline Boundary',
+          desc: 'Global ErrorPage resilience, pre/post-save attachment pipeline, Contact 360° hub, Recurring Bills dual-mode, all 11 IPC channels, and exact offline write boundaries.',
+          width: 940,
+          height: 580,
+          groups: [
+            { x: 18, y: 18, w: 444, h: 170, label: 'Error Recovery, Stale Chunk & Health (/status)' },
+            { x: 478, y: 18, w: 444, h: 170, label: 'Pre-Save & Post-Save Evidence / Attachments' },
+            { x: 18, y: 204, w: 444, h: 176, label: 'Contact 360° Hub & Recurring Bill Dual-Mode' },
+            { x: 478, y: 204, w: 444, h: 176, label: 'Electron IPC Bridge (All 11 Channels)' },
+            { x: 18, y: 396, w: 904, h: 164, label: 'Exact Offline LocalApi Capability Boundary (local-api.ts)' }
+          ],
+          nodes: [
+            { id: 'err_401', x: 36, y: 52, w: 196, h: 52, title: '401 / Wipe Intercept', sub: 'setDeviceDeregisteredHandler', type: 'guardrail', route: '(ErrorPage)', file: 'apps/web/src/pages/ErrorPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['DEVICE_DEREGISTERED -> /register-device', 'Expired -> /?reason=expired'], ux: ['Prevents stuck dead sessions'] },
+            { id: 'err_chunk', x: 248, y: 52, w: 196, h: 52, title: 'Stale Chunk Auto-Reload', sub: 'shouldAttemptChunkReload', type: 'guardrail', route: '(ErrorPage)', file: 'apps/web/src/networkResilience.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Auto-reloads once after deploy', 'Shows Updating SAAMS Accountings'], ux: ['Smooth zero-downtime blue-green swaps'] },
+            { id: 'err_403', x: 36, y: 118, w: 196, h: 52, title: '403 / 404 / 5xx Screen', sub: 'Try again / Back / Home', type: 'detail', route: '(ErrorPage)', file: 'apps/web/src/pages/ErrorPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Shows clear status diagnostic', 'Go back or Go home'], ux: ['Never exposes raw stack traces'] },
+            { id: 'status_pg', x: 248, y: 118, w: 196, h: 52, title: 'System Status /status', sub: 'fetchHealth() + Latency', type: 'report', route: '/status', file: 'apps/web/src/pages/StatusPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Inspect Database & Storage health', 'Check again button'], ux: ['ServiceStatusChip badges'] },
+            { id: 'att_pre', x: 496, y: 52, w: 196, h: 52, title: 'PendingEvidenceSection', sub: 'Pre-Save (Payments/Receipts)', type: 'form', route: '/payments/new & /receipts/new', file: 'apps/web/src/pages/attachments/PendingEvidenceSection.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Attach file or CameraCaptureDialog', 'Preview & remove before save', 'Auto-uploads after save'], ux: ['No two-step save-then-attach friction'] },
+            { id: 'att_post', x: 708, y: 52, w: 196, h: 52, title: 'AttachmentsSection', sub: 'Post-Save (All Documents)', type: 'detail', route: '(All Detail Pages)', file: 'apps/web/src/pages/attachments/AttachmentsSection.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Bills, Invoices, Payments, Receipts', 'Expenses, Claims + Lines, Petty Cash, PartyDocs'], ux: ['Consistent viewer across modules'] },
+            { id: 'att_q', x: 496, y: 118, w: 196, h: 52, title: 'Offline Attachment Queue', sub: 'Local SQLCipher -> S3 Sync', type: 'guardrail', route: '(Desktop Offline)', file: 'apps/desktop/src/offline/local-api.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Queues uploads while offline', 'Pushes automatically on reconnect'], ux: ['Pending attachment chip in AppBar'] },
+            { id: 'att_dl', x: 708, y: 118, w: 196, h: 52, title: 'Preview & Blob Download', sub: 'triggerBlobDownload()', type: 'helper', route: '(DocumentPreviewDialog)', file: 'apps/web/src/pages/attachments/DocumentPreviewDialog.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Inline image/PDF preview', 'Download PDF/CSV/Excel exports'], ux: ['One shared download utility'] },
+            { id: 'pty_hub', x: 36, y: 238, w: 196, h: 64, title: 'Contact 360° Hub', sub: '/parties/:partyId (5 Sections)', type: 'hub', route: '/c/:companyId/parties/:partyId', file: 'apps/web/src/pages/parties/PartyFormPage.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['PartyLedger + PrintDialog', 'PartyDocuments + PartyNettings', 'EmployeeAdvances & Reimbursements'], ux: ['checkPartyDuplicates + FormStepBadge'] },
+            { id: 'rec_auto', x: 248, y: 238, w: 196, h: 54, title: 'Recurring: Auto-Draft', sub: 'runRecurringBills()', type: 'form', route: '/c/:companyId/recurring-bills', file: 'apps/web/src/pages/recurring-bills/RecurringRemindersPanel.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['Runs automatically on page visit', 'Shows generatedNotice banner'], ux: ['Zero manual copy/paste monthly'] },
+            { id: 'rec_rem', x: 248, y: 306, w: 196, h: 54, title: 'Recurring: Reminder-Only', sub: 'Create Draft / Skip Period', type: 'helper', route: '/c/:companyId/overview', file: 'apps/web/src/pages/recurring-bills/RecurringRemindersPanel.tsx', roles: ['owner', 'accountant'], platform: 'both', simple: true, actions: ['generateRecurringBill (Create Draft)', 'skipRecurringBill'], ux: ['Inline actions directly on alert banner'] },
+            { id: 'pty_docs', x: 36, y: 314, w: 196, h: 46, title: 'Party Docs & Opening Bal', sub: 'PAN/GST/Contracts + OB', type: 'detail', route: '/c/:companyId/parties/:partyId', file: 'apps/web/src/pages/parties/PartyDocuments.tsx', roles: ['all'], platform: 'both', simple: true, actions: ['Upload/view/delete documents', 'PlainMoneySummary'], ux: ['OB locked while offline'] },
+            { id: 'ipc_api', x: 496, y: 238, w: 408, h: 38, title: 'API Channel: api:request', sub: 'api-bridge.ts, server-connection.ts, device-identity.ts, offline/crypto.ts', type: 'hub', route: '(preload.ts)', file: 'apps/desktop/src/api-bridge.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Proxies all API requests from renderer', 'safeStorage + SQLCipher crypto.ts', 'Owns cookies, TLS & device identity'], ux: ['Renderer never sees session tokens'] },
+            { id: 'ipc_srv', x: 496, y: 286, w: 408, h: 38, title: 'Server Channels (5): connection, addresses, save-addresses, reconnect, connection-changed', sub: 'LAN / Tailscale discovery', type: 'guardrail', route: '(preload.ts)', file: 'apps/desktop/src/preload.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Live push updates to AppBar chip'], ux: ['Zero manual restart after network switch'] },
+            { id: 'ipc_upd', x: 496, y: 334, w: 408, h: 38, title: 'Updater Channels (5): about, update-status, check-updates, download-update, install-update', sub: 'Signed updates', type: 'helper', route: '/about', file: 'apps/desktop/src/auto-updater.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Check -> Download -> Relaunch'], ux: ['No manual installer hunting'] },
+            { id: 'off_yes', x: 36, y: 432, w: 426, h: 112, title: 'Offline-Capable Writes (Queued in SQLCipher)', sub: 'Bills(C/U+files), Vouchers(C/U/D+Post), Invoices(C/U+files), Parties(C/U+docs), Categories/Policies/TA-DA(C/U), Attendance(C), Expenses(C/U+files), Claims(C/U+line receipts), Notif Prefs(U), Exports', type: 'detail', route: '(local-api.ts)', file: 'apps/desktop/src/offline/local-api.ts', roles: ['owner', 'accountant'], platform: 'desktop', simple: true, actions: ['Uses per-device voucher prefix', 'Queues attachments locally', 'Offline PDF/CSV/Excel exports work'], ux: ['Full field capture without internet'] },
+            { id: 'off_no', x: 478, y: 432, w: 426, h: 112, title: 'Online-Only Guardrails (503 OFFLINE_UNAVAILABLE)', sub: 'Period Bill Unlock (req/approve), Party Opening Balance edits, Payments, Receipts, Netting, Bank Reconciliation, Inter-company, Consolidation, Users, Devices, Backups, MCP tokens', type: 'guardrail', route: '(local-api.ts)', file: 'apps/desktop/src/offline/local-api.ts', roles: ['all'], platform: 'desktop', simple: true, actions: ['Returns explicit 503 message explaining reconnect requirement'], ux: ['Protects multi-device ledger integrity'] }
+          ],
+          edges: [
+            { from: 'err_403', to: 'status_pg', label: 'check' },
+            { from: 'att_pre', to: 'att_post', label: 'on save' },
+            { from: 'att_post', to: 'att_q', label: 'offline' },
+            { from: 'att_post', to: 'att_dl' },
+            { from: 'pty_hub', to: 'pty_docs' },
+            { from: 'rec_auto', to: 'rec_rem' },
+            { from: 'ipc_api', to: 'off_yes' },
+            { from: 'ipc_api', to: 'off_no' }
+          ]
+        },
+        {
+          id: 'backend',
+          tab: '11. Server, MCP & CLI',
+          title: 'Fastify 5 Request Pipeline, AI MCP Server (38 Tools), Sync Protocol & CLI (8 Cmds)',
+          desc: 'Complete backend architecture from Caddy TLS & RLS isolation through the 308 REST routes, read-only MCP endpoint, desktop sync, update feed, and admin CLI.',
+          width: 940,
+          height: 540,
+          groups: [
+            { x: 18, y: 18, w: 904, h: 150, label: 'Fastify 5 Request, Security & PostgreSQL RLS Pipeline (apps/server/src/app.ts)' },
+            { x: 18, y: 186, w: 444, h: 170, label: 'AI MCP Server — 38 Read-Only Tools (mcp/routes.ts & tools.ts)' },
+            { x: 478, y: 186, w: 444, h: 170, label: 'Desktop Sync & Update Feed (sync/routes.ts & operations/updates.ts)' },
+            { x: 18, y: 374, w: 904, h: 146, label: 'Server Admin CLI — 8 Commands (apps/server/src/cli.ts)' }
+          ],
+          nodes: [
+            { id: 'sv_caddy', x: 36, y: 58, w: 162, h: 64, title: 'Caddy HTTPS (:8080)', sub: 'TLS + Security Headers', type: 'guardrail', route: ':8080 (Admin :2019)', file: 'deploy/Caddyfile', roles: ['all'], platform: 'both', simple: true, actions: ['nosniff, DENY, CSP', 'camera=(self) policy'], ux: ['Terminates HTTPS & routes to active blue/green slot'] },
+            { id: 'sv_auth', x: 214, y: 58, w: 170, h: 64, title: 'Remote & Session', sub: 'Tailscale/CF + Cookie', type: 'auth', route: 'requireSession', file: 'apps/server/src/operations/remote-access.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Auditor tunnel read-only guard', 'Idle/absolute timeouts'], ux: ['Strict access boundary before DB'] },
+            { id: 'sv_rls', x: 400, y: 58, w: 170, h: 64, title: 'companyContext + RLS', sub: 'PG17 company_id Isolation', type: 'guardrail', route: '/c/:companyId/*', file: 'apps/server/src/companies/context.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Validates membership & role', 'Enforces PostgreSQL RLS'], ux: ['Zero cross-company leakage'] },
+            { id: 'sv_dom', x: 586, y: 58, w: 160, h: 64, title: '308 REST Endpoints', sub: 'Domain Rules & Paise', type: 'hub', route: '100 TS files', file: 'apps/server/src/', roles: ['all'], platform: 'both', simple: true, actions: ['Executes packages/domain validators', 'Integer paise math'], ux: ['Shared rules across server & desktop'] },
+            { id: 'sv_fx', x: 762, y: 58, w: 142, h: 64, title: 'Audit, S3 & Mail', sub: 'SeaweedFS + /health', type: 'detail', route: '/health', file: 'apps/server/src/services.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Append-only audit_log', 'FileStore S3 & SMTP mailer', '200 ok / 503 degraded'], ux: ['Returns x-ledgerworks-slot header'] },
+            { id: 'mcp_ep', x: 36, y: 222, w: 196, h: 54, title: 'MCP HTTP & Tokens', sub: '/mcp, /catalog, /tokens', type: 'hub', route: 'POST/GET/DEL /mcp', file: 'apps/server/src/mcp/routes.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Bearer scoped token auth', 'Strictly read-only'], ux: ['Safe for external AI assistants'] },
+            { id: 'mcp_t1', x: 248, y: 222, w: 196, h: 54, title: 'Accounting & Parties (19)', sub: 'WS, FY, TB, GL, P&L, BS, CF, Bills', type: 'report', route: 'mcp/tools.ts', file: 'apps/server/src/mcp/tools.ts', roles: ['all'], platform: 'both', simple: true, actions: ['19 read-only tools covering workspace, statements, vouchers, parties, bills & invoices'], ux: ['Matches app terminology'] },
+            { id: 'mcp_t2', x: 36, y: 288, w: 408, h: 50, title: 'Expenses, Projects, Cash, Tax, Group, Audit & Help (19 Tools)', sub: 'claims, petty cash, projects, bank, tax/tds, notifications, group, audit, help', type: 'report', route: 'mcp/tools.ts', file: 'apps/server/src/mcp/tools.ts', roles: ['all'], platform: 'both', simple: true, actions: ['19 more read-only tools completing all 38 MCP tools'], ux: ['No mutation tools exposed'] },
+            { id: 'sy_dev', x: 496, y: 222, w: 196, h: 54, title: 'Device Check & Wipe', sub: '/devices/check, /ack-wipe', type: 'guardrail', route: '/devices/*', file: 'apps/server/src/devices/routes.ts', roles: ['owner'], platform: 'desktop', simple: true, actions: ['Confirms device active/wiped status', 'Acknowledges local wipe'], ux: ['Enforces remote wipe on boot'] },
+            { id: 'sy_push', x: 708, y: 222, w: 196, h: 54, title: 'Sync Session, Pull & Push', sub: '/session, /bootstrap, /changes, /push', type: 'hub', route: '/sync/*', file: 'apps/server/src/sync/routes.ts', roles: ['owner', 'accountant'], platform: 'desktop', simple: true, actions: ['POST /sync/session & /sync/push', 'GET /sync/bootstrap (initial snapshot)', 'GET /sync/changes (delta pull)', 'POST /sync/attachments'], ux: ['Idempotent sync_commands table'] },
+            { id: 'upd_fd', x: 496, y: 288, w: 408, h: 50, title: 'Desktop Auto-Update Feed', sub: 'GET /updates/latest.yml, /:filename  |  GET/POST /admin/desktop-updates', type: 'helper', route: '/updates/*', file: 'apps/server/src/operations/updates.ts', roles: ['owner'], platform: 'desktop', simple: true, actions: ['Serves signed installers from updates\\', 'Admin manages release manifest'], ux: ['Supports seamless desktop upgrades'] },
+            { id: 'cli_u', x: 36, y: 412, w: 280, h: 86, title: 'Auth & User CLI (4)', sub: 'create-user, force-password-reset, require-mfa, reset-mfa', type: 'auth', route: 'cli.ts', file: 'apps/server/src/cli.ts', roles: ['owner'], platform: 'both', simple: true, actions: ['Bootstrap first owner', 'Emergency MFA reset or force reset'], ux: ['Zero DB manual SQL needed'] },
+            { id: 'cli_b', x: 332, y: 412, w: 270, h: 86, title: 'Backup Recording CLI (1)', sub: 'record-backup', type: 'guardrail', route: 'cli.ts', file: 'apps/server/src/cli.ts', roles: ['owner'], platform: 'both', simple: true, actions: ['Logs encrypted/Git backup run into backup_runs'], ux: ['Drives /backups health UI'] },
+            { id: 'cli_bf', x: 618, y: 412, w: 286, h: 86, title: 'Data Backfill CLI (3)', sub: 'backfill-equipment-hire-bills, backfill-material-receipt-bills, backfill-cash-party-lines', type: 'form', route: 'cli.ts', file: 'apps/server/src/cli.ts', roles: ['owner'], platform: 'both', simple: true, actions: ['Idempotent historical linking repairs'], ux: ['Safe operational migrations'] }
+          ],
+          edges: [
+            { from: 'sv_caddy', to: 'sv_auth' },
+            { from: 'sv_auth', to: 'sv_rls' },
+            { from: 'sv_rls', to: 'sv_dom' },
+            { from: 'sv_dom', to: 'sv_fx' },
+            { from: 'mcp_ep', to: 'mcp_t1' },
+            { from: 'mcp_t1', to: 'mcp_t2' },
+            { from: 'sy_dev', to: 'sy_push' }
+          ]
+        },
+        {
+          id: 'dbdomain',
+          tab: '12. DB & Domain (85/82)',
+          title: 'PostgreSQL 17 Schema (85 Tables, 99 Migrations) & Domain Engine (82 Modules)',
+          desc: 'Complete data model across 10 table domains connected by multi-company RLS, double-entry vouchers, audit_log, plus packages/core (5) and packages/domain (82).',
+          width: 940,
+          height: 540,
+          groups: [
+            { x: 18, y: 18, w: 904, h: 334, label: 'PostgreSQL 17 + Drizzle ORM + RLS (packages/db/src/schema.ts — 85 Tables, 99 Migrations)' },
+            { x: 18, y: 370, w: 904, h: 150, label: 'Shared Core (5 Modules) & Pure Domain Engine (82 Modules)' }
+          ],
+          nodes: [
+            { id: 'db_auth', x: 36, y: 54, w: 204, h: 66, title: 'Auth & Security (7)', sub: 'users, sessions, mfa_*, login_attempts...', type: 'auth', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['system_info, users, mfa_recovery_codes, mfa_challenges, sessions, password_reset_tokens, login_attempts'], ux: ['Argon2 + HTTP-only sessions'] },
+            { id: 'db_org', x: 256, y: 54, w: 204, h: 66, title: 'Org, Access & Audit (6)', sub: 'companies, audit_log, mcp_tokens...', type: 'hub', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['companies, company_members, user_invitations, audit_log, user_alert_preferences, mcp_tokens'], ux: ['Tenant root for RLS'] },
+            { id: 'db_ops', x: 476, y: 54, w: 204, h: 66, title: 'Devices, Sync & Ops (6)', sub: 'devices, sync_*, backup_runs...', type: 'guardrail', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['owner'], platform: 'both', simple: true, actions: ['devices, offline_settings, sync_commands, sync_changes, backup_runs, migration_batches'], ux: ['Idempotent offline sync log'] },
+            { id: 'db_core', x: 696, y: 54, w: 208, h: 66, title: 'Accounting Core (10)', sub: 'ledgers, vouchers, voucher_lines...', type: 'detail', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['ledger_groups, ledgers, dimension_values, financial_years, accounting_periods, vouchers, voucher_number_series, voucher_lines, opening_balances, document_templates'], ux: ['Single double-entry truth'] },
+            { id: 'db_pty', x: 36, y: 140, w: 204, h: 66, title: 'Parties & Files (3)', sub: 'parties, settings, attachments', type: 'hub', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['parties, party_company_settings, attachments'], ux: ['Links S3 object keys cleanly'] },
+            { id: 'db_ap', x: 256, y: 140, w: 204, h: 66, title: 'Purchases & AP (7)', sub: 'bills, payments, debit_notes...', type: 'form', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['bills, bill_lines, supplier_payments, payment_allocations, debit_notes, recurring_bills, payable_retention_releases'], ux: ['Tracks retention & allocations'] },
+            { id: 'db_ar', x: 476, y: 140, w: 204, h: 66, title: 'Sales, AR & Netting (9)', sub: 'invoices, receipts, credit_notes...', type: 'form', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['invoices, invoice_lines, customer_receipts, invoice_period_items, invoice_period_payments, receipt_allocations, credit_notes, retention_releases, party_nettings'], ux: ['Enforces period-bill locks'] },
+            { id: 'db_exp', x: 696, y: 140, w: 208, h: 66, title: 'Expenses & Petty Cash (14)', sub: 'expenses, claims, advances, petty...', type: 'form', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['expense_categories, office_expenses, employee_grades, expense_policy_rules, expense_claims, expense_claim_lines, employee_advances, advance_settlements, advance_returns, reimbursement_payments, reimbursement_payment_claims, petty_cash_funds, petty_cash_entries, petty_cash_reconciliations'], ux: ['Policy rules & denomination logs'] },
+            { id: 'db_bt', x: 140, y: 230, w: 300, h: 90, title: 'Banking & Tax (8 Tables)', sub: 'bank_accounts, transfers, statements, tax_codes, tds_sections, signoffs', type: 'detail', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['bank_accounts, account_transfers, bank_statement_imports, bank_statement_lines', 'tax_codes, tax_code_rates, tds_sections, tax_config_signoffs (tax UI hidden)'], ux: ['Ready for tax re-enablement'] },
+            { id: 'db_pg', x: 480, y: 230, w: 340, h: 90, title: 'Projects & Group Consolidation (15 Tables)', sub: 'projects, budgets, attendance, materials, hire, milestones, variations, intercompany...', type: 'report', route: 'schema.ts', file: 'packages/db/src/schema.ts', roles: ['all'], platform: 'both', simple: true, actions: ['projects, project_budgets, labour_attendance, materials, material_movements, equipment_hires, project_overheads, project_rate_schedules, project_work_entries, project_milestones, project_variations, project_members', 'intercompany_transactions, group_report_lines, group_ledger_mappings'], ux: ['Multi-company eliminations built in'] },
+            { id: 'pk_core', x: 36, y: 408, w: 204, h: 86, title: 'packages/core (5)', sub: 'auth, command, desktop-bridge, health, index', type: 'hub', route: 'packages/core/src/', file: 'packages/core/src/index.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Shared API error codes, session types, IPC contracts & health schema'], ux: ['Zero UI/DB dependencies'] },
+            { id: 'pk_dom1', x: 256, y: 408, w: 310, h: 86, title: 'packages/domain: Core, Acct & Parties (45)', sub: 'users, permissions, money, gst/tds, chart, ledger, voucher, bills, invoices, netting...', type: 'detail', route: 'packages/domain/src/', file: 'packages/domain/src/index.ts', roles: ['all'], platform: 'both', simple: true, actions: ['Pure TS validators, integer paise INR math, duplicates, bulk import & Tally migration parsers'], ux: ['Runs identically on server & offline desktop'] },
+            { id: 'pk_dom2', x: 582, y: 408, w: 322, h: 86, title: 'packages/domain: Expenses, Proj & Reports (37)', sub: 'claims, petty-cash, banking, project-cost, BvA, P&L, BS, CF, consolidation, mcp...', type: 'report', route: 'packages/domain/src/', file: 'packages/domain/src/index.ts', roles: ['all'], platform: 'both', simple: true, actions: ['PDF/CSV/Excel report formatters, consolidation eliminations, project profitability & alerts'], ux: ['100% unit-testable pure functions'] }
+          ],
+          edges: [
+            { from: 'db_auth', to: 'db_org' },
+            { from: 'db_ops', to: 'db_org' },
+            { from: 'db_org', to: 'db_core' },
+            { from: 'db_core', to: 'db_ap' },
+            { from: 'db_core', to: 'db_ar' },
+            { from: 'db_core', to: 'db_exp' },
+            { from: 'db_core', to: 'db_bt' },
+            { from: 'db_core', to: 'db_pg' },
+            { from: 'pk_core', to: 'pk_dom1' },
+            { from: 'pk_dom1', to: 'pk_dom2' }
+          ]
+        },
+        {
+          id: 'deploy',
+          tab: '13. Deploy, DR & E2E',
+          title: 'Live Windows Blue-Green Deployment, Backup/DR, Remote Access & E2E Quality Pipeline',
+          desc: 'Native zero-downtime Windows deployment (Caddy :8080/:2019, blue :3001 / green :3002, supervisor :48081), encrypted & Git backups, and 132 Playwright E2E specs across 25 suites.',
+          width: 940,
+          height: 520,
+          groups: [
+            { x: 18, y: 18, w: 904, h: 150, label: 'Windows Native Blue-Green Zero-Downtime Deploy (deploy/scripts/deploy-live.ps1 & rollback-live.ps1)' },
+            { x: 18, y: 186, w: 444, h: 154, label: 'Encrypted & Git Backup / Disaster Recovery' },
+            { x: 478, y: 186, w: 444, h: 154, label: 'Remote Access & Docker Dev Stack' },
+            { x: 18, y: 358, w: 904, h: 144, label: 'Quality Gates, SBOM, Portals & E2E Verification (scripts/ [8] & e2e/ [132 specs / 25 suites])' }
+          ],
+          nodes: [
+            { id: 'dp_bld', x: 36, y: 58, w: 162, h: 68, title: '1. Build & Bundle', sub: 'Web, Server & Desktop', type: 'form', route: 'deploy-live.ps1', file: 'deploy/scripts/deploy-live.ps1', roles: ['owner'], platform: 'both', simple: true, actions: ['pnpm native Windows build', 'build-client-bundle.mjs'], ux: ['5x-15x faster than WSL pnpm'] },
+            { id: 'dp_mig', x: 214, y: 58, w: 162, h: 68, title: '2. Migrate pgdata\\', sub: '99 SQL Migrations', type: 'guardrail', route: 'pgdata\\', file: 'packages/db/migrations/', roles: ['owner'], platform: 'both', simple: true, actions: ['Never overwrites pgdata\\, storage\\ or .env'], ux: ['Additive zero-loss migrations'] },
+            { id: 'dp_slot', x: 392, y: 58, w: 168, h: 68, title: '3. Boot Inactive Slot', sub: 'blue :3001 / green :3002', type: 'hub', route: 'Supervisor :48081', file: 'deploy/windows/run-server.mjs', roles: ['owner'], platform: 'both', simple: true, actions: ['blue-green-lib.mjs', 'setup-blue-green.ps1'], ux: ['Zero downtime swap'] },
+            { id: 'dp_hlth', x: 576, y: 58, w: 156, h: 68, title: '4. Verify /health', sub: 'x-ledgerworks-slot', type: 'detail', route: '/health', file: 'apps/server/src/app.ts', roles: ['owner'], platform: 'both', simple: true, actions: ['Checks DB + SeaweedFS S3', 'Aborts & rolls back on fail'], ux: ['Instant rollback-live.ps1'] },
+            { id: 'dp_sw', x: 748, y: 58, w: 156, h: 68, title: '5. Switch & Publish', sub: 'Caddy :2019 + updates\\', type: 'detail', route: ':8080 / updates\\', file: 'deploy/Caddyfile', roles: ['owner'], platform: 'both', simple: true, actions: ['Switches Caddy live traffic', 'Publishes desktop installer', 'Git commit & push'], ux: ['Drains old slot safely'] },
+            { id: 'bk_run', x: 36, y: 224, w: 200, h: 92, title: 'Daily Scheduled Backup', sub: 'install-daily-backup-task.ps1 -> backup-run.mjs', type: 'guardrail', route: 'storage\\ + Git', file: 'deploy/windows/backup-run.mjs', roles: ['owner'], platform: 'both', simple: true, actions: ['Encrypted DB dump + S3 snapshot', 'Pushes encrypted Git backup branch', 'cli.ts record-backup'], ux: ['decrypt-backup.mjs for offline recovery'] },
+            { id: 'bk_res', x: 252, y: 224, w: 192, h: 92, title: '1-Click Git Restore', sub: 'Restore-From-Git.cmd & /backups UI', type: 'detail', route: '/backups', file: 'deploy/windows/restore-from-git.mjs', roles: ['owner'], platform: 'both', simple: true, actions: ['git-backup-lib.mjs', 'restore-staging.mjs / .sh'], ux: ['Tested recovery procedure'] },
+            { id: 'ra_ts', x: 496, y: 224, w: 200, h: 92, title: 'Remote Access Tunnels', sub: 'Tailscale, Cloudflare & ngrok', type: 'auth', route: 'deploy/remote-access/', file: 'deploy/remote-access/setup-tailscale.sh', roles: ['owner'], platform: 'both', simple: true, actions: ['Tailscale VPN (full access)', 'cloudflared-config.yml (auditor read-only)', 'setup-ngrok.sh'], ux: ['Zero exposed DB/admin ports'] },
+            { id: 'ra_dc', x: 712, y: 224, w: 192, h: 92, title: 'Docker Dev Stack', sub: 'docker-compose.yml & Dockerfiles', type: 'helper', route: 'Dev / E2E Only', file: 'deploy/docker-compose.yml', roles: ['owner'], platform: 'both', simple: true, actions: ['api/web/postgres Dockerfiles', 'lw-postgres-entrypoint.sh'], ux: ['Never used for live prod (:8080 owned by Caddy)'] },
+            { id: 'ql_sc', x: 36, y: 394, w: 280, h: 86, title: 'Quality Gates & SBOM (4)', sub: 'quality-gates.sh, generate-sbom, run-audit-json, run-vitest-junit', type: 'guardrail', route: 'scripts/', file: 'scripts/quality-gates.sh', roles: ['all'], platform: 'both', simple: true, actions: ['SBOM generation', 'Dependency audit JSON', 'Vitest JUnit reports'], ux: ['CI evidence artifacts'] },
+            { id: 'ql_e2e', x: 332, y: 394, w: 292, h: 86, title: 'Playwright E2E (132 Specs / 25 Suites)', sub: 'accounting, banking, billing, desktop, full-flow, mcp, offline, projects, reports, ux...', type: 'report', route: 'e2e/', file: 'scripts/run-e2e-full-flow.mjs', roles: ['all'], platform: 'both', simple: true, actions: ['Headed Web + Desktop verification', '25 domain-aligned spec directories'], ux: ['Roadmap requires headed pass per target'] },
+            { id: 'ql_pt', x: 640, y: 394, w: 264, h: 86, title: 'Docs & Video Portals (3)', sub: 'build-user-guide-portal, build-recordings-portal, build-all-recordings-index', type: 'helper', route: 'scripts/', file: 'scripts/build-user-guide-portal.mjs', roles: ['all'], platform: 'both', simple: true, actions: ['Compiles interactive user guide & walkthrough recordings'], ux: ['Supports onboarding & UAT'] }
+          ],
+          edges: [
+            { from: 'dp_bld', to: 'dp_mig' },
+            { from: 'dp_mig', to: 'dp_slot' },
+            { from: 'dp_slot', to: 'dp_hlth' },
+            { from: 'dp_hlth', to: 'dp_sw' },
+            { from: 'bk_run', to: 'bk_res' },
+            { from: 'ql_sc', to: 'ql_e2e' },
+            { from: 'ql_e2e', to: 'ql_pt' }
+          ]
+        }
+      ];
+
+      const CRUD_MATRIX = [
+        // Auth & Admin
+        { entity: 'Session & Login', cat: 'Auth & Admin', route: '/', crud: ['C','R','D'], flags: ['W'], roles: 'All', platform: 'both', ops: 'login, getSession, verifyMfa (TOTP/recovery), logout, logoutAll, setDeviceDeregisteredHandler' },
+        { entity: 'System Health & Status', cat: 'Auth & Admin', route: '/status', crud: ['R'], flags: [], roles: 'Public', platform: 'both', ops: 'fetchHealth (Database & Storage latency + Check again)' },
+        { entity: 'MFA Settings', cat: 'Auth & Admin', route: '/security', crud: ['C','R','U','D'], flags: ['W'], roles: 'All', platform: 'both', ops: 'setupMfa, enableMfa, disableMfa (password confirm), forced gate' },
+        { entity: 'Password Reset', cat: 'Auth & Admin', route: '/forgot-password, /reset-password', crud: ['C','U'], flags: ['W'], roles: 'Public', platform: 'both', ops: 'requestPasswordReset, confirmPasswordReset' },
+        { entity: 'User Invitation', cat: 'Auth & Admin', route: '/accept-invite', crud: ['R','U'], flags: ['W'], roles: 'Public', platform: 'both', ops: 'getInvitation, acceptInvitation' },
+        { entity: 'Companies', cat: 'Auth & Admin', route: '/companies, /new, /:id', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner', platform: 'both', ops: 'createCompany, list/getCompany, updateCompany, setCompanyActive, history' },
+        { entity: 'Users & Memberships', cat: 'Auth & Admin', route: '/users, /:id', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner', platform: 'both', ops: 'inviteUser, resendInvitation, setMembership, removeMembership, setUserActive' },
+        { entity: 'Devices & Offline Rules', cat: 'Auth & Admin', route: '/devices', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner', platform: 'both', ops: 'registerDevice, enableDevice (prefix), updateOfflineSettings (3/7/14d), revokeDevice, deregisterDevice (wipe)' },
+        { entity: 'Offline Sync Issues', cat: 'Auth & Admin', route: '/sync-issues', crud: ['R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'desktop', ops: 'getSyncStatus, syncNow, listSyncIssues, redateSyncIssue, overwriteSyncIssue, discardSyncIssue' },
+        { entity: 'Backups & Recovery', cat: 'Auth & Admin', route: '/backups', crud: ['R'], flags: ['W'], roles: 'Owner', platform: 'both', ops: 'getBackupStatus, verifyBackupStatus, getGitBackupBranches, restoreFromGitBackup' },
+        { entity: 'AI & MCP Tokens', cat: 'Auth & Admin', route: '/mcp', crud: ['C','R','D'], flags: ['W'], roles: 'All', platform: 'both', ops: 'getMcpCatalog, listMcpTokens, createMcpToken (read-only), revokeMcpToken' },
+        { entity: 'Notifications', cat: 'Auth & Admin', route: '/notifications', crud: ['R','U'], flags: ['W'], roles: 'All', platform: 'both', ops: 'getNotifications, updateNotificationPreferences, sendNotificationEmailDigest' },
+        { entity: 'Global Search', cat: 'Auth & Admin', route: '/search, Ctrl+K', crud: ['R'], flags: [], roles: 'All', platform: 'both', ops: 'globalSearch (cross-company + quick jump)' },
+        { entity: 'Parties (Contacts)', cat: 'Auth & Admin', route: '/parties, /new, /:id', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'createParty, checkPartyDuplicates, updateParty, deleteParty, setPartyActive, getPartyLedger, Print' },
+        { entity: 'Party Documents', cat: 'Auth & Admin', route: '/parties/:partyId', crud: ['C','R','D'], flags: ['E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'uploadPartyDocument, listPartyDocuments, getPartyDocumentContent, deletePartyDocument' },
+        // Projects & Sites
+        { entity: 'Projects', cat: 'Projects & Sites', route: '/projects, /:projectId', crud: ['C','R','U','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'createProject, updateProject, closeProject, reopenProject, costs, profitability, history' },
+        { entity: 'Sub-sites', cat: 'Projects & Sites', route: '/projects/:id?tab=setup', crud: ['C','R','U','D'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'createProjectSite, updateProjectSite, deleteProjectSite' },
+        { entity: 'Project Team', cat: 'Projects & Sites', route: '/projects/:id?tab=setup', crud: ['C','R','D'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'listCompanyPeople, addProjectMember, removeProjectMember' },
+        { entity: 'Overhead Allocation', cat: 'Projects & Sites', route: '/projects/:id?tab=overview', crud: ['C','R','U','D'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'allocateProjectOverhead, updateProjectOverhead, deleteProjectOverhead' },
+        { entity: 'Labour Attendance', cat: 'Projects & Sites', route: '/projects/:id?tab=operations', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'recordProjectAttendance, WithBills, update, delete, toggleBillable, createLabourBill, Copy Yesterday' },
+        { entity: 'Material Master', cat: 'Projects & Sites', route: '/projects/:id?tab=operations', crud: ['C','R','U'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'listMaterials, createMaterial, updateMaterial' },
+        { entity: 'Material Movements', cat: 'Projects & Sites', route: '/projects/:id?tab=operations', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'recordMaterialReceipt (GRN), recordMaterialIssue, update, delete, toggleMaterialIssueBillable' },
+        { entity: 'Equipment Hire', cat: 'Projects & Sites', route: '/projects/:id?tab=operations', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'recordEquipmentHire, update, delete, toggleEquipmentHireBillable' },
+        { entity: 'Agreed Rate Schedules', cat: 'Projects & Sites', route: '/projects/:id?tab=billing', crud: ['C','R','U'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'createProjectRateSchedule, updateProjectRateSchedule' },
+        { entity: 'Work Entries (Rate)', cat: 'Projects & Sites', route: '/projects/:id?tab=billing', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'createProjectWorkEntry, update, delete, toggleBillable, createAgreedRateInvoice' },
+        { entity: 'Milestones', cat: 'Projects & Sites', route: '/projects/:id?tab=billing', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'createProjectMilestone, update, delete, createMilestoneInvoice' },
+        { entity: 'Variations', cat: 'Projects & Sites', route: '/projects/:id?tab=billing', crud: ['C','R','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'createProjectVariation, deleteProjectVariation, createVariationInvoice' },
+        { entity: 'Period Billing', cat: 'Projects & Sites', route: '/projects/:id?tab=billing', crud: ['C','R'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'getProjectPeriodBillingPreview, createProjectPeriodInvoice (auto-locks sources)' },
+        // Purchases & AP
+        { entity: 'Purchase Bills', cat: 'Purchases & AP', route: '/bills, /new, /:id, /edit', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/deleteBill, postBill, reverseVoucher, Owner 1-step pay, attachments, PDF print' },
+        { entity: 'Debit Notes', cat: 'Purchases & AP', route: '/bills/:billId', crud: ['C','R','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'raiseDebitNote, deleteDebitNote' },
+        { entity: 'Payable Retention', cat: 'Purchases & AP', route: '/retention-payable', crud: ['C','R','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'listPayableRetention, releaseBillRetention, deletePayableRetentionRelease' },
+        { entity: 'Recurring Bills', cat: 'Purchases & AP', route: '/recurring-bills', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'create/update/deleteRecurringBill, runRecurringBills, generateRecurringBill, skipRecurringBill, reminders' },
+        { entity: 'Supplier Payments', cat: 'Purchases & AP', route: '/payments, /new, /:id', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/deletePayment, adjustPaymentAdvance, attachments upload/delete, listOpenBills' },
+        // Sales & AR
+        { entity: 'Client Invoices', cat: 'Sales & AR', route: '/invoices, /new, /:id, /edit', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/delete/postInvoice, reverse, shareInvoiceByEmail, Period Bill Unlock (req/approve/reject/relock), list/upload/getInvoiceAttachmentContent, PDF' },
+        { entity: 'Credit Notes', cat: 'Sales & AR', route: '/invoices/:invoiceId', crud: ['C','R','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'raiseCreditNote, deleteCreditNote' },
+        { entity: 'Receivable Retention', cat: 'Sales & AR', route: '/retention-releases/:id', crud: ['C','R','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'releaseInvoiceRetention, getRetentionRelease, history, deleteRetentionRelease' },
+        { entity: 'Client Receipts', cat: 'Sales & AR', route: '/receipts, /new, /:id', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/deleteReceipt, allocateReceipt, attachments upload/delete, listOpenInvoices' },
+        { entity: 'Billable Costs', cat: 'Sales & AR', route: '/billable-costs', crud: ['C','R','U'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'listBillableCosts, classifyBillableCost, createExactCostInvoice, createCostPlusInvoice' },
+        { entity: 'Party Netting', cat: 'Sales & AR', route: '/netting, /new, /:id, /edit', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'listNettingOpenItems, create/update/delete/postNetting' },
+        // Expenses & Cash
+        { entity: 'Office Expenses', cat: 'Expenses & Cash', route: '/expenses, /new, /:id, /edit', crud: ['C','R','U','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create (Excel paste)/update/delete/postOfficeExpense, reverseVoucher, attachments' },
+        { entity: 'Expense Categories', cat: 'Expenses & Cash', route: '/expense-categories', crud: ['C','R','U'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'list/create/updateExpenseCategory, history' },
+        { entity: 'Expense Policies', cat: 'Expenses & Cash', route: '/expense-policies', crud: ['C','R','U'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'list/create/updateExpensePolicy, history' },
+        { entity: 'TA/DA Grades', cat: 'Expenses & Cash', route: '/tada-grades', crud: ['C','R','U'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'list/create/updateEmployeeGrade, history' },
+        { entity: 'Travel & Site Claims', cat: 'Expenses & Cash', route: '/claims, /new, /:id, /edit', crud: ['C','R','U','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/delete/postExpenseClaim, settleClaimWithAdvance, settleExpenseClaim, line receipt + camera, list/upload/getExpenseClaimAttachmentContent' },
+        { entity: 'Employee Advances', cat: 'Expenses & Cash', route: '/employee-advances, /new, /:id', crud: ['C','R','U','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/deleteEmployeeAdvance, recordEmployeeAdvanceReturn, deleteAdvanceSettlement/Return' },
+        { entity: 'Reimbursements', cat: 'Expenses & Cash', route: '/reimbursements, /new, /:id', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'listPayableClaims, createEmployeeReimbursement, updateReimbursement, deleteReimbursement' },
+        { entity: 'Petty Cash Funds & Entries', cat: 'Expenses & Cash', route: '/petty-cash, /:fundId', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'Fund CRUD, Voucher CRUD + list/upload/getPettyCashVoucherAttachmentContent, listPettyCashFundAttachments, replenishment, denom count, return, handover' },
+        // Banking & Core
+        { entity: 'Bank & Cash Accounts', cat: 'Banking & Core', route: '/banking, /:accountId', crud: ['C','R','U','D'], flags: [], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/deleteBankAccount, history, audit, cash position' },
+        { entity: 'Account Transfers (Contra)', cat: 'Banking & Core', route: '/banking (TransferDialog)', crud: ['C','R','U','D'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'list/create/update/deleteAccountTransfer' },
+        { entity: 'Bank Reconciliation', cat: 'Banking & Core', route: '/banking/:id/reconcile', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'getBankReconciliation, importBankStatement, match, unmatch, adjustBankStatementLine' },
+        { entity: 'Cheque Register', cat: 'Banking & Core', route: '/banking/cheques', crud: ['R'], flags: ['W'], roles: 'All', platform: 'both', ops: 'listChequeRegister, checkDuplicateCheque' },
+        { entity: 'Vouchers (Guided/Journal)', cat: 'Banking & Core', route: '/vouchers, /new, /:id, /edit', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'create/update/delete/postVoucher, reverseVoucher, PDF print' },
+        { entity: 'Chart & Ledgers', cat: 'Banking & Core', route: '/chart, /ledgers, /:id', crud: ['C','R','U','D'], flags: ['W'], roles: 'All (R), O/A (W)', platform: 'both', ops: 'createLedgerGroup, create/update/deleteLedger, ensureDefaultLedgers, getLedgerStatement' },
+        { entity: 'Cost Dimensions (Tags)', cat: 'Banking & Core', route: '/dimensions', crud: ['C','R'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'listDimensionValues, createDimensionValue' },
+        { entity: 'Voucher Numbering', cat: 'Banking & Core', route: '/voucher-numbering', crud: ['R','U'], flags: [], roles: 'Owner, Accountant', platform: 'both', ops: 'listNumberingRules, updateNumberingRule' },
+        { entity: 'Document Templates', cat: 'Banking & Core', route: '/document-templates', crud: ['R','U'], flags: ['E'], roles: 'Owner, Accountant', platform: 'both', ops: 'list/getDocumentTemplate, saveDocumentTemplate, exportTemplatePreviewPdf' },
+        { entity: 'Financial Years', cat: 'Banking & Core', route: '/financial-years', crud: ['C','R','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'list/createFinancialYear, closeFinancialYear, reopenFinancialYear (audited reason)' },
+        { entity: 'Opening Balances', cat: 'Banking & Core', route: '/opening-balances', crud: ['R','U'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'getOpeningBalances, saveOpeningBalances, history' },
+        { entity: 'Period Close', cat: 'Banking & Core', route: '/period-close', crud: ['R','U','D'], flags: ['W'], roles: 'Owner, Accountant', platform: 'both', ops: 'getPeriodClose, setCloseCheck, closePeriod, reopenPeriod (audited reason)' },
+        { entity: 'Bulk Import', cat: 'Banking & Core', route: '/import', crud: ['C','R'], flags: ['W','E'], roles: 'Owner, Accountant', platform: 'both', ops: 'downloadBulkImportTemplate, previewBulkImport, commitBulkImport' },
+        { entity: 'Data Migration (Tally/XL)', cat: 'Banking & Core', route: '/migration', crud: ['C','R'], flags: ['W','E'], roles: 'Owner, Accountant', platform: 'both', ops: 'downloadMigrationTemplate, preview, commit, listBatches, getReconciliation, exportReport' },
+        // Group & Reports
+        { entity: 'Inter-company', cat: 'Group & Reports', route: '/inter-company', crud: ['C','R','U','D'], flags: ['W'], roles: 'Owner, 2+ Co Acct', platform: 'both', ops: 'list/get/create/update/deleteIntercompany, postIntercompanyTransaction' },
+        { entity: 'Group Mapping & Consolidation', cat: 'Group & Reports', route: '/group/account-mapping, /consolidation, /cash-flow', crud: ['C','R','U'], flags: ['W','E'], roles: 'Owner', platform: 'both', ops: 'createGroupReportLine, saveGroupAccountMappings, checkGroupConsolidation, getConsolidatedReport/CashFlow, getOwnerDashboard' },
+        { entity: 'Financial & Ops Reports', cat: 'Group & Reports', route: '/ageing, /profit-and-loss, /balance-sheet, /cash-flow, /project-reports, /expense-reports, /trial-balance, /general-ledger, /receivable-payable', crud: ['R'], flags: ['E'], roles: 'All', platform: 'both', ops: 'View statements, listCompanyAudit, GET /c/:companyId/exports/audit, exportReportFile (CSV/Excel/PDF), triggerBlobDownload, Print dialogs' },
+        // Hidden Tax
+        { entity: 'Tax Codes & Rates', cat: 'Hidden Tax', route: '(commented out)', crud: ['C','R','U'], flags: [], roles: 'Hidden', platform: 'both', ops: 'list/get/create/updateTaxCode, addTaxCodeRate, history' },
+        { entity: 'TDS Sections', cat: 'Hidden Tax', route: '(commented out)', crud: ['C','R','U'], flags: ['W'], roles: 'Hidden', platform: 'both', ops: 'create/updateTdsSection, seedDefaultTdsSections, checkTdsThreshold, getPartyTdsSummary' },
+        { entity: 'Tax Reports & Signoff', cat: 'Hidden Tax', route: '(commented out)', crud: ['C','R'], flags: ['W','E'], roles: 'Hidden', platform: 'both', ops: 'getTaxReport, exportTaxReport, getTaxSignoff, recordTaxSignoff' },
+        // Backend & Ops
+        { entity: 'Fastify 5 REST Server', cat: 'Backend & Ops', route: 'apps/server/src/ (308 routes)', crud: ['C','R','U','D'], flags: ['W','E'], roles: 'All (RLS)', platform: 'both', ops: '100 TS files, services.ts, security headers, Tailscale/Cloudflare auditor guard, HTTP-only cookies, /health blue/green slot header' },
+        { entity: 'AI MCP Server (38 Tools)', cat: 'Backend & Ops', route: '/mcp, /mcp/catalog, /mcp/tokens', crud: ['C','R','D'], flags: ['W'], roles: 'Scoped Token', platform: 'both', ops: 'Streamable HTTP read-only MCP endpoint exposing 38 tools across workspace, accounting, parties, bills, invoices, expenses, projects, cash, tax, group, audit & help' },
+        { entity: 'Server Admin CLI (8 Cmds)', cat: 'Backend & Ops', route: 'apps/server/src/cli.ts', crud: ['C','U'], flags: ['W'], roles: 'Host Admin', platform: 'both', ops: 'create-user, force-password-reset, require-mfa, reset-mfa, record-backup, backfill-equipment-hire-bills, backfill-material-receipt-bills, backfill-cash-party-lines' },
+        { entity: 'Desktop Sync Protocol', cat: 'Backend & Ops', route: '/sync/*, /devices/check, /ack-wipe', crud: ['C','R','U'], flags: ['W'], roles: 'Desktop Device', platform: 'desktop', ops: 'POST /sync/session, GET /sync/bootstrap, GET /sync/changes, POST /sync/push, /sync/attachments, conflict issue queue & remote wipe ack' },
+        { entity: 'Desktop Update Feed', cat: 'Backend & Ops', route: '/updates/*, /admin/desktop-updates', crud: ['C','R'], flags: ['E'], roles: 'Owner / Desktop', platform: 'desktop', ops: 'Serves signed latest.yml and installers from updates\\ directory' },
+        { entity: 'PostgreSQL 17 Schema', cat: 'Backend & Ops', route: 'packages/db/src/schema.ts', crud: ['C','R','U','D'], flags: ['W'], roles: 'RLS Enforced', platform: 'both', ops: '85 tables across 10 domains, 99 SQL migrations, UUIDv7 keys, append-only audit_log, company_id row-level security' },
+        { entity: 'Domain & Core Engine', cat: 'Backend & Ops', route: 'packages/domain/ & packages/core/', crud: ['R'], flags: ['W','E'], roles: 'Shared', platform: 'both', ops: '82 pure domain modules + 5 core modules: GST/TDS/paise math, validators, formatters, consolidation, PDF/CSV/Excel exports' },
+        { entity: 'Windows Blue-Green & DR Ops', cat: 'Backend & Ops', route: 'deploy/ & scripts/ & e2e/', crud: ['C','R','U'], flags: ['W','E'], roles: 'Owner / CI', platform: 'both', ops: 'deploy-live.ps1, rollback-live.ps1, Caddy :8080/:2019, blue :3001/green :3002, supervisor :48081, encrypted/Git backups, 132 Playwright E2E specs (25 suites)' }
+      ];
+
+      const CRUD_CATS = ['All', 'Auth & Admin', 'Projects & Sites', 'Purchases & AP', 'Sales & AR', 'Expenses & Cash', 'Banking & Core', 'Group & Reports', 'Backend & Ops', 'Hidden Tax'];
+
+      const CRUD_PILL_STYLE = {
+        C: { label: 'C', title: 'Create', bg: 'var(--success)' },
+        R: { label: 'R', title: 'Read / List', bg: 'var(--primary)' },
+        U: { label: 'U', title: 'Update / Edit', bg: 'var(--chart-2)' },
+        D: { label: 'D', title: 'Delete / Void / Close / Deactivate', bg: 'var(--error)' }
+      };
+
+      const NODE_CRUD_MAP = {
+        login: ['C','R','D'], security: ['C','R','U','D'], home: ['R'], overview: ['R'],
+        proj_list: ['C','R','U','D'], proj_hdr: ['R','U','D'], p_budget: ['C','R','U','D'], p_att: ['C','R','U','D'], p_mat: ['C','R','U','D'], p_eq: ['C','R','U','D'], p_sites: ['C','R','U','D'], p_team: ['C','R','D'], p_mile: ['C','R','U','D'], p_var: ['C','R','D'], p_period: ['C','R'],
+        bill_list: ['R'], bill_form: ['C','U'], bill_detail: ['R','D'], debit_notes: ['C','R','D'], ret_pay: ['C','R','D'], rec_bills: ['C','R','U','D'], pay_form: ['C','U'], pay_detail: ['R','D'],
+        inv_list: ['R'], inv_form: ['C','U'], inv_detail: ['R','D'], cred_notes: ['C','R','D'], ret_rel: ['C','R','D'], rcpt_form: ['C','U'], billable: ['C','R','U'], netting: ['C','R','U','D'],
+        oe_list: ['R'], oe_form: ['C','U'], oe_det: ['R','D'], cl_list: ['R'], cl_form: ['C','R','U','D'], reimb: ['C','R','U','D'], ad_list: ['R'], ad_form: ['C'], ad_det: ['R','U','D'], pc_list: ['C','R','U','D'], pc_det: ['C','R','U','D'],
+        bank_acc: ['C','R','U','D'], bank_det: ['C','R','U','D'], bank_chq: ['R'], vouch_form: ['C','R','U','D'], chart: ['C','R','U','D'], ob_mig: ['C','R','U'], cfg_tpl: ['C','R','U'], fy: ['C','R','D'], pclose: ['R','U','D'],
+        owner_dash: ['R'], companies: ['C','R','U','D'], interco: ['C','R','U','D'], consol: ['C','R','U'], users: ['C','R','U','D'], devices: ['C','R','U','D'], backups: ['R'], mcp: ['C','R','D'], sync_issues: ['R','U','D'],
+        pb_relock: ['U'], br_imp: ['C'], br_match: ['U','D'], br_adj: ['U'], pc_rep: ['C','R','U','D'], pc_cnt: ['C'], pc_ret: ['C'], pc_hand: ['C'], mg_prev: ['R'], mg_com: ['C']
+      };
+
+      let state = {
+        flowId: 'auth',
+        role: 'all',
+        platform: 'all',
+        simple: false,
+        search: '',
+        selectedNodeId: 'login',
+        crudCat: 'All',
+        crudActs: new Set()
+      };
+
+      const flowTabsEl = document.getElementById('flowTabs');
+      const flowTitleEl = document.getElementById('flowTitle');
+      const flowDescEl = document.getElementById('flowDesc');
+      const legendBarEl = document.getElementById('legendBar');
+      const svgHostEl = document.getElementById('svgHost');
+      const inspectorEl = document.getElementById('inspector');
+      const diagramSplitEl = document.getElementById('diagramSplit');
+      const crudViewEl = document.getElementById('crudView');
+      const crudCatBarEl = document.getElementById('crudCatBar');
+      const crudTableBodyEl = document.getElementById('crudTableBody');
+      const crudCountEl = document.getElementById('crudCount');
+      const statsReadoutEl = document.getElementById('statsReadout');
+      const filterSummaryEl = document.getElementById('filterSummary');
+      const searchInput = document.getElementById('searchInput');
+      const searchResults = document.getElementById('searchResults');
+      const simpleToggle = document.getElementById('simpleSidebarToggle');
+
+      function nodeMatchesFilters(node) {
+        const roleOk = state.role === 'all' || node.roles.includes('all') || node.roles.includes(state.role);
+        const platOk =
+          state.platform === 'all' ||
+          (state.platform === 'web' && (node.platform === 'both' || node.platform === 'web')) ||
+          (state.platform === 'offline' && (node.platform === 'both' || node.platform === 'desktop'));
+        const simpleOk = !state.simple || node.simple !== false;
+        return roleOk && platOk && simpleOk;
+      }
+
+      function nodeMatchesSearch(node) {
+        const q = state.search.trim().toLowerCase();
+        if (!q) return false;
+        return (
+          node.title.toLowerCase().includes(q) ||
+          node.sub.toLowerCase().includes(q) ||
+          node.route.toLowerCase().includes(q) ||
+          node.file.toLowerCase().includes(q)
+        );
+      }
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function wrapLine(text, maxChars) {
+        if (text.length <= maxChars) return [text];
+        return [text.slice(0, maxChars - 1) + '…'];
+      }
+
+      function renderTabs() {
+        const tabsHtml = FLOWS.map(f => {
+          const active = f.id === state.flowId;
+          return `<button data-flow="${f.id}" class="flow-tab whitespace-nowrap px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border transition ${
+            active
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+          }">${esc(f.tab)}</button>`;
+        }).join('');
+        const crudActive = state.flowId === 'crud';
+        const crudTabHtml = `<button data-flow="crud" class="flow-tab whitespace-nowrap px-3 py-2 rounded-lg text-xs sm:text-sm font-medium border transition ${
+          crudActive
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+        }">14. Full System &amp; CRUD Matrix</button>`;
+        flowTabsEl.innerHTML = tabsHtml + crudTabHtml;
+        flowTabsEl.querySelectorAll('.flow-tab').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.flowId = btn.dataset.flow;
+            if (state.flowId !== 'crud') {
+              const flow = FLOWS.find(f => f.id === state.flowId);
+              if (flow && flow.nodes.length) state.selectedNodeId = flow.nodes[0].id;
+            }
+            renderAll();
+          });
+        });
+      }
+
+      function renderCrudPills(codes) {
+        if (!codes || !codes.length) return '<span class="text-[var(--muted-foreground)]">—</span>';
+        return `<span class="inline-flex items-center gap-1">${codes.map(c => {
+          const m = CRUD_PILL_STYLE[c];
+          if (!m) return '';
+          return `<span title="${esc(m.title)}" class="inline-flex items-center justify-center w-5 h-5 rounded text-xs font-bold text-[var(--primary-foreground)]" style="background:${m.bg}">${m.label}</span>`;
+        }).join('')}</span>`;
+      }
+
+      function renderCrudView() {
+        crudCatBarEl.innerHTML = CRUD_CATS.map(cat => {
+          const active = cat === state.crudCat;
+          return `<button data-cat="${esc(cat)}" class="crud-cat-btn px-2.5 py-1 rounded-full border text-xs font-medium transition ${
+            active
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+          }">${esc(cat)}</button>`;
+        }).join('');
+        crudCatBarEl.querySelectorAll('.crud-cat-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.crudCat = btn.dataset.cat;
+            renderCrudView();
+          });
+        });
+
+        const q = state.search.trim().toLowerCase();
+        const filtered = CRUD_MATRIX.filter(row => {
+          if (state.crudCat !== 'All' && row.cat !== state.crudCat) return false;
+          if (state.platform === 'web' && row.platform === 'desktop') return false;
+          if (state.platform === 'offline' && row.platform === 'web') return false;
+          if (state.role === 'auditor' && !row.crud.includes('R')) return false;
+          if (state.role === 'accountant' && row.roles === 'Owner') return false;
+          if (state.crudActs.size > 0) {
+            for (const act of state.crudActs) {
+              if (act === 'W' || act === 'E') {
+                if (!row.flags.includes(act)) return false;
+              } else if (!row.crud.includes(act)) {
+                return false;
+              }
+            }
+          }
+          if (q) {
+            const hay = `${row.entity} ${row.cat} ${row.route} ${row.roles} ${row.ops}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+
+        crudCountEl.textContent = `${filtered.length} / ${CRUD_MATRIX.length} entities shown`;
+        statsReadoutEl.textContent = `${filtered.length}/${CRUD_MATRIX.length} CRUD entities`;
+        filterSummaryEl.textContent = `Matrix Lens: ${state.role} · ${state.platform} · ${state.crudCat}`;
+
+        crudTableBodyEl.innerHTML = filtered.length === 0
+          ? `<tr><td colspan="6" class="px-3 py-6 text-center text-[var(--muted-foreground)]">No entities match the current filters.</td></tr>`
+          : filtered.map(row => `
+            <tr class="hover:bg-[var(--background)] transition">
+              <td class="px-3 py-2.5 font-semibold whitespace-nowrap text-[var(--foreground)]">${esc(row.entity)}</td>
+              <td class="px-3 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">${esc(row.cat)}</span></td>
+              <td class="px-3 py-2.5 font-mono text-[var(--code-foreground)]">${esc(row.route)}</td>
+              <td class="px-3 py-2.5 whitespace-nowrap">${renderCrudPills(row.crud)}</td>
+              <td class="px-3 py-2.5 whitespace-nowrap text-[var(--muted-foreground)]">${esc(row.roles)}</td>
+              <td class="px-3 py-2.5 text-[var(--muted-foreground)]">${esc(row.ops)}</td>
+            </tr>
+          `).join('');
+      }
+
+      function renderButtons() {
+        document.querySelectorAll('.role-btn').forEach(btn => {
+          const active = btn.dataset.role === state.role;
+          btn.className = `role-btn px-2.5 py-1 rounded-md border font-medium transition ${
+            active
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+          }`;
+        });
+        document.querySelectorAll('.plat-btn').forEach(btn => {
+          const active = btn.dataset.platform === state.platform;
+          btn.className = `plat-btn px-2.5 py-1 rounded-md border font-medium transition ${
+            active
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+              : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+          }`;
+        });
+      }
+
+      function renderLegend() {
+        legendBarEl.innerHTML = Object.entries(TYPE_META).map(([k, v]) =>
+          `<span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:${v.stroke}"></span>
+            <span>${esc(v.label)}</span>
+          </span>`
+        ).join('');
+      }
+
+      function renderSvg(flow) {
+        const nodeMap = new Map(flow.nodes.map(n => [n.id, n]));
+        let visibleCount = 0;
+
+        const groupsSvg = (flow.groups || []).map(g => `
+          <g>
+            <rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"
+              fill="var(--background)" stroke="var(--border)" stroke-width="1" stroke-dasharray="4 3" />
+            <text x="${g.x + 12}" y="${g.y + 20}" font-size="12" font-weight="600" fill="var(--muted-foreground)">${esc(g.label)}</text>
+          </g>
+        `).join('');
+
+        const edgesSvg = (flow.edges || []).map(e => {
+          const a = nodeMap.get(e.from);
+          const b = nodeMap.get(e.to);
+          if (!a || !b) return '';
+          const ax = a.x + a.w / 2;
+          const ay = a.y + a.h / 2;
+          const bx = b.x + b.w / 2;
+          const by = b.y + b.h / 2;
+          const dx = bx - ax;
+          const dy = by - ay;
+          let x1 = ax, y1 = ay, x2 = bx, y2 = by;
+          if (Math.abs(dx) > Math.abs(dy)) {
+            x1 = dx > 0 ? a.x + a.w : a.x;
+            x2 = dx > 0 ? b.x : b.x + b.w;
+          } else {
+            y1 = dy > 0 ? a.y + a.h : a.y;
+            y2 = dy > 0 ? b.y : b.y + b.h;
+          }
+          const dimmed = !(nodeMatchesFilters(a) && nodeMatchesFilters(b));
+          const mx = (x1 + x2) / 2;
+          const my = (y1 + y2) / 2;
+          return `
+            <g opacity="${dimmed ? 0.2 : 0.78}">
+              <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#arrow)" />
+              ${e.label ? `
+                <rect x="${mx - (e.label.length * 3.8 + 6)}" y="${my - 9}" width="${e.label.length * 7.6 + 12}" height="18" rx="4" fill="var(--card)" stroke="var(--border)" stroke-width="0.75" />
+                <text x="${mx}" y="${my + 4}" text-anchor="middle" font-size="12" fill="var(--foreground)">${esc(e.label)}</text>
+              ` : ''}
+            </g>
+          `;
+        }).join('');
+
+        const nodesSvg = flow.nodes.map(n => {
+          const meta = TYPE_META[n.type] || TYPE_META.detail;
+          const matches = nodeMatchesFilters(n);
+          if (matches) visibleCount++;
+          const selected = n.id === state.selectedNodeId;
+          const hit = nodeMatchesSearch(n);
+          const maxTitle = Math.floor((n.w - 22) / 7);
+          const maxSub = Math.floor((n.w - 22) / 6.3);
+          const titleText = wrapLine(n.title, maxTitle)[0];
+          const subText = wrapLine(n.sub, maxSub)[0];
+          const showSingleLine = n.h <= 44;
+          return `
+            <g class="flow-node ${matches ? '' : 'dimmed'} ${selected ? 'selected' : ''} ${hit ? 'search-hit' : ''}" data-node="${n.id}">
+              <rect class="node-box" x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8"
+                fill="var(--card)" stroke="${meta.stroke}" stroke-width="${selected ? 3 : 1.75}" />
+              <rect x="${n.x}" y="${n.y + 6}" width="5" height="${n.h - 12}" rx="2.5" fill="${meta.stroke}" />
+              <text x="${n.x + 14}" y="${showSingleLine ? n.y + n.h / 2 + 4 : n.y + Math.min(24, n.h * 0.42)}" font-size="12.5" font-weight="700" fill="var(--foreground)">${esc(titleText)}</text>
+              ${showSingleLine ? '' : `<text x="${n.x + 14}" y="${n.y + Math.min(44, n.h * 0.76)}" font-size="12" fill="var(--muted-foreground)">${esc(subText)}</text>`}
+              ${n.jumpFlow ? `<text x="${n.x + n.w - 10}" y="${n.y + 16}" text-anchor="end" font-size="12" fill="${meta.stroke}" font-weight="700">↗</text>` : ''}
+            </g>
+          `;
+        }).join('');
+
+        svgHostEl.innerHTML = `
+          <svg viewBox="0 0 ${flow.width} ${flow.height}" class="w-full h-auto block" role="img" aria-label="${esc(flow.title)}">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted-foreground)" />
+              </marker>
+            </defs>
+            ${groupsSvg}
+            ${edgesSvg}
+            ${nodesSvg}
+          </svg>
+        `;
+
+        svgHostEl.querySelectorAll('.flow-node').forEach(el => {
+          el.addEventListener('click', () => {
+            state.selectedNodeId = el.dataset.node;
+            renderSvg(flow);
+            renderInspector(flow);
+          });
+        });
+
+        const totalNodesAll = FLOWS.reduce((s, f) => s + f.nodes.length, 0);
+        statsReadoutEl.textContent = `${visibleCount}/${flow.nodes.length} nodes active · ${totalNodesAll} total`;
+        filterSummaryEl.textContent = `Lens: ${state.role} · ${state.platform}${state.simple ? ' · Simple Sidebar ON' : ''}`;
+      }
+
+      function renderInspector(flow) {
+        const node = flow.nodes.find(n => n.id === state.selectedNodeId) || flow.nodes[0];
+        if (!node) return;
+        const meta = TYPE_META[node.type] || TYPE_META.detail;
+        const outgoing = (flow.edges || []).filter(e => e.from === node.id).map(e => ({
+          label: e.label,
+          target: flow.nodes.find(x => x.id === e.to)
+        })).filter(x => x.target);
+        const incoming = (flow.edges || []).filter(e => e.to === node.id).map(e => ({
+          label: e.label,
+          target: flow.nodes.find(x => x.id === e.from)
+        })).filter(x => x.target);
+
+        const roleLabel = node.roles.includes('all') ? 'All Roles' : node.roles.map(r => r[0].toUpperCase() + r.slice(1)).join(', ');
+        const platLabel = node.platform === 'both' ? 'Web + Desktop' : node.platform === 'desktop' ? 'Desktop Only' : 'Web Only';
+
+        inspectorEl.innerHTML = `
+          <div class="flex items-start justify-between gap-2 pb-3 border-b border-[var(--border)]">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold text-[var(--primary-foreground)]" style="background:${meta.stroke}">${esc(meta.label)}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs border border-[var(--border)] text-[var(--muted-foreground)]">${esc(platLabel)}</span>
+                ${node.simple === false ? '<span class="px-2 py-0.5 rounded-full text-xs border border-[var(--warning)] text-[var(--warning)]">Hidden in Simple Mode</span>' : ''}
+              </div>
+              <h3 class="text-base font-bold leading-snug">${esc(node.title)}</h3>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5">${esc(node.sub)}</p>
+            </div>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+              <div><span class="text-[var(--muted-foreground)]">Route:</span> <code class="font-mono text-[var(--code-foreground)] break-all">${esc(node.route)}</code></div>
+              <div><span class="text-[var(--muted-foreground)]">Source:</span> <code class="font-mono text-[var(--code-foreground)] break-all">${esc(node.file)}</code></div>
+              <div><span class="text-[var(--muted-foreground)]">Roles:</span> <span class="font-medium">${esc(roleLabel)}</span></div>
+              ${NODE_CRUD_MAP[node.id] ? `<div class="flex items-center gap-2 pt-0.5"><span class="text-[var(--muted-foreground)]">CRUD:</span> ${renderCrudPills(NODE_CRUD_MAP[node.id])}</div>` : ''}
+            </div>
+
+            ${node.jumpFlow ? `
+              <button id="jumpFlowBtn" class="w-full py-2 px-3 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold text-xs hover:opacity-90 transition">
+                ↗ Open Connected Flow Diagram
+              </button>
+            ` : ''}
+
+            <div>
+              <h4 class="font-semibold text-[var(--foreground)] mb-1">Key Actions &amp; Transitions</h4>
+              <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+                ${(node.actions || []).map(a => `<li>${esc(a)}</li>`).join('')}
+              </ul>
+            </div>
+
+            <div>
+              <h4 class="font-semibold text-[var(--foreground)] mb-1">UX Patterns &amp; Notes</h4>
+              <ul class="list-disc pl-4 space-y-1 text-[var(--muted-foreground)]">
+                ${(node.ux || []).map(u => `<li>${esc(u)}</li>`).join('')}
+              </ul>
+            </div>
+
+            ${outgoing.length ? `
+              <div>
+                <h4 class="font-semibold text-[var(--foreground)] mb-1.5">Next Screens</h4>
+                <div class="flex flex-wrap gap-1.5">
+                  ${outgoing.map(o => `<button data-jump="${o.target.id}" class="node-jump px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition">${esc(o.target.title)}${o.label ? ` (${esc(o.label)})` : ''}</button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            ${incoming.length ? `
+              <div>
+                <h4 class="font-semibold text-[var(--foreground)] mb-1.5">Entry From</h4>
+                <div class="flex flex-wrap gap-1.5">
+                  ${incoming.map(i => `<button data-jump="${i.target.id}" class="node-jump px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition">${esc(i.target.title)}</button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+
+        const jumpBtn = document.getElementById('jumpFlowBtn');
+        if (jumpBtn && node.jumpFlow) {
+          jumpBtn.addEventListener('click', () => {
+            state.flowId = node.jumpFlow;
+            state.selectedNodeId = node.jumpNode || FLOWS.find(f => f.id === node.jumpFlow).nodes[0].id;
+            renderAll();
+          });
+        }
+        inspectorEl.querySelectorAll('.node-jump').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.selectedNodeId = btn.dataset.jump;
+            renderSvg(flow);
+            renderInspector(flow);
+          });
+        });
+      }
+
+      function renderSearchDropdown() {
+        const q = state.search.trim().toLowerCase();
+        if (!q) {
+          searchResults.classList.add('hidden');
+          searchResults.innerHTML = '';
+          return;
+        }
+        const hits = [];
+        FLOWS.forEach(f => {
+          f.nodes.forEach(n => {
+            if (nodeMatchesSearch(n)) hits.push({ flow: f, node: n });
+          });
+        });
+        if (!hits.length) {
+          searchResults.innerHTML = `<div class="p-3 text-xs text-[var(--muted-foreground)]">No screens match "${esc(state.search)}"</div>`;
+        } else {
+          searchResults.innerHTML = hits.slice(0, 14).map(h => `
+            <button data-flow="${h.flow.id}" data-node="${h.node.id}" class="sr-item w-full text-left px-3 py-2 hover:bg-[var(--background)] transition">
+              <div class="text-xs font-semibold text-[var(--foreground)]">${esc(h.node.title)}</div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">${esc(h.flow.tab)} · ${esc(h.node.route)}</div>
+            </button>
+          `).join('');
+          searchResults.querySelectorAll('.sr-item').forEach(btn => {
+            btn.addEventListener('click', () => {
+              state.flowId = btn.dataset.flow;
+              state.selectedNodeId = btn.dataset.node;
+              searchResults.classList.add('hidden');
+              renderAll();
+            });
+          });
+        }
+        searchResults.classList.remove('hidden');
+      }
+
+      function renderAll() {
+        renderTabs();
+        renderButtons();
+        if (state.flowId === 'crud') {
+          diagramSplitEl.classList.add('hidden');
+          crudViewEl.classList.remove('hidden');
+          renderCrudView();
+          return;
+        }
+        crudViewEl.classList.add('hidden');
+        diagramSplitEl.classList.remove('hidden');
+        const flow = FLOWS.find(f => f.id === state.flowId) || FLOWS[0];
+        flowTitleEl.textContent = flow.title;
+        flowDescEl.textContent = flow.desc;
+        renderLegend();
+        renderSvg(flow);
+        renderInspector(flow);
+      }
+
+      document.querySelectorAll('.crud-act').forEach(cb => {
+        cb.addEventListener('change', () => {
+          if (cb.checked) state.crudActs.add(cb.dataset.act);
+          else state.crudActs.delete(cb.dataset.act);
+          if (state.flowId === 'crud') renderCrudView();
+        });
+      });
+
+      document.querySelectorAll('.role-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.role = btn.dataset.role;
+          renderAll();
+        });
+      });
+      document.querySelectorAll('.plat-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.platform = btn.dataset.platform;
+          renderAll();
+        });
+      });
+      simpleToggle.addEventListener('change', () => {
+        state.simple = simpleToggle.checked;
+        renderAll();
+      });
+      searchInput.addEventListener('input', () => {
+        state.search = searchInput.value;
+        renderSearchDropdown();
+        if (state.flowId === 'crud') renderCrudView();
+        else renderSvg(FLOWS.find(f => f.id === state.flowId) || FLOWS[0]);
+      });
+      document.addEventListener('click', e => {
+        if (!searchResults.contains(e.target) && e.target !== searchInput) {
+          searchResults.classList.add('hidden');
+        }
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
