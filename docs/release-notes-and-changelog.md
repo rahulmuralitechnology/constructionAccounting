@@ -4,6 +4,18 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## Unreleased
+
+- **Dynamic Petty Cash ↔ Cash & Bank Accounts Sync & Clear Delete Diagnostics:**
+  - Creating or reactivating a petty cash fund automatically registers a linked `petty_cash` entry in **Cash & Bank Accounts**, and reading Cash & Bank Accounts / Cash Position / Owner Dashboard dynamically syncs missing `petty_cash` rows for active petty cash funds and for unlinked petty cash ledgers that carry a non-zero opening balance or posted voucher lines (while skipping empty zero-balance setup ledgers).
+  - **New ledger** dialog now offers **Also track in Cash & Bank Accounts** (checked by default when a ledger is inferred as bank, cash, or petty cash) with an editable **Account type** selector, backed by `registerBankAccount` / `bankAccountType` on `POST /c/:companyId/ledgers`.
+  - Added `DELETE /c/:companyId/petty-cash/:fundId` and a **Delete fund** button on the petty cash fund page for funds with no entries, reconciliations, or material movements.
+  - Added `?deleteLedger=true` support on `DELETE /c/:companyId/bank-accounts/:accountId` (with a checkbox in the delete confirmation dialog and inline error display) so deleting an unused account can also clean up its unused linked ledger inside a savepoint.
+  - Replaced generic `"This ledger has transactions"` delete errors with exact blocker diagnostics covering posted/draft voucher counts and date ranges, recorded opening balances, linked petty cash funds, linked cash/bank accounts, and other foreign-key references.
+  - **General Ledger** now displays an informational banner when no entries fall in the selected range but an opening balance or draft voucher exists, explaining whether the balance comes from prior posted entries (with a one-click **Show from** button) or a recorded FY opening balance.
+
+---
+
 ## v1.0.29 — 2026-12-28
 
 - Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.29`).

@@ -85,7 +85,7 @@ export function registerCashPositionRoutes(
       const company = request.company!;
 
       return withCompany(db, company.id, async (tx) => {
-        const accounts = await listBankAccountsInTx(tx, { asAtDate });
+        const accounts = await listBankAccountsInTx(tx, { companyId: company.id, asAtDate });
         return buildCompanyCashPosition({
           company: {
             id: company.id,
@@ -152,7 +152,7 @@ export function registerCashPositionRoutes(
       const companyPositions: CompanyCashPosition[] = [];
       for (const company of targetCompanies) {
         const position = await withCompany(db, company.id, async (tx) => {
-          const accounts = await listBankAccountsInTx(tx, { asAtDate });
+          const accounts = await listBankAccountsInTx(tx, { companyId: company.id, asAtDate });
           return buildCompanyCashPosition({
             company,
             accounts,

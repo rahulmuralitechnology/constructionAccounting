@@ -1,3 +1,4 @@
+import type { BankAccountType } from './bank-account';
 import type { DimensionKey, LineDimensions, LineTag } from './dimension';
 import { isOpeningBalanceType, type OpeningBalanceType } from './party';
 import { isProjectCostCategory, type ProjectCostCategory } from './project';
@@ -45,6 +46,10 @@ export interface LedgerInput {
   openingBalancePaise?: number;
   /** Optional opening balance side ('debit' or 'credit'). */
   openingBalanceType?: OpeningBalanceType;
+  /** Optional: automatically register a Cash & Bank Account row linked to this ledger. */
+  registerBankAccount?: boolean;
+  /** Optional account type when `registerBankAccount` is true. */
+  bankAccountType?: BankAccountType;
 }
 
 export interface Ledger extends Omit<LedgerInput, 'openingBalancePaise' | 'openingBalanceType'> {
@@ -117,4 +122,12 @@ export interface LedgerStatement {
   openingPaise: number;
   entries: LedgerEntry[];
   closingPaise: number;
+  /** Portion of `openingPaise` coming from recorded FY opening balances. */
+  recordedOpeningBalancePaise?: number;
+  /** Count of posted voucher lines dated before `from`. */
+  priorPostedEntryCount?: number;
+  /** Earliest posted voucher date strictly before `from`, if any. */
+  earliestPostedDate?: string | null;
+  /** Count of unposted draft voucher lines on this ledger (matching any active dimension filter). */
+  draftEntryCount?: number;
 }

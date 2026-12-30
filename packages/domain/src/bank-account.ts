@@ -1,4 +1,5 @@
 import type { IsoDate } from './financial-year';
+import type { LedgerNature } from './ledger';
 import { isOpeningBalanceType, type OpeningBalanceType } from './party';
 import type { PaymentMode } from './payment';
 import { MAX_LINE_PAISE, type VoucherType } from './voucher';
@@ -267,4 +268,112 @@ export function computeBankAccountHistory(params: {
     closingBalancePaise: running,
     transactions,
   };
+}
+
+const NON_CASH_BANK_GROUPS = new Set([
+  'sundry debtors',
+  'gst input credit',
+  'tds receivable',
+  'retention receivable',
+  'deposits and advances',
+  'stock-in-hand',
+  'unbilled work',
+  'fixed assets',
+  'capital work-in-progress',
+]);
+const PETTY_CASH_PATTERN = /petty\s*cash|imprest/i;
+const CASH_GROUP_NAME_PATTERN =
+  /\b(cash-in-hand|cash\s+in\s+hand|petty\s*cash|imprest|cash\s+accounts?|\bcash\b)\b/i;
+const CASH_GROUP_EXCLUDE_PATTERN = /discount|sales|purchase|expense/i;
+const BANK_GROUP_NAME_PATTERN = /\b(bank|overdraft|bank\s*od|bank\s*occ)\b/i;
+const BANK_GROUP_EXCLUDE_PATTERN = /charge|fee|interest|expense/i;
+const NON_CASH_BANK_ASSET_PATTERN =
+  /advance|receivable|debtor|\bgst\b|cgst|sgst|igst|input\s*tax|tax\s*credit|\bitc\b|retention|\btds\b|stock|inventory|unbilled|prepay|security\s*deposit|due\s+from|inter-?company|fixed\s+asset|work-in-progress|\bcwip\b|expense|payable|charge|fee|interest/i;
+
+export interface GroupHierarchyLike {
+  id: string;
+  name: string;
+  parentId?: string | null;
+}
+
+/**
+ * Infers whether an asset ledger represents a cash, petty cash, or bank account
+ * using its ledger group hierarchy and name. Returns `null` for non-cash/bank ledgers.
+ */
+export function inferCashBankAccountTypeForLedger(
+  ledger: { name: string; nature: LedgerNature; groupId: string },
+  groups?: readonly GroupHierarchyLike[],
+): BankAccountType | null {
+  if (ledger.nature !== 'asset') return null;
+
+  let matchedCash = false;
+  let matchedBank = false;
+
+  if (groups && groups.length > 0) {
+    const groupById = new Map(groups.map((g) => [g.id, g]));
+    const visited = new Set<string>();
+    let currentId: string | null | undefined = ledger.groupId;
+
+    while (currentId && !visited.has(currentId)) {
+      visited.add(currentId);
+      const group = groupById.get(currentId);
+      if (!group) break;
+      const lower = group.name.trim().toLowerCase();
+      if (NON_CASH_BANK_GROUPS.has(lower)) return null;
+      if (PETTY_CASH_PATTERN.test(group.name) && !CASH_GROUP_EXCLUDE_PATTERN.test(group.name)) {
+        return 'petty_cash';
+      }
+      if (
+        lower === 'cash-in-hand' ||
+        (CASH_GROUP_NAME_PATTERN.test(group.name) && !CASH_GROUP_EXCLUDE_PATTERN.test(group.name))
+      ) {
+        matchedCash = true;
+      } else if (
+        lower === 'bank accounts' ||
+        (BANK_GROUP_NAME_PATTERN.test(group.name) && !BANK_GROUP_EXCLUDE_PATTERN.test(group.name))
+      ) {
+        matchedBank = true;
+      }
+      currentId = group.parentId;
+    }
+  }
+
+  if (matchedCash) {
+    return PETTY_CASH_PATTERN.test(ledger.name) ? 'petty_cash' : 'cash';
+  }
+  if (matchedBank) {
+    return 'bank';
+  }
+  if (PETTY_CASH_PATTERN.test(ledger.name) && !NON_CASH_BANK_ASSET_PATTERN.test(ledger.name)) {
+    return 'petty_cash';
+  }
+  return null;
+}
+
+const MAX_BANK_ACCOUNT_NAME_LENGTH = 120;
+
+/**
+ * Produces a unique cash/bank account name (max 120 chars) against `existingLowerNames`.
+ * Prefers `desiredName`, then `desiredName (<Type label>)`, then numeric suffixes `(2)`, `(3)`, etc.
+ */
+export function uniqueBankAccountName(
+  desiredName: string,
+  existingLowerNames: ReadonlySet<string>,
+  accountType: BankAccountType,
+): string {
+  const base = desiredName.trim().slice(0, MAX_BANK_ACCOUNT_NAME_LENGTH);
+  if (!base) return bankAccountTypeLabel(accountType);
+  if (!existingLowerNames.has(base.toLowerCase())) return base;
+
+  const fitWithSuffix = (suffix: string) =>
+    `${base.slice(0, Math.max(1, MAX_BANK_ACCOUNT_NAME_LENGTH - suffix.length))}${suffix}`;
+
+  const typedCandidate = fitWithSuffix(` (${bankAccountTypeLabel(accountType)})`);
+  if (!existingLowerNames.has(typedCandidate.toLowerCase())) return typedCandidate;
+
+  for (let n = 2; n < 10_000; n += 1) {
+    const candidate = fitWithSuffix(` (${n})`);
+    if (!existingLowerNames.has(candidate.toLowerCase())) return candidate;
+  }
+  return fitWithSuffix(` (${Date.now()})`);
 }

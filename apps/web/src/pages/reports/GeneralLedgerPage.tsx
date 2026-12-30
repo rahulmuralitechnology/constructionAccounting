@@ -202,7 +202,19 @@ function GeneralLedgerView({
             <Typography variant="h5" component="h2">
               {ledger.name}
             </Typography>
-            <LedgerEntries companyId={company.id} statement={statement} />
+            <LedgerEntries
+              companyId={company.id}
+              statement={statement}
+              onShowFromDate={(earliestDate) => {
+                const params = new URLSearchParams({ ledger: ledger.id, from: earliestDate });
+                if (statement.to) params.set('to', statement.to);
+                if (statement.filter) {
+                  params.set('dimension', statement.filter.dimension);
+                  params.set('value', statement.filter.valueId);
+                }
+                navigate(`/c/${company.id}/general-ledger?${params.toString()}`);
+              }}
+            />
           </>
         ) : (
           <Typography color="text.secondary">

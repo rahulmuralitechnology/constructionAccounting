@@ -529,7 +529,7 @@ export function registerOwnerDashboardRoutes(
         8,
         async (tx, company) => {
           const [accounts, ageingTotals, pnlRows, projectRows] = await Promise.all([
-            listBankAccountsInTx(tx, { asAtDate }),
+            listBankAccountsInTx(tx, { companyId: company.id, asAtDate }),
             loadOwnerDashboardAgeingTotalsInTx(tx, asAtDate),
             tx
               .select({

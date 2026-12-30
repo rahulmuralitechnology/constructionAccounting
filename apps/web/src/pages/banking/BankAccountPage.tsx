@@ -4,8 +4,10 @@ import dayjs, { type Dayjs } from 'dayjs';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
@@ -105,6 +107,7 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
   const [filterError, setFilterError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteLinkedLedger, setDeleteLinkedLedger] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -112,7 +115,7 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
     setDeleting(true);
     setDeleteError(null);
     try {
-      await deleteBankAccount(company.id, account.id);
+      await deleteBankAccount(company.id, account.id, { deleteLedger: deleteLinkedLedger });
       navigate(`/c/${company.id}/banking`, { replace: true });
     } catch (err) {
       setDeleteError(
@@ -121,7 +124,6 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
           : 'Could not reach the SAAMS Accountings server. Check your connection and try again.',
       );
       setDeleting(false);
-      setConfirmDeleteOpen(false);
     }
   }
   const [transferring, setTransferring] = useState(false);
@@ -507,14 +509,28 @@ function BankAccountView({ company, history, audit, activeAccounts }: BankAccoun
         open={confirmDeleteOpen}
         onClose={() => !deleting && setConfirmDeleteOpen(false)}
         aria-labelledby="delete-bank-account-title"
+        fullWidth
+        maxWidth="xs"
       >
         <DialogTitle id="delete-bank-account-title">Delete {account.name}?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            Permanently removes this cash or bank account if it has no posted transactions,
-            statements, or reconciliations. Otherwise, edit the account and set its status to
-            Inactive.
-          </DialogContentText>
+          <Stack spacing={2}>
+            {deleteError && <Alert severity="error">{deleteError}</Alert>}
+            <DialogContentText>
+              Permanently removes this cash or bank account if it has no posted transactions,
+              statements, or reconciliations. Otherwise, edit the account and set its status to
+              Inactive.
+            </DialogContentText>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={deleteLinkedLedger}
+                  onChange={(event) => setDeleteLinkedLedger(event.target.checked)}
+                />
+              }
+              label={`Also delete linked ledger "${account.ledgerName}" if unused`}
+            />
+          </Stack>
         </DialogContent>
         <DialogActions>
           <Button disabled={deleting} onClick={() => setConfirmDeleteOpen(false)}>

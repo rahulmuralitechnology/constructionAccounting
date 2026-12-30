@@ -105,6 +105,7 @@ import {
 import { RecordHistory } from '@ledgerworks/ui';
 import {
   ApiError,
+  deletePettyCashFund,
   deletePettyCashVoucher,
   getPettyCashVoucherAttachmentContent,
   recordPettyCashHandover,
@@ -241,6 +242,9 @@ export function PettyCashFundPage() {
   const [savingEditEntry, setSavingEditEntry] = useState(false);
   const [deletingEntry, setDeletingEntry] = useState<PettyCashEntry | null>(null);
   const [deletingEntryBusy, setDeletingEntryBusy] = useState(false);
+  const [confirmDeleteFund, setConfirmDeleteFund] = useState(false);
+  const [deletingFund, setDeletingFund] = useState(false);
+  const [deleteFundError, setDeleteFundError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
     (location.state as { notice?: string } | null)?.notice ?? null,
   );
@@ -603,14 +607,28 @@ export function PettyCashFundPage() {
 
             <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {canManage && (
-                <Button
-                  variant="outlined"
-                  startIcon={<EditIcon />}
-                  disabled={Boolean(syncStatus?.offline) || isOfflineReadOnly}
-                  onClick={() => setEditingFund(true)}
-                >
-                  Edit fund
-                </Button>
+                <>
+                  <Button
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    disabled={Boolean(syncStatus?.offline) || isOfflineReadOnly}
+                    onClick={() => setEditingFund(true)}
+                  >
+                    Edit fund
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    disabled={Boolean(syncStatus?.offline) || isOfflineReadOnly}
+                    onClick={() => {
+                      setDeleteFundError(null);
+                      setConfirmDeleteFund(true);
+                    }}
+                  >
+                    Delete fund
+                  </Button>
+                </>
               )}
               {canRecord && fund.active && (
                 <>
@@ -1040,6 +1058,48 @@ export function PettyCashFundPage() {
             }}
           >
             {deletingEntryBusy ? 'Deleting…' : 'Delete'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={confirmDeleteFund}
+        onClose={() => !deletingFund && setConfirmDeleteFund(false)}
+        aria-labelledby="delete-petty-cash-fund-title"
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle id="delete-petty-cash-fund-title">Delete {fund.name}?</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2}>
+            {deleteFundError && <Alert severity="error">{deleteFundError}</Alert>}
+            <DialogContentText>
+              Unused petty cash funds with no entries or cash count reconciliations can be
+              permanently deleted. Otherwise, edit the fund and set its status to Inactive.
+            </DialogContentText>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmDeleteFund(false)} disabled={deletingFund}>
+            Cancel
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            disabled={deletingFund}
+            onClick={async () => {
+              setDeletingFund(true);
+              setDeleteFundError(null);
+              try {
+                await deletePettyCashFund(company.id, fund.id);
+                navigate(`/c/${company.id}/petty-cash`, { replace: true });
+              } catch (err) {
+                setDeleteFundError(err instanceof ApiError ? err.message : UNREACHABLE);
+                setDeletingFund(false);
+              }
+            }}
+          >
+            {deletingFund ? 'Deleting…' : 'Delete fund'}
           </Button>
         </DialogActions>
       </Dialog>
