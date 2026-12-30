@@ -18,6 +18,7 @@ import {
   openingBalances,
   parties,
   pettyCashEntries,
+  pettyCashFunds,
   pettyCashReconciliations,
   projects,
   reimbursementPayments,
@@ -32,11 +33,14 @@ import {
   bankAccountTypeLabel,
   computeBankAccountHistory,
   diffRecords,
+  formatIsoDate,
   formatPaise,
+  inferCashBankAccountTypeForLedger,
   normalizeBankAccountInput,
   partyLabel,
   signedBankOpeningBalancePaise,
   summarizeBankAccounts,
+  uniqueBankAccountName,
   validateBankAccount,
   voucherTypeLabel,
   type BankAccount,
@@ -250,11 +254,285 @@ function toBankAccount(
   };
 }
 
+export interface LedgerVoucherUsage {
+  postedCount: number;
+  draftCount: number;
+  minDate: string | null;
+  maxDate: string | null;
+}
+
+/** Counts posted and draft voucher lines referencing `ledgerId`, along with the date range. */
+export async function inspectLedgerVoucherUsageInTx(
+  tx: Transaction,
+  ledgerId: string,
+): Promise<LedgerVoucherUsage> {
+  const [row] = await tx
+    .select({
+      postedCount: sql<number>`coalesce(count(*) filter (where ${vouchers.status} = 'posted'), 0)::int`,
+      draftCount: sql<number>`coalesce(count(*) filter (where ${vouchers.status} = 'draft'), 0)::int`,
+      minDate: sql<string | null>`min(${vouchers.voucherDate})`,
+      maxDate: sql<string | null>`max(${vouchers.voucherDate})`,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .where(eq(voucherLines.ledgerId, ledgerId));
+
+  return {
+    postedCount: Number(row?.postedCount ?? 0),
+    draftCount: Number(row?.draftCount ?? 0),
+    minDate: row?.minDate ?? null,
+    maxDate: row?.maxDate ?? null,
+  };
+}
+
+/** Formats an actionable message explaining which posted/draft vouchers block deletion. */
+export function formatVoucherUsageBlockMessage(
+  entityLabel: 'ledger' | 'account',
+  usage: LedgerVoucherUsage,
+): string {
+  const { postedCount, draftCount, minDate, maxDate } = usage;
+  const dateRangeText =
+    minDate && maxDate
+      ? minDate === maxDate
+        ? `dated ${formatIsoDate(minDate)}`
+        : `dated ${formatIsoDate(minDate)} to ${formatIsoDate(maxDate)}`
+      : 'across vouchers';
+
+  let base: string;
+  if (postedCount > 0 && draftCount > 0) {
+    base = `This ${entityLabel} has ${postedCount} posted and ${draftCount} draft voucher(s) (${dateRangeText}), so it cannot be deleted. Widen the General Ledger date range or check Draft vouchers to remove them first.`;
+  } else if (postedCount > 0) {
+    base = `This ${entityLabel} has ${postedCount} posted voucher(s) (${dateRangeText}), so it cannot be deleted. Check General Ledger across those dates to review or delete them first.`;
+  } else {
+    base = `This ${entityLabel} is used in ${draftCount} draft voucher(s) (not shown in General Ledger), so it cannot be deleted. Delete the draft voucher(s) under Vouchers first.`;
+  }
+
+  return entityLabel === 'account'
+    ? `${base} Or edit the account and set its status to Inactive.`
+    : base;
+}
+
+/**
+ * Ensures a `bank_accounts` row exists for an asset ledger (idempotent via unique company+ledger key).
+ */
+export async function ensureBankAccountForLedgerInTx(
+  tx: Transaction,
+  params: {
+    companyId: string;
+    ledgerId: string;
+    accountType: BankAccountType;
+    preferredName?: string;
+    active?: boolean;
+    actorId?: string | null;
+    notes?: string;
+  },
+): Promise<{ created: boolean; id: string | null }> {
+  const [existing] = await tx
+    .select({ id: bankAccounts.id })
+    .from(bankAccounts)
+    .where(eq(bankAccounts.ledgerId, params.ledgerId))
+    .limit(1);
+  if (existing) return { created: false, id: existing.id };
+
+  const [ledger] = await tx
+    .select({ id: ledgers.id, name: ledgers.name, nature: ledgers.nature })
+    .from(ledgers)
+    .where(eq(ledgers.id, params.ledgerId))
+    .limit(1);
+  if (!ledger || ledger.nature !== 'asset') return { created: false, id: null };
+
+  const existingNames = await tx.select({ name: bankAccounts.name }).from(bankAccounts);
+  const existingLowerNames = new Set(existingNames.map((row) => row.name.trim().toLowerCase()));
+  const accountName = uniqueBankAccountName(
+    params.preferredName?.trim() || ledger.name,
+    existingLowerNames,
+    params.accountType,
+  );
+
+  const id = uuidv7();
+  const [inserted] = await tx
+    .insert(bankAccounts)
+    .values({
+      id,
+      companyId: params.companyId,
+      ledgerId: ledger.id,
+      accountType: params.accountType,
+      name: accountName,
+      bankName: '',
+      accountNumber: '',
+      ifsc: '',
+      branch: '',
+      notes: params.notes ?? '',
+      active: params.active ?? true,
+      createdBy: params.actorId ?? null,
+    })
+    .onConflictDoNothing()
+    .returning({ id: bankAccounts.id });
+
+  if (!inserted) {
+    const [raced] = await tx
+      .select({ id: bankAccounts.id })
+      .from(bankAccounts)
+      .where(eq(bankAccounts.ledgerId, params.ledgerId))
+      .limit(1);
+    return { created: false, id: raced?.id ?? null };
+  }
+  return { created: true, id: inserted.id };
+}
+
+/**
+ * Dynamically registers missing `petty_cash` rows in `bank_accounts` for:
+ * 1) Active petty cash funds whose linked ledger is not yet in `bank_accounts`.
+ * 2) Unlinked petty-cash asset ledgers that already have a non-zero opening balance or posted voucher line.
+ *
+ * Intentionally skips zero-balance, zero-voucher unlinked ledgers with no petty cash fund so empty
+ * setup companies keep their Cash & Bank Accounts list clean.
+ */
+export async function syncMissingPettyCashBankAccountsInTx(
+  tx: Transaction,
+  explicitCompanyId?: string,
+): Promise<number> {
+  let companyId = explicitCompanyId;
+  if (!companyId) {
+    const settingRes = await tx.execute(sql`select current_setting('app.company_id', true) as id`);
+    const rows = (settingRes as { rows?: Array<{ id?: string | null }> }).rows ?? [];
+    companyId = rows[0]?.id ?? '';
+  }
+  if (!companyId) return 0;
+
+  const [existingAccounts, activePettyFunds, assetLedgers] = await Promise.all([
+    tx.select({ ledgerId: bankAccounts.ledgerId, name: bankAccounts.name }).from(bankAccounts),
+    tx
+      .select({ ledgerId: pettyCashFunds.ledgerId, name: pettyCashFunds.name })
+      .from(pettyCashFunds)
+      .where(eq(pettyCashFunds.active, true)),
+    tx
+      .select({
+        id: ledgers.id,
+        name: ledgers.name,
+        nature: ledgers.nature,
+        groupId: ledgers.groupId,
+      })
+      .from(ledgers)
+      .where(eq(ledgers.nature, 'asset')),
+  ]);
+
+  const linkedLedgerIds = new Set(existingAccounts.map((row) => row.ledgerId));
+  const assetLedgerById = new Map(assetLedgers.map((row) => [row.id, row]));
+  const candidates = new Map<string, { ledgerId: string; preferredName: string }>();
+
+  for (const fund of activePettyFunds) {
+    if (linkedLedgerIds.has(fund.ledgerId) || candidates.has(fund.ledgerId)) continue;
+    const ledger = assetLedgerById.get(fund.ledgerId);
+    if (!ledger) continue;
+    candidates.set(fund.ledgerId, { ledgerId: fund.ledgerId, preferredName: ledger.name });
+  }
+
+  const unlinkedAssetLedgers = assetLedgers.filter(
+    (ledger) => !linkedLedgerIds.has(ledger.id) && !candidates.has(ledger.id),
+  );
+
+  if (unlinkedAssetLedgers.length > 0) {
+    const groups = await tx
+      .select({
+        id: ledgerGroups.id,
+        name: ledgerGroups.name,
+        parentId: ledgerGroups.parentId,
+      })
+      .from(ledgerGroups);
+
+    const pettyCandidates = unlinkedAssetLedgers.filter(
+      (ledger) => inferCashBankAccountTypeForLedger(ledger, groups) === 'petty_cash',
+    );
+
+    if (pettyCandidates.length > 0) {
+      const candidateIds = pettyCandidates.map((ledger) => ledger.id);
+      const [openingRows, postedRows] = await Promise.all([
+        tx
+          .select({
+            ledgerId: openingBalances.ledgerId,
+            net: sql<string>`coalesce(sum(${openingBalances.debitPaise} - ${openingBalances.creditPaise}), 0)`,
+          })
+          .from(openingBalances)
+          .where(inArray(openingBalances.ledgerId, candidateIds))
+          .groupBy(openingBalances.ledgerId),
+        tx
+          .select({ ledgerId: voucherLines.ledgerId })
+          .from(voucherLines)
+          .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+          .where(and(eq(vouchers.status, 'posted'), inArray(voucherLines.ledgerId, candidateIds)))
+          .groupBy(voucherLines.ledgerId),
+      ]);
+
+      const activeCandidateIds = new Set<string>();
+      for (const row of openingRows) {
+        if (Number(row.net) !== 0) activeCandidateIds.add(row.ledgerId);
+      }
+      for (const row of postedRows) {
+        activeCandidateIds.add(row.ledgerId);
+      }
+
+      for (const ledger of pettyCandidates) {
+        if (!activeCandidateIds.has(ledger.id)) continue;
+        candidates.set(ledger.id, { ledgerId: ledger.id, preferredName: ledger.name });
+      }
+    }
+  }
+
+  if (candidates.size === 0) return 0;
+
+  const existingLowerNames = new Set(existingAccounts.map((row) => row.name.trim().toLowerCase()));
+  let createdCount = 0;
+
+  for (const candidate of candidates.values()) {
+    const accountName = uniqueBankAccountName(
+      candidate.preferredName,
+      existingLowerNames,
+      'petty_cash',
+    );
+    const inserted = await tx
+      .insert(bankAccounts)
+      .values({
+        id: uuidv7(),
+        companyId,
+        ledgerId: candidate.ledgerId,
+        accountType: 'petty_cash',
+        name: accountName,
+        bankName: '',
+        accountNumber: '',
+        ifsc: '',
+        branch: '',
+        notes: '',
+        active: true,
+        createdBy: null,
+      })
+      .onConflictDoNothing()
+      .returning({ id: bankAccounts.id });
+
+    if (inserted.length > 0) {
+      createdCount += 1;
+      existingLowerNames.add(accountName.toLowerCase());
+    }
+  }
+
+  return createdCount;
+}
+
 /** Reusable query helper returning company cash, petty cash, and bank accounts with live balances. */
 export async function listBankAccountsInTx(
   tx: Transaction,
-  options?: { activeOnly?: boolean; accountType?: BankAccountType; asAtDate?: IsoDate },
+  options?: {
+    companyId?: string;
+    activeOnly?: boolean;
+    accountType?: BankAccountType;
+    asAtDate?: IsoDate;
+    skipSync?: boolean;
+  },
 ): Promise<BankAccount[]> {
+  if (!options?.skipSync) {
+    await syncMissingPettyCashBankAccountsInTx(tx, options?.companyId);
+  }
+
   const filters = [
     options?.activeOnly ? eq(bankAccounts.active, true) : undefined,
     options?.accountType ? eq(bankAccounts.accountType, options.accountType) : undefined,
@@ -1019,7 +1297,11 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
     const activeOnly = query.success && query.data.activeOnly === 'true';
     const accountType = query.success ? query.data.accountType : undefined;
     return withCompany(db, request.company!.id, async (tx) => {
-      const accounts = await listBankAccountsInTx(tx, { activeOnly, accountType });
+      const accounts = await listBankAccountsInTx(tx, {
+        companyId: request.company!.id,
+        activeOnly,
+        accountType,
+      });
       return {
         accounts,
         totals: summarizeBankAccounts(accounts),
@@ -1414,6 +1696,7 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
   app.delete(`${base}/:accountId`, allowed('edit'), async (request, reply) => {
     const params = accountParams.safeParse(request.params);
     if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const deleteLedger = (request.query as { deleteLedger?: string } | undefined)?.deleteLedger === 'true';
     const companyId = request.company!.id;
     const actor = request.auth!.user;
     try {
@@ -1425,15 +1708,25 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
           .for('update');
         if (!current) return null;
 
-        const [txCount] = await tx
-          .select({ count: sql<number>`count(*)`.mapWith(Number) })
-          .from(voucherLines)
-          .where(eq(voucherLines.ledgerId, current.ledgerId));
-        if ((txCount?.count ?? 0) > 0) {
+        const usage = await inspectLedgerVoucherUsageInTx(tx, current.ledgerId);
+        if (usage.postedCount > 0 || usage.draftCount > 0) {
           throw new BankAccountError(409, {
             code: 'CONFLICT',
-            message:
-              'This account has recorded transactions and cannot be deleted. Set its status to Inactive instead.',
+            message: formatVoucherUsageBlockMessage('account', usage),
+          });
+        }
+
+        const [openingRow] = await tx
+          .select({
+            amount: sql<string>`coalesce(sum(${openingBalances.debitPaise} - ${openingBalances.creditPaise}), 0)`,
+          })
+          .from(openingBalances)
+          .where(eq(openingBalances.ledgerId, current.ledgerId));
+        const openingSigned = Number(openingRow?.amount ?? 0);
+        if (openingSigned !== 0) {
+          throw new BankAccountError(409, {
+            code: 'CONFLICT',
+            message: `This account has an opening balance of ${formatSignedOpeningLabel(openingSigned)} and cannot be deleted. Edit the account and set its opening balance to ₹0.00 first, or set its status to Inactive.`,
           });
         }
 
@@ -1461,7 +1754,55 @@ export function registerBankAccountRoutes(app: FastifyInstance, options: BankAcc
           actor,
           summary: `Deleted ${current.accountType} account ${current.name}`,
         });
-        return { deleted: true as const, id: current.id };
+
+        let ledgerDeleted = false;
+        if (deleteLedger) {
+          try {
+            ledgerDeleted = await tx.transaction(async (sp) => {
+              const [fundRef] = await sp
+                .select({ id: pettyCashFunds.id })
+                .from(pettyCashFunds)
+                .where(eq(pettyCashFunds.ledgerId, current.ledgerId))
+                .limit(1);
+              if (fundRef) return false;
+
+              const [ledgerRow] = await sp
+                .select({ id: ledgers.id, name: ledgers.name })
+                .from(ledgers)
+                .where(eq(ledgers.id, current.ledgerId))
+                .limit(1);
+              if (!ledgerRow) return false;
+
+              await sp
+                .delete(openingBalances)
+                .where(
+                  and(
+                    eq(openingBalances.ledgerId, current.ledgerId),
+                    eq(openingBalances.debitPaise, 0),
+                    eq(openingBalances.creditPaise, 0),
+                  ),
+                );
+              await sp.delete(ledgers).where(eq(ledgers.id, current.ledgerId));
+              await recordAudit(sp, {
+                companyId,
+                entityType: 'ledger',
+                entityId: ledgerRow.id,
+                action: 'delete',
+                actor,
+                summary: `Deleted unused ledger ${ledgerRow.name} along with ${current.accountType} account ${current.name}`,
+              });
+              return true;
+            });
+          } catch (err) {
+            const pgCode =
+              (err as { code?: string; cause?: { code?: string } })?.code ??
+              (err as { cause?: { code?: string } })?.cause?.code;
+            if (pgCode !== '23503') throw err;
+            ledgerDeleted = false;
+          }
+        }
+
+        return { deleted: true as const, id: current.id, ledgerDeleted };
       });
       return deleted ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {

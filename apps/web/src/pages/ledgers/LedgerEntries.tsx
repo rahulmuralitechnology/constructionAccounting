@@ -1,5 +1,7 @@
 import { useNavigate } from 'react-router';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -90,11 +92,33 @@ function Amount({ label, value }: { label: string; value: number }) {
 export function LedgerEntries({
   companyId,
   statement,
+  onShowFromDate,
 }: {
   companyId: string;
   statement: LedgerStatement;
+  onShowFromDate?: (isoDate: string) => void;
 }) {
   const navigate = useNavigate();
+  const priorCount = statement.priorPostedEntryCount ?? 0;
+  const draftCount = statement.draftEntryCount ?? 0;
+  const showOpeningInfo =
+    statement.entries.length === 0 && (statement.openingPaise !== 0 || draftCount > 0);
+  const openingDetail =
+    priorCount > 0
+      ? `Opening balance includes ${priorCount} posted entry(ies) dated before ${formatIsoDate(statement.from)}${
+          statement.earliestPostedDate
+            ? ` (earliest: ${formatIsoDate(statement.earliestPostedDate)})`
+            : ''
+        }.`
+      : statement.openingPaise !== 0
+        ? `Opening balance of ${formatBalance(statement.openingPaise, formatPaise)} comes from this ledger's recorded financial-year opening balance.`
+        : '';
+  const draftDetail =
+    draftCount > 0
+      ? `${draftCount} unposted draft voucher(s) also exist on this ledger (not included in General Ledger).`
+      : '';
+  const infoMessage = [openingDetail, draftDetail].filter(Boolean).join(' ');
+
   return (
     <Paper variant="outlined" component="section" aria-labelledby="ledger-entries-title">
       <Stack
@@ -115,6 +139,26 @@ export function LedgerEntries({
           <Amount label="Closing balance" value={statement.closingPaise} />
         </Stack>
       </Stack>
+      {showOpeningInfo && infoMessage && (
+        <Box sx={{ px: 3, pb: 2 }}>
+          <Alert
+            severity="info"
+            action={
+              priorCount > 0 && statement.earliestPostedDate && onShowFromDate ? (
+                <Button
+                  size="small"
+                  color="inherit"
+                  onClick={() => onShowFromDate(statement.earliestPostedDate!)}
+                >
+                  Show from {formatIsoDate(statement.earliestPostedDate)}
+                </Button>
+              ) : undefined
+            }
+          >
+            {infoMessage}
+          </Alert>
+        </Box>
+      )}
       <DataGrid
         aria-label="Ledger entries"
         rows={statement.entries}

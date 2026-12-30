@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandler } from 'fastify';
-import { and, asc, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
@@ -7,6 +7,7 @@ import {
   expenseCategories,
   invoices,
   ledgers,
+  materialMovements,
   openingBalances,
   parties,
   pettyCashEntries,
@@ -86,6 +87,7 @@ import {
   UPLOAD_BODY_LIMIT,
 } from '../attachments/store';
 import { listAudit, recordAudit } from '../audit/audit';
+import { ensureBankAccountForLedgerInTx } from '../banking/accounts';
 import { ensureDefaultExpenseCategories } from '../expenses/routes';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import {
@@ -893,6 +895,14 @@ export function registerPettyCashRoutes(
         });
 
         const loaded = (await loadPettyCashFund(tx, id))!;
+        await ensureBankAccountForLedgerInTx(tx, {
+          companyId,
+          ledgerId: input.ledgerId,
+          accountType: 'petty_cash',
+          preferredName: loaded.ledgerName,
+          active: input.active ?? true,
+          actorId: actor.id,
+        });
         await recordAudit(tx, {
           companyId,
           entityType: 'petty_cash',
@@ -1027,6 +1037,16 @@ export function registerPettyCashRoutes(
           .where(eq(pettyCashFunds.id, before.id));
 
         const after = (await loadPettyCashFund(tx, before.id))!;
+        if (nextInput.active !== false) {
+          await ensureBankAccountForLedgerInTx(tx, {
+            companyId,
+            ledgerId: before.ledgerId,
+            accountType: 'petty_cash',
+            preferredName: after.ledgerName,
+            active: true,
+            actorId: actor.id,
+          });
+        }
         const changes = diffRecords(
           pettyCashFundAuditView(before),
           pettyCashFundAuditView(after),
@@ -1048,6 +1068,95 @@ export function registerPettyCashRoutes(
         return after;
       });
       return updated;
+    } catch (error) {
+      return fail(reply, error);
+    }
+  });
+
+  /** Deletes an unused petty cash fund (no entries, reconciliations, or material movements). */
+  app.delete('/c/:companyId/petty-cash/:fundId', allowedManage(), async (request, reply) => {
+    const params = fundParams.safeParse(request.params);
+    if (!params.success) return reply.code(404).send(NOT_FOUND);
+    const companyId = request.company!.id;
+    const actor = request.auth!.user;
+    try {
+      const deleted = await withCompany(db, companyId, async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(pettyCashFunds)
+          .where(eq(pettyCashFunds.id, params.data.fundId))
+          .for('update');
+        if (!current) return null;
+
+        const [entryCountRow, recCountRow, matCountRow] = await Promise.all([
+          tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(pettyCashEntries)
+            .where(
+              or(
+                eq(pettyCashEntries.fundId, current.id),
+                eq(pettyCashEntries.counterpartyFundId, current.id),
+              ),
+            ),
+          tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(pettyCashReconciliations)
+            .where(eq(pettyCashReconciliations.fundId, current.id)),
+          tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(materialMovements)
+            .where(eq(materialMovements.pettyCashFundId, current.id)),
+        ]);
+
+        const entryCount = Number(entryCountRow[0]?.count ?? 0);
+        if (entryCount > 0) {
+          throw new PettyCashError(409, {
+            code: 'CONFLICT',
+            message: `This petty cash fund has ${entryCount} entry(ies) and cannot be deleted. Delete those entries first or set the fund status to Inactive.`,
+          });
+        }
+        const recCount = Number(recCountRow[0]?.count ?? 0);
+        if (recCount > 0) {
+          throw new PettyCashError(409, {
+            code: 'CONFLICT',
+            message: `This petty cash fund has ${recCount} cash count reconciliation(s) and cannot be deleted. Set the fund status to Inactive instead.`,
+          });
+        }
+        const matCount = Number(matCountRow[0]?.count ?? 0);
+        if (matCount > 0) {
+          throw new PettyCashError(409, {
+            code: 'CONFLICT',
+            message: `This petty cash fund is referenced by ${matCount} material movement(s) and cannot be deleted. Set the fund status to Inactive instead.`,
+          });
+        }
+
+        try {
+          await tx.delete(pettyCashFunds).where(eq(pettyCashFunds.id, current.id));
+        } catch (err) {
+          const pgCode =
+            (err as { code?: string; cause?: { code?: string } })?.code ??
+            (err as { cause?: { code?: string } })?.cause?.code;
+          if (pgCode === '23503') {
+            throw new PettyCashError(409, {
+              code: 'CONFLICT',
+              message:
+                'This petty cash fund is still referenced by other records and cannot be deleted. Set the fund status to Inactive instead.',
+            });
+          }
+          throw err;
+        }
+
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'petty_cash',
+          entityId: current.id,
+          action: 'delete',
+          actor,
+          summary: `Deleted petty cash fund ${current.name}`,
+        });
+        return { deleted: true as const, id: current.id };
+      });
+      return deleted ?? reply.code(404).send(NOT_FOUND);
     } catch (error) {
       return fail(reply, error);
     }

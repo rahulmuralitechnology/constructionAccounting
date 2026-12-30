@@ -2392,6 +2392,12 @@ export const updatePettyCashFund = (
     body: input,
   });
 
+export const deletePettyCashFund = (companyId: string, fundId: string) =>
+  call<{ deleted: true; id: string }>({
+    method: 'DELETE',
+    path: pettyCashFundPath(companyId, fundId),
+  });
+
 export const getPettyCashFundHistory = (companyId: string, fundId: string) =>
   call<AuditEntry[]>({
     method: 'GET',
@@ -2566,10 +2572,16 @@ export const getBankAccountHistory = (
     })}`,
   });
 
-export const deleteBankAccount = (companyId: string, accountId: string) =>
-  call<{ deleted: true; id: string }>({
+export const deleteBankAccount = (
+  companyId: string,
+  accountId: string,
+  options?: { deleteLedger?: boolean },
+) =>
+  call<{ deleted: true; id: string; ledgerDeleted?: boolean }>({
     method: 'DELETE',
-    path: `${bankAccountsPath(companyId)}/${encodeURIComponent(accountId)}`,
+    path: `${bankAccountsPath(companyId)}/${encodeURIComponent(accountId)}${
+      options?.deleteLedger ? '?deleteLedger=true' : ''
+    }`,
   });
 
 export const updateBankAccount = (

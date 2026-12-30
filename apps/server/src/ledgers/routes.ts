@@ -2,9 +2,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerHookHandl
 import { and, asc, between, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  bankAccounts,
   financialYears,
   ledgers,
   openingBalances,
+  pettyCashFunds,
   taxCodes,
   uuidv7,
   voucherLines,
@@ -17,8 +19,10 @@ import {
   diffRecords,
   DIMENSIONS,
   formatPaise,
+  isBankAccountType,
   isDimensionKey,
   isLedgerNature,
+  type BankAccountType,
   type DimensionKey,
   natureLabel,
   projectCostCategoryLabel,
@@ -45,6 +49,11 @@ import {
 import { listFinancialYears } from '../financial-years/years';
 import { openingYear } from '../opening-balances/routes';
 import { DIMENSION_COLUMNS, rowDimensions, withTags } from '../dimensions/columns';
+import {
+  ensureBankAccountForLedgerInTx,
+  formatVoucherUsageBlockMessage,
+  inspectLedgerVoucherUsageInTx,
+} from '../banking/accounts';
 import { checkDefaultTaxCodeRefInTx } from '../tax/tax-codes';
 
 export interface LedgerRouteOptions {
@@ -63,6 +72,8 @@ const ledgerBody = z.object({
   defaultTaxCodeId: z.string().max(100).nullable().optional(),
   openingBalancePaise: z.number().optional(),
   openingBalanceType: z.string().max(16).optional(),
+  registerBankAccount: z.boolean().optional(),
+  bankAccountType: z.enum(['bank', 'cash', 'petty_cash']).optional(),
 });
 const ledgerParams = z.object({ companyId: z.uuid(), ledgerId: z.uuid() });
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -76,9 +87,28 @@ const statementQuery = z.object({
 const NOT_FOUND: ApiErrorBody = { code: 'NOT_FOUND', message: 'Ledger not found.' };
 const DUPLICATE_NAME = 'This company already has a ledger with this name.';
 const UNKNOWN_GROUP = 'Choose a group from this company.';
-const IN_USE: ApiErrorBody = {
-  code: 'LEDGER_IN_USE',
-  message: 'This ledger has transactions, so it cannot be deleted.',
+
+const FK_TABLE_LABELS: Record<string, string> = {
+  opening_balances: 'opening balances',
+  petty_cash_funds: 'a petty cash fund',
+  petty_cash_entries: 'petty cash entries',
+  petty_cash_reconciliations: 'petty cash reconciliations',
+  bank_accounts: 'a cash or bank account',
+  bill_lines: 'supplier bills',
+  bills: 'supplier bills',
+  invoice_lines: 'client invoices',
+  invoices: 'client invoices',
+  supplier_payments: 'supplier payments',
+  customer_receipts: 'customer receipts',
+  debit_notes: 'debit notes',
+  credit_notes: 'credit notes',
+  office_expenses: 'office expenses',
+  expense_categories: 'expense categories',
+  agreed_rates: 'agreed rates',
+  material_movements: 'material movements',
+  party_nettings: 'party nettings',
+  intercompany_allocations: 'intercompany allocations',
+  group_ledger_mappings: 'group report mappings',
 };
 
 const LEDGER_FIELDS = {
@@ -374,6 +404,10 @@ function parseLedger(request: FastifyRequest, reply: FastifyReply) {
     ...(body.openingBalanceType !== undefined
       ? { openingBalanceType: body.openingBalanceType as OpeningBalanceType }
       : {}),
+    ...(body.registerBankAccount !== undefined
+      ? { registerBankAccount: body.registerBankAccount }
+      : {}),
+    ...(body.bankAccountType !== undefined ? { bankAccountType: body.bankAccountType } : {}),
   };
   const fieldErrors: Record<string, string> = validateLedger(input);
   if (body.requiredDimensions?.some((key) => !isDimensionKey(key))) {
@@ -530,6 +564,19 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
             actor: request.auth!.user,
           });
         }
+        if (input.registerBankAccount && group.nature === 'asset') {
+          const accountType: BankAccountType = isBankAccountType(input.bankAccountType)
+            ? input.bankAccountType
+            : 'cash';
+          await ensureBankAccountForLedgerInTx(tx, {
+            companyId,
+            ledgerId: created!.id,
+            accountType,
+            preferredName: created!.name,
+            active: true,
+            actorId: request.auth!.user.id,
+          });
+        }
         await recordAudit(tx, {
           companyId,
           entityType: 'ledger',
@@ -662,13 +709,66 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
         .from(ledgers)
         .where(eq(ledgers.id, params.data.ledgerId))
         .for('update');
-      if (!current) return 'not-found' as const;
-      const [used] = await tx
-        .select({ id: voucherLines.id })
-        .from(voucherLines)
-        .where(eq(voucherLines.ledgerId, current.id))
-        .limit(1);
-      if (used) return 'in-use' as const;
+      if (!current) return { status: 'not-found' as const };
+
+      const usage = await inspectLedgerVoucherUsageInTx(tx, current.id);
+      if (usage.postedCount > 0 || usage.draftCount > 0) {
+        return {
+          status: 'in-use' as const,
+          message: formatVoucherUsageBlockMessage('ledger', usage),
+        };
+      }
+
+      const [openingAgg] = await tx
+        .select({
+          net: sql<string>`coalesce(sum(${openingBalances.debitPaise} - ${openingBalances.creditPaise}), 0)`,
+        })
+        .from(openingBalances)
+        .where(eq(openingBalances.ledgerId, current.id));
+      const signedOpening = Number(openingAgg?.net ?? 0);
+      if (signedOpening !== 0) {
+        return {
+          status: 'in-use' as const,
+          message: `This ledger has an opening balance of ${formatSignedOpening(signedOpening)}, so it cannot be deleted. Edit the ledger and set its opening balance to ₹0.00 first.`,
+        };
+      }
+
+      const [linkedFunds, linkedAccounts] = await Promise.all([
+        tx
+          .select({ name: pettyCashFunds.name })
+          .from(pettyCashFunds)
+          .where(eq(pettyCashFunds.ledgerId, current.id)),
+        tx
+          .select({ name: bankAccounts.name })
+          .from(bankAccounts)
+          .where(eq(bankAccounts.ledgerId, current.id)),
+      ]);
+
+      if (linkedFunds.length > 0) {
+        const names = linkedFunds.map((f) => f.name).join(', ');
+        return {
+          status: 'in-use' as const,
+          message: `This ledger is linked to petty cash fund ${names}, so it cannot be deleted. Delete the petty cash fund first.`,
+        };
+      }
+      if (linkedAccounts.length > 0) {
+        const names = linkedAccounts.map((a) => a.name).join(', ');
+        return {
+          status: 'in-use' as const,
+          message: `This ledger is linked to cash/bank account ${names}, so it cannot be deleted. Delete it from Cash & Bank Accounts first.`,
+        };
+      }
+
+      await tx
+        .delete(openingBalances)
+        .where(
+          and(
+            eq(openingBalances.ledgerId, current.id),
+            eq(openingBalances.debitPaise, 0),
+            eq(openingBalances.creditPaise, 0),
+          ),
+        );
+
       const before = await snapshot(tx, current);
       await tx.delete(ledgers).where(eq(ledgers.id, current.id));
       await recordAudit(tx, {
@@ -690,14 +790,26 @@ export function registerLedgerRoutes(app: FastifyInstance, options: LedgerRouteO
           LEDGER_FIELDS,
         ),
       });
-      return 'deleted' as const;
-    }).catch((error: { cause?: { code?: string } }) => {
-      // A voucher line written meanwhile still blocks the delete through the foreign key.
-      if (error.cause?.code === '23503') return 'in-use' as const;
+      return { status: 'deleted' as const };
+    }).catch((error: { cause?: { code?: string; table?: string } }) => {
+      // Any remaining RESTRICT foreign key reports the actual referencing table clearly.
+      if (error.cause?.code === '23503') {
+        const table = error.cause.table ?? '';
+        const label = FK_TABLE_LABELS[table] ?? (table || 'other records');
+        return {
+          status: 'in-use' as const,
+          message: `This ledger is still referenced by ${label}, so it cannot be deleted.`,
+        };
+      }
       throw error;
     });
-    if (result === 'not-found') return reply.code(404).send(NOT_FOUND);
-    if (result === 'in-use') return reply.code(409).send(IN_USE);
+    if (result.status === 'not-found') return reply.code(404).send(NOT_FOUND);
+    if (result.status === 'in-use') {
+      return reply.code(409).send({
+        code: 'LEDGER_IN_USE',
+        message: result.message,
+      } satisfies ApiErrorBody);
+    }
     return reply.code(204).send();
   });
 
@@ -784,6 +896,8 @@ export async function loadLedgerStatementInTx(
   const [before] = await tx
     .select({
       amount: sql<string>`coalesce(sum(${voucherLines.debitPaise} - ${voucherLines.creditPaise}), 0)`,
+      count: sql<number>`count(*)::int`,
+      earliestDate: sql<string | null>`min(${vouchers.voucherDate})`,
     })
     .from(voucherLines)
     .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
@@ -792,6 +906,19 @@ export async function loadLedgerStatementInTx(
         eq(voucherLines.ledgerId, ledgerId),
         eq(vouchers.status, 'posted'),
         lt(vouchers.voucherDate, from),
+        tagged,
+      ),
+    );
+  const [drafts] = await tx
+    .select({
+      count: sql<number>`count(*)::int`,
+    })
+    .from(voucherLines)
+    .innerJoin(vouchers, eq(vouchers.id, voucherLines.voucherId))
+    .where(
+      and(
+        eq(voucherLines.ledgerId, ledgerId),
+        eq(vouchers.status, 'draft'),
         tagged,
       ),
     );
@@ -852,6 +979,10 @@ export async function loadLedgerStatementInTx(
       openingPaise,
       entries,
       closingPaise: balance,
+      recordedOpeningBalancePaise: Number(openings?.amount ?? 0),
+      priorPostedEntryCount: Number(before?.count ?? 0),
+      earliestPostedDate: before?.earliestDate ?? null,
+      draftEntryCount: Number(drafts?.count ?? 0),
     },
   };
 }

@@ -83,7 +83,7 @@ Everything in daily accounting posts cleanly and keeps a full history:
 - **Office Expenses, Staff Advances & TA/DA Claims:**
   - Track everyday office expenses (paid immediately or recorded as payable liabilities).
   - Issue employee advances, collect travel/daily allowance (**TA/DA**) claims with receipt photos, and settle or reimburse balances cleanly.
-- **Site Petty Cash:** Manage site cash floats with spending limits, receipt attachments, cash denomination counts, and quick replenishment tracking.
+- **Site Petty Cash:** Manage site cash floats with spending limits, receipt attachments, cash denomination counts, and quick replenishment tracking. Active petty cash funds and petty cash ledgers with an opening balance or posted entries are tracked automatically in **Cash & Bank Accounts** so they appear in **Cash Position** and **Transfer Funds**. Unused petty cash funds (with no entries or cash counts) and unused bank/cash accounts (with the option to also remove their unused linked ledger) can be deleted cleanly from their detail pages.
 
 ---
 
@@ -120,7 +120,7 @@ LedgerWorks connects what happens at your construction sites directly to your ac
 
 ### Company Reports
 
-- **Financial Statements:** Trial Balance, General Ledger, Profit & Loss, Balance Sheet, and Cash Flow.
+- **Financial Statements:** Trial Balance, General Ledger (which also explains when an opening balance comes from earlier posted vouchers or a recorded financial-year opening balance, offers a one-click **Show from** button to widen the date range, and notes any unposted draft vouchers), Profit & Loss, Balance Sheet, and Cash Flow.
 - **Follow-Up Reports:** Receivable & Payable Ageing, Receivable/Payable Summary (printable), Expense Reports, Tax/TDS Reports, and Project Budget-vs-Actual / Profitability Packs.
 
 ### Owner-Only Group View

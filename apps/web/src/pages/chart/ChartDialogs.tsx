@@ -2,18 +2,24 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import {
+  BANK_ACCOUNT_TYPES,
+  BANK_ACCOUNT_TYPE_LABELS,
   defaultLedgerOpeningBalanceType,
+  inferCashBankAccountTypeForLedger,
   OPENING_BALANCE_TYPES,
   rupeesToPaise,
   validateLedger,
+  type BankAccountType,
   type Ledger,
   type LedgerGroup,
   type OpeningBalanceType,
@@ -144,8 +150,24 @@ export function NewLedgerDialog({
     defaultLedgerOpeningBalanceType(initialGroup?.nature ?? 'asset'),
   );
   const [balanceTypeTouched, setBalanceTypeTouched] = useState(false);
+  const [registerBankAccountChoice, setRegisterBankAccountChoice] = useState<boolean | null>(null);
+  const [bankAccountTypeOverride, setBankAccountTypeOverride] = useState<BankAccountType | null>(
+    null,
+  );
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
+
+  const selectedGroup = groups.find((group) => group.id === groupId);
+  const inferredBankType = selectedGroup
+    ? inferCashBankAccountTypeForLedger(
+        { name, nature: selectedGroup.nature, groupId },
+        groups,
+      )
+    : null;
+  const effectiveRegisterBankAccount =
+    inferredBankType !== null && (registerBankAccountChoice ?? true);
+  const effectiveBankAccountType: BankAccountType =
+    bankAccountTypeOverride ?? inferredBankType ?? 'cash';
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -176,6 +198,9 @@ export function NewLedgerDialog({
         groupId,
         defaultTaxCodeId: null,
         ...(openingBalancePaise > 0 ? { openingBalancePaise, openingBalanceType } : {}),
+        ...(effectiveRegisterBankAccount
+          ? { registerBankAccount: true, bankAccountType: effectiveBankAccountType }
+          : {}),
       });
       onCreated(created);
     } catch (error) {
@@ -257,6 +282,36 @@ export function NewLedgerDialog({
                 ))}
               </TextField>
             </Stack>
+            {inferredBankType !== null && (
+              <Stack spacing={1.5}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={effectiveRegisterBankAccount}
+                      onChange={(event) => setRegisterBankAccountChoice(event.target.checked)}
+                    />
+                  }
+                  label="Also track in Cash & Bank Accounts (shows in Cash Position & Fund Transfers)"
+                />
+                {effectiveRegisterBankAccount && (
+                  <TextField
+                    select
+                    label="Account type"
+                    value={effectiveBankAccountType}
+                    onChange={(event) =>
+                      setBankAccountTypeOverride(event.target.value as BankAccountType)
+                    }
+                    sx={{ maxWidth: { sm: 220 } }}
+                  >
+                    {BANK_ACCOUNT_TYPES.map((type) => (
+                      <MenuItem key={type} value={type}>
+                        {BANK_ACCOUNT_TYPE_LABELS[type]}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+              </Stack>
+            )}
           </Stack>
         </DialogContent>
         <DialogActions>

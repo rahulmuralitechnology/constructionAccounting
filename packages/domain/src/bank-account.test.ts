@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeBankAccountHistory,
+  inferCashBankAccountTypeForLedger,
   isValidIfsc,
   normalizeBankAccountInput,
   signedBankOpeningBalancePaise,
   summarizeBankAccounts,
+  uniqueBankAccountName,
   validateBankAccount,
   type BankAccount,
   type BankAccountTransactionInputRow,
@@ -300,6 +302,135 @@ describe('bank-account domain', () => {
       expect(history.totalWithdrawalsPaise).toBe(0);
       expect(history.closingBalancePaise).toBe(5_000_000);
       expect(history.transactions).toEqual([]);
+    });
+  });
+
+  describe('inferCashBankAccountTypeForLedger', () => {
+    const groups = [
+      { id: 'g-assets', name: 'Assets', parentId: null },
+      { id: 'g-current', name: 'Current Assets', parentId: 'g-assets' },
+      { id: 'g-bank', name: 'Bank Accounts', parentId: 'g-current' },
+      { id: 'g-cash', name: 'Cash-in-Hand', parentId: 'g-current' },
+      { id: 'g-petty', name: 'Petty Cash', parentId: 'g-cash' },
+      { id: 'g-debtors', name: 'Sundry Debtors', parentId: 'g-current' },
+      { id: 'g-expense', name: 'Expenses', parentId: null },
+    ];
+
+    it('detects petty cash under Assets, Current Assets, Cash-in-Hand, and Petty Cash groups', () => {
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'SREEJITH PETTY CASH', nature: 'asset', groupId: 'g-assets' },
+          groups,
+        ),
+      ).toBe('petty_cash');
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'SREEJITH PETTY CASH', nature: 'asset', groupId: 'g-current' },
+          groups,
+        ),
+      ).toBe('petty_cash');
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'SREEJITH PETTY CASH', nature: 'asset', groupId: 'g-cash' },
+          groups,
+        ),
+      ).toBe('petty_cash');
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'Site Imprest', nature: 'asset', groupId: 'g-petty' },
+          groups,
+        ),
+      ).toBe('petty_cash');
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'Site Imprest Float', nature: 'asset', groupId: 'g-current' },
+          groups,
+        ),
+      ).toBe('petty_cash');
+    });
+
+    it('classifies bank and cash groups properly', () => {
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'HDFC Current Account', nature: 'asset', groupId: 'g-bank' },
+          groups,
+        ),
+      ).toBe('bank');
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'Main Cash', nature: 'asset', groupId: 'g-cash' },
+          groups,
+        ),
+      ).toBe('cash');
+    });
+
+    it('returns null for non-cash/bank groups, non-asset ledgers, and excluded names', () => {
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'SREEJITH PETTY CASH', nature: 'asset', groupId: 'g-debtors' },
+          groups,
+        ),
+      ).toBeNull();
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'Petty Cash Expense', nature: 'asset', groupId: 'g-current' },
+          groups,
+        ),
+      ).toBeNull();
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'SREEJITH PETTY CASH', nature: 'expense', groupId: 'g-expense' },
+          groups,
+        ),
+      ).toBeNull();
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'Trade Receivables', nature: 'asset', groupId: 'g-debtors' },
+          groups,
+        ),
+      ).toBeNull();
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'Petty Cash Advance', nature: 'asset', groupId: 'g-current' },
+          groups,
+        ),
+      ).toBeNull();
+    });
+
+    it('handles cyclic group hierarchies without looping forever', () => {
+      const cyclic = [
+        { id: 'c1', name: 'Group A', parentId: 'c2' },
+        { id: 'c2', name: 'Group B', parentId: 'c1' },
+      ];
+      expect(
+        inferCashBankAccountTypeForLedger(
+          { name: 'SREEJITH PETTY CASH', nature: 'asset', groupId: 'c1' },
+          cyclic,
+        ),
+      ).toBe('petty_cash');
+    });
+  });
+
+  describe('uniqueBankAccountName', () => {
+    it('returns desired name when unused and appends type/number suffix when colliding', () => {
+      const existing = new Set(['sreejith petty cash', 'sreejith petty cash (petty cash)']);
+      expect(uniqueBankAccountName('Murali Petty Cash', existing, 'petty_cash')).toBe(
+        'Murali Petty Cash',
+      );
+      expect(
+        uniqueBankAccountName('SREEJITH PETTY CASH', new Set(['sreejith petty cash']), 'petty_cash'),
+      ).toBe('SREEJITH PETTY CASH (Petty cash)');
+      expect(uniqueBankAccountName('SREEJITH PETTY CASH', existing, 'petty_cash')).toBe(
+        'SREEJITH PETTY CASH (2)',
+      );
+    });
+
+    it('keeps suffixed names within 120 characters', () => {
+      const longName = 'A'.repeat(120);
+      const existing = new Set([longName.toLowerCase()]);
+      const unique = uniqueBankAccountName(longName, existing, 'petty_cash');
+      expect(unique.length).toBeLessThanOrEqual(120);
+      expect(unique.endsWith(' (Petty cash)')).toBe(true);
     });
   });
 });
