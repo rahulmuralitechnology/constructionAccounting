@@ -13,6 +13,7 @@ import type { IsoDate } from './financial-year';
 import { validateInvoice, type InvoiceInput } from './invoice';
 import type { MaterialMovement } from './material';
 import type { PettyCashEntry } from './petty-cash';
+import { paymentBillableAmountPaise, type PaymentSummary } from './payment';
 import {
   formatBillingMarkupRate,
   isProjectBillingMarkupType,
@@ -93,6 +94,7 @@ export const BILLABLE_COST_SOURCE_TYPES = [
   'bill_line',
   'material_issue',
   'equipment_hire',
+  'supplier_payment',
 ] as const;
 export type BillableCostSourceType = (typeof BILLABLE_COST_SOURCE_TYPES)[number];
 
@@ -109,6 +111,7 @@ export const BILLABLE_COST_SOURCE_LABELS: Record<BillableCostSourceType, string>
   bill_line: 'Supplier bill',
   material_issue: 'Material issue',
   equipment_hire: 'Equipment hire',
+  supplier_payment: 'Supplier / advance payment',
 };
 
 export const BILLABLE_COST_VIEWS = [
@@ -547,6 +550,76 @@ export function equipmentHireToBillableCostItem(
     billedInvoiceId: hire.billedInvoiceId ?? null,
     billedInvoiceNumber: hire.billedInvoiceNumber ?? null,
   });
+}
+
+/** Converts a project-linked supplier/advance payment into a BillableCostItem. */
+export function supplierPaymentToBillableCostItem(
+  payment: Pick<
+    PaymentSummary,
+    | 'id'
+    | 'partyName'
+    | 'paymentDate'
+    | 'reference'
+    | 'amountPaise'
+    | 'advancePaise'
+    | 'projectId'
+    | 'isBillable'
+    | 'billedInvoiceId'
+    | 'billedInvoiceNumber'
+    | 'voucher'
+  > & { narration: string },
+  project: { name: string | null; clientId: string | null; clientName: string | null },
+): BillableCostItem | null {
+  if (!payment.projectId) return null;
+  const amountPaise = paymentBillableAmountPaise(payment);
+  if (amountPaise <= 0) return null;
+  const isAdvance = (payment.advancePaise ?? 0) > 0;
+  const isBillable = Boolean(payment.isBillable);
+  const billableStatus: BillableStatus = isBillable ? 'billable' : 'non_billable';
+  const clientId = isBillable ? project.clientId : null;
+  const clientName = isBillable ? project.clientName : null;
+  const billedInvoiceId = payment.billedInvoiceId ?? null;
+  const description =
+    payment.narration.trim() ||
+    (isAdvance
+      ? `Advance payment — ${payment.partyName}`
+      : `Payment — ${payment.partyName}`);
+  return {
+    id: `supplier_payment:${payment.id}`,
+    sourceType: 'supplier_payment',
+    sourceId: payment.id,
+    fundId: null,
+    billId: null,
+    documentNumber: payment.voucher.number || payment.reference || 'Payment',
+    costDate: payment.paymentDate,
+    categoryOrType: isAdvance ? 'Advance payment' : 'Supplier payment',
+    description,
+    payeeLabel: payment.partyName,
+    quantityLabel: '',
+    amountPaise,
+    taxPaise: 0,
+    totalPaise: amountPaise,
+    status: 'posted',
+    statusLabel: 'Posted',
+    readyToBill: isItemReadyToBill({
+      billableStatus,
+      status: 'posted',
+      billedInvoiceId,
+      amountPaise,
+      clientId,
+      projectId: payment.projectId,
+    }),
+    billableStatus,
+    clientId,
+    clientName,
+    projectId: payment.projectId,
+    projectName: project.name,
+    siteId: null,
+    siteName: null,
+    billedInvoiceId,
+    billedInvoiceNumber: payment.billedInvoiceNumber ?? null,
+    voucher: payment.voucher,
+  };
 }
 
 export type NonBillableProjectItemKind =

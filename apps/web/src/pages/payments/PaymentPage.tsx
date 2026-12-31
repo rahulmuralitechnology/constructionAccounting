@@ -6,11 +6,14 @@ import {
   useNavigate,
   useRevalidator,
 } from 'react-router';
+import Autocomplete from '@mui/material/Autocomplete';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Chip from '@mui/material/Chip';
 import Container from '@mui/material/Container';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import Grid from '@mui/material/Grid';
 import Link from '@mui/material/Link';
 import Paper from '@mui/material/Paper';
@@ -52,6 +55,7 @@ import {
   type LedgerGroup,
   type Payment,
   type PaymentMode,
+  type Project,
   type StoredDocument,
 } from '@ledgerworks/domain';
 import { RecordHistory } from '@ledgerworks/ui';
@@ -61,6 +65,7 @@ import {
   listBankAccounts,
   listLedgerGroups,
   listLedgers,
+  listProjects,
   updatePayment,
   uploadPaymentAttachment,
   deletePayment,
@@ -101,6 +106,9 @@ export function PaymentPage() {
   const [editLedgers, setEditLedgers] = useState<Ledger[]>([]);
   const [editLedgerGroups, setEditLedgerGroups] = useState<LedgerGroup[]>([]);
   const [editBankAccounts, setEditBankAccounts] = useState<BankAccount[]>([]);
+  const [editProjects, setEditProjects] = useState<Project[]>([]);
+  const [editProjectId, setEditProjectId] = useState<string | null>(payment.projectId ?? null);
+  const [editIsBillable, setEditIsBillable] = useState<boolean>(Boolean(payment.isBillable));
   const [editDate, setEditDate] = useState<Dayjs | null>(null);
   const [editMode, setEditMode] = useState<PaymentMode>(payment.mode);
   const [editPaidFrom, setEditPaidFrom] = useState(payment.paidFromLedgerId);
@@ -144,17 +152,21 @@ export function PaymentPage() {
     setEditRef(payment.reference);
     setEditNarration(payment.narration);
     setEditAmount((payment.amountPaise / 100).toFixed(2));
+    setEditProjectId(payment.projectId ?? null);
+    setEditIsBillable(Boolean(payment.isBillable));
     setEditError(null);
     setEditing(true);
     try {
-      const [all, groups, banksRes] = await Promise.all([
+      const [all, groups, banksRes, projs] = await Promise.all([
         listLedgers(company.id),
         listLedgerGroups(company.id).catch(() => []),
         listBankAccounts(company.id).catch(() => ({ accounts: [] })),
+        listProjects(company.id).catch(() => []),
       ]);
       setEditLedgers(all.filter((l) => l.nature === 'asset'));
       setEditLedgerGroups(groups);
       setEditBankAccounts(banksRes.accounts);
+      setEditProjects(projs);
     } catch {
       // leave current option
     }
@@ -167,6 +179,10 @@ export function PaymentPage() {
       setEditError('Enter a valid payment date and positive amount.');
       return;
     }
+    if (editIsBillable && !editProjectId) {
+      setEditError('Select a project to mark this payment as billable.');
+      return;
+    }
     setSavingEdit(true);
     setEditError(null);
     try {
@@ -177,6 +193,8 @@ export function PaymentPage() {
         reference: editRef.trim(),
         narration: editNarration.trim(),
         amountPaise: nextAmount,
+        projectId: editProjectId,
+        isBillable: Boolean(editProjectId && editIsBillable),
       });
       setEditing(false);
       await revalidator.revalidate();
@@ -324,6 +342,32 @@ export function PaymentPage() {
                 {payment.voucher.number}
               </Link>
             </Detail>
+            {payment.projectId && (
+              <Detail label="Project">
+                <Link component={RouterLink} to={`/c/${company.id}/projects/${payment.projectId}`}>
+                  {payment.projectName || 'View project'}
+                </Link>
+              </Detail>
+            )}
+            {(payment.projectId || payment.isBillable) && (
+              <Detail label="Client billing">
+                {payment.billedInvoiceId ? (
+                  <Link
+                    component={RouterLink}
+                    to={`/c/${company.id}/invoices/${payment.billedInvoiceId}`}
+                  >
+                    Billed on {payment.billedInvoiceNumber || 'invoice'}
+                  </Link>
+                ) : (
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    color={payment.isBillable ? 'success' : 'default'}
+                    label={payment.isBillable ? 'Billable to client' : 'Not billable'}
+                  />
+                )}
+              </Detail>
+            )}
             {payment.narration && <Detail label="Narration">{payment.narration}</Detail>}
           </Grid>
         </Paper>
@@ -582,6 +626,40 @@ export function PaymentPage() {
               value={editNarration}
               onChange={(e) => setEditNarration(e.target.value)}
               fullWidth
+            />
+            <Autocomplete
+              options={editProjects.filter(
+                (p) => p.status === 'active' || p.id === editProjectId,
+              )}
+              value={editProjects.find((p) => p.id === editProjectId) ?? null}
+              onChange={(_, next) => {
+                setEditProjectId(next?.id ?? null);
+                if (!next) setEditIsBillable(false);
+              }}
+              getOptionLabel={(p) => p.name}
+              isOptionEqualToValue={(a, b) => a.id === b.id}
+              disabled={savingEdit || Boolean(payment.billedInvoiceId)}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Project (optional)"
+                  helperText={
+                    payment.billedInvoiceId
+                      ? 'Already billed on a client invoice.'
+                      : 'Optional link to tag this payment to a project.'
+                  }
+                />
+              )}
+            />
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={editIsBillable}
+                  disabled={!editProjectId || savingEdit || Boolean(payment.billedInvoiceId)}
+                  onChange={(e) => setEditIsBillable(e.target.checked)}
+                />
+              }
+              label="Billable to client"
             />
           </Stack>
         </DialogContent>

@@ -31,6 +31,7 @@ import {
   projectWorkEntries,
   receiptAllocations,
   retentionReleases,
+  supplierPayments,
   taxCodes,
   uuidv7,
   voucherLines,
@@ -69,6 +70,7 @@ import {
   nextRetentionReleaseNumber,
   normalizeGstin,
   partyLabel,
+  paymentBillableAmountPaise,
   resolveStoredGstSplit,
   retentionReleasePostingLines,
   stateName,
@@ -570,7 +572,7 @@ async function loadBilledCostsForInvoiceInTx(
   tx: Transaction,
   invoiceId: string,
 ): Promise<InvoiceBilledCostLink[]> {
-  const [expenseRows, claimRows, pettyRows, billLineRows, materialRows, equipmentRows] =
+  const [expenseRows, claimRows, pettyRows, billLineRows, materialRows, equipmentRows, paymentRows] =
     await Promise.all([
       tx
         .select({
@@ -672,6 +674,25 @@ async function loadBilledCostsForInvoiceInTx(
         .innerJoin(dimensionValues, eq(dimensionValues.id, equipmentHires.siteId))
         .innerJoin(projects, eq(projects.id, equipmentHires.projectId))
         .where(eq(equipmentHires.billedInvoiceId, invoiceId)),
+      tx
+        .select({
+          id: supplierPayments.id,
+          paymentDate: supplierPayments.paymentDate,
+          reference: supplierPayments.reference,
+          narration: supplierPayments.narration,
+          amountPaise: supplierPayments.amountPaise,
+          advancePaise: supplierPayments.advancePaise,
+          projectId: supplierPayments.projectId,
+          projectName: projects.name,
+          partyCode: parties.code,
+          partyName: parties.name,
+          voucherNumber: vouchers.number,
+        })
+        .from(supplierPayments)
+        .innerJoin(parties, eq(parties.id, supplierPayments.partyId))
+        .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
+        .leftJoin(projects, eq(projects.id, supplierPayments.projectId))
+        .where(eq(supplierPayments.billedInvoiceId, invoiceId)),
     ]);
 
   const links: InvoiceBilledCostLink[] = [
@@ -761,6 +782,25 @@ async function loadBilledCostsForInvoiceInTx(
       amountPaise: eh.amountPaise,
       projectName: eh.projectName,
     })),
+    ...paymentRows.map((p) => {
+      const party = partyLabel({ code: p.partyCode, name: p.partyName });
+      const isAdvance = p.advancePaise > 0;
+      return {
+        id: `supplier_payment:${p.id}`,
+        sourceType: 'supplier_payment' as const,
+        sourceId: p.id,
+        fundId: null,
+        billId: null,
+        projectId: p.projectId,
+        documentNumber: p.voucherNumber || p.reference || 'Payment',
+        costDate: p.paymentDate,
+        description:
+          p.narration.trim() ||
+          (isAdvance ? `Advance payment — ${party}` : `Payment — ${party}`),
+        amountPaise: paymentBillableAmountPaise(p),
+        projectName: p.projectName ?? null,
+      };
+    }),
   ];
 
   return links.sort(
@@ -785,6 +825,7 @@ async function releaseBilledCostsForInvoiceInTx(
     releasedBillLines,
     releasedMaterials,
     releasedEquipment,
+    releasedPayments,
   ] = await Promise.all([
     tx
       .update(officeExpenses)
@@ -820,6 +861,11 @@ async function releaseBilledCostsForInvoiceInTx(
       .set({ billedInvoiceId: null })
       .where(eq(equipmentHires.billedInvoiceId, invoiceId))
       .returning({ id: equipmentHires.id, projectId: equipmentHires.projectId }),
+    tx
+      .update(supplierPayments)
+      .set({ billedInvoiceId: null })
+      .where(eq(supplierPayments.billedInvoiceId, invoiceId))
+      .returning({ id: supplierPayments.id }),
   ]);
 
   const totalReleased =
@@ -828,7 +874,8 @@ async function releaseBilledCostsForInvoiceInTx(
     releasedPetty.length +
     releasedBillLines.length +
     releasedMaterials.length +
-    releasedEquipment.length;
+    releasedEquipment.length +
+    releasedPayments.length;
   if (totalReleased === 0) return;
 
   const now = new Date();
@@ -895,6 +942,16 @@ async function releaseBilledCostsForInvoiceInTx(
         action: 'edit',
         actor,
         summary: `Released project material/equipment cost(s) from deleted draft invoice ${invoiceNumber}; available for billing again`,
+      }),
+    ),
+    ...releasedPayments.map((pay) =>
+      recordAudit(tx, {
+        companyId,
+        entityType: 'payment',
+        entityId: pay.id,
+        action: 'edit',
+        actor,
+        summary: `Released supplier payment from deleted draft invoice ${invoiceNumber}; available for billing again`,
       }),
     ),
     recordAudit(tx, {

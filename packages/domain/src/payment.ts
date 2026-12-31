@@ -42,6 +42,10 @@ export interface PaymentInput {
   advancePaise?: number;
   /** Asset ledger debited for the additional advance (auto-resolved if omitted). */
   advanceLedgerId?: string | null;
+  /** Optional project link for tagging site advances / direct payments. */
+  projectId?: string | null;
+  /** Optional flag to include this payment (or its advance portion) in the project's client bill. */
+  isBillable?: boolean;
 }
 
 export interface PaymentAllocation extends PaymentAllocationInput {
@@ -82,6 +86,11 @@ export interface PaymentSummary {
   advancePaise?: number;
   advanceAdjustedPaise?: number;
   advanceRemainingPaise?: number;
+  projectId?: string | null;
+  projectName?: string | null;
+  isBillable?: boolean;
+  billedInvoiceId?: string | null;
+  billedInvoiceNumber?: string | null;
   voucher: { id: string; number: string | null };
 }
 
@@ -160,6 +169,24 @@ export const paymentGrandTotal = (
   paymentTotal(allocations) +
   (Number.isSafeInteger(advancePaise) && advancePaise > 0 ? advancePaise : 0);
 
+/**
+ * Recoverable amount when a supplier payment is tagged billable to a client project:
+ * - If the payment includes an advance portion, only the advance portion is billed so already-billable
+ *   bill lines settled by this payment are never double-billed.
+ * - Otherwise (direct payment with no advance portion), the full payment amount is billed.
+ */
+export function paymentBillableAmountPaise(
+  payment: Pick<PaymentSummary, 'amountPaise' | 'advancePaise'>,
+): number {
+  const advancePaise = payment.advancePaise ?? 0;
+  if (Number.isSafeInteger(advancePaise) && advancePaise > 0) {
+    return advancePaise;
+  }
+  return Number.isSafeInteger(payment.amountPaise) && payment.amountPaise > 0
+    ? payment.amountPaise
+    : 0;
+}
+
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 function isDate(value: unknown): value is IsoDate {
   if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
@@ -193,6 +220,9 @@ export function validatePayment(
   if (chequeDate && !isDate(chequeDate)) errors.chequeDate = 'Enter a valid cheque date.';
   if (!input.paidFromLedgerId) errors.paidFromLedgerId = 'Choose the cash or bank ledger.';
   if (input.narration.length > 500) errors.narration = 'Use at most 500 characters.';
+  if (input.isBillable && !input.projectId?.trim()) {
+    errors.projectId = 'Select a project to mark this payment as billable.';
+  }
 
   const validAdvance =
     Number.isSafeInteger(advancePaise) && advancePaise >= 0 && advancePaise <= MAX_LINE_PAISE;

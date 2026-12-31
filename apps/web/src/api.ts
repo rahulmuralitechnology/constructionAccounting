@@ -1358,6 +1358,8 @@ export const updatePayment = (
     paidFromLedgerId?: string;
     narration?: string;
     amountPaise?: number;
+    projectId?: string | null;
+    isBillable?: boolean;
   },
 ) =>
   call<Payment>({

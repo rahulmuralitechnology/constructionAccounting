@@ -975,7 +975,9 @@ export function InvoicePage() {
                         ? `/c/${company.id}/expenses/${cost.sourceId}`
                         : cost.sourceType === 'claim'
                           ? `/c/${company.id}/claims/${cost.sourceId}`
-                          : cost.sourceType === 'bill_line' && cost.billId
+                          : cost.sourceType === 'supplier_payment'
+                            ? `/c/${company.id}/payments/${cost.sourceId}`
+                            : cost.sourceType === 'bill_line' && cost.billId
                             ? `/c/${company.id}/bills/${cost.billId}`
                             : (cost.sourceType === 'material_issue' ||
                                   cost.sourceType === 'equipment_hire') &&

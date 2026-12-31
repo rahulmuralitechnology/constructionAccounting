@@ -4,6 +4,17 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## v1.0.33 — 2026-12-31
+
+- Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.33`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.33.0`.
+- Database migration `0099_supplier_payment_project_billable.sql` applied cleanly (with automatic pre-migration backup via `backup-now.cmd`).
+- **Supplier Payment Optional Project & Client Billable Tagging:**
+  - Replaced the pre-save **Evidence / attachment** card on **New supplier payment** (`/c/:companyId/payments/new`) with an optional **Project & client billing (optional)** card (Project Autocomplete + **Billable to client** checkbox); post-save attachments remain available on the saved payment page (`/c/:companyId/payments/:paymentId`).
+  - Added optional `project_id`, `is_billable`, and `billed_invoice_id` columns on `supplier_payments` (migration `0099_supplier_payment_project_billable.sql`) with index `supplier_payments_project_idx`, checks `supplier_payments_billable_requires_project` and `supplier_payments_billed_requires_billable`, and added `'supplier_payment'` to `invoice_period_items_source_type_valid`.
+  - Added domain validation and `paymentBillableAmountPaise` helper (uses `advancePaise` when `> 0` so settled bill lines are never double-billed; falls back to `amountPaise` when `advancePaise === 0`) and wired `supplier_payment` across **Billable Costs**, **Project Period Billing** (including period edit-lock enforcement), and **Invoice** billed-cost links/release.
+  - Updated `docs/developer-architecture-and-api.md`, `docs/ui-ux-and-architecture-flow.md`, and `docs/ui-ux-flow-explorer.html`.
+
 ## v1.0.32 — 2026-12-30
 
 - Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.32`).

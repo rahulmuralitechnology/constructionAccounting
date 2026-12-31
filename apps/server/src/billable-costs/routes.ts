@@ -14,6 +14,7 @@ import {
   pettyCashEntries,
   pettyCashFunds,
   projects,
+  supplierPayments,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
 import {
@@ -68,6 +69,7 @@ import {
   loadInvoice,
 } from '../invoices/routes';
 import { listPettyCashFundsInTx, loadPettyCashFund } from '../petty-cash/routes';
+import { listBillableSupplierPaymentItemsInTx } from '../payments/routes';
 import { assignedProjectSet, findClosedCostBlockInTx } from '../projects/routes';
 import {
   assertBilledInvoiceNotPeriodLockedInTx,
@@ -187,16 +189,25 @@ export async function listBillableCostsInTx(
   const scoped = isProjectScoped(role);
   const assigned = scoped ? await assignedProjectSet(tx, userId) : null;
 
-  const [expenses, claims, funds, projectRows, billLineItems, materialItems, equipmentItems] =
-    await Promise.all([
-      listOfficeExpensesInTx(tx),
-      listExpenseClaimsInTx(tx),
-      listPettyCashFundsInTx(tx),
-      tx.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects),
-      listBillableBillLineItemsInTx(tx, { assignedProjects: assigned }),
-      listBillableMaterialIssueItemsInTx(tx, { assignedProjects: assigned }),
-      listBillableEquipmentHireItemsInTx(tx, { assignedProjects: assigned }),
-    ]);
+  const [
+    expenses,
+    claims,
+    funds,
+    projectRows,
+    billLineItems,
+    materialItems,
+    equipmentItems,
+    paymentItems,
+  ] = await Promise.all([
+    listOfficeExpensesInTx(tx),
+    listExpenseClaimsInTx(tx),
+    listPettyCashFundsInTx(tx),
+    tx.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects),
+    listBillableBillLineItemsInTx(tx, { assignedProjects: assigned }),
+    listBillableMaterialIssueItemsInTx(tx, { assignedProjects: assigned }),
+    listBillableEquipmentHireItemsInTx(tx, { assignedProjects: assigned }),
+    listBillableSupplierPaymentItemsInTx(tx, { assignedProjects: assigned }),
+  ]);
 
   const projectLabelById = new Map(projectRows.map((p) => [p.id, p.name]));
 
@@ -234,6 +245,7 @@ export async function listBillableCostsInTx(
       ...billLineItems,
       ...materialItems,
       ...equipmentItems,
+      ...paymentItems,
     ],
     filter,
   );
@@ -733,6 +745,85 @@ export async function classifyBillableCostInTx(
     return updatedItem!;
   }
 
+  if (sourceType === 'supplier_payment') {
+    const [locked] = await tx
+      .select()
+      .from(supplierPayments)
+      .where(eq(supplierPayments.id, sourceId))
+      .for('update');
+    if (!locked) {
+      throw new BillableCostError(404, NOT_FOUND);
+    }
+    if (locked.billedInvoiceId) {
+      await assertBilledInvoiceNotPeriodLockedInTx(
+        tx,
+        actor,
+        [locked.billedInvoiceId],
+        'change billable status of this supplier payment',
+      );
+      throw new BillableCostError(409, {
+        code: 'CONFLICT',
+        message:
+          'This payment has already been billed on a client invoice and its billable status cannot be changed.',
+      });
+    }
+    if (rawStatus === 'pending_review') {
+      throw invalid({
+        billableStatus: 'Mark supplier payments as billable or non-billable.',
+      });
+    }
+    const nextProjectId = explicitProjectId !== undefined ? explicitProjectId : locked.projectId;
+    const fieldErrors = validateBillableFields(
+      {
+        billableStatus: rawStatus,
+        projectId: nextProjectId,
+      },
+      { requireClient: false },
+    );
+    if (Object.keys(fieldErrors).length > 0) throw invalid(fieldErrors);
+    ensureProjectAccess(locked.projectId, nextProjectId);
+    if (nextProjectId && nextProjectId !== locked.projectId) {
+      const closedBlock = await findClosedCostBlockInTx(tx, { projectIds: [nextProjectId] });
+      if (closedBlock) {
+        throw new BillableCostError(409, {
+          code: closedBlock.code,
+          message: closedBlock.message,
+          fieldErrors: { projectId: closedBlock.message },
+        });
+      }
+    }
+    const nextBillable = rawStatus === 'billable';
+    const [beforeItem] = await listBillableSupplierPaymentItemsInTx(tx, {
+      paymentIds: [locked.id],
+    });
+    await tx
+      .update(supplierPayments)
+      .set({ isBillable: nextBillable, projectId: nextProjectId })
+      .where(eq(supplierPayments.id, locked.id));
+    const [updatedItem] = await listBillableSupplierPaymentItemsInTx(tx, {
+      paymentIds: [locked.id],
+    });
+    if (beforeItem && updatedItem) {
+      const changes = diffRecords(
+        classifyAuditView(beforeItem),
+        classifyAuditView(updatedItem),
+        CLASSIFY_AUDIT_FIELDS,
+      );
+      if (changes.length > 0) {
+        await recordAudit(tx, {
+          companyId,
+          entityType: 'payment',
+          entityId: locked.id,
+          action: 'edit',
+          actor,
+          changes,
+          summary: `Marked supplier payment as ${BILLABLE_STATUS_LABELS[nextBillable ? 'billable' : 'non_billable']}`,
+        });
+      }
+    }
+    return updatedItem!;
+  }
+
   // petty_cash
   const [locked] = await tx
     .select()
@@ -874,6 +965,9 @@ async function createBillableCostInvoiceInTx(
   const equipmentHireIds = [
     ...new Set(refs.filter((r) => r.sourceType === 'equipment_hire').map((r) => r.sourceId)),
   ];
+  const supplierPaymentIds = [
+    ...new Set(refs.filter((r) => r.sourceType === 'supplier_payment').map((r) => r.sourceId)),
+  ];
 
   // Lock source rows in deterministic table order so concurrent requests cannot double-bill.
   if (expenseIds.length) {
@@ -916,6 +1010,13 @@ async function createBillableCostInvoiceInTx(
       .select({ id: equipmentHires.id })
       .from(equipmentHires)
       .where(inArray(equipmentHires.id, equipmentHireIds))
+      .for('update');
+  }
+  if (supplierPaymentIds.length) {
+    await tx
+      .select({ id: supplierPayments.id })
+      .from(supplierPayments)
+      .where(inArray(supplierPayments.id, supplierPaymentIds))
       .for('update');
   }
 
@@ -1256,6 +1357,26 @@ async function createBillableCostInvoiceInTx(
     }
   }
 
+  if (supplierPaymentIds.length) {
+    const updated = await tx
+      .update(supplierPayments)
+      .set({ billedInvoiceId: invoiceId })
+      .where(
+        and(
+          inArray(supplierPayments.id, supplierPaymentIds),
+          isNull(supplierPayments.billedInvoiceId),
+          eq(supplierPayments.isBillable, true),
+        ),
+      )
+      .returning({ id: supplierPayments.id });
+    if (updated.length !== supplierPaymentIds.length) {
+      throw new BillableCostError(409, {
+        code: 'CONFLICT',
+        message: 'One or more supplier payments could not be billed or were already billed.',
+      });
+    }
+  }
+
   const created = (await loadInvoice(tx, invoiceId))!;
   const costNoun = selection.selectedItems.length === 1 ? 'cost' : 'costs';
   const invoiceAuditSummary =
@@ -1304,6 +1425,16 @@ async function createBillableCostInvoiceInTx(
           action: 'edit',
           actor,
           summary: `Billed petty cash voucher ${item.documentNumber} ${itemAuditSuffix} on invoice ${created.invoiceNumber} (${formatPaise(item.amountPaise)})`,
+        });
+      }
+      if (item.sourceType === 'supplier_payment') {
+        return recordAudit(tx, {
+          companyId,
+          entityType: 'payment',
+          entityId: item.sourceId,
+          action: 'edit',
+          actor,
+          summary: `Billed payment (${item.description}) ${itemAuditSuffix} on invoice ${created.invoiceNumber} (${formatPaise(item.amountPaise)})`,
         });
       }
       if (item.sourceType === 'material_issue' || item.sourceType === 'equipment_hire') {

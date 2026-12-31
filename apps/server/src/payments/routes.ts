@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, preHandlerHookHandler } from 'fastify';
 import { billWithheldPaise } from '../bills/withheld';
-import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import {
@@ -8,6 +8,7 @@ import {
   billLines,
   bills,
   debitNotes,
+  invoices,
   labourAttendance,
   ledgers,
   parties,
@@ -30,8 +31,10 @@ import {
   paymentModeLabel,
   paymentPostingLines,
   paymentTotal,
+  supplierPaymentToBillableCostItem,
   validatePayment,
   validatePaymentAdvanceAdjustment,
+  type BillableCostItem,
   type OpenBill,
   type PayableBill,
   type Payment,
@@ -69,6 +72,11 @@ import {
   isNotReversedVoucher,
   LinkedVoucherDeleteError,
 } from '../vouchers/reversals';
+import { findClosedCostBlockInTx } from '../projects/routes';
+import {
+  assertBilledInvoiceNotPeriodLockedInTx,
+  PeriodBillLockError,
+} from '../projects/period-lock';
 export interface PaymentRouteOptions {
   db: Database;
   companyAccess: preHandlerHookHandler[];
@@ -92,6 +100,8 @@ const paymentBody = z.object({
   allocations: z.array(allocationItem).max(200).default([]),
   advancePaise: z.number().default(0),
   advanceLedgerId: z.string().max(100).nullable().optional(),
+  projectId: z.string().max(100).nullable().optional(),
+  isBillable: z.boolean().optional(),
 });
 const adjustAdvanceBody = z.object({
   adjustmentDate: z.string().max(30).default(''),
@@ -151,6 +161,7 @@ function parsePayment(body: unknown): PaymentInput {
   }
   const rawChequeDate = parsed.data.chequeDate?.trim() || null;
   const rawAdvanceLedgerId = parsed.data.advanceLedgerId?.trim() || null;
+  const rawProjectId = parsed.data.projectId?.trim() || null;
   return {
     ...parsed.data,
     mode: parsed.data.mode as PaymentInput['mode'],
@@ -160,6 +171,8 @@ function parsePayment(body: unknown): PaymentInput {
     narration: parsed.data.narration.trim(),
     advancePaise: parsed.data.advancePaise,
     advanceLedgerId: rawAdvanceLedgerId,
+    projectId: rawProjectId,
+    isBillable: Boolean(parsed.data.isBillable),
   };
 }
 
@@ -348,6 +361,8 @@ const paymentAdvanceAdjustedPaise =
   );
 
 const adjVoucherAlias = alias(vouchers, 'payment_advance_adj_voucher');
+const billedInvoiceAlias = alias(invoices, 'payment_billed_invoice');
+const clientPartyAlias = alias(parties, 'payment_project_client');
 
 const summaryColumns = {
   payment: supplierPayments,
@@ -355,6 +370,8 @@ const summaryColumns = {
   partyName: parties.name,
   voucherNumber: vouchers.number,
   advanceAdjustedPaise: paymentAdvanceAdjustedPaise,
+  projectName: projects.name,
+  billedInvoiceNumber: billedInvoiceAlias.invoiceNumber,
 };
 
 async function loadPaymentAttachmentCounts(
@@ -382,6 +399,8 @@ const toSummary = ({
   voucherNumber,
   advanceAdjustedPaise = 0,
   attachmentCount = 0,
+  projectName = null,
+  billedInvoiceNumber = null,
 }: {
   payment: typeof supplierPayments.$inferSelect;
   partyCode: string;
@@ -389,6 +408,8 @@ const toSummary = ({
   voucherNumber: string | null;
   advanceAdjustedPaise?: number;
   attachmentCount?: number;
+  projectName?: string | null;
+  billedInvoiceNumber?: string | null;
 }): PaymentSummary => ({
   id: payment.id,
   partyId: payment.partyId,
@@ -404,8 +425,76 @@ const toSummary = ({
   advancePaise: payment.advancePaise,
   advanceAdjustedPaise,
   advanceRemainingPaise: paymentAdvanceRemaining(payment.advancePaise, advanceAdjustedPaise),
+  projectId: payment.projectId ?? null,
+  projectName,
+  isBillable: Boolean(payment.isBillable),
+  billedInvoiceId: payment.billedInvoiceId ?? null,
+  billedInvoiceNumber,
   voucher: { id: payment.voucherId, number: voucherNumber },
 });
+
+export async function listBillableSupplierPaymentItemsInTx(
+  tx: Transaction,
+  options?: { assignedProjects?: ReadonlySet<string> | null; paymentIds?: readonly string[] },
+): Promise<BillableCostItem[]> {
+  const conditions = [isNotNull(supplierPayments.projectId), isNotReversedVoucher(supplierPayments.voucherId)];
+  if (options?.paymentIds) {
+    if (options.paymentIds.length === 0) return [];
+    conditions.push(inArray(supplierPayments.id, [...options.paymentIds]));
+  } else {
+    conditions.push(eq(supplierPayments.isBillable, true));
+  }
+  const rows = await tx
+    .select({
+      payment: supplierPayments,
+      partyCode: parties.code,
+      partyName: parties.name,
+      voucherNumber: vouchers.number,
+      projectName: projects.name,
+      clientId: projects.clientId,
+      clientCode: clientPartyAlias.code,
+      clientName: clientPartyAlias.name,
+      billedInvoiceNumber: billedInvoiceAlias.invoiceNumber,
+    })
+    .from(supplierPayments)
+    .innerJoin(parties, eq(parties.id, supplierPayments.partyId))
+    .innerJoin(projects, eq(projects.id, supplierPayments.projectId))
+    .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
+    .leftJoin(clientPartyAlias, eq(clientPartyAlias.id, projects.clientId))
+    .leftJoin(billedInvoiceAlias, eq(billedInvoiceAlias.id, supplierPayments.billedInvoiceId))
+    .where(and(...conditions))
+    .orderBy(desc(supplierPayments.paymentDate), desc(supplierPayments.createdAt));
+
+  const items: BillableCostItem[] = [];
+  for (const row of rows) {
+    if (options?.assignedProjects && row.payment.projectId && !options.assignedProjects.has(row.payment.projectId)) {
+      continue;
+    }
+    const item = supplierPaymentToBillableCostItem(
+      {
+        id: row.payment.id,
+        partyName: partyLabel({ code: row.partyCode, name: row.partyName }),
+        paymentDate: row.payment.paymentDate,
+        reference: row.payment.reference,
+        narration: row.payment.narration,
+        amountPaise: row.payment.amountPaise,
+        advancePaise: row.payment.advancePaise,
+        projectId: row.payment.projectId,
+        isBillable: row.payment.isBillable,
+        billedInvoiceId: row.payment.billedInvoiceId,
+        billedInvoiceNumber: row.billedInvoiceNumber ?? null,
+        voucher: { id: row.payment.voucherId, number: row.voucherNumber },
+      },
+      {
+        name: row.projectName,
+        clientId: row.clientId ?? null,
+        clientName: row.clientCode && row.clientName ? partyLabel({ code: row.clientCode, name: row.clientName }) : (row.clientName ?? null),
+      },
+    );
+    if (item) items.push(item);
+  }
+  return items;
+}
 
 export async function loadPayment(tx: Transaction, paymentId: string): Promise<Payment | null> {
   const [row] = await tx
@@ -414,6 +503,8 @@ export async function loadPayment(tx: Transaction, paymentId: string): Promise<P
     .innerJoin(parties, eq(parties.id, supplierPayments.partyId))
     .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
     .innerJoin(ledgers, eq(ledgers.id, supplierPayments.paidFromLedgerId))
+    .leftJoin(projects, eq(projects.id, supplierPayments.projectId))
+    .leftJoin(billedInvoiceAlias, eq(billedInvoiceAlias.id, supplierPayments.billedInvoiceId))
     .where(eq(supplierPayments.id, paymentId));
   if (!row) return null;
   const [[advanceLedger], allocations, adjustmentRows, attachmentCounts] = await Promise.all([
@@ -511,6 +602,17 @@ export async function deletePaymentInTx(
     .where(eq(supplierPayments.id, paymentId))
     .for('update');
   if (!current) return null;
+  await assertBilledInvoiceNotPeriodLockedInTx(
+    tx,
+    actor,
+    [current.billedInvoiceId],
+    'delete this payment',
+  );
+  if (current.billedInvoiceId) {
+    throw conflict(
+      'This payment has already been included in a client invoice. Remove or delete that draft invoice first.',
+    );
+  }
   await assertLinkedVoucherDeletableInTx(tx, current.voucherId);
   await tx.delete(paymentAllocations).where(eq(paymentAllocations.paymentId, current.id));
   await tx.delete(supplierPayments).where(eq(supplierPayments.id, current.id));
@@ -535,6 +637,8 @@ const editPaymentBody = z.object({
   paidFromLedgerId: z.string().max(100).optional(),
   narration: z.string().max(2000).optional(),
   amountPaise: z.number().int().positive().optional(),
+  projectId: z.string().max(100).nullable().optional(),
+  isBillable: z.boolean().optional(),
 });
 
 export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRouteOptions) {
@@ -545,6 +649,7 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
 
   const fail = (reply: FastifyReply, error: unknown) => {
     if (error instanceof PaymentError) return reply.code(error.status).send(error.body);
+    if (error instanceof PeriodBillLockError) return reply.code(error.status).send(error.body);
     if (error instanceof PostingError) {
       return reply
         .code(error.status)
@@ -563,6 +668,8 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
         .from(supplierPayments)
         .innerJoin(parties, eq(parties.id, supplierPayments.partyId))
         .innerJoin(vouchers, eq(vouchers.id, supplierPayments.voucherId))
+        .leftJoin(projects, eq(projects.id, supplierPayments.projectId))
+        .leftJoin(billedInvoiceAlias, eq(billedInvoiceAlias.id, supplierPayments.billedInvoiceId))
         .where(partyId ? eq(supplierPayments.partyId, partyId) : undefined)
         .orderBy(desc(supplierPayments.paymentDate), desc(supplierPayments.createdAt));
       const attachmentCounts = await loadPaymentAttachmentCounts(
@@ -712,6 +819,28 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
         }
         if (Object.keys(errors).length > 0) throw invalid(errors);
 
+        const normalizedProjectId = input.projectId?.trim() || null;
+        if (normalizedProjectId) {
+          const [proj] = uuid.safeParse(normalizedProjectId).success
+            ? await tx
+                .select({ id: projects.id })
+                .from(projects)
+                .where(eq(projects.id, normalizedProjectId))
+            : [];
+          if (!proj) throw invalid({ projectId: 'Choose a project from this company.' });
+          const closedBlock = await findClosedCostBlockInTx(tx, {
+            projectIds: [normalizedProjectId],
+          });
+          if (closedBlock) {
+            throw new PaymentError(409, {
+              code: closedBlock.code,
+              message: closedBlock.message,
+              fieldErrors: { projectId: closedBlock.message },
+            });
+          }
+        }
+        const normalizedIsBillable = Boolean(normalizedProjectId && input.isBillable);
+
         const advancePaise = input.advancePaise ?? 0;
         const advanceLedgerId =
           advancePaise > 0
@@ -769,6 +898,8 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
           amountPaise,
           advancePaise,
           advanceLedgerId,
+          projectId: normalizedProjectId,
+          isBillable: normalizedIsBillable,
           voucherId,
           createdBy: actor.id,
         });
@@ -1144,6 +1275,13 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
           .for('update');
         if (!current) return null;
 
+        await assertBilledInvoiceNotPeriodLockedInTx(
+          tx,
+          actor,
+          [current.billedInvoiceId],
+          'edit this payment',
+        );
+
         const nextDate = parsed.data.paymentDate?.trim() || current.paymentDate;
         const nextMode = parsed.data.mode?.trim() || current.mode;
         const nextReference =
@@ -1158,6 +1296,47 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
         const nextNarration =
           parsed.data.narration !== undefined ? parsed.data.narration.trim() : current.narration;
         const nextAmount = parsed.data.amountPaise ?? current.amountPaise;
+        const nextProjectId =
+          parsed.data.projectId !== undefined
+            ? parsed.data.projectId?.trim() || null
+            : current.projectId;
+        const nextIsBillable =
+          parsed.data.isBillable !== undefined
+            ? Boolean(parsed.data.isBillable)
+            : nextProjectId
+              ? current.isBillable
+              : false;
+
+        if (nextIsBillable && !nextProjectId) {
+          throw invalid({ projectId: 'Select a project to mark this payment as billable.' });
+        }
+        if (
+          current.billedInvoiceId &&
+          (nextProjectId !== current.projectId ||
+            nextIsBillable !== current.isBillable ||
+            nextAmount !== current.amountPaise)
+        ) {
+          throw conflict(
+            'This payment has already been included in a client invoice. Remove or delete that draft invoice first.',
+          );
+        }
+        if (nextProjectId && nextProjectId !== current.projectId) {
+          const [proj] = z.uuid().safeParse(nextProjectId).success
+            ? await tx
+                .select({ id: projects.id })
+                .from(projects)
+                .where(eq(projects.id, nextProjectId))
+            : [];
+          if (!proj) throw invalid({ projectId: 'Choose a project from this company.' });
+          const closedBlock = await findClosedCostBlockInTx(tx, { projectIds: [nextProjectId] });
+          if (closedBlock) {
+            throw new PaymentError(409, {
+              code: closedBlock.code,
+              message: closedBlock.message,
+              fieldErrors: { projectId: closedBlock.message },
+            });
+          }
+        }
 
         if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
           throw new PaymentError(400, {
@@ -1177,6 +1356,8 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
             message: `Payment amount cannot be less than allocated bill total (${formatPaise(allocatedTotal)}).`,
           });
         }
+        const nextAdvancePaise =
+          current.advancePaise > 0 ? Math.max(0, nextAmount - allocatedTotal) : 0;
         await assertLinkedVoucherEditableInTx(tx, current.voucherId, nextDate);
 
         const [bankLedger] = await tx
@@ -1207,6 +1388,9 @@ export function registerPaymentRoutes(app: FastifyInstance, options: PaymentRout
             paidFromLedgerId: nextPaidFrom,
             narration: nextNarration,
             amountPaise: nextAmount,
+            advancePaise: nextAdvancePaise,
+            projectId: nextProjectId,
+            isBillable: nextIsBillable,
           })
           .where(eq(supplierPayments.id, current.id));
 

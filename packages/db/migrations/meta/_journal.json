@@ -694,6 +694,13 @@
       "when": 1798700000000,
       "tag": "0098_material_direct_amount_and_cash_bank",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798800000000,
+      "tag": "0099_supplier_payment_project_billable",
+      "breakpoints": true
     }
   ]
 }

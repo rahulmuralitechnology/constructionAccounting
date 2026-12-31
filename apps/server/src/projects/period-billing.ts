@@ -21,6 +21,7 @@ import {
   pettyCashFunds,
   projectWorkEntries,
   receiptAllocations,
+  supplierPayments,
   uuidv7,
   vouchers,
 } from '@ledgerworks/db';
@@ -599,6 +600,7 @@ export async function createProjectPeriodInvoiceInTx(
   const billLineIds = idsByType('bill_line');
   const materialIssueIds = idsByType('material_issue');
   const equipmentHireIds = idsByType('equipment_hire');
+  const supplierPaymentIds = idsByType('supplier_payment');
   const workEntryIds = idsByType('work_entry');
   const receiptIds = [...new Set(data.payments.map((p) => p.receiptId))];
 
@@ -643,6 +645,13 @@ export async function createProjectPeriodInvoiceInTx(
       .select({ id: equipmentHires.id })
       .from(equipmentHires)
       .where(inArray(equipmentHires.id, equipmentHireIds))
+      .for('update');
+  }
+  if (supplierPaymentIds.length) {
+    await tx
+      .select({ id: supplierPayments.id })
+      .from(supplierPayments)
+      .where(inArray(supplierPayments.id, supplierPaymentIds))
       .for('update');
   }
   if (workEntryIds.length) {
@@ -881,6 +890,25 @@ export async function createProjectPeriodInvoiceInTx(
       throw new PeriodBillingError(409, {
         code: 'CONFLICT',
         message: 'One or more equipment hires could not be billed or were already billed.',
+      });
+    }
+  }
+  if (supplierPaymentIds.length) {
+    const updated = await tx
+      .update(supplierPayments)
+      .set({ billedInvoiceId: invoiceId })
+      .where(
+        and(
+          inArray(supplierPayments.id, supplierPaymentIds),
+          isNull(supplierPayments.billedInvoiceId),
+          eq(supplierPayments.isBillable, true),
+        ),
+      )
+      .returning({ id: supplierPayments.id });
+    if (updated.length !== supplierPaymentIds.length) {
+      throw new PeriodBillingError(409, {
+        code: 'CONFLICT',
+        message: 'One or more supplier/advance payments could not be billed or were already billed.',
       });
     }
   }

@@ -224,7 +224,7 @@ flowchart TD
     BillDetail --> BillSubs
 
     BS3 --> RetPay["Retention Payable: /retention-payable"]
-    BS4 --> PayForm["Payment Form: /payments/new (AdjustPaymentAdvanceDialog)"]
+    BS4 --> PayForm["Payment Form: /payments/new (AdjustPaymentAdvanceDialog + Optional Project & Billable)"]
     PayForm --> PayDetail["Payment Detail: /payments/:paymentId"]
     PayList["Payments Made: /payments"] --> PayForm
 
@@ -658,7 +658,7 @@ Every entry below is verified against exported API operations in [api.ts](../app
 | **Debit Notes** | `/bills/:billId` (`DebitNotesSection`) | `raiseDebitNote` | Inside `getBill` | — | `deleteDebitNote` | Adjusts vendor payable balance |
 | **Payable Retention** | `/retention-payable`, `/bills/:billId` | `releaseBillRetention` | `listPayableRetention` | — | `deletePayableRetentionRelease` | Releases held-back contractor retention |
 | **Recurring Bills** | `/recurring-bills` | `createRecurringBill` | `listRecurringBills`, `getRecurringBill`, `listRecurringReminders` | `updateRecurringBill` | `deleteRecurringBill` | `runRecurringBills` (auto-drafts), `generateRecurringBill`, `skipRecurringBill` |
-| **Supplier Payments** | `/payments`, `/payments/new`, `/payments/:id` | `createPayment` | `listPayments`, `getPayment`, `getPaymentHistory`, `listOpenBills` | `updatePayment` | `deletePayment` | `adjustPaymentAdvance`, `uploadPaymentAttachment`, `listPaymentAttachments`, `getPaymentAttachmentContent`, `deletePaymentAttachment` |
+| **Supplier Payments** | `/payments`, `/payments/new`, `/payments/:id` | `createPayment` | `listPayments`, `getPayment`, `getPaymentHistory`, `listOpenBills` | `updatePayment` (+ optional `projectId` / `isBillable`) | `deletePayment` | `adjustPaymentAdvance`, optional Project & Billable to client (flows to Billable Costs & Period Billing via `supplier_payment`), `uploadPaymentAttachment`, `listPaymentAttachments`, `getPaymentAttachmentContent`, `deletePaymentAttachment` (post-save on `/payments/:id`) |
 
 ### F. Sales, Receivables & Netting
 | Entity / Feature | Menu / Route | Create | Read / List | Update / Edit | Delete / Void / Deactivate | Workflow & Special Actions |
@@ -727,7 +727,7 @@ flowchart TD
     end
 
     subgraph AttFlow["Pre-Save & Post-Save Evidence / Attachment Pipeline"]
-        A1["PaymentForm / ReceiptForm (Pre-Save)"] --> A2["PendingEvidenceSection (Attach / Camera / Preview / Remove)"]
+        A1["ReceiptForm (Pre-Save)"] --> A2["PendingEvidenceSection (Attach / Camera / Preview / Remove)"]
         A2 -- "On Save" --> A3["Auto-Upload to Record"]
         A4["Saved Records (Bills, Invoices, Payments, Receipts, Expenses, Claims + Lines, Petty Cash, PartyDocs)"] --> A5["AttachmentsSection"]
         A3 --> A5
@@ -831,7 +831,7 @@ Complete index of cross-cutting UI components and helpers across `apps/web/src/c
 flowchart LR
     CORE["packages/core (5 modules): auth, command, desktop-bridge, health, index"]
     DOM["packages/domain (82 modules): pure business rules, GST/TDS/paise math, validators"]
-    DB["packages/db (85 tables, 99 SQL migrations): index.ts, ids.ts (UUIDv7), schema.ts — Drizzle ORM + PG17 RLS"]
+    DB["packages/db (85 tables, 100 SQL migrations): index.ts, ids.ts (UUIDv7), schema.ts — Drizzle ORM + PG17 RLS"]
     UI["packages/ui: MUI v7 theme, Auth templates, QuickEntryGrid, RecordHistory"]
 
     WEB["apps/web (109 routes, 384 API ops, 165 page TSX): React 19 + Vite + MUI v7"]
@@ -1050,3 +1050,4 @@ Whenever code or infrastructure changes, update the matching sections in **both*
 | Date | Commit / Version | Summary of Changes | Verified Counts (TS/TSX · Server · Web · API · IPC · DB · MCP · CLI · E2E) | Updated By |
 | :--- | :--- | :--- | :--- | :--- |
 | 2026-12-30 | `af2f2ac` (`v1.0.32`) | Initial 100%-verified full-codebase baseline saved to `docs/` with 18 Mermaid diagrams, full route/API/CRUD/table/tool/CLI/deploy/E2E inventories, standalone dark/light `docs/ui-ux-flow-explorer.html` (13 SVG tabs + 75-row matrix), and ongoing update rules wired into `CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, and `.cursor/rules/documentation-sync.mdc`. | `421` · `308` · `109` · `384` · `11` · `85` (`99` migs) · `38` · `8` · `25` suites (`132` specs) | AI Assistant |
+| 2026-12-31 | `v1.0.33` (live `green` slot, post-`e3ff7e4`) | Replaced `PendingEvidenceSection` on `/c/:companyId/payments/new` with optional **Project & client billing** (`projectId` + `isBillable`), added migration `0099_supplier_payment_project_billable.sql`, and wired `supplier_payment` into Billable Costs, Project Period Billing, Invoice billed-cost links/release, and Period Bill edit lock. Evidence uploads remain on `/c/:companyId/payments/:paymentId`. Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.33.0`). | `421` · `308` · `109` · `384` · `11` · `85` (`100` migs) · `38` · `8` · `25` suites (`132` specs) | AI Assistant |
