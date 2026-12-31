@@ -57,7 +57,11 @@ import {
   toggleMaterialIssueBillable,
   updateProjectMaterialMovement,
 } from '../../api';
-import { listCategorizedCashAndBankOptions } from '../../components/defaultLedgers';
+import {
+  buildMaterialSourceOptions,
+  SOURCE_GROUP_ORDER,
+  type SourceOption,
+} from './materialSourceOptions';
 
 const UNREACHABLE_MESSAGE =
   'Could not reach the SAAMS Accountings server. Check your connection and try again.';
@@ -86,24 +90,6 @@ interface ReceiptGridRow {
   sourceKey: string;
   isBillable: boolean;
 }
-
-interface SourceOption {
-  key: string;
-  group: 'Suppliers' | 'Contractors & Payables' | 'Petty Cash' | 'Cash Accounts' | 'Bank Accounts';
-  kind: 'supplier' | 'petty_cash_fund' | 'account';
-  supplierId?: string;
-  pettyCashFundId?: string;
-  ledgerId?: string;
-  label: string;
-}
-
-const SOURCE_GROUP_ORDER: Record<SourceOption['group'], number> = {
-  Suppliers: 0,
-  'Contractors & Payables': 1,
-  'Petty Cash': 2,
-  'Cash Accounts': 3,
-  'Bank Accounts': 4,
-};
 
 type MaterialOption =
   | { kind: 'existing'; material: Material; label: string }
@@ -289,78 +275,17 @@ export function MaterialsSection({
     [materials],
   );
 
-  const sourceOptions = useMemo<SourceOption[]>(() => {
-    const supplierOpts: SourceOption[] = [];
-    const contractorOpts: SourceOption[] = [];
-    for (const p of suppliers) {
-      if (!p.active) continue;
-      const option: SourceOption = {
-        key: `sup:${p.id}`,
-        group: p.type === 'supplier' ? 'Suppliers' : 'Contractors & Payables',
-        kind: 'supplier',
-        supplierId: p.id,
-        label: p.name,
-      };
-      if (p.type === 'supplier') supplierOpts.push(option);
-      else contractorOpts.push(option);
-    }
-    supplierOpts.sort((a, b) => a.label.localeCompare(b.label));
-    contractorOpts.sort((a, b) => a.label.localeCompare(b.label));
-
-    const pettyOpts: SourceOption[] = [];
-    const cashOpts: SourceOption[] = [];
-    const bankOpts: SourceOption[] = [];
-    const pettyLedgerIds = new Set<string>();
-    for (const fund of pettyCashFunds) {
-      if (!fund.active) continue;
-      pettyLedgerIds.add(fund.ledgerId);
-      pettyOpts.push({
-        key: `pcf:${fund.id}`,
-        group: 'Petty Cash',
-        kind: 'petty_cash_fund',
-        pettyCashFundId: fund.id,
-        ledgerId: fund.ledgerId,
-        label: fund.custodianName ? `${fund.name} (${fund.custodianName})` : fund.name,
-      });
-    }
-
-    const addedLedgerIds = new Set<string>(pettyLedgerIds);
-    for (const opt of listCategorizedCashAndBankOptions({
-      ledgers: assetLedgers,
-      ledgerGroups,
-      bankAccounts,
-    })) {
-      if (addedLedgerIds.has(opt.ledgerId)) continue;
-      addedLedgerIds.add(opt.ledgerId);
-      if (opt.category === 'petty_cash') {
-        pettyOpts.push({
-          key: `led:${opt.ledgerId}`,
-          group: 'Petty Cash',
-          kind: 'account',
-          ledgerId: opt.ledgerId,
-          label: opt.label,
-        });
-      } else if (opt.category === 'cash') {
-        cashOpts.push({
-          key: `led:${opt.ledgerId}`,
-          group: 'Cash Accounts',
-          kind: 'account',
-          ledgerId: opt.ledgerId,
-          label: opt.label,
-        });
-      } else {
-        bankOpts.push({
-          key: `led:${opt.ledgerId}`,
-          group: 'Bank Accounts',
-          kind: 'account',
-          ledgerId: opt.ledgerId,
-          label: opt.label,
-        });
-      }
-    }
-
-    return [...supplierOpts, ...contractorOpts, ...pettyOpts, ...cashOpts, ...bankOpts];
-  }, [suppliers, pettyCashFunds, bankAccounts, assetLedgers, ledgerGroups]);
+  const sourceOptions = useMemo<SourceOption[]>(
+    () =>
+      buildMaterialSourceOptions({
+        suppliers,
+        pettyCashFunds,
+        bankAccounts,
+        assetLedgers,
+        ledgerGroups,
+      }),
+    [suppliers, pettyCashFunds, bankAccounts, assetLedgers, ledgerGroups],
+  );
 
   const sourceByKey = useMemo(() => new Map(sourceOptions.map((o) => [o.key, o])), [sourceOptions]);
 

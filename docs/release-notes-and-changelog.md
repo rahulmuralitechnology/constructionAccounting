@@ -4,6 +4,14 @@ Summary of production releases shipped on the `production` branch (derived from 
 
 ---
 
+## v1.0.34 — 2026-12-31
+
+- Deployed live across Web, API (`blue` slot), and Windows Desktop (`v1.0.34`).
+- Published and silently upgraded local `LedgerWorks.exe` to `v1.0.34.0`.
+- Zero database schema changes, zero migrations.
+- **Materials Paid-From Shared-Ledger Fix:**
+  - Extracted `buildMaterialSourceOptions` (`apps/web/src/pages/projects/materialSourceOptions.ts`) with 4 unit tests (`apps/web/src/pages/projects/materialSourceOptions.test.ts`) so active petty cash funds only deduplicate matching `petty_cash` ledger entries and never hide shared-ledger **Cash Accounts** or **Bank Accounts** (e.g. `SKC CASH`) in **Record material purchase**.
+
 ## v1.0.33 — 2026-12-31
 
 - Deployed live across Web, API (`green` slot), and Windows Desktop (`v1.0.33`).
