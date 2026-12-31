@@ -3,6 +3,7 @@ import {
   billPaymentState,
   paymentAdvanceAdjustmentPostingLines,
   paymentAdvanceRemaining,
+  paymentBillableAmountPaise,
   paymentGrandTotal,
   paymentPostingLines,
   paymentTotal,
@@ -320,5 +321,33 @@ describe('billPaymentState', () => {
     expect(billPaymentState(9_000_000, 0)).toBe('unpaid');
     expect(billPaymentState(9_000_000, 4_000_000)).toBe('part_paid');
     expect(billPaymentState(9_000_000, 9_000_000)).toBe('paid');
+  });
+});
+
+describe('project & billable tagging', () => {
+  it('requires a project when isBillable is true', () => {
+    expect(
+      validatePayment(
+        input({ allocations: [], advancePaise: 500_000, projectId: null, isBillable: true }),
+        open,
+      ),
+    ).toEqual({
+      projectId: 'Select a project to mark this payment as billable.',
+    });
+
+    expect(
+      validatePayment(
+        input({ allocations: [], advancePaise: 500_000, projectId: 'proj-1', isBillable: true }),
+        open,
+      ),
+    ).toEqual({});
+  });
+
+  it('computes billable amount preferring advance portion to avoid double billing', () => {
+    expect(paymentBillableAmountPaise({ amountPaise: 1_000_000, advancePaise: 400_000 })).toBe(
+      400_000,
+    );
+    expect(paymentBillableAmountPaise({ amountPaise: 600_000, advancePaise: 0 })).toBe(600_000);
+    expect(paymentBillableAmountPaise({ amountPaise: 0, advancePaise: 0 })).toBe(0);
   });
 });

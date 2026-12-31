@@ -916,6 +916,13 @@ export const supplierPayments = pgTable(
     advanceLedgerId: uuid('advance_ledger_id').references(() => ledgers.id, {
       onDelete: 'restrict',
     }),
+    projectId: uuid('project_id').references((): AnyPgColumn => projects.id, {
+      onDelete: 'restrict',
+    }),
+    isBillable: boolean('is_billable').notNull().default(false),
+    billedInvoiceId: uuid('billed_invoice_id').references((): AnyPgColumn => invoices.id, {
+      onDelete: 'set null',
+    }),
     voucherId: uuid('voucher_id')
       .notNull()
       .references((): AnyPgColumn => vouchers.id, { onDelete: 'restrict' }),
@@ -926,6 +933,7 @@ export const supplierPayments = pgTable(
   },
   (table) => [
     index('supplier_payments_party_idx').on(table.partyId),
+    index('supplier_payments_project_idx').on(table.projectId),
     check('supplier_payments_positive', sql`${table.amountPaise} > 0`),
     check(
       'supplier_payments_advance_bounds',
@@ -934,6 +942,14 @@ export const supplierPayments = pgTable(
     check(
       'supplier_payments_advance_ledger_required',
       sql`${table.advancePaise} = 0 or ${table.advanceLedgerId} is not null`,
+    ),
+    check(
+      'supplier_payments_billable_requires_project',
+      sql`not ${table.isBillable} or ${table.projectId} is not null`,
+    ),
+    check(
+      'supplier_payments_billed_requires_billable',
+      sql`${table.billedInvoiceId} is null or ${table.isBillable} = true`,
     ),
     companyIsolation('supplier_payments'),
   ],
@@ -1317,7 +1333,7 @@ export const invoicePeriodItems = pgTable(
     check('invoice_period_items_status_valid', sql`${table.status} in ('billed', 'deferred')`),
     check(
       'invoice_period_items_source_type_valid',
-      sql`${table.sourceType} in ('work_entry', 'material_issue', 'equipment_hire', 'bill_line', 'expense', 'claim', 'petty_cash')`,
+      sql`${table.sourceType} in ('work_entry', 'material_issue', 'equipment_hire', 'bill_line', 'expense', 'claim', 'petty_cash', 'supplier_payment')`,
     ),
     check('invoice_period_items_base_non_negative', sql`${table.baseAmountPaise} >= 0`),
     check('invoice_period_items_profit_rate_non_negative', sql`${table.profitRateBp} >= 0`),

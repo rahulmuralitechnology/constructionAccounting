@@ -153,7 +153,13 @@ export interface InvoiceSummary extends InvoiceTotals {
 export interface InvoiceBilledCostLink {
   id: string;
   sourceType:
-    'expense' | 'claim' | 'petty_cash' | 'bill_line' | 'material_issue' | 'equipment_hire';
+    | 'expense'
+    | 'claim'
+    | 'petty_cash'
+    | 'bill_line'
+    | 'material_issue'
+    | 'equipment_hire'
+    | 'supplier_payment';
   sourceId: string;
   fundId: string | null;
   billId: string | null;
@@ -207,7 +213,8 @@ export type InvoicePeriodItemSourceType =
   | 'bill_line'
   | 'expense'
   | 'claim'
-  | 'petty_cash';
+  | 'petty_cash'
+  | 'supplier_payment';
 
 export interface InvoicePeriodItem {
   id: string;

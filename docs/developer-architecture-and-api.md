@@ -57,7 +57,7 @@ Fastify registers routes inside `apps/server/src/app.ts` connecting to PostgreSQ
 
 ## 4. Database Schema & Key Migration Milestones (`packages/db/migrations/`)
 
-LedgerWorks uses **99 SQL migrations** (`0000`–`0098`) with PostgreSQL 17 row-level security (`app.company_id`):
+LedgerWorks uses **100 SQL migrations** (`0000`–`0099`) with PostgreSQL 17 row-level security (`app.company_id`):
 
 | Migration                                                                           | Milestone                                                                                                                                                                                                                                |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -74,6 +74,7 @@ LedgerWorks uses **99 SQL migrations** (`0000`–`0098`) with PostgreSQL 17 row-
 | `0096_allow_audited_posted_voucher_mutation.sql`                                    | Enables audited edit/delete of standalone posted vouchers with reversal cleanup.                                                                                                                                                         |
 | `0097_equipment_hire_readings.sql`                                                  | Tracks opening/closing meter readings on equipment hire entries.                                                                                                                                                                         |
 | `0098_material_direct_amount_and_cash_bank.sql`                                     | Allows direct/lump-sum material purchases (`quantity_milli >= 0`), billable receipts, and direct payment links (`paid_from_ledger_id`, `petty_cash_fund_id`, `petty_cash_entry_id`, `voucher_id`) with client-safe billing descriptions. |
+| `0099_supplier_payment_project_billable.sql`                                        | Adds optional `project_id`, `is_billable`, and `billed_invoice_id` to `supplier_payments` (plus `'supplier_payment'` in `invoice_period_items_source_type_valid`) so tagged site/advance payments flow directly into Billable Costs and Project Period Billing. |
 
 ---
 

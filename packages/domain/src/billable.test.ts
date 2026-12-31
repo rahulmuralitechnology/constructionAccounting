@@ -11,6 +11,7 @@ import {
   normalizeBillableStatus,
   officeExpenseToBillableCostItem,
   pettyCashEntryToBillableCostItem,
+  supplierPaymentToBillableCostItem,
   summarizeExactCostSelection,
   validateBillableFields,
   validateCostPlusBilling,
@@ -129,6 +130,126 @@ const basePettyCashEntry = (overrides: Partial<PettyCashEntry> = {}): PettyCashE
   voucher: { id: 'v-2', number: 'PV/26-27/0001' },
   createdAt: '2026-11-13T00:00:00Z',
   ...overrides,
+});
+
+describe('supplierPaymentToBillableCostItem', () => {
+  const project = {
+    name: 'Metro Viaduct',
+    clientId: 'cli-1',
+    clientName: 'CUS-01 — Metro Rail Corp',
+  };
+
+  it('maps billable advance/direct payments and marks readyToBill accurately', () => {
+    const advanceItem = supplierPaymentToBillableCostItem(
+      {
+        id: 'pay-1',
+        partyName: 'SUP-01 — Mason Team',
+        paymentDate: '2026-12-31',
+        reference: '',
+        narration: 'Site advance for block A',
+        amountPaise: 1_000_000,
+        advancePaise: 400_000,
+        projectId: 'proj-1',
+        isBillable: true,
+        billedInvoiceId: null,
+        billedInvoiceNumber: null,
+        voucher: { id: 'v-1', number: 'PV/26-27/0012' },
+      },
+      project,
+    );
+    expect(advanceItem).toMatchObject({
+      id: 'supplier_payment:pay-1',
+      sourceType: 'supplier_payment',
+      sourceId: 'pay-1',
+      documentNumber: 'PV/26-27/0012',
+      categoryOrType: 'Advance payment',
+      description: 'Site advance for block A',
+      amountPaise: 400_000,
+      billableStatus: 'billable',
+      readyToBill: true,
+      clientId: 'cli-1',
+      projectId: 'proj-1',
+    });
+
+    const nonBillable = supplierPaymentToBillableCostItem(
+      {
+        id: 'pay-2',
+        partyName: 'SUP-01 — Mason Team',
+        paymentDate: '2026-12-31',
+        reference: '',
+        narration: '',
+        amountPaise: 250_000,
+        advancePaise: 0,
+        projectId: 'proj-1',
+        isBillable: false,
+        billedInvoiceId: null,
+        billedInvoiceNumber: null,
+        voucher: { id: 'v-2', number: 'PV/26-27/0013' },
+      },
+      project,
+    );
+    expect(nonBillable?.billableStatus).toBe('non_billable');
+    expect(nonBillable?.readyToBill).toBe(false);
+
+    const noProject = supplierPaymentToBillableCostItem(
+      {
+        id: 'pay-3',
+        partyName: 'SUP-01 — Mason Team',
+        paymentDate: '2026-12-31',
+        reference: '',
+        narration: '',
+        amountPaise: 250_000,
+        advancePaise: 0,
+        projectId: null,
+        isBillable: false,
+        billedInvoiceId: null,
+        billedInvoiceNumber: null,
+        voucher: { id: 'v-3', number: 'PV/26-27/0014' },
+      },
+      project,
+    );
+    expect(noProject).toBeNull();
+  });
+
+  it('excludes already billed or clientless projects from readyToBill', () => {
+    const billed = supplierPaymentToBillableCostItem(
+      {
+        id: 'pay-4',
+        partyName: 'SUP-01 — Mason Team',
+        paymentDate: '2026-12-31',
+        reference: '',
+        narration: '',
+        amountPaise: 300_000,
+        advancePaise: 300_000,
+        projectId: 'proj-1',
+        isBillable: true,
+        billedInvoiceId: 'inv-1',
+        billedInvoiceNumber: 'INV/26-27/0001',
+        voucher: { id: 'v-4', number: 'PV/26-27/0015' },
+      },
+      project,
+    );
+    expect(billed?.readyToBill).toBe(false);
+
+    const noClient = supplierPaymentToBillableCostItem(
+      {
+        id: 'pay-5',
+        partyName: 'SUP-01 — Mason Team',
+        paymentDate: '2026-12-31',
+        reference: '',
+        narration: '',
+        amountPaise: 300_000,
+        advancePaise: 300_000,
+        projectId: 'proj-1',
+        isBillable: true,
+        billedInvoiceId: null,
+        billedInvoiceNumber: null,
+        voucher: { id: 'v-5', number: 'PV/26-27/0016' },
+      },
+      { name: 'Internal Yard', clientId: null, clientName: null },
+    );
+    expect(noClient?.readyToBill).toBe(false);
+  });
 });
 
 describe('billable expense flag & cost list (F4.11, Req 8.13, Ex 11)', () => {

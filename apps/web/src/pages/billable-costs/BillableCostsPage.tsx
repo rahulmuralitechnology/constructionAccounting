@@ -250,6 +250,10 @@ export function BillableCostsPage() {
       navigate(`/c/${company.id}/claims/${item.sourceId}`);
       return;
     }
+    if (item.sourceType === 'supplier_payment') {
+      navigate(`/c/${company.id}/payments/${item.sourceId}`);
+      return;
+    }
     if (item.sourceType === 'bill_line' && item.billId) {
       navigate(`/c/${company.id}/bills/${item.billId}`);
       return;

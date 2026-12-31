@@ -121,7 +121,9 @@ export function ClassifyBillableDialog({
   }
 
   const isProjectFixedSource =
-    item.sourceType === 'material_issue' || item.sourceType === 'equipment_hire';
+    item.sourceType === 'material_issue' ||
+    item.sourceType === 'equipment_hire' ||
+    item.sourceType === 'supplier_payment';
   const statusOptions = isProjectFixedSource
     ? BILLABLE_STATUS_OPTIONS.filter((opt) => opt.value !== 'pending_review')
     : BILLABLE_STATUS_OPTIONS;

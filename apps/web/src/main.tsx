@@ -1900,13 +1900,15 @@ const routes: RouteObject[] = [
             loader: async ({ params, request }): Promise<PaymentFormData> => {
               await requireSession();
               const id = params.companyId!;
-              const [company, parties, ledgers, ledgerGroups, bankAccountsRes] = await Promise.all([
-                getCompanySummary(id),
-                listParties(id),
-                listLedgers(id),
-                listLedgerGroups(id).catch(() => []),
-                listBankAccounts(id).catch(() => ({ accounts: [] })),
-              ]);
+              const [company, parties, ledgers, ledgerGroups, bankAccountsRes, projects] =
+                await Promise.all([
+                  getCompanySummary(id),
+                  listParties(id),
+                  listLedgers(id),
+                  listLedgerGroups(id).catch(() => []),
+                  listBankAccounts(id).catch(() => ({ accounts: [] })),
+                  listProjects(id).catch(() => []),
+                ]);
               if (!can(company.role, 'accounting', 'post')) {
                 throw redirect(`/c/${company.id}/payments`);
               }
@@ -1923,6 +1925,7 @@ const routes: RouteObject[] = [
                 ledgers: ledgers.filter((ledger) => ledger.nature === 'asset'),
                 ledgerGroups,
                 bankAccounts: bankAccountsRes.accounts,
+                projects: can(company.role, 'projects', 'view') ? projects : [],
                 preset: presetSupplier
                   ? {
                       supplier: presetSupplier,

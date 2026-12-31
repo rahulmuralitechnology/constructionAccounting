@@ -7,8 +7,10 @@ import { PLAIN_HELP } from '../../help/plainHelp';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import Checkbox from '@mui/material/Checkbox';
 import Container from '@mui/material/Container';
 import Divider from '@mui/material/Divider';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
@@ -42,17 +44,9 @@ import {
   type Party,
   type PaymentInput,
   type PaymentMode,
-  validateDocumentUpload,
+  type Project,
 } from '@ledgerworks/domain';
-import {
-  ApiError,
-  createPayment,
-  ensureDefaultLedgers,
-  listOpenBills,
-  uploadPaymentAttachment,
-} from '../../api';
-import { readBase64 } from '../attachments/file-utils';
-import { PendingEvidenceSection } from '../attachments/PendingEvidenceSection';
+import { ApiError, createPayment, ensureDefaultLedgers, listOpenBills } from '../../api';
 import { DuplicateChequeAlert, useDuplicateChequeCheck } from '../banking/DuplicateChequeAlert';
 import {
   cashOrBankHelperText,
@@ -74,6 +68,8 @@ export interface PaymentFormData {
   ledgerGroups?: LedgerGroup[];
   /** Registered cash, petty cash, and bank accounts. */
   bankAccounts?: BankAccount[];
+  /** Active projects that this payment can optionally be tagged to. */
+  projects?: Project[];
   /** Supplier and bill chosen before the form opened, e.g. from a bill's page. */
   preset: { supplier: Party; openBills: OpenBill[]; billId: string | null } | null;
 }
@@ -92,6 +88,7 @@ export function PaymentFormPage() {
     ledgers,
     ledgerGroups = [],
     bankAccounts = [],
+    projects = [],
     preset,
   } = useLoaderData() as PaymentFormData;
   const navigate = useNavigate();
@@ -120,8 +117,13 @@ export function PaymentFormPage() {
       '',
   );
   const [narration, setNarration] = useState('');
-  const [pendingEvidence, setPendingEvidence] = useState<File[]>([]);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [isBillable, setIsBillable] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const activeProjects = useMemo(
+    () => projects.filter((project) => project.status === 'active'),
+    [projects],
+  );
   const [loadingBills, setLoadingBills] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -186,6 +188,8 @@ export function PaymentFormPage() {
         amountPaise: toPaise(amounts[bill.billId] ?? ''),
       })),
       advancePaise: toPaise(advanceAmount),
+      projectId: selectedProject?.id ?? null,
+      isBillable: Boolean(selectedProject && isBillable),
     };
   }
 
@@ -228,17 +232,6 @@ export function PaymentFormPage() {
       return;
     }
     const fieldErrors = validatePayment(submitInput, openBills);
-    for (const file of pendingEvidence) {
-      const fileProblems = validateDocumentUpload({
-        category: 'receipt',
-        fileName: file.name,
-        sizeBytes: file.size,
-      });
-      if (fileProblems.file) {
-        fieldErrors.evidence = fileProblems.file;
-        break;
-      }
-    }
     if (Object.keys(fieldErrors).length > 0) {
       setErrors({
         ...fieldErrors,
@@ -247,6 +240,7 @@ export function PaymentFormPage() {
           fieldErrors.advancePaise ??
           fieldErrors.advanceLedgerId ??
           fieldErrors.paidFromLedgerId ??
+          fieldErrors.projectId ??
           'Check the highlighted fields.',
       });
       setSaving(false);
@@ -262,14 +256,6 @@ export function PaymentFormPage() {
     }
     try {
       const payment = await createPayment(company.id, submitInput);
-      for (const file of pendingEvidence) {
-        await uploadPaymentAttachment(company.id, payment.id, {
-          category: 'receipt',
-          fileName: file.name,
-          contentType: file.type,
-          dataBase64: await readBase64(file),
-        });
-      }
       navigate(`/c/${company.id}/payments/${payment.id}`, {
         replace: true,
         state: {
@@ -446,12 +432,79 @@ export function PaymentFormPage() {
             </Stack>
           </Paper>
 
-          <PendingEvidenceSection
-            files={pendingEvidence}
-            onChange={setPendingEvidence}
-            disabled={saving}
-            error={errors.evidence}
-          />
+          <Paper
+            variant="outlined"
+            component="section"
+            aria-label="Project & client billing"
+            sx={{ p: 3 }}
+          >
+            <Stack spacing={2}>
+              <Box>
+                <Typography variant="h6" component="h2">
+                  Project &amp; client billing (optional)
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Optional — tag this payment (for example, a worker or contractor advance for a
+                  site) to a project and tick Billable to include it in that project&apos;s monthly
+                  bill.
+                </Typography>
+              </Box>
+              <Stack
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={2}
+                sx={{ alignItems: { md: 'center' } }}
+              >
+                <Autocomplete
+                  options={activeProjects}
+                  value={selectedProject}
+                  onChange={(_, next) => {
+                    setSelectedProject(next);
+                    if (!next) setIsBillable(false);
+                  }}
+                  getOptionLabel={(project) => project.name}
+                  isOptionEqualToValue={(a, b) => a.id === b.id}
+                  disabled={saving}
+                  sx={{ flexGrow: 1, minWidth: { xs: 0, sm: 280 } }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Project"
+                      error={Boolean(errors.projectId)}
+                      helperText={
+                        errors.projectId ?? 'Leave blank if this payment is not tied to a project.'
+                      }
+                    />
+                  )}
+                />
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      checked={isBillable}
+                      disabled={!selectedProject || saving}
+                      onChange={(event) => setIsBillable(event.target.checked)}
+                    />
+                  }
+                  label="Billable to client"
+                  sx={{ whiteSpace: 'nowrap', mb: { md: 2.5 } }}
+                />
+              </Stack>
+              {selectedProject && isBillable && !selectedProject.clientId && (
+                <Alert severity="warning">
+                  Assign a client to <strong>{selectedProject.name}</strong> so this billable
+                  payment can appear in the project&apos;s monthly bill.
+                </Alert>
+              )}
+              {selectedProject && isBillable && selectedProject.clientId && (
+                <Typography variant="caption" color="text.secondary">
+                  {validAdvancePaise > 0
+                    ? `The advance amount (${formatPaise(validAdvancePaise)}) will appear automatically in ${selectedProject.name}'s monthly bill.`
+                    : billPaymentTotal > 0
+                      ? `The payment amount (${formatPaise(billPaymentTotal)}) will appear in ${selectedProject.name}'s monthly bill. Leave unticked if the paid bills are already marked billable.`
+                      : `This payment will appear automatically in ${selectedProject.name}'s monthly bill.`}
+                </Typography>
+              )}
+            </Stack>
+          </Paper>
 
           <Paper variant="outlined">
             <Stack

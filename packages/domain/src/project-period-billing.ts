@@ -24,6 +24,7 @@ export const PROJECT_PERIOD_SOURCE_TYPES = [
   'expense',
   'claim',
   'petty_cash',
+  'supplier_payment',
 ] as const;
 
 export type ProjectPeriodSourceType = (typeof PROJECT_PERIOD_SOURCE_TYPES)[number];
@@ -42,6 +43,7 @@ export const PROJECT_PERIOD_SOURCE_LABELS: Record<ProjectPeriodSourceType, strin
   expense: 'Project expense',
   claim: 'TA/DA claim',
   petty_cash: 'Petty cash',
+  supplier_payment: 'Advance / supplier payment',
 };
 
 export type ProjectPeriodProfitMode = 'per_entry' | 'total';

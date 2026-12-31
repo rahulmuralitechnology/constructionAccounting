@@ -14,6 +14,7 @@ import {
   payableRetentionReleases,
   pettyCashEntries,
   retentionReleases,
+  supplierPayments,
   users,
 } from '@ledgerworks/db';
 import type { ApiErrorBody, AuthUser } from '@ledgerworks/core';
@@ -219,6 +220,7 @@ export async function findVoucherPeriodLockInTx(
     pettyRows,
     receiptRows,
     nettingRows,
+    paymentRows,
   ] = await Promise.all([
     tx
       .select({ id: invoices.id })
@@ -265,6 +267,12 @@ export async function findVoucherPeriodLockInTx(
       .select({ invoiceId: partyNettings.invoiceId, billId: partyNettings.billId })
       .from(partyNettings)
       .where(eq(partyNettings.voucherId, voucherId)),
+    tx
+      .select({ billedInvoiceId: supplierPayments.billedInvoiceId })
+      .from(supplierPayments)
+      .where(
+        and(eq(supplierPayments.voucherId, voucherId), isNotNull(supplierPayments.billedInvoiceId)),
+      ),
   ]);
 
   const candidateInvoiceIds: string[] = [
@@ -275,6 +283,7 @@ export async function findVoucherPeriodLockInTx(
     ...claimRows.map((r) => r.billedInvoiceId!).filter(Boolean),
     ...pettyRows.map((r) => r.billedInvoiceId!).filter(Boolean),
     ...nettingRows.map((r) => r.invoiceId).filter((id): id is string => Boolean(id)),
+    ...paymentRows.map((r) => r.billedInvoiceId!).filter(Boolean),
   ];
 
   const candidateBillIds = [

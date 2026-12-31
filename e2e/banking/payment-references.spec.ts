@@ -303,18 +303,18 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await appPage.getByRole('button', { name: 'Record payment' }).click();
     await expect(appPage.getByText('Enter the cheque number.')).toBeVisible();
 
-    // Fill cheque number, cheque date, bank reference & attach cheque scan image
+    // Fill cheque number, cheque date & bank reference
     await appPage.getByLabel(/^Cheque number/).fill('CHQ-5001');
     await setDatePicker(appPage, 'Cheque date', today);
     await appPage.getByLabel('Bank reference').fill('UTR-HDFC-01');
 
-    const evidenceSection = appPage.getByRole('region', { name: 'Evidence / attachment' });
-    await evidenceSection.getByLabel('Evidence file').setInputFiles({
-      name: 'cheque-5001.png',
-      mimeType: 'image/png',
-      buffer: makeChequeScanPng(),
-    });
-    await expect(evidenceSection.getByText('cheque-5001.png')).toBeVisible();
+    // Confirm the optional Project & client billing card replaces Evidence / attachment on creation
+    await expect(
+      appPage.getByRole('region', { name: 'Project & client billing' }),
+    ).toBeVisible();
+    await expect(
+      appPage.getByRole('region', { name: 'Evidence / attachment' }),
+    ).toHaveCount(0);
 
     await appPage.getByRole('button', { name: 'Record payment' }).click();
 
@@ -326,7 +326,15 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await expect(appPage.getByLabel('Cheque date')).toHaveText(formatIsoDate(today));
     await expect(appPage.getByLabel('Bank reference')).toHaveText('UTR-HDFC-01');
 
-    // Verify uploaded evidence appears and image preview opens cleanly
+    // Upload and preview cheque scan image on the saved payment page
+    const paymentEvidenceSection = appPage
+      .locator('section')
+      .filter({ has: appPage.getByRole('heading', { level: 2, name: 'Payment evidence' }) });
+    await paymentEvidenceSection.getByLabel('Document file').setInputFiles({
+      name: 'cheque-5001.png',
+      mimeType: 'image/png',
+      buffer: makeChequeScanPng(),
+    });
     const paymentEvidence = appPage.getByRole('table', { name: 'Payment evidence' });
     await expect(paymentEvidence.getByText('cheque-5001.png')).toBeVisible();
     await paymentEvidence.getByRole('button', { name: 'View cheque-5001.png' }).click();
@@ -339,9 +347,6 @@ test.describe('F6.03 Payment references and cheque register', () => {
     await expect(previewDialog).toBeHidden();
 
     // Also test uploading & deleting a second attachment on the saved payment page
-    const paymentEvidenceSection = appPage
-      .locator('section')
-      .filter({ has: appPage.getByRole('heading', { level: 2, name: 'Payment evidence' }) });
     await paymentEvidenceSection.getByLabel('Document file').setInputFiles({
       name: 'temp-advice.pdf',
       mimeType: 'application/pdf',
