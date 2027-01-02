@@ -4,6 +4,8 @@ All notable changes to this framework are documented here. This project follows 
 
 ## [Unreleased]
 
+## [2.11.0] – 2026-12-31
+
 ### Added
 - **Merge authority** (Section 29.7). `scripts/merge_authority.py` classifies each pull request as `auto`, `approval` (security, permission, payment, personal-data, CI, policy and operating-mode changes need an approving review from someone other than the author) or `approval+rollback` (migrations, schema files and destructive SQL also need `Backup:` and `Rollback:` lines in the description). Documentation-only changes stay `auto`; the vendored framework is exempt; `docs/merge-policy.yml` adds or exempts paths and raises the approver count.
 - New `merge-authority` workflow (reusable, plus a caller template installed by `connect.sh` and by the next repinning update) runs on every pull request, review and description edit, and stays red until the level's needs are met. Agents never merge while it is red or pending, in any mode, and never use an administrator override (autonomous mode and rule 9 of the generated `CLAUDE.md` section).
@@ -12,6 +14,9 @@ All notable changes to this framework are documented here. This project follows 
 - **Agent permissions** (Section 44.7). One policy, `docs/agent-policy.yml` (default from `templates/governance/agent-policy.yml`): commands never run, commands that need a yes, files never read, files never changed, and plain rules. `scripts/agent_policy.py sync` (setup, updates, `claude_md.py`) turns it into Claude Code's own permission rules in `.claude/settings.json` (removing rules it added before, keeping the project's own) and an **Agent permissions** block in `CLAUDE.md`, copied into every other tool's file. A new `agent-policy` job in the merge-authority workflow fails a pull request that changes a never-change file. Rule 10 of the generated `CLAUDE.md` section.
 - **Governance tests** (Section 30.4). `tests/scripts/test_governance_enforcement.py` runs the real commands against real Git history and a local stand-in for the GitHub API, and proves that a high-impact change cannot merge without a non-author approval, that self-approval and withdrawn approvals block, that schema changes need real backup and rollback evidence, that verification cannot be skipped, self-issued, stale or edited by the builder, that never-change files are refused, and that a hand-deleted Claude Code deny rule is restored. Two new negative cases run the full Python gate pipeline: `py-verification-bypass` and `py-verification-self-verified`, both rejected at `independent-verification`.
 - `approvals.py` honours `GITHUB_API_URL` (set by GitHub Actions; needed for GitHub Enterprise Server), accepting only https or a local test address. `merge_authority.py check` fails closed with a clear message when it cannot reach the API.
+
+### Security
+- Node starter and `examples/node-service`: `minimatch` updated from 11.0.13 to 11.0.31 in the lock files (development dependency of ESLint), which fixes GHSA-p9q2-3w37-w9wr.
 
 ## [2.10.1] – 2026-12-27
 
