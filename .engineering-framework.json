@@ -3,8 +3,8 @@
   "workflow_repository": "rahulmuralitechnology/engineering-framework",
   "track": "production",
   "prefix": "engineering-framework",
-  "version": "2.10.1",
-  "commit": "2bd3b607730c57b8f0ea5c0449b21aeb14f93850",
+  "version": "2.11.0",
+  "commit": "1e24f17c407828fa6534e05af38c6d5ce5eb4043",
   "workflow_commit": "2bd3b607730c57b8f0ea5c0449b21aeb14f93850",
   "update_policy": "pull-request",
   "operating_mode": "autonomous",
@@ -40,5 +40,6 @@
       "Bash(gh secret set:*)"
     ]
   },
-  "agents": ["claude", "gemini", "cursor"]
+  "agents": ["claude", "gemini", "cursor"],
+  "updated_utc": "2027-01-02T09:10:04+00:00"
 }
